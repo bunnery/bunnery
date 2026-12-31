@@ -366,10 +366,12 @@ describe("the files for AI assistants", () => {
     const copies = [...built.keys()].filter((name) => name.endsWith(".md"));
     const order = addresses("llms-full.txt");
     expect(order).toHaveLength(copies.length);
-    expect(order.slice(0, 5)).toEqual([
+    expect(order.slice(0, 6)).toEqual([
       "/",
       "/ai-agents/",
       "/start/",
+      // A page under a site page follows it.
+      "/start/new-app/",
       "/words/",
       "/security/",
     ]);
@@ -673,6 +675,35 @@ describe("pages", () => {
     const { html } = await renderMarkdown(said);
     expect(html).not.toContain("needs");
     expect(plainMarkdown(said, SITE.url)).not.toContain("needs=");
+  });
+
+  test("a site page may have pages one level under it, and no deeper", async () => {
+    const folder = await mkdtemp(join(tmpdir(), "site-under-"));
+    try {
+      const front =
+        "---\ntitle: A page\nnavTitle: Page\ndescription: A page.\n---\n\nText.\n";
+      await Bun.write(join(folder, "index.mdx"), front);
+      await Bun.write(join(folder, "notes.mdx"), front);
+      await Bun.write(join(folder, "notes/page.mdx"), front);
+      const error = await buildSite({ content: folder }).then(
+        () => undefined,
+        (failure: unknown) => String(failure),
+      );
+      expect(error ?? "").not.toContain("no section in src/sections.ts has it");
+      // Negative control: two levels under a site page still needs a section.
+      await Bun.write(join(folder, "notes/deeper/page.mdx"), front);
+      await expect(buildSite({ content: folder })).rejects.toThrow(
+        "notes/deeper/page.mdx: no section in src/sections.ts has it",
+      );
+      await rm(join(folder, "notes/deeper"), { recursive: true });
+      // And so does a page under a site page that does not exist.
+      await Bun.write(join(folder, "missing/page.mdx"), front);
+      await expect(buildSite({ content: folder })).rejects.toThrow(
+        "missing/page.mdx: no section in src/sections.ts has it",
+      );
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
   });
 
   test("the Markdown copy has no tags and no build notes", () => {

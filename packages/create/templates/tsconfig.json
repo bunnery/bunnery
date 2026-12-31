@@ -1,0 +1,38 @@
+{
+  // The repo's view of the app templates: checked like every other project
+  // here (`tsconfig.base.json`, whose `@bunnery/source` condition resolves
+  // each @bunnery package to its `lib/` source), and listed in
+  // `scripts/typecheck.ts`. `rootDirs` lays the core's and the modules'
+  // folders over the base's, so a module's `src/jobs.ts` finds `./env` and a
+  // core test finds `../src/app` as it will in a new app. The marked places
+  // (`// bunnery:…`) compile only once filled, so the compositions are checked
+  // too, by the package's `__tests__/composedApps.test.ts`. The modules'
+  // folders are in `rootDirs` but not in `include`: a module reads settings
+  // (`env.JOBS_URL`) that exist only once its key fills `src/env.ts`, so its
+  // files are checked in each option set's composed app instead, and so are
+  // `core/security-auth`'s, which read the auth module's `./auth`, and
+  // `modules-nest/`'s, the packages as Nest modules. The Nest base has a
+  // project of its own, `nest-check/`, since its files share their paths with
+  // this base's.
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["bun"],
+    "rootDirs": [
+      "./base-common",
+      "./core/security",
+      "./core/security-auth",
+      "./modules/jobs",
+      "./modules/cache",
+      "./modules/sql",
+      "./modules/auth",
+      "./modules/encryption"
+    ]
+  },
+  "include": [
+    "./base-common/**/*.ts",
+    "./core/security/**/*.ts",
+    "./client-maps/**/*.ts"
+  ],
+  // The Nest core's folders are checked by `nest-check/`.
+  "exclude": ["./core/*-nest/**"]
+}

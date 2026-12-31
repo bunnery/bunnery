@@ -7,6 +7,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join, relative } from "node:path";
+import process from "node:process";
 import { beforeAll, describe, expect, it } from "bun:test";
 import type { EntryExports } from "../build-skill";
 import {
@@ -16,11 +17,13 @@ import {
   renderAll,
   SKILL_DIR,
   SITE_URL,
+  skillPackages,
   STALE_FIX,
   staleReferences,
   summarised,
 } from "../build-skill";
 import type { CodeBlock } from "../docsCheck";
+import { isCommandShim } from "../lib/shim";
 import {
   codeBlocks,
   compileSnippets,
@@ -87,13 +90,62 @@ describe("the skill's files", () => {
     expect(skillFiles).toContain(`${SKILL_DIR}/SKILL.md`);
     expect(pluginFiles).toContain("plugins/bunnery/README.md");
     expect(pluginFiles).toContain("plugins/bunnery/.claude-plugin/plugin.json");
-    // One reference file per published package.
-    const packages = readdirSync(join(REPO, "packages")).sort();
+    // One reference file per published package with something to import:
+    // a command shim (a bin and no exports) has none.
+    const packages = readdirSync(join(REPO, "packages"))
+      .filter(
+        (dir) =>
+          !isCommandShim(
+            JSON.parse(
+              readFileSync(join(REPO, "packages", dir, "package.json"), "utf8"),
+            ) as Record<string, never>,
+          ),
+      )
+      .sort();
     expect(
       skillFiles
         .filter((file) => file.includes("/references/"))
         .map((file) => file.replace(/^.*\/references\/|\.md$/g, "")),
     ).toEqual(packages);
+  });
+});
+
+describe("skillPackages", () => {
+  it("leaves out a command shim, and takes it back once it has exports", () => {
+    const repo = join(
+      REPO,
+      "..",
+      "_scratch",
+      "bunnery",
+      `skill-shim-${process.pid}`,
+    );
+    const write = (dir: string, manifest: object) => {
+      mkdirSync(join(repo, "packages", dir), { recursive: true });
+      writeFileSync(
+        join(repo, "packages", dir, "package.json"),
+        JSON.stringify(manifest),
+      );
+    };
+    try {
+      write("lib", {
+        name: "@bunnery/lib",
+        exports: { ".": "./lib/index.ts" },
+      });
+      write("create-x", { name: "create-x", bin: { "create-x": "./cli.ts" } });
+      expect(skillPackages(repo).map(({ dir }) => dir)).toEqual(["lib"]);
+      // The negative control: with exports it is a package, and needs a file.
+      write("create-x", {
+        name: "create-x",
+        bin: { "create-x": "./cli.ts" },
+        exports: { ".": "./lib/index.ts" },
+      });
+      expect(skillPackages(repo).map(({ dir }) => dir)).toEqual([
+        "create-x",
+        "lib",
+      ]);
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
   });
 });
 

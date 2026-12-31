@@ -454,6 +454,59 @@ describe("discovery and order", () => {
   });
 });
 
+describe("a command shim", () => {
+  const at = "packages/shim (create-fx-app)";
+
+  /** The eight and a shim: a `bin`, no `exports`, no prepack and no consumer-check.json, plus `extra`. */
+  function withShim(extra: Partial<Manifest> = {}): string {
+    const shim: Manifest = {
+      name: "create-fx-app",
+      version: VERSION,
+      files: ["lib"],
+      sideEffects: false,
+      bin: { "create-fx-app": "./lib/cli.ts" },
+      dependencies: { "@fx/bun-common": "workspace:^" },
+      ...extra,
+    };
+    return workspace(
+      { ...EIGHT, shim },
+      { omit: ["shim/consumer-check.json"] },
+    );
+  }
+
+  it("is published with no declarations to build and no consumer check", async () => {
+    const report = await runPublish({ root: withShim() }, fakes().io);
+    expect(report.ok).toBe(true);
+    expect(report.published).toContain("create-fx-app");
+  });
+
+  it("is a package again once it has exports, and needs both (negative control)", async () => {
+    const reasons = await refusal(
+      { root: withShim({ exports: { ".": "./lib/index.ts" } }) },
+      fakes().io,
+    );
+    expect(reasons).toEqual([
+      expect.stringContaining(
+        `${at}: "scripts.prepack" must build the declarations`,
+      ) as string,
+      expect.stringContaining(`${at}: no consumer-check.json`) as string,
+    ]);
+  });
+
+  it("still needs everything else a package needs", async () => {
+    const reasons = await refusal(
+      { root: withShim({ sideEffects: undefined, files: [] }) },
+      fakes().io,
+    );
+    expect(reasons).toEqual([
+      `${at}: no "files" (what the tarball ships, e.g. ["dts", "lib"])`,
+      expect.stringContaining(
+        `${at}: "sideEffects" must be false or`,
+      ) as string,
+    ]);
+  });
+});
+
 describe("sideEffects", () => {
   const at = "packages/auth (@fx/bun-auth)";
 

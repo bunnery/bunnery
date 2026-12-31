@@ -11,6 +11,7 @@ import process from "node:process";
 import type { RunResult, Timeouts } from "../src/pages";
 import {
   defaultRoot,
+  execLine,
   paths,
   plain,
   readerEnv,
@@ -18,7 +19,7 @@ import {
   REPO,
   runPath,
 } from "../src/pages";
-import { buildsDist, pack, startRegistry } from "../src/registry";
+import { buildsDist, pack, startRegistry } from "../../scripts/lib/registry";
 
 const root = Bun.env.DOCS_PAGES_DIR ?? defaultRoot(REPO);
 await mkdir(root, { recursive: true });
@@ -214,6 +215,51 @@ describe("a page that tells the truth", () => {
       expect(result.checked).toBe(2);
     } finally {
       await blocker?.stop(true);
+    }
+  });
+
+  test("more apps, on ports 3000 to 3004, each get a free port of their own", async () => {
+    const serve = fence(
+      'ts title="serve.ts"',
+      [
+        "const server = Bun.serve({",
+        "  port: Number(process.env.PORT),",
+        "  fetch: () => new Response(process.env.PORT),",
+        "});",
+        // eslint-disable-next-line no-template-curly-in-string -- a page's code, not a template
+        "console.log(`On ${server.port}`);",
+      ].join("\n"),
+    );
+    const ports = [3000, 3001, 3002, 3003, 3004];
+    const page = [
+      serve,
+      ...ports.flatMap((port) => [
+        fence('sh title="Terminal"', `PORT=${port} bun serve.ts`),
+        fence('text title="You should see"', `On ${port}`),
+      ]),
+      // Each answers with its own port, so no two servers shared one.
+      fence(
+        'sh title="Terminal"',
+        ports
+          .map((port) => `curl -s http://127.0.0.1:${port}/; echo`)
+          .join("\n"),
+      ),
+      fence('text title="You should see"', ports.join("\n")),
+    ].join("\n\n");
+    // The ports are taken, here or by something else: no app may need its own.
+    const blockers = ports.flatMap((port) => {
+      try {
+        return [Bun.serve({ port, fetch: () => new Response("blocker") })];
+      } catch {
+        return [];
+      }
+    });
+    try {
+      const [result] = await run(page);
+      expect(result.lines.filter((line) => !line.startsWith("ok"))).toEqual([]);
+      expect(result.checked).toBe(6);
+    } finally {
+      await Promise.all(blockers.map((blocker) => blocker.stop(true)));
     }
   });
 
@@ -433,4 +479,24 @@ describe("the registry", () => {
       await rm(dir, { recursive: true, force: true });
     }
   }, 60_000);
+});
+
+describe("execLine", () => {
+  test("puts a command's leading settings before exec", () => {
+    expect(execLine("bun run dev")).toBe("exec bun run dev");
+    expect(execLine("PORT=3000 bun run dev")).toBe(
+      "PORT=3000 exec bun run dev",
+    );
+    expect(execLine("A=1 B=x/y bun x.ts --flag=2")).toBe(
+      "A=1 B=x/y exec bun x.ts --flag=2",
+    );
+    // Run by sh, the setting reaches the program.
+    const run = (line: string) =>
+      Bun.spawnSync(["sh", "-c", `${line} 2>&1`], { stdin: "ignore" })
+        .stdout.toString()
+        .trim();
+    expect(run(execLine("GREETING=hi printenv GREETING"))).toBe("hi");
+    // The negative control: after exec, sh looks for a program by that name.
+    expect(run("exec GREETING=hi printenv GREETING")).toContain("not found");
+  });
 });

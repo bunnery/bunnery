@@ -36,6 +36,8 @@ import { dirname, join, posix, relative } from "node:path";
 import process from "node:process";
 import ts from "typescript";
 import { slug } from "./docsCheck";
+import { isCommandShim } from "./lib/shim";
+import type { ShimManifest } from "./lib/shim";
 
 /** The repository root. */
 export const REPO = join(import.meta.dir, "..");
@@ -67,7 +69,12 @@ export interface SkillPackage {
   name: string;
 }
 
-/** Every published `@bunnery/*` package, in folder order. */
+/**
+ * Every published package with something to import, in folder order. A
+ * command shim (a `bin` and no `exports`, `scripts/lib/shim.ts`) has no API
+ * for the skill to describe, so it has no reference file; once it has
+ * `exports`, it needs one.
+ */
 export function skillPackages(repo: string = REPO): SkillPackage[] {
   return readdirSync(join(repo, "packages"), { withFileTypes: true })
     .filter(
@@ -77,16 +84,15 @@ export function skillPackages(repo: string = REPO): SkillPackage[] {
     )
     .map((entry) => ({
       dir: entry.name,
-      name: (
-        JSON.parse(
-          readFileSync(
-            join(repo, "packages", entry.name, "package.json"),
-            "utf8",
-          ),
-        ) as { name: string }
-      ).name,
+      manifest: JSON.parse(
+        readFileSync(
+          join(repo, "packages", entry.name, "package.json"),
+          "utf8",
+        ),
+      ) as ShimManifest & { name: string },
     }))
-    .filter((pkg) => pkg.name.startsWith("@bunnery/"))
+    .filter(({ manifest }) => !isCommandShim(manifest))
+    .map(({ dir, manifest }) => ({ dir, name: manifest.name }))
     .sort((a, b) => (a.dir < b.dir ? -1 : 1));
 }
 

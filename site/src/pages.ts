@@ -27,9 +27,12 @@
  *   position: the first tab of every group, then the second, and so on (a
  *   group with fewer tabs uses its first).
  *
- * Ports 3000 and 4000 (a second server, such as a control plane beside the
- * app), wherever they appear in a file, a command or a result, each become a
- * free port, so that runs side by side do not fight over it.
+ * Ports 3000 to 3004 (more apps, which a page starts beside the first) and
+ * 4000 (a second server, such as a control plane beside the app), wherever
+ * they appear in a file, a command or a result, each become a free port of
+ * its own, so that runs side by side do not fight over them. A server a page
+ * starts runs until the page ends, so each one a page starts takes another of
+ * these ports.
  *
  * Packages come from {@link startRegistry}: the checkout's own, packed. Each
  * run has its own home folder, so neither the machine's `~/.npmrc` and
@@ -40,7 +43,7 @@ import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { isAbsolute, join, normalize, relative, resolve } from "node:path";
 import process from "node:process";
 import { codeBlocks } from "../../scripts/docsCheck";
-import { startRegistry } from "./registry";
+import { startRegistry } from "../../scripts/lib/registry";
 
 /** The repository's root. */
 export const REPO = join(import.meta.dir, "../..");
@@ -55,7 +58,7 @@ export const TERMINAL = "Terminal";
 export const NEEDS = /(?:^|\s)needs="([^"]*)"/;
 
 /** Ports a page may name, each swapped for a free one in every run. */
-export const PORTS = [3000, 4000];
+export const PORTS = [3000, 3001, 3002, 3003, 3004, 4000];
 
 /** One thing a reader does: create a file, run commands, or look at the result. */
 export interface Step {
@@ -277,6 +280,23 @@ export function readerEnv(
  */
 const SIMPLE = /^(?!\w+=)[\w@%+=:,./^~-]+(?:\s+[\w@%+=:,./^~-]+)*$/;
 
+/** One `NAME=value` setting, as a command's leading word. */
+const SETTING = /^[a-z_]\w*=\S*$/i;
+
+/**
+ * `line` run by `exec`, so that a stop reaches the reader's process and not a
+ * shell around it. A command's leading settings go before `exec`
+ * (`PORT=3000 exec bun run dev`): after it, `sh` would look for a program
+ * named `PORT=3000`.
+ */
+export function execLine(line: string): string {
+  const words = line.split(/\s+/);
+  const settings = [];
+  while (words.length > 1 && SETTING.test(words[0]))
+    settings.push(words.shift()!);
+  return [...settings, "exec", ...words].join(" ");
+}
+
 /** Stops a process, and waits for it. */
 async function stop(child: Bun.Subprocess) {
   if (child.exitCode !== null || child.signalCode !== null) return;
@@ -381,7 +401,13 @@ export async function runPath(
   await mkdir(start, { recursive: true });
   const env = readerEnv(home, options.registry);
   const ports = new Map<number, number>();
-  for (const port of PORTS) ports.set(port, await freePort());
+  const taken = new Set<number>();
+  for (const port of PORTS) {
+    let free = await freePort();
+    while (taken.has(free)) free = await freePort();
+    taken.add(free);
+    ports.set(port, free);
+  }
   const swap = (text: string) =>
     text.replace(/\b\d{4,5}\b/g, (found) =>
       String(ports.get(Number(found)) ?? found),
@@ -425,7 +451,7 @@ export async function runPath(
           [
             "sh",
             "-c",
-            SIMPLE.test(line) ? `exec ${line} 2>&1` : `{ ${line}\n} 2>&1`,
+            SIMPLE.test(line) ? `${execLine(line)} 2>&1` : `{ ${line}\n} 2>&1`,
           ],
           { cwd, env, stdin: "ignore", stdout: "pipe", stderr: "ignore" },
         );

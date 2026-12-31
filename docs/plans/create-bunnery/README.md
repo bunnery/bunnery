@@ -654,3 +654,184 @@ download (~1 min). The site page through `bun run pages` ~7 s.
 - **The matrix needs the network** for third-party packages (npm through
   the local registry); offline it fails visibly, never silently passes.
 - **Windows and macOS** untested without a runner (§9.4).
+
+## 15. As built: the modules (C6 to C9)
+
+Changes from the sections above, each decided before it was built:
+
+- **One URL setting per backend** (the user, 2026-12-26), in place of §6.3's
+  two: `JOBS_URL` (unset: the memory driver; `redis://`/`rediss://`: Redis;
+  any other URL or a SQLite path: the SQL driver) instead of `JOBS_DRIVER`
+  and `JOBS_URL`, and `CACHE_URL` (unset: memory; `redis://`/`rediss://`:
+  Redis) instead of `CACHE_STORE` and `CACHE_URL`. The scheme picks the
+  driver.
+- **`ENCRYPTION_PRIVATE_KEYS`** (the user, 2026-12-26), the `bxk1.…` value
+  `bunx @bunnery/encryption keygen` prints and the name @bunnery/encryption's
+  README uses, instead of `ENCRYPTION_KEYS_DIR` and a `keys/` folder.
+  `DATABASE_URL`, `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` are as §6.3.
+- **Two files every app has** (main, 2026-12-26): `src/lifecycle.ts`
+  (`onClose(app, fn)` and `closeApp(app)`; `src/server.ts` closes the app
+  through it, so a SIGTERM closes the jobs' workers, the cache and the
+  database after the server), and `test/setup.ts`, the tests' preload
+  (`bunfig.toml`'s `[test] preload`), whose marked places
+  `// bunnery:test-imports` and `// bunnery:test-env` take each module's
+  test-only settings (an in-memory `DATABASE_URL`, a secret made for the
+  run), so `bun test` needs no `.env`.
+- **The routes each module adds** (main, 2026-12-26): jobs `POST /welcome`
+  and `GET /welcome/:id`; cache `GET /squares/:n`; sql `GET /notes` and
+  `POST /notes`.
+- **The modules' templates are not type-checked in place**: they read their
+  settings (`env.JOBS_URL`) from `src/env.ts`, which has them only once a
+  module's line fills it, so `templates/tsconfig.json` lists their folders in
+  `rootDirs` but not in `include`, and `__tests__/composedApps.test.ts`
+  checks them in each option set's app.
+- **The matrix may give a start the secrets a set requires**, made at run
+  time, since a required secret correctly stops a start with no `.env`.
+- **Auth and encryption (C7)**, as built:
+  - auth's routes are better-auth's under `/api/auth` and `GET /me`
+    (`requireSession`); with security, the `POST /login` stub is gone and
+    `authSignInProfiles()` puts better-auth's sign-in under the `login`
+    profile, which the `login` limit now names (`profile: "login"` instead
+    of `routes: ["POST /login"]`), and better-auth's own limiter is off.
+    Its markers are registered by the template, hidden from the documents,
+    instead of `app.use(signIn.router)`, which puts them in the typed client
+    (bunnery/bunnery#1431).
+  - Security marks better-auth's routes, so better-auth must exist before
+    security is installed: a new marked place, `// bunnery:open`, between
+    the adapter and `// bunnery:install`, where an auth app opens its
+    database (`openDatabase()`) and makes better-auth (`createAuth(db)`);
+    `installDatabase(app, db)` then takes the opened one. A second new place,
+    `// bunnery:auth-options` in `src/auth.ts`, takes the options that
+    depend on the rest of the app (`rateLimit: { enabled: false }` with
+    security).
+  - encryption is not coupled to auth: its `encryptedRoute()` is on
+    `POST /secure/echo` alone, and the app's typed client for it is
+    `createEncryptedApi()` (`src/client/encrypted.ts`, `encryptRoutes()`
+    over the generated map, the public key loaded from
+    `GET /encryption-keys`). Encrypting better-auth's sign-in is left to the
+    app (@bunnery/auth's README, "Mounting").
+  - `gen:client` and `check:client` preload `test/setup.ts`
+    (`BUN_OPTIONS=--preload=./test/setup.ts bun-client generate …`): a
+    required secret would otherwise stop `createApp()` with no `.env`, and
+    the generator no longer makes `data/app.sqlite` or reaches a server.
+  - A setting that is not valid is reported in one message: `src/server.ts`
+    imports `env.ts` and `app.ts` inside `start()`, so `env.ts`'s refusal
+    reaches its `catch` instead of printing a stack trace.
+  - A part's `setup` lines (an installer field) come first among the next
+    steps: the secret to set before `bun run dev`.
+  - The matrix starts an auth or encryption set once without its secret,
+    which must be refused, then with one made for the run (`randomBytes(48)`
+    as base64, and the app's own `bunx @bunnery/encryption keygen`).
+  - Each wrong-password sign-in hashes a password, at argon2id's default
+    costs about 1 s on a loaded machine, so the sign-in limit's test (six
+    sign-ins) ran past bun:test's 5 s. The tests hash at the lowest cost:
+    `src/passwords.ts` (`passwordHashing()`, `hashPasswordsForTests()`,
+    called from `test/setup.ts`), with no setting a deployment could turn
+    on. Measured at a load of 40–55: the test 1.3 s against 4.8–5.7 s.
+- **The admin consoles (C8)**, as built, on the user's decisions of
+  2026-12-26:
+  - `ui` implies `auth` (and so `sql`); the implications are now worked
+    out until nothing more comes in. `--ui --without security` without
+    `jobs` is still refused; with `jobs` it makes the jobs console alone.
+  - The better-auth session is the operator. `src/admin.ts` serves
+    @bunnery/ui's sign-in pages at `/auth` (`authUi`, sign-up on, landing on
+    `/admin/security`, or `/admin/jobs` without security), whose
+    `unauthorized` the consoles share. `src/securityConsole.ts`:
+    `createSecurityApi` at `/admin/security-api` on `memoryStore()`, both
+    Ed25519 keys and the bans secret made at start, `authOperator`,
+    `authOperatorNames`, `sessionStepUp` (10 minutes) over `stepUpHandler`
+    at its default path, `securityUi` at `/admin/security`.
+    `src/jobsConsole.ts`: `createJobsApi` at `/admin/jobs-api` and `jobsUi`
+    at `/admin/jobs`; the jobs context publishes its events with ui.
+  - `SECURITY_OWNERS` (optional, better-auth user ids) operates both
+    consoles: the security API's `owners`, and the jobs API's `authorize`
+    (401 signed out, 403 otherwise). Unset, the security API is given
+    `authorize: () => false`, so every console call is 403. The pages'
+    `authorize` is `authorizeUi(auth, [{ allow: ["*"] }])`: any signed-in
+    user gets the shell, and the APIs decide.
+  - The typed client is generated from `src/documents.ts`
+    (`generateOpenApi` with a `filter` leaving `/admin/`, `/auth/` and
+    `/api/auth-step-up/` out) through the ui installer's own `gen:client`
+    and `check:client` (`clientScripts()` in `lib/installers/common.ts`),
+    since a mounted router cannot be left out of the documents yet
+    (bunnery/bunnery#1435; with the consoles in it the map was 1.3 MB).
+    The in-repo `generateClient(app, check)` runs whatever the composed
+    app's script says.
+  - `createJobsApi` takes an untyped `BunJobs` (bunnery/bunnery#1434), so
+    `src/jobsConsole.ts` casts the context, with a comment linking it.
+- **The nest base (C9a)**: `templates/base-nest/` and `core/security-nest/`,
+  one role per file (`app.module.ts`, `app.controller.ts`, `app.dto.ts`,
+  `app.interface.ts`, `hello/hello.{controller,service,dto}.ts`,
+  `security/security.{module,controller,dto}.ts`). The marked places keep
+  their names: `imports` above `AppModule`, `install` inside its `imports`
+  array, where a part adds its Nest module. `createApp()` (`src/app.ts`)
+  returns `{ nest, router, fetch, close }`: `router` is what
+  `bun-client generate --export createApp` documents (an object with a
+  router), `fetch` what the tests call, so the scripts are the common
+  base's. `src/main.ts` turns on `enableShutdownHooks()`: Nest ends the
+  process with the SIGTERM it received once its hooks have run, so a nest
+  app exits with status 143, which the matrix and the examples accept for
+  that base only. The matrix and the examples start the file the app's
+  `start` script names. The base's own map is `nest-without-security`'s;
+  each nest set's shipped map equals its common twin's, checked by
+  `__tests__/nestBase.test.ts` and by `examples/create/04-nest/client.ts`
+  from apps generating their own. The templates are checked in place by a
+  project of their own, `templates/nest-check/`.
+- **The packages on the nest base (C9b)**: `templates/modules-nest/<package>/`,
+  chosen by each installer from `selection.base`, with the same settings,
+  routes, tests and maps as the common modules. Jobs: `JobsModule`
+  (`BunJobsModule.forRootAsync` with the same `jobsDriver()`, and
+  `registerQueue` with the job schema and three attempts), `WelcomeQueue`
+  as the queue's type and token (`@QueueToken`), and `JobsService` as the
+  `@Processor`, whose `onModuleInit` calls `count()` so a bad `JOBS_URL`
+  stops the start. Cache: `AppCacheModule` (`BunCacheModule.forRootAsync`,
+  global). SQL: @bunnery/nest has no SQL entry, so `DatabaseModule` (global)
+  provides the app's own `DatabaseService`, opened by a factory and closed
+  in its `onApplicationShutdown`; its test proves the client is closed
+  after `app.close()`. New sets: `nest+jobs`, `nest+cache`, `nest+sql`, and
+  the composed `nest+jobs+cache+sql` beside its twin
+  `common+jobs+cache+sql`.
+- **Auth and encryption on the nest base (C9c)**: `modules-nest/auth/`
+  (`AppAuthModule`: a global `AuthInstanceModule` providing
+  `AppAuthService`, whose `createAuth(db)` takes the same options as the
+  common app's over `DatabaseService`, and `AuthModule.forRootAsync` with
+  `refusals: "problem"` (bunnery/bunnery#1437, the user's decision), so
+  `AuthGuard`'s `401` is `requireSession()`'s Problem Details body; `GET /me`
+  is `MeController`, `@UseGuards(AuthGuard)` and `@CurrentUser()`), its own
+  copy of `src/passwords.ts`, held identical to `modules/auth`'s by
+  `nestBase.test.ts`, and C7's test-setup lines. With security the core is
+  `core/security-auth-nest/` instead of `core/security-nest/` (no
+  `POST /login` stub): `SecurityModule.forRootAsync` with the `login` limit
+  on `profile: "login"`, and `SignInProfilesService`, which registers the
+  sign-in markers hidden on the router in `onModuleInit` (#1431), as the
+  common template does. `modules-nest/encryption/`: `AppEncryptionModule`
+  (`EncryptionModule.forRoot({ keys })`), `@Encrypted()` on
+  `POST /secure/echo`, and the common app's encrypting client. The sign-in
+  limit's test takes the common app's fix (the tests' cheap hash) and no
+  longer raises its timeout. New sets: `nest+sql+auth`,
+  `nest-without-security+sql+auth` and `nest+encryption`, whose maps equal
+  their twins'. Examples `04-nest/auth.ts` (the `401` compared with the
+  common app's, the stored hash at `m=65536,t=2`) and
+  `04-nest/encryption.ts`. `ui` stays in `NOT_YET_ON`.
+- **The ui module on the nest base (C9d).** `NOT_YET_ON` is gone: every
+  module is available on both bases. `modules-nest/ui/` is `src/admin/`
+  (`AdminModule.forRoot(afterSignIn)`, global, whose `AdminService` mounts
+  `installSignIn()`'s pages in `onModuleInit`; `ADMIN_PATHS`, `operatorOf`,
+  the `SignInRedirect` interface) and `src/documents.ts`;
+  `modules-nest/ui-security/` is `src/security-console/`
+  (`SecurityConsoleModule`, `SecurityConsoleService` calling
+  `installSecurityConsole()` in `onModuleInit` and closing the control plane
+  in `onApplicationShutdown`); `modules-nest/ui-jobs/` is
+  `src/jobs-console/` (`JobsConsoleModule` importing
+  `BunJobsApiModule.forRootAsync` with the `operatorOf` authorize, and
+  `JobsConsoleService` calling `installJobsConsole()` with the API it
+  injects), plus its own `src/jobs/jobs.module.ts`, the jobs module's with
+  `publishEvents: true` (a test holds the two to those two lines). The
+  consoles' routers are mounted on the BunRouter below Nest's pipeline, so
+  @bunnery/nest's SecurityModule gives them its early and response stages
+  and not its route stage (sent to the bugs agent for triage). No cast: the
+  jobs API comes through `BunJobsApiModule`. New sets `nest+sql+auth+ui`,
+  `nest+jobs+sql+auth+ui` and `nest-without-security+jobs+sql+auth+ui`,
+  whose maps equal their twins'. Example `04-nest/ui.ts` walks both apps
+  (signed out, signed in, an owner after a restart) and compares every
+  answer.

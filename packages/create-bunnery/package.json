@@ -1,0 +1,55 @@
+{
+  "name": "create-bunnery",
+  "type": "module",
+  "version": "4.3.0",
+  "private": false,
+  "description": "bun create bunnery: makes a new Bun app with bunnery wired in. The command of @bunnery/create, under the name bun create looks for",
+  "author": "okafor obinna <kingsloob1@gmail.com>",
+  "license": "MIT",
+  "homepage": "https://bunnery.kingsleyweb.net/start/new-app/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bunnery/bunnery.git",
+    "directory": "packages/create-bunnery"
+  },
+  "bugs": {
+    "url": "https://github.com/bunnery/bunnery/issues"
+  },
+  "keywords": [
+    "bun",
+    "bun-create",
+    "create",
+    "scaffold",
+    "starter",
+    "bunnery"
+  ],
+  "bin": {
+    "create-bunnery": "./lib/cli.ts"
+  },
+  "sideEffects": false,
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "files": [
+    "lib"
+  ],
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "scripts": {
+    "test": "bun test --check ./__tests__",
+    "test:serial": "bun test --check ./__tests__",
+    "check": "bun check",
+    "lint": "bun lint",
+    "format": "bun fmt",
+    "format:check": "bun fmt --check"
+  },
+  "dependencies": {
+    "@bunnery/create": "workspace:^"
+  },
+  "devDependencies": {
+    "@types/bun": "catalog:",
+    "bun-types": "catalog:"
+  }
+}

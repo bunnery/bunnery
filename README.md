@@ -23,7 +23,7 @@ package: [bunnery.kingsleyweb.net](https://bunnery.kingsleyweb.net/).
 
 ## What this repository is
 
-A monorepo of eleven published packages, managed with Bun workspaces, lerna and
+A monorepo of fourteen published packages, managed with Bun workspaces, lerna and
 nx, released together at one version (lerna's fixed mode). Each package ships
 its TypeScript source, which Bun runs as it is (`main` is `lib/index.ts`),
 and declarations built into `dts/` when it is packed. Each has its own tests
@@ -48,11 +48,13 @@ prefer Bun and native APIs over third-party dependencies.
 | [@bunnery/i18n](packages/i18n/README.md) | `@bunnery/i18n` | **Being built for 4.4.0.** Messages in many languages, for a Bun server and a browser alike, with no dependency: `Accept-Language` negotiation, canonical language tags and the writing direction, safe in a browser. |
 | [@bunnery/signatures](packages/signatures/README.md) | `@bunnery/signatures` | **Being built for 4.4.0.** Signed HTTP requests, with no dependency: the RFC 9421 signature base, the `Signature-Input` field, RFC 9530 `Content-Digest` and RFC 7638 JWK thumbprints, safe in a browser. |
 | [@bunnery/ui](packages/ui/README.md) | `@bunnery/ui` | Every browser UI of the repo in one package, one subpath each: `@bunnery/ui/jobs` is the React management UI for @bunnery/jobs' management API, served by a `jobsUi()` router that mounts beside `createJobsApi` (@bunnery/jobs is an optional peer only that subpath needs); `@bunnery/ui/security` is the management UI of @bunnery/security's control plane, served by a `securityUi()` router beside `createSecurityApi` (@bunnery/security an optional peer only it needs); `@bunnery/ui/docs` is a self-hosted viewer for one OpenAPI 3.1 or AsyncAPI 3.0 document, served by a `docsUi()` handler under a strict self-only CSP. |
+| [@bunnery/create](packages/create/README.md) | `@bunnery/create` | **Being built for 4.4.0.** `bun create bunnery`: makes a new Bun app with the bunnery packages wired in, a tested API on @bunnery/common (or NestJS) defended by @bunnery/security, with a typed client generated from its routes, and jobs, a cache, SQL, sign-in, dashboards or encryption by choice. `scaffold()` does the same from a script. |
 
 @bunnery/nest, @bunnery/jobs, @bunnery/cache, @bunnery/security, @bunnery/sql, @bunnery/auth and @bunnery/ui
 depend on @bunnery/common, which depends on @bunnery/contract; @bunnery/jobs, @bunnery/cache and
 @bunnery/security also depend on @bunnery/sql; @bunnery/client depends on @bunnery/contract
-alone, and @bunnery/encryption, @bunnery/i18n and @bunnery/signatures on nothing.
+alone, @bunnery/encryption, @bunnery/i18n and @bunnery/signatures on nothing, and
+@bunnery/create on `@clack/prompts` alone (the apps it makes depend on the others).
 
 ## Examples
 
@@ -217,7 +219,8 @@ bunnery/
 │   ├── auth/              # better-auth on bunnery: lib/, __tests__/
 │   ├── encryption/        # public-key encryption, no dependency: lib/, __tests__/
 │   ├── i18n/              # messages in many languages, no dependency: lib/, __tests__/
-│   └── signatures/        # signed requests and proof of possession, no dependency: lib/, __tests__/
+│   ├── signatures/        # signed requests and proof of possession, no dependency: lib/, __tests__/
+│   └── create/            # bun create bunnery: lib/, templates/, __tests__/
 ├── examples/              # one runnable project per package: common/, nest/, jobs/, ui/, …
 ├── site/                  # the documentation site (its own package)
 ├── benchmarks/            # router benchmarks (its own package)
@@ -228,7 +231,7 @@ bunnery/
 ├── tsconfig.json
 ├── lerna.json
 ├── nx.json
-└── package.json           # Bun workspaces for the eleven packages
+└── package.json           # Bun workspaces for the fourteen packages
 ```
 
 ## Contributing

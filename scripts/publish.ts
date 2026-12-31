@@ -20,7 +20,9 @@
  *    scoped name has `publishConfig.access: "public"`, `files`, a
  *    `sideEffects` that is `false` or a list, a `prepack` that builds its
  *    declarations, a LICENSE, a `consumer-check.json`, and internal
- *    dependencies on `workspace:^`).
+ *    dependencies on `workspace:^`). A command shim (a `bin` and no
+ *    `exports`, `scripts/lib/shim.ts`) has nothing to import, so it needs no
+ *    `prepack` and no `consumer-check.json`.
  * 2. **Checks the preconditions**: a clean tree (`git status --porcelain`),
  *    a tag (`next` for a prerelease, `latest` otherwise; `--tag` overrides,
  *    but never `latest` for a prerelease), and `npm whoami`.
@@ -78,6 +80,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import process from "node:process";
 import { entryBody, githubUrl } from "./changelog";
+import { isCommandShim } from "./lib/shim";
 import { DEPENDENCY_FIELDS, guardTarball } from "./pack-guard";
 
 /** The fields of a workspace member's `package.json` the script reads. */
@@ -96,8 +99,12 @@ export interface Manifest {
    * (CLAUDE.md, "Packaging types").
    */
   sideEffects?: boolean | string[];
-  /** Lifecycle and task scripts; `prepack` is required. */
+  /** Lifecycle and task scripts; `prepack` is required, except of a command shim. */
   scripts?: Record<string, string>;
+  /** The package's commands; with no `exports`, it is a command shim (`scripts/lib/shim.ts`). */
+  bin?: string | Record<string, string>;
+  /** What the package lets others import. */
+  exports?: unknown;
   /** npm's publish settings: `access` and `registry`. */
   publishConfig?: { access?: string; registry?: string };
   /** Runtime dependencies (@bunnery/contract's is `null`). */
@@ -281,7 +288,10 @@ export function memberProblems(
       `${at}: "sideEffects" must be false or the modules with an effect at load ` +
         `(e.g. ["**/*.css"]), verified by a tree-shaking test (CLAUDE.md "Packaging types")`,
     );
-  if (!/build-declarations|build:types/.test(m.scripts?.prepack ?? ""))
+  // A command shim can be run, not imported: no declarations to build and no
+  // spellings to check (scripts/lib/shim.ts).
+  const shim = isCommandShim(m);
+  if (!shim && !/build-declarations|build:types/.test(m.scripts?.prepack ?? ""))
     problems.push(
       `${at}: "scripts.prepack" must build the declarations (bun scripts/build-declarations.ts, ` +
         `copied with tsconfig.build.json from another package; CLAUDE.md "Packaging types")`,
@@ -290,11 +300,11 @@ export function memberProblems(
   if (!readdirSync(dir).some((f) => /^licen[cs]e(?:\.\w+)?$/i.test(f)))
     problems.push(`${at}: no LICENSE file (copy the root's)`);
   const checkConfig = join(dir, "consumer-check.json");
-  if (!existsSync(checkConfig))
+  if (!shim && !existsSync(checkConfig))
     problems.push(
       `${at}: no consumer-check.json (scripts/consumer-check.ts checks every published package)`,
     );
-  else {
+  else if (!shim) {
     const config = readJson<{ entries?: unknown[] }>(checkConfig);
     if (!Array.isArray(config.entries) || config.entries.length === 0)
       problems.push(`${at}: consumer-check.json has no "entries"`);

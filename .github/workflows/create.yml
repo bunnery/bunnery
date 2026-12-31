@@ -1,0 +1,59 @@
+# bun create bunnery on Linux, macOS and Windows: the @bunnery/create package's
+# and the create-bunnery shim's tests, then the scaffold matrix, which makes
+# each app with the real `bun create bunnery` from this checkout's packages
+# and runs the app's own scripts.
+# Standard GitHub-hosted runners only.
+name: create
+
+on:
+  pull_request:
+    paths:
+      - "packages/create/**"
+      - "packages/create-bunnery/**"
+      - "scripts/lib/**"
+      - "scripts/pack-guard.ts"
+      - ".github/workflows/create.yml"
+  push:
+    paths:
+      - "packages/create/**"
+      - "packages/create-bunnery/**"
+      - "scripts/lib/**"
+      - "scripts/pack-guard.ts"
+      - ".github/workflows/create.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: create-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scaffold:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - name: Install
+        run: bun install --frozen-lockfile
+      - name: Package tests
+        working-directory: packages/create
+        run: bun run test
+      - name: Type check
+        working-directory: packages/create
+        run: bun run check
+      - name: The create-bunnery shim's tests
+        working-directory: packages/create-bunnery
+        run: bun run test
+      - name: Scaffold matrix
+        working-directory: packages/create
+        run: bun scripts/matrix.ts --all --dir "${{ runner.temp }}/create-matrix"

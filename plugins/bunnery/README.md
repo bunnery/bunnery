@@ -1,6 +1,6 @@
 # The bunnery skill for coding agents
 
-An agent skill that teaches a coding agent how to build apps with the ten
+An agent skill that teaches a coding agent how to build apps with the fourteen
 `@bunnery/*` packages on Bun: HTTP routes with Express 5 semantics and typed
 validation, NestJS on Bun, background jobs, caching, request defence,
 better-auth sign-in, typed clients and the browser UIs.

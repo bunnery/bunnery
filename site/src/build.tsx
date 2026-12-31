@@ -151,8 +151,14 @@ async function readPages(
       "/",
     );
     const section = sections.find(({ slug }) => url.startsWith(`/${slug}/`));
-    // The home page and the site's own pages (`/start/`, `/words/`) sit at the top.
-    if (!section && !/^\/(?:[a-z-]+\/)?$/.test(url))
+    // The home page and the site's own pages (`/start/`, `/words/`) sit at the
+    // top, and a site page may have pages one level under it (`/start/new-app/`).
+    const parts = url.split("/").filter(Boolean);
+    const underSitePage =
+      parts.length === 2 &&
+      /^[a-z-]+$/.test(parts[1] ?? "") &&
+      names.includes(`${parts[0]}.mdx`);
+    if (!section && !/^\/(?:[a-z-]+\/)?$/.test(url) && !underSitePage)
       throw new Error(`${name}: no section in src/sections.ts has it`);
     let rendered = cache.get(raw);
     if (!rendered) {

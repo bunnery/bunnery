@@ -71,6 +71,10 @@ export const PROJECTS = [
   "packages/i18n/tsconfig.json",
   "packages/i18n/__tests__/dom/tsconfig.json",
   "packages/signatures/tsconfig.json",
+  "packages/create/tsconfig.json",
+  "packages/create/templates/tsconfig.json",
+  "packages/create/templates/nest-check/tsconfig.json",
+  "packages/create-bunnery/tsconfig.json",
   "benchmarks/tsconfig.json",
   // bunavel's benchmark target: standard decorators, so a project of its own.
   "benchmarks/bunavel/tsconfig.json",
@@ -94,6 +98,7 @@ export const PROJECTS = [
   "examples/i18n/tsconfig.json",
   "examples/signatures/tsconfig.json",
   "examples/sql/tsconfig.json",
+  "examples/create/tsconfig.json",
   // The files the documentation site's guides show (docs/plans/docs-site/ §6).
   "examples/docs/tsconfig.json",
   "examples/docs/browser/tsconfig.json",

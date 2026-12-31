@@ -66,6 +66,7 @@ import { basename, dirname, join, relative, resolve } from "node:path";
 import process from "node:process";
 import { parseArgs } from "node:util";
 import { discoverExamples, EXAMPLE_TIMINGS } from "./examples-runner";
+import { isCommandShim } from "./lib/shim";
 import type { ConsumerResult } from "./nest-matrix";
 import {
   parseBunTest,
@@ -288,6 +289,19 @@ function packageNames(root: string): string[] {
   return [...new Bun.Glob("packages/*/package.json").scanSync({ cwd: root })]
     .map((path) => basename(dirname(path)))
     .sort();
+}
+
+/**
+ * True when `packages/<name>` is a command shim (a `bin` and no `exports`,
+ * `scripts/lib/shim.ts`): it has a suite but nothing to import, so no
+ * consumer check.
+ */
+function isShimPackage(root: string, name: string): boolean {
+  return isCommandShim(
+    JSON.parse(
+      readFileSync(join(root, "packages", name, "package.json"), "utf8"),
+    ) as Record<string, never>,
+  );
 }
 
 /** Every directory whose `package.json` has a `lint` script, relative to the repository. */
@@ -571,7 +585,8 @@ export function gateChecks(root: string, matrixBase: string): Check[] {
     });
   const packingUi = packageNames(root).filter((name) => packsUi(root, name));
   for (const name of packageNames(root))
-    if (!packingUi.includes(name)) consumerCheck(name, false);
+    if (!packingUi.includes(name) && !isShimPackage(root, name))
+      consumerCheck(name, false);
 
   heavy({
     name: "test-jobs",

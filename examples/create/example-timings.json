@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "files": {
+    "04-nest/client.ts": 19378,
+    "04-nest/ui.ts": 4703,
+    "04-nest/auth.ts": 4406,
+    "03-modules/auth.ts": 3879,
+    "03-modules/ui.ts": 2158,
+    "03-modules/jobs.ts": 1602,
+    "04-nest/modules.ts": 1327,
+    "02-cli/options.ts": 882,
+    "04-nest/base.ts": 720,
+    "03-modules/sql.ts": 712,
+    "04-nest/encryption.ts": 689,
+    "03-modules/encryption.ts": 585,
+    "03-modules/cache.ts": 436,
+    "01-scaffold/scaffold.ts": 67
+  }
+}
