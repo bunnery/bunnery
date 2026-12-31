@@ -7,6 +7,34 @@ description: Routes, NestJS, background jobs, caching, sign-in, security, SQL, e
 
 bunnery is fourteen packages for building servers with [Bun](https://bun.com/docs/installation): routes the Express way, NestJS, background jobs, caching, sign-in, security, encryption, database tables, translations, signed requests, a typed client and dashboards. Your editor knows what every request holds, from the path and the schemas you already wrote.
 
+```sh title="Terminal" from="site/content/start/new-app.mdx"
+bun create bunnery my-app --yes --no-git
+```
+
+```text title="You should see" from="site/content/start/new-app.mdx"
+Made my-app in my-app: common, security included.
+Installing the dependencies…
+  Installed the dependencies.
+Generating the typed client…
+  Generated the typed client's map.
+
+Next:
+  cd my-app
+  bun run dev
+  bun test
+```
+
+One command makes a small API, defended by @bunnery/security from its first request, with a typed client generated from its routes. [Start a new Bun app with bun create bunnery](/start/new-app/) goes through what it made.
+
+## See it in code
+
+Each package does its job in a few lines of your own code. Every file here is whole, and checked against the packages it imports.
+
+<Tabs>
+<Tab title="Routes">
+
+Routes the Express way, typed from the path and the schema you already wrote. Point at `req.params` or `req.body` in the code to see the type your editor shows.
+
 ```ts title="server.ts" from="examples/docs/home/hero/server.ts" twoslash
 import { BunHttpAdapter, validate } from "@bunnery/common";
 import { z } from "zod";
@@ -29,7 +57,130 @@ app.post("/lists/:list/todos", checkTodo, (req, res) => {
 await app.listen(3000);
 ```
 
-Point at `req.params` or `req.body` in the code to see the type your editor shows.
+[Build a REST API in Bun the Express way](/common/quick-start/)
+
+</Tab>
+<Tab title="Jobs">
+
+A worker takes jobs off a queue and runs them in the background. Here the jobs wait in files; there are memory, Redis and SQL drivers too.
+
+```ts title="worker.ts" from="examples/docs/jobs/quick-start/worker.ts"
+import { BunQueueWorker } from "@bunnery/jobs";
+
+const worker = new BunQueueWorker<{ to: string }, string>(
+  "emails",
+  async (job) => {
+    console.log(`Sending a welcome email to ${job.data.to}`);
+    await Bun.sleep(500); // pretend to talk to a mail server
+    return "sent";
+  },
+  {
+    namespace: "my-app",
+    driver: { type: "file", root: "./jobs-data" },
+  },
+);
+
+worker.on("completed", (job, result) => {
+  console.log(`The ${job.name} job finished: ${result}`);
+});
+
+console.log("Waiting for jobs. Press Ctrl+C to stop.");
+await worker.run();
+```
+
+[Run background jobs in Bun](/jobs/quick-start/)
+
+</Tab>
+<Tab title="Security">
+
+Three tries a minute at `POST /login`, then `429 Too Many Requests`. The decision is made on your own server, before your code runs.
+
+```ts title="server.ts" from="examples/docs/security/quick-start/server.ts"
+import { createSecurity } from "@bunnery/security";
+import { withSecurity } from "@bunnery/security/serve";
+
+const security = createSecurity({
+  policy: {
+    internal: false,
+    limits: [
+      {
+        id: "login",
+        limit: 3,
+        window: "1m",
+        routes: ["POST /login"],
+      },
+    ],
+  },
+});
+
+const server = Bun.serve({
+  port: 3000,
+  fetch: withSecurity(security, () => new Response("Welcome!\n")),
+});
+
+console.log(`Listening on ${server.url}`);
+```
+
+[Limit login attempts in Bun](/security/quick-start/)
+
+</Tab>
+<Tab title="Typed client">
+
+A client typed from your API's own routes, so a wrong path, parameter or body is a type error before anything runs. `bun-client generate` writes the map it reads.
+
+```ts title="client.ts" from="examples/docs/client/quick-start/client.ts"
+import { createClient } from "@bunnery/client";
+import { manifest } from "./api.gen";
+import type { Routes } from "./api.gen";
+
+const api = createClient<Routes>({
+  baseUrl: "http://localhost:3000",
+  manifest,
+});
+
+const found = await api.get("/todos/:id", { params: { id: 1 } });
+if (found.ok) console.log("Found:", found.data.title);
+
+const missing = await api.get("/todos/:id", { params: { id: 99 } });
+if (missing.status === 404) console.log("404:", missing.error.error);
+
+const added = await api.post("/todos", {
+  body: { title: "Write a client" },
+});
+if (added.ok) console.log("Added:", added.data.id, added.data.title);
+```
+
+[Call your Bun API with a typed client](/client/quick-start/)
+
+</Tab>
+<Tab title="NestJS">
+
+Your NestJS app on Bun's server: the adapter is the one change to `main.ts`, and your controllers stay as they are.
+
+```ts title="main.ts" from="examples/docs/nest/quick-start/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+[Build a NestJS API on Bun in five minutes](/nest/quick-start/)
+
+</Tab>
+</Tabs>
+
+## Start in three steps
+
+1. **Install Bun.** [Bun's installation guide](https://bun.com/docs/installation) has the command for your system. `bun create bunnery` needs Bun 1.5.0 or later.
+2. **Make an app.** `bun create bunnery my-app` asks what to put in it, then installs it. [Start a new app](/start/new-app/) shows each file it makes.
+3. **Follow a first guide.** [Build a REST API in Bun the Express way](/common/quick-start/) starts from an empty folder, and [Which bunnery package do I need?](/start/) points you to the rest.
 
 ## Typed from the path to the client
 

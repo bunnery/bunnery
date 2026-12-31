@@ -45,17 +45,26 @@ const ratio = (one: string, two: string) => {
 
 /** Text on a ground, and the ratio it needs: 4.5 for text, 3 for a rule or a large numeral. */
 const PAIRS: [text: string, ground: string, needs: number][] = [
-  ["--ink", "--paper", 4.5],
-  ["--muted", "--paper", 4.5],
-  ["--ink", "--soft", 4.5],
-  ["--muted", "--soft", 4.5],
+  ...["--paper", "--surface", "--tint"].flatMap(
+    (ground) =>
+      [
+        ["--ink", ground, 4.5],
+        ["--soft", ground, 4.5],
+        ["--link", ground, 4.5],
+      ] as [string, string, number][],
+  ),
   ["--ink", "--note", 4.5],
-  ["--band-ink", "--band", 4.5],
-  ["--button-ink", "--button", 4.5],
-  ["--button-ink", "--button-hover", 4.5],
+  ["--on-indigo", "--indigo", 4.5],
+  ["--on-indigo-soft", "--indigo", 4.5],
+  ["--signal", "--indigo", 4.5],
+  ["--on-indigo", "--indigo-deep", 4.5],
+  ["--on-indigo-soft", "--indigo-deep", 4.5],
+  ["--indigo-deep", "--signal", 4.5],
+  ["--indigo-deep", "--signal-hover", 4.5],
   ["--code-ink", "--code-bg", 4.5],
   ["--code-dim", "--code-bg", 4.5],
-  ["--citron", "--code-bg", 4.5],
+  ["--signal", "--code-bg", 4.5],
+  ["--code-pass", "--code-bg", 4.5],
   ...[
     "keyword",
     "string",
@@ -69,7 +78,8 @@ const PAIRS: [text: string, ground: string, needs: number][] = [
     (kind) =>
       [`--code-token-${kind}`, "--code-bg", 4.5] as [string, string, number],
   ),
-  ["--mark", "--paper", 3],
+  ["--accent", "--paper", 3],
+  ["--focus", "--paper", 3],
   ["--line", "--paper", 1.15],
 ];
 
@@ -95,13 +105,14 @@ describe("colours", () => {
 
   test("a faint colour is caught, in the theme it is faint in", () => {
     const planted = sheet.replace(
-      /--muted: light-dark\([^)]*\)/,
-      "--muted: light-dark(#55566f, #3a3970)",
+      /--soft: light-dark\([^)]*\)/,
+      "--soft: light-dark(#4d5378, #3a3970)",
     );
     expect(planted).not.toBe(sheet);
     expect(faint(planted)).toEqual([
-      expect.stringMatching(/^--muted on --paper, dark: /),
-      expect.stringMatching(/^--muted on --soft, dark: /),
+      expect.stringMatching(/^--soft on --paper, dark: /),
+      expect.stringMatching(/^--soft on --surface, dark: /),
+      expect.stringMatching(/^--soft on --tint, dark: /),
     ]);
   });
 

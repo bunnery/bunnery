@@ -220,19 +220,34 @@ const Icon = ({ name }: { name: keyof typeof icons }) => (
   </svg>
 );
 
-/** The site's mark: a prompt waiting for a command. */
+/** The bowl of the mark's "b": kingsleyweb.org's bracket, bent round. */
+export const BOWL = "M23 26H34a10 10 0 0 1 0 20H23";
+
+/** The site's mark, as `public/favicon.svg` draws it: a lowercase b on an indigo tile. */
 const Mark = () => (
   <svg
-    viewBox="0 0 48 48"
+    viewBox="0 0 64 64"
     aria-hidden="true"
     className="mark"
   >
     <rect
-      width="48"
-      height="48"
-      rx="13"
+      className="mark-tile"
+      width="64"
+      height="64"
+      rx="16"
     />
-    <path d="m13 15 9 9-9 9M25 33h10" />
+    <path
+      className="mark-bowl"
+      d={BOWL}
+    />
+    <rect
+      className="mark-stem"
+      x="15"
+      y="14"
+      width="8"
+      height="36"
+      rx="2"
+    />
   </svg>
 );
 
@@ -347,27 +362,40 @@ function Head({
         />
       )}
       <meta
+        name="color-scheme"
+        content="light dark"
+      />
+      <meta
         name="theme-color"
-        content="#ffffff"
+        content="#f6f7fc"
         media="(prefers-color-scheme: light)"
       />
       <meta
         name="theme-color"
-        content="#14133b"
+        content="#0d1030"
         media="(prefers-color-scheme: dark)"
       />
       <link
         rel="icon"
-        href="/icon.svg"
+        href="/favicon.ico"
+        sizes="32x32"
+      />
+      <link
+        rel="icon"
+        href="/favicon.svg"
         type="image/svg+xml"
       />
       <link
         rel="apple-touch-icon"
-        href="/icon.png"
+        href="/apple-touch-icon.png"
+      />
+      <link
+        rel="manifest"
+        href="/site.webmanifest"
       />
       <link
         rel="preload"
-        href="/fonts/atkinson.woff2"
+        href="/fonts/bricolage-grotesque-latin.woff2"
         as="font"
         type="font/woff2"
         crossOrigin=""
@@ -396,15 +424,34 @@ function Head({
   );
 }
 
+/**
+ * What the header's search can find, one example at a time: each finds its
+ * guide in the site's own search (`__tests__/browser.test.ts` checks). The
+ * first is the placeholder without script, or with less motion asked for.
+ */
+export const SEARCH_HINTS = [
+  "Limit login attempts",
+  "Retry a failed job with backoff",
+  "Call your API with a typed client",
+  "Build a NestJS API on Bun",
+  "Ban an IP after failed logins",
+  "Schedule a job every night",
+  "Encrypt whole requests",
+  "Validate a body with zod",
+];
+
 /** The search field. It works as a plain form; its script loads when it gets the focus. */
 const Find = ({
   build,
   id,
   label,
+  hints,
 }: {
   build: Build;
   id: string;
   label: string;
+  /** Examples for the placeholder to show in turn; without them it stays as written. */
+  hints?: readonly string[];
 }) => (
   <form
     className="find"
@@ -416,7 +463,8 @@ const Find = ({
       id={id}
       name="q"
       type="search"
-      placeholder="limit login attempts"
+      placeholder={hints ? `${hints[0]}…` : "limit login attempts"}
+      data-hints={hints?.map((hint) => `${hint}…`).join("|")}
       autoComplete="off"
       enterKeyHint="search"
       maxLength={100}
@@ -460,6 +508,7 @@ const Header = ({ build }: { build: Build }) => (
       build={build}
       id="find"
       label="Search"
+      hints={SEARCH_HINTS}
     />
     <a
       className="tool find-link"
@@ -725,7 +774,7 @@ const Footer = ({ page, build }: { page?: Page; build: Build }) => (
 /** The home page's answers: every package, grouped by the kind of work it does. */
 const Jobs = ({ build }: { build: Build }) => (
   <section
-    className="jobs"
+    className="jobs reveal"
     aria-labelledby="jobs"
   >
     <h2 id="jobs">Pick a job</h2>
@@ -745,7 +794,10 @@ const Jobs = ({ build }: { build: Build }) => (
             {sections
               .filter((section) => section.area === area.id)
               .map((section) => (
-                <li key={section.slug}>
+                <li
+                  key={section.slug}
+                  className="card"
+                >
                   <a href={placeOf(section, build)}>
                     <strong>{section.job}</strong>
                     <span>
@@ -895,13 +947,20 @@ export const PageTools = ({ page }: { page: Page }) =>
 
 const FIRST_GUIDE = "/common/quick-start/";
 
+/** The id of the home page's part that shows each package's code, in tabs: the packages follow it. */
+export const SHOWCASE_ID = "see-it-in-code";
+
+/** The id of the home page's part that is the way in, three steps in order. */
+export const PATH_ID = "start-in-three-steps";
+
 /** One part of the home page's text, from its `h2` to the next: the heading beside the words. */
 const Part = ({ html }: { html: string }) => {
   const close = html.indexOf("</h2>") + "</h2>".length;
   const id = /<h2 id="([^"]+)"/.exec(html)?.[1];
+  const kind = id === SHOWCASE_ID ? " showcase" : id === PATH_ID ? " path" : "";
   return (
     <section
-      className="part"
+      className={`part reveal${kind}`}
       aria-labelledby={id}
     >
       <div
@@ -915,6 +974,23 @@ const Part = ({ html }: { html: string }) => {
     </section>
   );
 };
+
+/**
+ * The hero's drawing: the mark's bowl, large and faint, drawn in as the page
+ * opens, as kingsleyweb.org's hero carries its bracket.
+ */
+const HeroArt = () => (
+  <svg
+    className="hero-art"
+    viewBox="0 0 64 64"
+    aria-hidden="true"
+  >
+    <path
+      d={BOWL}
+      pathLength={1}
+    />
+  </svg>
+);
 
 export const Home = ({
   page,
@@ -930,6 +1006,10 @@ export const Home = ({
   const cut = page.html.indexOf("<h2");
   const [lede, ...example] = page.html.slice(0, cut).split(/(?=<figure)/);
   const parts = page.html.slice(cut).split(/(?=<h2 )/);
+  // The packages follow the code that shows them, or the hero on a page without it.
+  const showcase = parts.findIndex((part) =>
+    part.startsWith(`<h2 id="${SHOWCASE_ID}"`),
+  );
   if (
     speed &&
     !parts.some((part) => part.includes(`id="${PERFORMANCE_AFTER}"`))
@@ -943,6 +1023,7 @@ export const Home = ({
       className="home"
     >
       <section className="hero">
+        <HeroArt />
         <h1>{page.heading}</h1>
         <div className="hero-lede">
           <div dangerouslySetInnerHTML={{ __html: lede }} />
@@ -967,10 +1048,11 @@ export const Home = ({
           dangerouslySetInnerHTML={{ __html: example.join("") }}
         />
       </section>
-      <Jobs build={build} />
-      {parts.map((html) => (
+      {showcase === -1 && <Jobs build={build} />}
+      {parts.map((html, index) => (
         <Fragment key={html.slice(0, 80)}>
           <Part html={html} />
+          {index === showcase && <Jobs build={build} />}
           {speed && html.includes(`id="${PERFORMANCE_AFTER}"`) && (
             <Performance results={speed} />
           )}
@@ -1236,6 +1318,7 @@ const Missing = () => (
     className="home"
   >
     <section className="hero missing">
+      <HeroArt />
       <h1>There is no page here</h1>
       <div className="hero-lede">
         <p>

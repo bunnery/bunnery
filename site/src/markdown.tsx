@@ -159,7 +159,7 @@ function rendering(
       const draw = (maxWidth?: number) =>
         drawDiagram(source, {
           idPrefix: `drawing-${drawings++}-`,
-          fontFamily: "Atkinson",
+          fontFamily: "Bricolage Grotesque Variable",
           maxWidth,
         }).svg;
       return element("Diagram", { wide: draw(), narrow: draw(330) });
