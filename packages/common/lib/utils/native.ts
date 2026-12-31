@@ -7,6 +7,8 @@
  * until-promise) with lean implementations backed by the standard library
  * and Bun primitives.
  */
+import type { JsonPrimitive, JsonValue } from "@bunnery/contract/lib/json";
+import { readError } from "@bunnery/contract/lib/readError";
 import { Buffer, kMaxLength } from "node:buffer";
 import { loadCrypto, loadZlib } from "./lazyDeps";
 
@@ -17,22 +19,128 @@ import { loadCrypto, loadZlib } from "./lazyDeps";
 /** `true` when `T` is `any` — the one type every conditional must special-case. */
 type IsAny<T> = 0 extends 1 & T ? true : false;
 
+/**
+ * Any function: every function is assignable to it, since a `void` result
+ * accepts any result. Call it only after narrowing to a known signature.
+ */
+type AnyFunction = (...args: never[]) => void;
+
+/**
+ * `true` for `object` (or `{}`) itself: an object type that names no member,
+ * so a guard has nothing narrower to keep. A type whose members are all
+ * optional is not one, although `object` is assignable to it.
+ */
+type IsBareObject<T> = object extends T
+  ? [keyof T] extends [never]
+    ? true
+    : false
+  : false;
+
+/**
+ * What {@link isFunction} narrows a `T` to: its function members, or, for an
+ * input typed `unknown` or `object`, that input as {@link AnyFunction}.
+ */
+type FunctionMembers<T> = unknown extends T
+  ? T & AnyFunction
+  : FunctionMember<T>;
+
+/** One member of {@link FunctionMembers}' union (distributes over `T`). */
+type FunctionMember<T> = T extends AnyFunction
+  ? T
+  : T extends object
+    ? IsBareObject<T> extends true
+      ? T & AnyFunction
+      : never
+    : never;
+
+/**
+ * What {@link isMap} narrows a `T` to: its `Map` members, or, for an input
+ * typed `unknown` or `object`, that input as a `Map` of keys and values not
+ * yet known.
+ */
+type MapMembers<T> = unknown extends T
+  ? T & Map<unknown, unknown>
+  : MapMember<T>;
+
+/** One member of {@link MapMembers}' union (distributes over `T`). */
+type MapMember<T> =
+  T extends ReadonlyMap<infer _K, infer _V>
+    ? T
+    : T extends object
+      ? IsBareObject<T> extends true
+        ? T & Map<unknown, unknown>
+        : never
+      : never;
+
+/**
+ * What {@link isArray} narrows a `T` to: its array members (readonly ones
+ * included), or, for an input typed `unknown`, that input as an array of
+ * values not yet known.
+ */
+type ArrayMembers<T> = unknown extends T ? T & unknown[] : ArrayMember<T>;
+
+/** One member of {@link ArrayMembers}' union (distributes over `T`). */
+type ArrayMember<T> = T extends readonly unknown[]
+  ? T
+  : T extends object
+    ? IsBareObject<T> extends true
+      ? T & unknown[]
+      : never
+    : never;
+
+/**
+ * What {@link isAsyncIterable} narrows a `T` to: its async-iterable members,
+ * or, for an input typed `unknown` or `object`, that input as an async
+ * iterable of values not yet known.
+ */
+type AsyncIterableMembers<T> = unknown extends T
+  ? T & AsyncIterable<unknown>
+  : AsyncIterableMember<T>;
+
+/** One member of {@link AsyncIterableMembers}' union (distributes over `T`). */
+type AsyncIterableMember<T> =
+  T extends AsyncIterable<infer _E>
+    ? T
+    : T extends object
+      ? IsBareObject<T> extends true
+        ? T & AsyncIterable<unknown>
+        : never
+      : never;
+
+/**
+ * What {@link isAsyncGeneratorFunction} narrows a `T` to: its members that
+ * return an async generator, or, for an input typed `unknown`, `object` or a
+ * bare function type, that input as such a function yielding values not yet
+ * known.
+ */
+type AsyncGeneratorFunctionMembers<T> = unknown extends T
+  ? T & (() => AsyncGenerator<unknown>)
+  : AsyncGeneratorFunctionMember<T>;
+
+/** One member of {@link AsyncGeneratorFunctionMembers}' union (distributes over `T`). */
+type AsyncGeneratorFunctionMember<T> = T extends () => AsyncGenerator<infer _E>
+  ? T
+  : T extends object
+    ? IsBareObject<T> extends true
+      ? T & (() => AsyncGenerator<unknown>)
+      : AnyFunction extends T
+        ? T & (() => AsyncGenerator<unknown>)
+        : never
+    : never;
+
 /** Flattens an intersection into one object type, for readable hovers. */
 type Simplify<T> = { [K in keyof T]: T[K] } & {};
 
-/** A value `JSON.parse` can produce: what survives a JSON round trip. */
-export type JsonPrimitive = string | number | boolean | null;
-
-/** Any JSON document — a primitive, an array of them, or an object of them. */
-export type JsonValue =
-  JsonPrimitive | JsonValue[] | { [key: string]: JsonValue };
+// The JSON types live in @bunnery/contract, the browser-safe core every
+// package can name; @bunnery/common re-exports them unchanged.
+export type { JsonPrimitive, JsonValue } from "@bunnery/contract/lib/json";
 
 /**
  * What `JSON.stringify` refuses to write: it drops such a property from an
  * object, writes `null` for it in an array, and yields `undefined` for it at
  * the top level.
  */
-type JsonUnrepresentable = undefined | symbol | ((...args: never[]) => unknown);
+type JsonUnrepresentable = undefined | symbol | AnyFunction;
 
 /** What JSON makes of a `Map` or a `Set`: an object with no properties. */
 type EmptyJsonObject = Record<string, never>;
@@ -133,7 +241,18 @@ export type Jsonify<T> =
  * union to the members assignable to `X`.
  * ------------------------------------------------------------------ */
 
-export const isArray = Array.isArray;
+/** Whether `value` is an array, as `Array.isArray` answers; narrows a union to its array members. */
+export function isArray<T>(value: T): value is ArrayMembers<T> {
+  return Array.isArray(value);
+}
+
+/**
+ * `Array.isArray` for a union that holds a `readonly` array: narrows to that
+ * member, where `Array.isArray`'s `any[]` predicate does not.
+ */
+function isReadonlyArray<T, O>(value: readonly T[] | O): value is readonly T[] {
+  return Array.isArray(value);
+}
 
 export function isString(value: unknown): value is string {
   return typeof value === "string";
@@ -147,7 +266,7 @@ export function isBoolean(value: unknown): value is boolean {
   return typeof value === "boolean";
 }
 
-export function isFunction(value: unknown): value is (...args: any[]) => any {
+export function isFunction<T>(value: T): value is FunctionMembers<T> {
   return typeof value === "function";
 }
 
@@ -181,7 +300,7 @@ export function isBuffer(value: unknown): value is Buffer {
   return Buffer.isBuffer(value);
 }
 
-export function isMap(value: unknown): value is Map<unknown, unknown> {
+export function isMap<T>(value: T): value is MapMembers<T> {
   return value instanceof Map;
 }
 
@@ -217,12 +336,11 @@ export function isBinaryBody(
 }
 
 /** True for an object implementing `Symbol.asyncIterator` (streamable body). */
-export function isAsyncIterable(
-  value: unknown,
-): value is AsyncIterable<unknown> {
+export function isAsyncIterable<T>(value: T): value is AsyncIterableMembers<T> {
   return (
     isObject(value) &&
-    isFunction((value as AsyncIterable<unknown>)[Symbol.asyncIterator])
+    Symbol.asyncIterator in value &&
+    typeof value[Symbol.asyncIterator] === "function"
   );
 }
 
@@ -230,9 +348,9 @@ export function isAsyncIterable(
  * True for an `async function*` declaration itself (not a running generator).
  * Bun's `Response` accepts one directly and pulls the body from it lazily.
  */
-export function isAsyncGeneratorFunction(
-  value: unknown,
-): value is () => AsyncGenerator<unknown> {
+export function isAsyncGeneratorFunction<T>(
+  value: T,
+): value is AsyncGeneratorFunctionMembers<T> {
   return (
     isFunction(value) && value.constructor?.name === "AsyncGeneratorFunction"
   );
@@ -246,7 +364,7 @@ export function isAsyncGeneratorFunction(
  * Returns true when `value` represents a finite number, accepting numeric
  * strings (but not whitespace-only or empty strings).
  */
-export function isNumeric(value: unknown): boolean {
+export function isNumeric<T>(value: T): boolean {
   if (typeof value === "number") {
     return Number.isFinite(value);
   }
@@ -309,7 +427,7 @@ export function parseByteSize(value: number | string): number | undefined {
  * may carry more keys than its type declares. Accepts anything, as
  * `Object.keys` does (a string yields its indexes).
  */
-export const keys = (value: unknown): string[] =>
+export const keys = <T>(value: T): string[] =>
   value == null ? [] : Object.keys(value);
 
 /** The string keys of an object type; `string` when it declares none. */
@@ -360,8 +478,12 @@ export type ValuesOf<C> = C extends null | undefined
           : unknown;
 
 /** The own enumerable property values of `value`, `[]` for `null`/`undefined`. */
-export const values = <C>(value: C): ValuesOf<C>[] =>
-  value == null ? [] : (Object.values(value) as ValuesOf<C>[]);
+export function values<C>(value: C): ValuesOf<C>[];
+export function values<V>(
+  value: { readonly [key: string]: V } | ArrayLike<V> | null | undefined,
+): V[] {
+  return value == null ? [] : Object.values(value);
+}
 
 export const first = <T>(
   value: ArrayLike<T> | null | undefined,
@@ -384,8 +506,26 @@ export function flattenDeep<A extends readonly unknown[]>(
   value: A,
 ): DeepFlatten<A>[];
 export function flattenDeep<T>(value: readonly NestedArray<T>[]): T[];
-export function flattenDeep(value: readonly unknown[]): unknown[] {
-  return value.flat(Infinity as 1);
+export function flattenDeep<T>(value: readonly NestedArray<T>[]): T[] {
+  const out: T[] = [];
+  flattenInto(value, out);
+  return out;
+}
+
+/** Pushes every leaf of `value` onto `out`, depth first, as `flat(Infinity)` orders them. */
+function flattenInto<T>(value: readonly NestedArray<T>[], out: T[]): void {
+  // `forEach` skips an array's holes, as `flat()` does.
+  value.forEach((item) => {
+    if (isNestedArray(item)) flattenInto(item, out);
+    else out.push(item);
+  });
+}
+
+/** True when a {@link NestedArray} member is an array rather than a leaf. */
+function isNestedArray<T>(
+  value: NestedArray<T>,
+): value is readonly NestedArray<T>[] {
+  return Array.isArray(value);
 }
 
 /**
@@ -397,15 +537,15 @@ export function each<C extends object>(
   collection: C | null | undefined,
   fn: (value: EachValue<C>, key: EachKey<C>) => void,
 ): void;
-export function each(
-  collection: object | null | undefined,
-  fn: (value: unknown, key: string | number) => void,
+export function each<V>(
+  collection: { readonly [key: string]: V } | readonly V[] | null | undefined,
+  fn: (value: V, key: string | number) => void,
 ): void {
   if (collection == null) {
     return;
   }
 
-  if (Array.isArray(collection)) {
+  if (isReadonlyArray(collection)) {
     for (let i = 0; i < collection.length; i++) {
       fn(collection[i], i);
     }
@@ -413,7 +553,7 @@ export function each(
   }
 
   for (const key of Object.keys(collection)) {
-    fn((collection as Record<string, unknown>)[key], key);
+    fn(collection[key], key);
   }
 }
 
@@ -444,11 +584,11 @@ export function omit<T extends object, K extends string>(
   obj: T | null | undefined,
   paths: readonly K[],
 ): Partial<OmitResult<T, K>>;
-export function omit(
-  obj: object | null | undefined,
+export function omit<V>(
+  obj: { readonly [key: string]: V } | null | undefined,
   paths: readonly string[],
-): Record<string, unknown> {
-  const result: Record<string, unknown> = {};
+): Record<string, V> {
+  const result: Record<string, V> = {};
   if (obj == null) {
     return result;
   }
@@ -458,7 +598,7 @@ export function omit(
   const exclude = paths.length > 16 ? new Set(paths) : undefined;
   for (const key of Object.keys(obj)) {
     if (exclude ? !exclude.has(key) : !paths.includes(key)) {
-      result[key] = (obj as Record<string, unknown>)[key];
+      result[key] = obj[key];
     }
   }
 
@@ -482,18 +622,18 @@ export function pick<T extends object>(
   obj: T | null | undefined,
   paths: readonly string[],
 ): Partial<T>;
-export function pick(
-  obj: object | null | undefined,
+export function pick<V>(
+  obj: { readonly [key: string]: V } | null | undefined,
   paths: readonly string[],
-): Record<string, unknown> {
-  const result: Record<string, unknown> = {};
+): Record<string, V> {
+  const result: Record<string, V> = {};
   if (obj == null) {
     return result;
   }
 
   for (const key of paths) {
     if (key in obj) {
-      result[key] = (obj as Record<string, unknown>)[key];
+      result[key] = obj[key];
     }
   }
 
@@ -505,9 +645,9 @@ export function pick(
  * was absent) and `false` for anything else, which is why it accepts
  * `unknown`.
  */
-export function unset(obj: unknown, key: string | number): boolean {
+export function unset<T>(obj: T, key: string | number): boolean {
   if (obj != null && typeof obj === "object") {
-    delete (obj as Record<string | number, unknown>)[key];
+    Reflect.deleteProperty(obj, key);
     return true;
   }
   return false;
@@ -615,21 +755,28 @@ export function get<T, const P extends PropertyPath, D>(
   path: P,
   defaultValue: D,
 ): Exclude<PathValue<T, P>, undefined> | D;
+// eslint-disable-next-line no-restricted-syntax -- get<T>(obj, path): the caller states the result type of a path the types cannot follow
 export function get<T>(obj: unknown, path: PropertyPath): T | undefined;
+// eslint-disable-next-line no-restricted-syntax -- get<T>(obj, path): the caller states the result type of a path the types cannot follow
 export function get<T>(obj: unknown, path: PropertyPath, defaultValue: T): T;
 export function get(
+  // eslint-disable-next-line no-restricted-syntax -- get's walk: the value at each step of a path read at run time, whatever its type
   obj: unknown,
   path: PropertyPath,
+  // eslint-disable-next-line no-restricted-syntax -- get's walk: the value at each step of a path read at run time, whatever its type
   defaultValue?: unknown,
+  // eslint-disable-next-line no-restricted-syntax -- get's walk: the value at each step of a path read at run time, whatever its type
 ): unknown {
   const segments = toPath(path);
-  let current: any = obj;
+  let current = obj;
 
   for (const segment of segments) {
     if (current == null) {
       return defaultValue;
     }
-    current = current[segment];
+    // Any value but null and undefined can be read by key, a primitive's
+    // members (`"ab".length`) included.
+    current = Reflect.get(new Object(current), segment);
   }
 
   return current === undefined ? defaultValue : current;
@@ -644,10 +791,10 @@ export function get(
  * object or class instance. A
  * frozen or sealed target is left as it is.
  */
-export function defineHidden(
+export function defineHidden<V>(
   target: object,
   key: PropertyKey,
-  value: unknown,
+  value: V,
 ): void {
   try {
     Object.defineProperty(target, key, {
@@ -663,32 +810,48 @@ export function defineHidden(
 
 /**
  * Writes `value` at `path` in `obj`, creating missing containers, and returns
- * `obj`. `value` is `unknown` because any value may be written, and the path
- * need not exist in `T`.
+ * `obj`. Any value may be written, and the path need not exist in `T`.
  */
-export function set<T extends object>(
+export function set<T extends object, V>(
   obj: T,
   path: PropertyPath,
-  value: unknown,
+  value: V,
 ): T {
   const segments = toPath(path);
   if (segments.length === 0 || obj == null) {
     return obj;
   }
 
-  let current: any = obj;
+  let current: object = obj;
   for (let i = 0; i < segments.length - 1; i++) {
     const segment = segments[i];
-    const next = current[segment];
-    if (next == null || typeof next !== "object") {
+    let next = readContainer(Reflect.get(current, segment));
+    if (next === undefined) {
       const nextSegment = segments[i + 1];
-      current[segment] = typeof nextSegment === "number" ? [] : {};
+      next = typeof nextSegment === "number" ? [] : {};
+      assign(current, segment, next);
     }
-    current = current[segment];
+    current = next;
   }
 
-  current[segments[segments.length - 1]] = value;
+  assign(current, segments[segments.length - 1], value);
   return obj;
+}
+
+/** `value` when it is an object `set` can walk into (not `null`, not a function), else `undefined`. */
+function readContainer(value: unknown): object | undefined {
+  return typeof value === "object" && value !== null ? value : undefined;
+}
+
+/**
+ * `target[key] = value`, throwing as a strict-mode assignment does when the
+ * property is read-only or the target is frozen.
+ */
+function assign<V>(target: object, key: string | number, value: V): void {
+  if (!Reflect.set(target, key, value)) {
+    // The message the assignment it replaces threw under Bun.
+    throw new TypeError("Attempted to assign to readonly property.");
+  }
 }
 
 /**
@@ -697,68 +860,77 @@ export function set<T extends object>(
  */
 export function lastIndexOf(collection: string, value: string): number;
 export function lastIndexOf<T>(collection: readonly T[], value: T): number;
-export function lastIndexOf(
-  collection: string | readonly unknown[],
-  value: unknown,
+export function lastIndexOf<T>(
+  collection: string | readonly T[],
+  value: T,
 ): number {
-  return (collection as readonly unknown[]).lastIndexOf(value);
+  return typeof collection === "string"
+    ? collection.lastIndexOf(String(value))
+    : collection.lastIndexOf(value);
 }
 
 /* ----- deep merge (lodash merge) --------------------------------- */
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
+function isPlainObject(value: unknown): value is object {
   if (value === null || typeof value !== "object") {
     return false;
   }
-  const proto = Object.getPrototypeOf(value);
+  const proto = Reflect.getPrototypeOf(value);
   return proto === Object.prototype || proto === null;
 }
 
-function mergeInto(target: any, source: any): any {
+function mergeInto<T extends object>(
+  target: T,
+  source: object | null | undefined,
+): T {
   if (source == null) {
     return target;
   }
 
   for (const key of Object.keys(source)) {
-    const sourceValue = source[key];
-    const targetValue = target[key];
+    // Any value, untyped: what merge copies, it copies as it is.
+    // eslint-disable-next-line no-restricted-syntax -- merge's walk: each source and target value read as it is, whatever its type
+    const sourceValue: unknown = Reflect.get(source, key);
+    // eslint-disable-next-line no-restricted-syntax -- merge's walk: each source and target value read as it is, whatever its type
+    const targetValue: unknown = Reflect.get(target, key);
 
     if (Array.isArray(sourceValue)) {
-      const base = Array.isArray(targetValue) ? targetValue : [];
-      target[key] = mergeInto(base, sourceValue);
+      const base: object = Array.isArray(targetValue) ? targetValue : [];
+      assign(target, key, mergeInto(base, sourceValue));
     } else if (isPlainObject(sourceValue)) {
       const base = isPlainObject(targetValue) ? targetValue : {};
-      target[key] = mergeInto(base, sourceValue);
+      assign(target, key, mergeInto(base, sourceValue));
     } else if (sourceValue !== undefined) {
-      target[key] = sourceValue;
+      assign(target, key, sourceValue);
     }
   }
 
   return target;
 }
 
-/** Values `merge` assigns by reference instead of merging into: anything that is not a plain object or an array. */
-type MergeOpaque =
-  | Date
-  | RegExp
-  | Map<unknown, unknown>
-  | Set<unknown>
-  | WeakMap<WeakKey, unknown>
-  | WeakSet<WeakKey>
-  | Promise<unknown>
-  | Error
-  | ArrayBufferView
-  | ArrayBufferLike
-  | ((...args: never[]) => unknown);
+/** `true` for a value `merge` assigns by reference instead of merging into: anything that is not a plain object or an array. */
+type IsMergeOpaque<B> = B extends
+  Date | RegExp | Error | ArrayBufferView | ArrayBufferLike | AnyFunction
+  ? true
+  : B extends
+        | ReadonlyMap<infer _K, infer _V>
+        | ReadonlySet<infer _E>
+        | WeakMap<infer _W, infer _X>
+        | WeakSet<infer _Y>
+        | Promise<infer _P>
+    ? true
+    : false;
 
 /** The base a plain-object source merges into: the target value when it is a plain object, else a fresh `{}`. */
 type MergeObjectBase<A> = [A] extends [never]
   ? Record<never, never>
-  : A extends readonly unknown[] | MergeOpaque
+  : A extends readonly unknown[]
     ? Record<never, never>
-    : A extends object
-      ? A
-      : Record<never, never>;
+    : IsMergeOpaque<A> extends true
+      ? Record<never, never>
+      : A extends object
+        ? A
+        : Record<never, never>;
 
 /** The element type of an array type, `never` for anything else. */
 type ArrayElement<A> = A extends readonly (infer E)[] ? E : never;
@@ -787,7 +959,7 @@ type MergeObject<A, B> = A extends unknown
 /** A defined source value merged into a target value. */
 type MergeDefined<A, B> = B extends readonly unknown[]
   ? MergeArray<A, B>
-  : B extends MergeOpaque
+  : IsMergeOpaque<B> extends true
     ? B
     : B extends object
       ? MergeObject<MergeObjectBase<A>, B>
@@ -860,30 +1032,32 @@ export function merge(
 /* ----- ordering (lodash orderBy) --------------------------------- */
 
 /**
- * A stable sort by several keys, each with its own direction. An iteratee may
- * return anything: keys are compared with `<`/`>`, which is defined for every
- * value, so its result is deliberately `unknown`.
+ * A stable sort by several keys, each with its own direction. Each iteratee
+ * returns a key `<` and `>` order: a string, a number, a bigint, a boolean, a
+ * `Date`, or `null`/`undefined`.
  */
 export function orderBy<T>(
   collection: readonly T[],
-  iteratees: readonly ((item: T) => unknown)[],
+  iteratees: readonly ((
+    item: T,
+  ) => string | number | bigint | boolean | Date | null | undefined)[],
   orders: readonly ("asc" | "desc")[],
 ): T[] {
   return [...collection].sort((a, b) => {
     for (let i = 0; i < iteratees.length; i++) {
       const direction = orders[i] === "desc" ? -1 : 1;
-      const aValue = iteratees[i](a) as any;
-      const bValue = iteratees[i](b) as any;
-
-      if (aValue < bValue) {
-        return -1 * direction;
-      }
-      if (aValue > bValue) {
-        return 1 * direction;
+      const order = compareKeys(iteratees[i](a), iteratees[i](b));
+      if (order !== 0) {
+        return order * direction;
       }
     }
     return 0;
   });
+}
+
+/** `-1`, `1` or `0` as `<` and `>` order `a` and `b` (`0` when neither holds). */
+function compareKeys<K>(a: K, b: K): number {
+  return a < b ? -1 : a > b ? 1 : 0;
 }
 
 /* ------------------------------------------------------------------ *
@@ -938,7 +1112,7 @@ export function encodeUrl(url: string): string {
  */
 export function isDateValid(date: Date): boolean;
 export function isDateValid(value: unknown): value is Date;
-export function isDateValid(value: unknown): boolean {
+export function isDateValid<T>(value: T): boolean {
   return value instanceof Date && !Number.isNaN(value.getTime());
 }
 
@@ -964,12 +1138,8 @@ export function etag(
       : Buffer.isBuffer(entity)
         ? entity
         : isAnyArrayBuffer(entity)
-          ? Buffer.from(entity as ArrayBuffer)
-          : Buffer.from(
-              entity.buffer as ArrayBuffer,
-              entity.byteOffset,
-              entity.byteLength,
-            );
+          ? Buffer.from(entity)
+          : Buffer.from(entity.buffer, entity.byteOffset, entity.byteLength);
 
   if (buf.length === 0) {
     return '"0-2jmj7l5rSw0yVb/vlWAYkK/YBwk"';
@@ -1122,7 +1292,9 @@ export function rangeParser(
 
   const type = header.slice(0, index);
   const rangeStrings = header.slice(index + 1).split(",");
-  const ranges: RangesSpecifier = Object.assign([] as Range[], { type });
+  const ranges: RangesSpecifier = Object.assign<Range[], { type: string }>([], {
+    type,
+  });
 
   for (const rangeString of rangeStrings) {
     const dash = rangeString.indexOf("-");
@@ -1181,9 +1353,10 @@ export function combineRanges(ranges: RangesSpecifier): RangesSpecifier {
   ordered.length = lastIndex + 1;
   ordered.sort((a, b) => a.index - b.index);
 
-  const combined: RangesSpecifier = Object.assign([] as Range[], {
-    type: ranges.type,
-  });
+  const combined: RangesSpecifier = Object.assign<Range[], { type: string }>(
+    [],
+    { type: ranges.type },
+  );
   for (const range of ordered) {
     combined.push({ start: range.start, end: range.end });
   }
@@ -1447,25 +1620,63 @@ export function unsignCookie(input: string, secret: string): string | false {
 export function jsonCookies<T extends Record<string, string>>(
   cookies: T,
 ): JsonCookies<T> {
-  const result: Record<string, JsonValue> = cookies;
-  for (const key of Object.keys(result)) {
-    const value = result[key];
+  const result: JsonCookies<T> = cookies;
+  for (const key of Object.keys(cookies)) {
+    const value = cookies[key];
     if (typeof value !== "string" || !value.startsWith("j:")) {
       continue;
     }
 
     let parsed: JsonValue;
     try {
-      parsed = JSON.parse(value.slice(2));
+      parsed = readJsonValue(JSON.parse(value.slice(2)));
     } catch {
       continue;
     }
 
     if (parsed) {
-      result[key] = parsed;
+      Reflect.set(result, key, parsed);
     }
   }
-  return result as JsonCookies<T>;
+  return result;
+}
+
+/**
+ * `JSON.parse`'s result as the {@link JsonValue} it is: every value checked,
+ * and each object rebuilt with its keys defined rather than assigned, as
+ * `JSON.parse` made them (an own `__proto__` key stays a plain key).
+ *
+ * @throws {TypeError} for a value no JSON text produces.
+ */
+function readJsonValue(value: unknown): JsonValue {
+  if (
+    value === null ||
+    typeof value === "string" ||
+    typeof value === "boolean" ||
+    (typeof value === "number" && Number.isFinite(value))
+  ) {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    const items: JsonValue[] = [];
+    for (const item of value) {
+      items.push(readJsonValue(item));
+    }
+    return items;
+  }
+  if (isPlainObject(value)) {
+    const members: { [key: string]: JsonValue } = {};
+    for (const key of Object.keys(value)) {
+      Object.defineProperty(members, key, {
+        value: readJsonValue(Reflect.get(value, key)),
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
+    }
+    return members;
+  }
+  throw new TypeError(`Not a JSON value: ${safeStringify(value)}`);
 }
 
 /** {@link jsonCookies}' result: each cookie is its raw string or, for a `j:` value, the parsed JSON. */
@@ -1522,6 +1733,7 @@ export interface Deferred<T> {
   /** Fulfils `promise` with a value (or adopts another promise's outcome). */
   resolve: (value: T | PromiseLike<T>) => void;
   /** Rejects `promise`. The reason is `unknown`, as any value may be thrown. */
+  // eslint-disable-next-line no-restricted-syntax -- Deferred.reject: any value may be a promise's rejection reason, as Promise's own reject takes
   reject: (reason?: unknown) => void;
 }
 
@@ -1602,7 +1814,7 @@ export interface SleepOptions {
  * `Error` named `"AbortError"` carrying the reason as its `cause`, so a
  * rejection is always an `Error` and a non-`Error` reason is not lost.
  */
-function toAbortError(reason: unknown, message: string): Error {
+function readAbortReason(reason: unknown, message: string): Error {
   if (reason instanceof Error) {
     return reason;
   }
@@ -1623,7 +1835,9 @@ export function sleep(ms: number, options?: SleepOptions): Promise<void> {
   const signal = options?.signal;
 
   if (signal?.aborted) {
-    return Promise.reject(toAbortError(signal.reason, "The wait was aborted"));
+    return Promise.reject(
+      readAbortReason(signal.reason, "The wait was aborted"),
+    );
   }
 
   return new Promise<void>((resolve, reject) => {
@@ -1641,7 +1855,7 @@ export function sleep(ms: number, options?: SleepOptions): Promise<void> {
 
     function onAbort() {
       clearTimeout(timer);
-      reject(toAbortError(signal?.reason, "The wait was aborted"));
+      reject(readAbortReason(signal?.reason, "The wait was aborted"));
     }
 
     signal?.addEventListener("abort", onAbort, { once: true });
@@ -1653,12 +1867,13 @@ export function sleep(ms: number, options?: SleepOptions): Promise<void> {
  * `"AbortError"` or one carrying the `ABORT_ERR` code. Use it to tell "the
  * caller cancelled" apart from a genuine failure.
  */
-export function isAbortError(error: unknown): boolean {
+export function isAbortError<E>(error: E): boolean {
   if (!isObject(error)) {
     return false;
   }
 
-  const { name, code } = error as { name?: unknown; code?: unknown };
+  const name = "name" in error ? error.name : undefined;
+  const code = "code" in error ? error.code : undefined;
   return name === "AbortError" || code === "ABORT_ERR" || code === 20;
 }
 
@@ -1892,10 +2107,17 @@ export interface RetryOptions {
   attempts?: number;
   /** Delay schedule between attempts. Defaults to `{ type: "fixed", delay: 1000 }`. */
   backoff?: BackoffOptions | number;
-  /** Decides whether a given failure is worth another attempt. Defaults to always. */
-  shouldRetry?: (error: unknown, attempt: number) => boolean;
-  /** Called before each wait, with the error that caused it. */
-  onRetry?: (error: unknown, attempt: number, delayMs: number) => void;
+  /**
+   * Decides whether a given failure is worth another attempt. Defaults to
+   * always. A thrown value that is not an `Error` arrives wrapped in one, the
+   * value as its `cause`.
+   */
+  shouldRetry?: (error: Error, attempt: number) => boolean;
+  /**
+   * Called before each wait, with the error that caused it (a thrown
+   * non-`Error` wrapped, as for `shouldRetry`).
+   */
+  onRetry?: (error: Error, attempt: number, delayMs: number) => void;
   /**
    * Aborts between attempts and is forwarded to `fn`. An abort rejects with
    * the same error {@link sleep} does: the signal's `reason` when it is an
@@ -1923,31 +2145,29 @@ export async function retry<T>(
   const attempts = Math.max(1, Math.floor(options?.attempts ?? 3));
   const signal = options?.signal;
 
-  let lastError: unknown;
-
-  for (let attempt = 1; attempt <= attempts; attempt++) {
+  for (let attempt = 1; ; attempt++) {
     if (signal?.aborted) {
-      throw toAbortError(signal.reason, "The retry was aborted");
+      throw readAbortReason(signal.reason, "The retry was aborted");
     }
 
     try {
       return await fn(attempt, signal);
     } catch (error) {
-      lastError = error;
-
-      const isLast = attempt >= attempts;
-      const retryable = options?.shouldRetry?.(error, attempt) ?? true;
-      if (isLast || !retryable) {
-        break;
+      // The last attempt's failure is thrown as it was, not as the hooks saw it.
+      if (attempt >= attempts) {
+        throw error;
+      }
+      const failure = readError(error);
+      const retryable = options?.shouldRetry?.(failure, attempt) ?? true;
+      if (!retryable) {
+        throw error;
       }
 
       const delay = computeBackoff(attempt, options?.backoff);
-      options?.onRetry?.(error, attempt, delay);
+      options?.onRetry?.(failure, attempt, delay);
       await sleep(delay, { signal, unref: options?.unref ?? false });
     }
   }
-
-  throw lastError;
 }
 
 /**
@@ -2676,8 +2896,8 @@ const SERIALIZED_ERROR_KEYS = new Set([
  * enumerable properties beyond the standard ones are kept under `data`, with
  * anything unserialisable omitted.
  */
-export function serializeError(
-  error: unknown,
+export function serializeError<E>(
+  error: E,
   options?: SerializeErrorOptions,
 ): SerializedError {
   const maxDepth = options?.maxDepth ?? 5;
@@ -2690,10 +2910,8 @@ export function serializeError(
     };
   }
 
-  const source = error as Error & {
-    code?: string | number;
-    cause?: unknown;
-  };
+  const source = error;
+  const code = "code" in source ? source.code : undefined;
 
   const serialized: SerializedError = {
     name: source.name || "Error",
@@ -2704,8 +2922,8 @@ export function serializeError(
     serialized.stack = truncateUtf8(source.stack, maxStackBytes);
   }
 
-  if (isString(source.code) || isNumber(source.code)) {
-    serialized.code = source.code;
+  if (isString(code) || isNumber(code)) {
+    serialized.code = code;
   }
 
   if (source.cause !== undefined && maxDepth > 0) {
@@ -2722,8 +2940,7 @@ export function serializeError(
       continue;
     }
 
-    const value = (source as unknown as Record<string, unknown>)[key];
-    const cloned = tryJsonClone(value);
+    const cloned = readJsonClone(Reflect.get(source, key));
     if (cloned !== undefined) {
       data[key] = cloned;
       hasData = true;
@@ -2753,14 +2970,20 @@ export function serializeError(
  */
 export function deserializeError<TData extends object>(
   input: SerializedError<TData>,
-): DeserializedError<TData> {
-  const error = new Error(input.message) as DeserializedError;
+): DeserializedError<TData>;
+export function deserializeError(
+  input: SerializedError<object>,
+): DeserializedError {
+  const base = new Error(input.message);
 
-  error.name = input.name;
+  base.name = input.name;
 
   if (input.stack) {
-    error.stack = input.stack;
+    base.stack = input.stack;
   }
+
+  const restored: Pick<DeserializedError, "code" | "cause"> = {};
+  const error = Object.assign(base, restored);
 
   if (input.code !== undefined) {
     error.code = input.code;
@@ -2770,14 +2993,15 @@ export function deserializeError<TData extends object>(
     error.cause = deserializeError(input.cause);
   }
 
-  if (input.data) {
-    for (const [key, value] of Object.entries(input.data)) {
+  const data = input.data;
+  if (data) {
+    for (const key of Object.keys(data)) {
       if (SERIALIZED_ERROR_KEYS.has(key)) {
         continue;
       }
 
       Object.defineProperty(error, key, {
-        value,
+        value: Reflect.get(data, key),
         enumerable: true,
         writable: true,
         configurable: true,
@@ -2785,7 +3009,7 @@ export function deserializeError<TData extends object>(
     }
   }
 
-  return error as DeserializedError<TData>;
+  return error;
 }
 
 /**
@@ -2813,18 +3037,21 @@ export function jsonClone<T, TResult extends Jsonify<T> | T = Jsonify<T>>(
 ): TResult {
   const json = JSON.stringify(value);
   if (json === undefined) {
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- jsonClone: the clone claims the result type its caller names, which JSON.parse cannot check
     return undefined as TResult;
   }
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- jsonClone: the clone claims the result type its caller names, which JSON.parse cannot check
   return JSON.parse(json) as TResult;
 }
 
 /**
- * {@link jsonClone} that yields `undefined` instead of throwing. The input is
- * any value; the output is what JSON made of it.
+ * What JSON makes of `value`, any value: `undefined` when it has no JSON form
+ * or cannot be serialised (a `BigInt`, a cycle, a throwing `toJSON`).
  */
-function tryJsonClone(value: unknown): JsonValue | undefined {
+function readJsonClone(value: unknown): JsonValue | undefined {
   try {
-    return jsonClone(value) as JsonValue | undefined;
+    const json = JSON.stringify(value);
+    return json === undefined ? undefined : readJsonValue(JSON.parse(json));
   } catch {
     return undefined;
   }
@@ -2855,7 +3082,7 @@ function truncateUtf8(text: string, maxBytes: number): string {
 }
 
 /** `String(value)` that survives a throwing `toString`/getter. */
-function safeStringify(value: unknown): string {
+function safeStringify<T>(value: T): string {
   try {
     return String(value);
   } catch {
@@ -3231,7 +3458,11 @@ function decodeWithZlib(
   try {
     output = decode(body, options);
   } catch (error) {
-    if ((error as { code?: unknown } | null)?.code === "ERR_BUFFER_TOO_LARGE") {
+    if (
+      isObject(error) &&
+      "code" in error &&
+      error.code === "ERR_BUFFER_TOO_LARGE"
+    ) {
       throw new DecompressionLimitError(encoding, reportedLimit ?? kMaxLength, {
         cause: error,
       });
@@ -3804,7 +4035,7 @@ export function resolveContentEncodingAllowlist(
   }
   const allowed = new Set<string>();
   let wildcard = false;
-  for (const entry of encodings as readonly unknown[]) {
+  for (const entry of encodings) {
     if (entry === "*") {
       wildcard = true;
       continue;
@@ -3865,8 +4096,13 @@ function decodeLayer(
   fastPathLimit: number,
   dictionaries: CompressionDictionaries | undefined,
 ): Buffer {
-  // Bun's decoders are typed for ArrayBuffer-backed arrays; they read any view.
-  const bytes = input as Uint8Array<ArrayBuffer>;
+  // Bun's decoders are typed for ArrayBuffer-backed arrays: a view of the
+  // same memory (no copy), or a copy of a shared buffer's bytes.
+  const backing = input.buffer;
+  const bytes =
+    backing instanceof ArrayBuffer
+      ? new Uint8Array(backing, input.byteOffset, input.byteLength)
+      : new Uint8Array(input);
 
   switch (coding) {
     case "gzip":
@@ -4288,7 +4524,7 @@ export function formatIpAddress(ip: ParsedIp): string {
  * `203.0.113.9` and `0xcb.0.113.9` all give `203.0.113.9`, and
  * `2001:DB8:0:0::1%eth0` gives `2001:db8::1`. What `req.clientAddress` is.
  */
-export function normalizeIpAddress(value: unknown): string | null {
+export function normalizeIpAddress<T>(value: T): string | null {
   const parsed = parseIpAddress(value);
   return parsed === null ? null : formatIpAddress(toIpv4IfMapped(parsed));
 }
@@ -4325,8 +4561,10 @@ function matchBits(
 /** `ip` is inside `range`; both of one kind. */
 function matchSameKind(ip: ParsedIp, range: IpRange): boolean {
   return ip.kind === "ipv4"
-    ? matchBits(ip.octets, (range.ip as ParsedIpv4).octets, 8, range.bits)
-    : matchBits(ip.parts, (range.ip as ParsedIpv6).parts, 16, range.bits);
+    ? range.ip.kind === "ipv4" &&
+        matchBits(ip.octets, range.ip.octets, 8, range.bits)
+    : range.ip.kind === "ipv6" &&
+        matchBits(ip.parts, range.ip.parts, 16, range.bits);
 }
 
 const DIGITS_RE = /^\d+$/;
@@ -4422,7 +4660,7 @@ function ipInRange(ip: ParsedIp, range: IpRange): boolean {
     if (!(range.bits >= 96 && isIpv4MappedAddress(range.ip))) {
       return false;
     }
-    return matchSameKind(toIpv4Mapped(ip as ParsedIpv4), range);
+    return ip.kind === "ipv4" && matchSameKind(toIpv4Mapped(ip), range);
   }
   if (ip.kind === "ipv6" && isIpv4MappedAddress(range.ip)) {
     return false;
@@ -4449,6 +4687,13 @@ export const IP_RANGE_PRESETS: Readonly<
   ]),
 });
 
+/** Whether `entry` names one of {@link IP_RANGE_PRESETS}' own presets. */
+function isIpRangePreset(
+  entry: string,
+): entry is keyof typeof IP_RANGE_PRESETS {
+  return Object.hasOwn(IP_RANGE_PRESETS, entry);
+}
+
 /**
  * Compiles addresses, ranges and preset names ({@link IP_RANGE_PRESETS}) into
  * a function telling whether an address string is in any of them: the
@@ -4462,9 +4707,7 @@ export function compileIpMatcher(
 ): (addr: string | undefined) => boolean {
   const ranges: IpRange[] = [];
   for (const entry of entries) {
-    const preset = Object.hasOwn(IP_RANGE_PRESETS, entry)
-      ? IP_RANGE_PRESETS[entry as keyof typeof IP_RANGE_PRESETS]
-      : undefined;
+    const preset = isIpRangePreset(entry) ? IP_RANGE_PRESETS[entry] : undefined;
     for (const note of preset ?? [entry]) {
       ranges.push(parseIpRange(note));
     }

@@ -95,6 +95,7 @@ export type MultiPartOptions = Omit<BusboyConfig, "limits"> & {
    * Custom inflation for a field value. The result is client-supplied data,
    * parsed but not validated — hence `unknown` values.
    */
+  // strict-types decision pending: D11, client data nothing has validated (JsonValue would refuse an inflator that returns a Date or a Buffer)
   fieldInflator?: (
     fieldname: string,
     value: string,
@@ -104,6 +105,7 @@ export type MultiPartOptions = Omit<BusboyConfig, "limits"> & {
    * Custom inflation for an uploaded file's bytes. As with `fieldInflator`, the
    * result is unvalidated client data.
    */
+  // strict-types decision pending: D11, client data nothing has validated (JsonValue would refuse an inflator that returns a Date or a Buffer)
   fileInflator?: (
     fieldname: string,
     file: Buffer,
@@ -132,6 +134,7 @@ export type MultiPartOptions = Omit<BusboyConfig, "limits"> & {
  * client input that nothing has validated yet. A `BunValidate` middleware
  * narrows it.
  */
+// strict-types decision pending: D12, a parsed body nothing has validated; the request's generics are the HTTP core's
 export type DefaultRequestBody =
   | string
   | Record<string, unknown>
@@ -240,7 +243,7 @@ export interface BunRequestInterface<
 }
 
 export type BunServeNormalOptions<
-  customWebsocketDataType = unknown,
+  customWebsocketDataType = object | undefined,
   routesType extends string = never,
 > = Omit<
   BunServeType.FetchOrRoutes<customWebsocketDataType, routesType> &
@@ -249,7 +252,7 @@ export type BunServeNormalOptions<
 >;
 
 export type BunServeUnixNormalOptions<
-  customWebsocketDataType = unknown,
+  customWebsocketDataType = object | undefined,
   routesType extends string = never,
 > = Omit<
   BunServeType.FetchOrRoutes<customWebsocketDataType, routesType> &
@@ -258,13 +261,13 @@ export type BunServeUnixNormalOptions<
 >;
 
 export type BunServeOptions<
-  customWebsocketDataType = unknown,
+  customWebsocketDataType = object | undefined,
   routesType extends string = never,
 > =
   | BunServeNormalOptions<customWebsocketDataType, routesType>
   | BunServeUnixNormalOptions<customWebsocketDataType, routesType>;
 
-export type BunServer<customWebsocketDataType = unknown> =
+export type BunServer<customWebsocketDataType = object | undefined> =
   BunServerType<customWebsocketDataType>;
 
 export interface ServeStaticOptions {
@@ -458,6 +461,7 @@ export interface SendFileOptions {
  * `R` defaults to `unknown` on purpose: the pipeline ignores what `next`
  * returns, so callers can neither rely on nor be constrained by it.
  */
+// strict-types decision pending: D13, a result the pipeline ignores (`void` refuses `async (req, res) => res.json(x)`)
 export type NextFunction<R = unknown> = (
   type?: string | Error,
 ) => R | Promise<R>;
@@ -610,6 +614,7 @@ export interface BodyParserOptions extends BodyDecodingOptions {
    * request that does not match is skipped. Defaults to the parser kind's own
    * type (`json` → `application/json`, …).
    */
+  // strict-types decision pending: D16, a predicate whose truthy result parses, and options accepted but not read
   type?: string | string[] | ((req: IncomingMessage) => unknown) | undefined;
 
   /**
@@ -651,6 +656,7 @@ export type MultiPartFieldRecord = FieldInfo & {
    * nothing has validated, so `unknown`. The earlier union of `unknown[]`,
    * `Record<string, unknown>`, `string` and `null` already collapsed to it.
    */
+  // strict-types decision pending: D11, client data nothing has validated (JsonValue would refuse an inflator that returns a Date or a Buffer)
   value: unknown;
 };
 
@@ -671,9 +677,10 @@ export type Constructor<T = object> = T extends new (
   ...args: infer A
 ) => infer R
   ? new (...args: A) => R
-  : new (...args: any[]) => any;
+  : // strict-types decision pending: D15, a mixin base must take `...args: any[]` (TS2545 refuses `never[]` and `unknown[]`)
+    new (...args: any[]) => T;
 
-export type Shift<AT = unknown, T extends AT[] = AT[]> = T extends [
+export type Shift<AT = never, T extends AT[] = AT[]> = T extends [
   infer _,
   ...infer Rest,
 ]

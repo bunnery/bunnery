@@ -70,7 +70,7 @@ export function defineMessages<
       `defineMessages: ${JSON.stringify(namespace)} is not a namespace like "checkout" or "jobs.runners"`,
     );
   }
-  const catalogue: Record<string, unknown> = {
+  const catalogue: Record<string, string | Readonly<M> | EnglishEntry> = {
     namespace,
     messages: Object.freeze({ ...messages }),
   };
@@ -90,5 +90,47 @@ export function defineMessages<
       message: messages[key],
     });
   }
-  return Object.freeze(catalogue) as MessageCatalogue<M, N>;
+  const frozen = Object.freeze(catalogue);
+  if (!isCatalogue(frozen, namespace, messages)) {
+    throw new TypeError(
+      `defineMessages(${JSON.stringify(namespace)}): the catalogue could not be built`,
+    );
+  }
+  return frozen;
+}
+
+/**
+ * Whether `value` is the catalogue of `messages` under `namespace`: its
+ * namespace, its messages, and under each key the entry with its full key
+ * and English.
+ */
+function isCatalogue<
+  M extends Readonly<Record<string, string>>,
+  N extends string,
+>(value: object, namespace: N, messages: M): value is MessageCatalogue<M, N> {
+  if (
+    Reflect.get(value, "namespace") !== namespace ||
+    typeof Reflect.get(value, "messages") !== "object"
+  ) {
+    return false;
+  }
+  return Object.keys(messages).every((key) =>
+    isEntry(Reflect.get(value, key), `${namespace}.${key}`, messages[key]),
+  );
+}
+
+/** Whether `value` is the entry of `key` with the English `message`. */
+function isEntry(
+  value: unknown,
+  key: string,
+  message: string | undefined,
+): value is EnglishEntry {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "key" in value &&
+    value.key === key &&
+    "message" in value &&
+    value.message === message
+  );
 }

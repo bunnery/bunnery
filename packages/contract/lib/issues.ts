@@ -26,7 +26,6 @@ import type { StandardSchemaV1 } from "./standardSchema";
 import type {
   GuardOptions,
   MaybePromise,
-  Schema,
   StandardOutcome,
   ValidationIssue,
 } from "./model";
@@ -67,15 +66,17 @@ export function andThen<A, B>(
   value: MaybePromise<A>,
   f: (resolved: A) => MaybePromise<B>,
 ): MaybePromise<B> {
-  return isPromiseLike(value)
-    ? Promise.resolve(value as PromiseLike<A>).then(f)
-    : f(value);
+  return isPromiseLike(value) ? Promise.resolve(value).then(f) : f(value);
 }
 
 /** The vendor's issue code (zod, arktype) or type (valibot), when it is a safe identifier. */
 function issueCode(issue: StandardSchemaV1.Issue): string | undefined {
-  const { code, type } = issue as { code?: unknown; type?: unknown };
-  const found = typeof code === "string" ? code : type;
+  const found =
+    "code" in issue && typeof issue.code === "string"
+      ? issue.code
+      : "type" in issue
+        ? issue.type
+        : undefined;
   return typeof found === "string" && SAFE_CODE.test(found) ? found : undefined;
 }
 
@@ -128,14 +129,15 @@ function namesKey(message: string, key: string): boolean {
 /**
  * Adds `value`'s leaves (and quoted keys) to `out`, and with `bareKeys` its
  * keys of three or more characters unquoted; bounded, run only on failure.
+ * Returns `out`.
  */
-function collect(
+function readLeaves(
   value: unknown,
   out: Forbidden,
   depth: number,
   bareKeys = false,
-): void {
-  if (out.plain.length + out.short.length >= MAX_LEAVES) return;
+): Forbidden {
+  if (out.plain.length + out.short.length >= MAX_LEAVES) return out;
   switch (typeof value) {
     case "string":
       if (value.length >= 3) out.plain.push(value);
@@ -143,24 +145,24 @@ function collect(
         out.plain.push(JSON.stringify(value));
         out.short.push(value);
       }
-      return;
+      return out;
     case "number":
     case "bigint": {
       const text = String(value);
       if (text.length >= 3) out.plain.push(text);
       else out.short.push(text);
-      return;
+      return out;
     }
     case "boolean":
       out.short.push(String(value));
-      return;
+      return out;
     case "object": {
-      if (value === null || depth >= MAX_DEPTH) return;
+      if (value === null || depth >= MAX_DEPTH) return out;
       if (value instanceof Date) {
         if (!Number.isNaN(value.getTime())) out.plain.push(value.toISOString());
-        return;
+        return out;
       }
-      if (ArrayBuffer.isView(value) || value instanceof ArrayBuffer) return;
+      if (ArrayBuffer.isView(value) || value instanceof ArrayBuffer) return out;
       const isArray = Array.isArray(value);
       for (const k of Object.keys(value)) {
         if (!isArray) {
@@ -169,15 +171,13 @@ function collect(
             out.keys.push(k);
           }
         }
-        collect(
-          (value as Record<string, unknown>)[k],
-          out,
-          depth + 1,
-          bareKeys,
-        );
-        if (out.plain.length + out.short.length >= MAX_LEAVES) return;
+        readLeaves(Reflect.get(value, k), out, depth + 1, bareKeys);
+        if (out.plain.length + out.short.length >= MAX_LEAVES) return out;
       }
+      return out;
     }
+    default:
+      return out;
   }
 }
 
@@ -190,30 +190,26 @@ function segmentKey(
     : segment;
 }
 
-/** Where an issue's path leads in the received value. */
-interface AtPath {
-  /** The value at the path; `undefined` when its last key is absent. */
-  value: unknown;
-  /** The object or array holding {@link AtPath.value}; `undefined` for the root. */
-  holder: object | undefined;
-}
-
 /**
- * Walks `path` through `received`, or `undefined` when the path does not
- * lead along it (a segment past a value that is not an object).
+ * Walks `path` through `received` and adds the value at its end to `out`
+ * ({@link readLeaves}, with `bareKeys`), returning `out`. Returns
+ * `undefined`, having added nothing, for a root issue (an empty path) and
+ * for a path that does not lead along the value (a segment past a value
+ * that is not an object).
  */
-function atPath(
+function readAtPath(
   received: unknown,
   path: StandardSchemaV1.Issue["path"],
-): AtPath | undefined {
+  out: Forbidden,
+  bareKeys: boolean,
+): Forbidden | undefined {
+  if (path === undefined || path.length === 0) return undefined;
   let value = received;
-  let holder: object | undefined;
-  for (const segment of path ?? []) {
+  for (const segment of path) {
     if (typeof value !== "object" || value === null) return undefined;
-    holder = value;
-    value = (value as Record<PropertyKey, unknown>)[segmentKey(segment)];
+    value = Reflect.get(value, segmentKey(segment));
   }
-  return { value, holder };
+  return readLeaves(value, out, 0, bareKeys);
 }
 
 /**
@@ -225,22 +221,22 @@ function atPath(
  * ({@link namesKey}). Under `"whole"`: the value at the path first, so it is
  * inside the bound, then the whole value, keys quoted only.
  */
-function quotesReceived(
+function quotesReceived<TReceived>(
   issue: StandardSchemaV1.Issue,
-  received: unknown,
+  received: TReceived,
   scope: ScrubScope,
 ): boolean {
   const message = issue.message;
   const tokens: Forbidden = { plain: [], short: [], keys: [] };
-  const at = atPath(received, issue.path);
-  if (at === undefined || at.holder === undefined) {
+  // Under "path", the keys at the path unquoted too (yup's nested
+  // `unspecified keys: …`); a response refine's "whole" stays quoted.
+  if (
+    readAtPath(received, issue.path, tokens, scope === "path") === undefined
+  ) {
     // The whole value: a root issue, or a path that does not lead along it.
-    collect(received, tokens, 0, true);
-  } else {
-    // Under "path", the keys at the path unquoted too (yup's nested
-    // `unspecified keys: …`); a response refine's "whole" stays quoted.
-    collect(at.value, tokens, 0, scope === "path");
-    if (scope === "whole") collect(received, tokens, 0);
+    readLeaves(received, tokens, 0, true);
+  } else if (scope === "whole") {
+    readLeaves(received, tokens, 0);
   }
   for (const segment of issue.path ?? []) {
     const key = segmentKey(segment);
@@ -259,9 +255,9 @@ function quotesReceived(
 }
 
 /** The issue's message with any received value withheld, per `format`. */
-function scrubbedMessage(
+function scrubbedMessage<TReceived>(
   issue: StandardSchemaV1.Issue,
-  received: unknown,
+  received: TReceived,
   format: IssueFormat | undefined,
   scope: ScrubScope,
 ): string {
@@ -292,9 +288,9 @@ export function formatPath(issue: StandardSchemaV1.Issue): string {
  * @param scope     What of `received` a message is compared with (a {@link ScrubScope}).
  *   Default `"path"`; a response `refine` passes `"whole"`.
  */
-export function toIssues<TTarget extends string>(
+export function toIssues<TTarget extends string, TReceived>(
   issues: readonly StandardSchemaV1.Issue[],
-  received: unknown,
+  received: TReceived,
   target: TTarget,
   key: string | undefined,
   mediaType: string | undefined,
@@ -318,17 +314,22 @@ export function toIssues<TTarget extends string>(
  * number `200`), converting it to a string only if there are issues. The
  * guards' entry point; {@link validateStandard} is the public one.
  */
-export function runSchema<T, TTarget extends string>(
-  schema: Schema,
-  value: unknown,
+export function runSchema<
+  O,
+  TTarget extends string,
+  I = StandardSchemaV1.InferInput<StandardSchemaV1>,
+  TValue = I,
+>(
+  schema: StandardSchemaV1<I, O>,
+  value: TValue,
   target: TTarget,
   key: string | number | undefined,
   mediaType: string | undefined,
   format: IssueFormat | undefined,
-): MaybePromise<StandardOutcome<T, TTarget>> {
+): MaybePromise<StandardOutcome<O, TTarget>> {
   const settle = (
-    result: StandardSchemaV1.Result<unknown>,
-  ): StandardOutcome<T, TTarget> =>
+    result: StandardSchemaV1.Result<O>,
+  ): StandardOutcome<O, TTarget> =>
     result.issues
       ? {
           ok: false,
@@ -341,7 +342,7 @@ export function runSchema<T, TTarget extends string>(
             format,
           ),
         }
-      : { ok: true, value: result.value as T };
+      : { ok: true, value: result.value };
   const result = schema["~standard"].validate(value);
   // Any thenable is async, not only a Promise: a vendor's own thenable would
   // otherwise read as a result with no `issues`, a pass.
@@ -379,14 +380,14 @@ export function runSchema<T, TTarget extends string>(
  *   none when unset; anything but `"nest"` or `"minimal"` throws a
  *   `TypeError`).
  */
-export function validateStandard<S extends Schema, TTarget extends string>(
-  schema: S,
+export function validateStandard<I, O, TTarget extends string>(
+  schema: StandardSchemaV1<I, O>,
   value: unknown,
   target: TTarget,
   key?: string,
   mediaType?: string,
   options?: RunOptions,
-): MaybePromise<StandardOutcome<StandardSchemaV1.InferOutput<S>, TTarget>> {
+): MaybePromise<StandardOutcome<O, TTarget>> {
   const rule = checkProtoKeyRule("validateStandard()", options?.stripProtoKeys);
   if (rule !== undefined) stripProtoKeys(value, rule);
   return runSchema(schema, value, target, key, mediaType, options);

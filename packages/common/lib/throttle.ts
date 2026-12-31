@@ -31,6 +31,7 @@
  * Durations always carry their unit (`"1m"`, `{ seconds: 30 }`), and limits
  * can change while serving ({@link ThrottleHandler.update}).
  */
+import { readError } from "@bunnery/contract/lib/readError";
 import type { BunRequest } from "./BunRequest";
 import type { BunResponse } from "./BunResponse";
 import type { MatchedLayer } from "./BunRouter";
@@ -1200,7 +1201,7 @@ export function throttle(options: ThrottleOptions): ThrottleHandler {
     if (at - lastWarnAt < WARN_EVERY_MS) return;
     lastWarnAt = at;
     log().warn(`throttle store "${store.name}" failed; ${what}`, {
-      error: cause,
+      error: readError(cause),
     });
   };
 

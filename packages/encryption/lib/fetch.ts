@@ -63,7 +63,7 @@ export type EncryptedResponse = Response & {
 };
 
 /** The bytes `body` has at least, as far as that is known before it is read. */
-function sizeOf(body: unknown): number {
+function sizeOf(body: RequestInit["body"] | File | string): number {
   if (body instanceof Blob) return body.size;
   let size = 0;
   if (body instanceof FormData)
@@ -78,12 +78,44 @@ function marked(
   response: Response,
   fields: { encrypted: boolean; url?: string; redirected?: boolean },
 ): EncryptedResponse {
-  return Object.defineProperties(
+  mark(
     response,
     Object.fromEntries(
       Object.entries(fields).map(([name, value]) => [name, { value }]),
     ),
-  ) as EncryptedResponse;
+  );
+  return response;
+}
+
+/**
+ * Defines `properties` on `response`, which holds `encrypted` once they are
+ * `marked()`'s, or the own properties of a reply it marked. A clone is typed
+ * by Bun's declarations with another `Response`, hence `object`.
+ */
+function mark(
+  response: object,
+  properties: PropertyDescriptorMap,
+): asserts response is EncryptedResponse {
+  Object.defineProperties(response, properties);
+}
+
+/** `to`, a clone of `from`, with the properties `marked()` defined on `from`. */
+function copyMarks<T extends object>(
+  to: T,
+  from: EncryptedResponse,
+): T & EncryptedResponse {
+  mark(to, Object.getOwnPropertyDescriptors(from));
+  return to;
+}
+
+/**
+ * Whether `encryptor` is one `createEncryptor()` made: it has `"~seal"`,
+ * which nothing else has. From JavaScript, it may be anything.
+ */
+export function isSealing(
+  encryptor: Encryptor | undefined,
+): encryptor is SealingEncryptor {
+  return "~seal" in new Object(encryptor);
 }
 
 /** Whether `response` has an encrypted body. */
@@ -95,17 +127,30 @@ function hasSealedBody({ headers }: Response): boolean {
 /** Whether a plain 422 says that the server does not have the key. */
 async function isUnknownKey(response: Response): Promise<boolean> {
   try {
-    const { code } = (await response.clone().json()) as { code?: unknown };
-    return code === "UNKNOWN_KEY";
+    return isUnknownKeyProblem(await response.clone().json());
   } catch {
     return false;
   }
 }
 
+/** Whether a problem's body has the `code` `UNKNOWN_KEY`. */
+function isUnknownKeyProblem(
+  body: unknown,
+): body is { readonly code: "UNKNOWN_KEY" } {
+  return (
+    typeof body === "object" &&
+    body !== null &&
+    "code" in body &&
+    body.code === "UNKNOWN_KEY"
+  );
+}
+
 /** `work`, or why `signal` aborted when that comes first: a key that never loads must not outlast a timeout. */
 function unlessAborted<T>(signal: AbortSignal, work: Promise<T>): Promise<T> {
   return new Promise((resolve, reject) => {
-    const abort = () => reject(signal.reason as Error);
+    const abort = () =>
+      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- the signal's reason as it is, whatever it is: what fetch() itself rejects with
+      reject(signal.reason);
     signal.addEventListener("abort", abort);
     if (signal.aborted) abort();
     work
@@ -168,11 +213,11 @@ export function encryptedFetch(
   input: string | URL | Request,
   init?: RequestInit,
 ) => Promise<EncryptedResponse> {
-  const seal = (encryptor as Partial<SealingEncryptor> | undefined)?.["~seal"];
-  if (seal === undefined)
+  if (!isSealing(encryptor))
     throw new TypeError(
       "encryptedFetch() takes what createEncryptor() returns",
     );
+  const seal = encryptor["~seal"];
   const maxBytes = checkMaxBytes(options.maxBytes);
   const { onExchange } = options;
   const check = (size: number): void => {
@@ -184,8 +229,12 @@ export function encryptedFetch(
   return async (input, init) => {
     // Before a large file is read, where its size is known.
     check(sizeOf(init?.body));
-    // A `Request`, an address or a URL: the types have no signature for either.
-    const request = new Request(input as Request, init);
+    // Bun's declarations have a signature for an address and one for a
+    // `Request`, none for a URL nor for either.
+    const request =
+      input instanceof Request
+        ? new Request(input, init)
+        : new Request(String(input), init);
     const { method, referrer, referrerPolicy, signal } = request;
     if (request.integrity)
       throw new TypeError(
@@ -227,12 +276,8 @@ export function encryptedFetch(
               request,
               inBody || request.bodyUsed ? { body: bytes } : {},
             ),
-            // With what `marked()` defined on the reply. Bun types `clone()`
-            // with the Response of undici-types.
-            reply: Object.defineProperties(
-              response.clone() as Response,
-              Object.getOwnPropertyDescriptors(response),
-            ) as EncryptedResponse,
+            // With what `marked()` defined on the reply.
+            reply: copyMarks(response.clone(), response),
           }))().catch((error: unknown) => {
           // The page's console: a debugging hook that fails must be seen.
           // eslint-disable-next-line no-console

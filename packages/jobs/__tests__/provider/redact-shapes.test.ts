@@ -1,4 +1,4 @@
-import type { LogEvent } from "@bunnery/common";
+import type { LogEvent, LogFields } from "@bunnery/common";
 import { Buffer } from "node:buffer";
 import { join } from "node:path";
 import {
@@ -32,7 +32,7 @@ afterAll(dir.cleanup);
 
 /** Logs `fields` through a redacting logger declaring `secrets`, and returns the event. */
 function logged(
-  fields: Record<string, unknown>,
+  fields: LogFields,
   secrets: readonly unknown[] = [SECRET],
 ): LogEvent {
   const { logger, events } = createTestLogger();

@@ -6,7 +6,7 @@
  */
 import type { KeyObject } from "node:crypto";
 import type { Suite } from "../format";
-import type { Schedule } from "../hpke";
+import type { Bivariant, Schedule } from "../hpke";
 import { Buffer } from "node:buffer";
 import {
   createCipheriv,
@@ -76,19 +76,26 @@ export interface RecipientKey {
 /** The part of WebCrypto that older type declarations do not know. */
 interface Decapsulation {
   /** `importKey`, with the format ML-KEM's private keys use. */
-  importKey: (
-    format: "raw-seed",
-    key: Uint8Array<ArrayBuffer>,
-    algorithm: { name: string },
-    extractable: boolean,
-    usages: readonly string[],
-  ) => Promise<CryptoKey>;
-  /** Finds the secret a ciphertext carries; another secret for a wrong one. */
-  decapsulateBits: (
-    algorithm: { name: string },
-    key: CryptoKey,
-    ciphertext: Uint8Array<ArrayBuffer>,
-  ) => Promise<ArrayBuffer>;
+  readonly importKey: Bivariant<
+    (
+      format: string,
+      key: Uint8Array<ArrayBuffer>,
+      algorithm: { name: string },
+      extractable: boolean,
+      usages: readonly string[],
+    ) => Promise<CryptoKey>
+  >;
+  /**
+   * Finds the secret a ciphertext carries; another secret for a wrong one.
+   * Absent from older declarations, and from a Bun without ML-KEM.
+   */
+  readonly decapsulateBits?: Bivariant<
+    (
+      algorithm: { name: string },
+      key: CryptoKey,
+      ciphertext: Uint8Array<ArrayBuffer>,
+    ) => Promise<ArrayBuffer>
+  >;
 }
 
 /** A copy of `bytes` in memory of its own. */
@@ -238,9 +245,10 @@ export async function decapsulateHybrid(
 ): Promise<Uint8Array<ArrayBuffer>> {
   const ephemeral = enc.subarray(ML_KEM.ciphertext);
   const secret = agree(key.x25519, ephemeral);
-  const crypto = globalThis.crypto.subtle as unknown as Decapsulation;
+  const crypto: Decapsulation = globalThis.crypto.subtle;
   const algorithm = { name: "ML-KEM-768" };
-  const mlKemSecret = await crypto.decapsulateBits(
+  // A Bun without it throws here, as calling it always did.
+  const mlKemSecret = await crypto.decapsulateBits!(
     algorithm,
     await crypto.importKey("raw-seed", key.seed, algorithm, false, [
       "decapsulateBits",

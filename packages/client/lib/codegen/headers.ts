@@ -10,6 +10,7 @@
  * and checked by its schema, and any other is typed and checked as a
  * string: looser than the document, never stricter.
  */
+import type { DocValue } from "./json";
 import { isRecord, resolvePointer } from "./schema";
 
 /** One header a response declares. */
@@ -19,7 +20,7 @@ export interface DeclaredHeader {
   /** Whether the response always carries it (OpenAPI's `required`; default `false`). */
   readonly required: boolean;
   /** Its schema (`schema`, or the first `content` entry's), `$ref`s not yet followed. */
-  readonly schema: unknown;
+  readonly schema: DocValue | undefined;
   /** Its description, for the JSDoc. */
   readonly description?: string;
 }
@@ -32,7 +33,10 @@ export interface DeclaredHeader {
 const UNCHECKED = new Set(["content-type", "set-cookie"]);
 
 /** `value`, or what its `$ref`s lead to; `undefined` for a chain too long or broken. */
-function deref(document: unknown, value: unknown): unknown {
+function deref(
+  document: DocValue | undefined,
+  value: DocValue | undefined,
+): DocValue | undefined {
   let current = value;
   for (let depth = 0; depth < 32; depth++) {
     if (!isRecord(current) || typeof current.$ref !== "string") return current;
@@ -50,8 +54,8 @@ function deref(document: unknown, value: unknown): unknown {
  * @param response The response object (or its `$ref`).
  */
 export function declaredHeaders(
-  document: unknown,
-  response: unknown,
+  document: DocValue | undefined,
+  response: DocValue | undefined,
 ): DeclaredHeader[] {
   const resolved = deref(document, response);
   if (!isRecord(resolved) || !isRecord(resolved.headers)) return [];
@@ -63,7 +67,7 @@ export function declaredHeaders(
     const header = deref(document, value);
     if (!isRecord(header)) continue;
     seen.add(name);
-    let schema: unknown = header.schema;
+    let schema: DocValue | undefined = header.schema;
     if (schema === undefined && isRecord(header.content)) {
       const first = Object.values(header.content)[0];
       if (isRecord(first)) schema = first.schema;
@@ -89,9 +93,12 @@ export function declaredHeaders(
  * @param document The OpenAPI document, for `$ref`s.
  * @param schema The header's schema.
  */
-export function isStringSchema(document: unknown, schema: unknown): boolean {
-  const seen = new Set<unknown>();
-  const check = (value: unknown): boolean => {
+export function isStringSchema(
+  document: DocValue | undefined,
+  schema: DocValue | undefined,
+): boolean {
+  const seen = new Set<DocValue | undefined>();
+  const check = (value: DocValue | undefined): boolean => {
     const resolved = deref(document, value);
     if (!isRecord(resolved) || seen.has(resolved)) return false;
     seen.add(resolved);

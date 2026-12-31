@@ -159,4 +159,6 @@ export const CONDITIONS_TEXT = defineMessages("security.conditions", {
   groupNeedsTest: "An “{kind}” group needs a test",
   /** Why a condition edited as JSON cannot be saved. */
   rawDoesNotParse: "A condition written as JSON does not parse",
+  /** Why a condition edited as JSON that parses to something other than an object (a list, a number, a string) cannot be saved. */
+  rawNotAnObject: "A condition written as JSON must be an object",
 });

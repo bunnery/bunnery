@@ -41,8 +41,9 @@
  * The module is laid out as Prettier lays it out (`./doc`), so `bun fmt`
  * leaves it unchanged (`__tests__/codegen/format.test.ts`).
  */
+import type { DocObject, DocValue } from "./json";
+import type { FoundOperation, Parameter } from "./openapi";
 import type { Doc } from "./doc";
-import type { FoundOperation } from "./openapi";
 import type { SchemaContext } from "./schema";
 import type { ParsedChannel } from "./asyncapi";
 import type { FileField } from "./form";
@@ -196,7 +197,7 @@ function unionOf(members: readonly Def[]): Def {
   const seen = new Set<string>();
   for (const member of members) {
     if (isUnknown(member)) return UNKNOWN;
-    const key = JSON.stringify(member, (_key, value: unknown) =>
+    const key = JSON.stringify(member, (_key, value: DocValue | undefined) =>
       value === undefined ? null : value,
     );
     if (seen.has(key)) continue;
@@ -611,7 +612,8 @@ function meet(a: Facts, b: Facts): Facts {
   if (b.kind === "any") return a;
   if (a.kind === "union" || b.kind === "union") {
     const [union, other] = a.kind === "union" ? [a, b] : [b, a];
-    const members = (union as Extract<Facts, { kind: "union" }>).members
+    if (union.kind !== "union") return NEVER;
+    const members = union.members
       .map((member) => meet(member, other))
       .filter((member) => member.kind !== "never");
     if (members.length === 0) return NEVER;
@@ -622,8 +624,9 @@ function meet(a: Facts, b: Facts): Facts {
     // Each member met with the other side: looser than the whole, which
     // is what an object that is also an array needs.
     const [all, other] = a.kind === "all" ? [a, b] : [b, a];
+    if (all.kind !== "all") return NEVER;
     const members: Facts[] = [];
-    for (const member of (all as Extract<Facts, { kind: "all" }>).members) {
+    for (const member of all.members) {
       const met = meet(member, other);
       if (met.kind === "never") return NEVER;
       if (met.kind === "all") members.push(...met.members);
@@ -633,9 +636,8 @@ function meet(a: Facts, b: Facts): Facts {
   }
   if (a.kind === "units" || b.kind === "units") {
     const [set, other] = a.kind === "units" ? [a, b] : [b, a];
-    const values = (set as Extract<Facts, { kind: "units" }>).values.filter(
-      (value) => admits(other, value),
-    );
+    if (set.kind !== "units") return NEVER;
+    const values = set.values.filter((value) => admits(other, value));
     return values.length === 0 ? NEVER : { kind: "units", values };
   }
   // An array, and a File, are objects too: both kept.
@@ -649,7 +651,8 @@ function meet(a: Facts, b: Facts): Facts {
   if (a.kind !== b.kind) return NEVER;
   switch (a.kind) {
     case "string": {
-      const other = b as Extract<Facts, { kind: "string" }>;
+      if (b.kind !== "string") return NEVER;
+      const other = b;
       const length = narrower(a.length, other.length);
       if (rangesDisjoint(length, {})) return NEVER;
       const pattern = a.pattern ?? other.pattern;
@@ -662,14 +665,16 @@ function meet(a: Facts, b: Facts): Facts {
       };
     }
     case "number": {
-      const other = b as Extract<Facts, { kind: "number" }>;
+      if (b.kind !== "number") return NEVER;
+      const other = b;
       const range = narrower(a.range, other.range);
       if (rangesDisjoint(range, {})) return NEVER;
       const step = a.step ?? other.step;
       return { kind: "number", range, ...(step === undefined ? {} : { step }) };
     }
     case "object": {
-      const other = b as Extract<Facts, { kind: "object" }>;
+      if (b.kind !== "object") return NEVER;
+      const other = b;
       const keys = new Map<string, readonly [Facts, boolean]>();
       const names = new Set([...a.keys.keys(), ...other.keys.keys()]);
       for (const name of names) {
@@ -701,7 +706,8 @@ function meet(a: Facts, b: Facts): Facts {
       };
     }
     case "sequence": {
-      const other = b as Extract<Facts, { kind: "sequence" }>;
+      if (b.kind !== "sequence") return NEVER;
+      const other = b;
       const length = narrower(sequenceLength(a), sequenceLength(other));
       if (rangesDisjoint(length, {})) return NEVER;
       const element = (
@@ -813,7 +819,7 @@ interface Walk {
 }
 
 /** A JSON Schema as an arktype definition. */
-function convert(schema: unknown, walk: Walk, at: string): Def {
+function convert(schema: DocValue | undefined, walk: Walk, at: string): Def {
   if (schema === true || schema === undefined) return UNKNOWN;
   if (schema === false) return keyword("never");
   if (!isRecord(schema)) {
@@ -963,11 +969,11 @@ function convertRef(ref: string, walk: Walk, at: string): Def {
 
 /** What the schema's own keywords say; `undefined` when they say nothing. */
 function convertBase(
-  schema: Record<string, unknown>,
+  schema: DocObject,
   walk: Walk,
   at: string,
 ): Def | undefined {
-  if ("const" in schema) return valueSchema([schema.const], walk, at);
+  if ("const" in schema) return valueSchema([schema.const ?? null], walk, at);
   if (Array.isArray(schema.enum)) return valueSchema(schema.enum, walk, at);
   const declared = schema.type;
   const types: string[] =
@@ -1016,7 +1022,7 @@ function convertBase(
 }
 
 /** `const` or `enum` values: the primitives as one unit, anything else not checked. */
-function valueSchema(values: readonly unknown[], walk: Walk, at: string): Def {
+function valueSchema(values: readonly DocValue[], walk: Walk, at: string): Def {
   const primitives: (string | number | boolean | null)[] = [];
   let other = false;
   for (const value of values) {
@@ -1050,7 +1056,7 @@ const FORMATS: Readonly<Record<string, string>> = {
 };
 
 /** A string schema: its format, lengths and pattern. */
-function convertString(schema: Record<string, unknown>): Def {
+function convertString(schema: DocObject): Def {
   const format =
     typeof schema.format === "string" ? FORMATS[schema.format] : undefined;
   const [lower, upper] = lengths(
@@ -1077,7 +1083,7 @@ function convertString(schema: Record<string, unknown>): Def {
 
 /** A number schema: integer or not, its range and `multipleOf`. */
 function convertNumber(
-  schema: Record<string, unknown>,
+  schema: DocObject,
   type: "number" | "integer",
   walk: Walk,
   at: string,
@@ -1134,11 +1140,7 @@ function convertNumber(
 }
 
 /** An object schema, loose: its properties (optional unless required), or a record of `additionalProperties`. */
-function convertObject(
-  schema: Record<string, unknown>,
-  walk: Walk,
-  at: string,
-): Def {
+function convertObject(schema: DocObject, walk: Walk, at: string): Def {
   const required = new Set(
     Array.isArray(schema.required)
       ? schema.required.filter(
@@ -1187,11 +1189,7 @@ function convertObject(
 }
 
 /** An array schema: an array, or a tuple from `prefixItems` (or 3.0's array-form `items`), with its lengths. */
-function convertArray(
-  schema: Record<string, unknown>,
-  walk: Walk,
-  at: string,
-): Def {
+function convertArray(schema: DocObject, walk: Walk, at: string): Def {
   const prefix = Array.isArray(schema.prefixItems)
     ? schema.prefixItems
     : Array.isArray(schema.items)
@@ -1328,7 +1326,7 @@ function orUndefined(def: Def): Def {
 /** What {@link emitArktypeModule} needs of the document, already read by `generateRoutes`. */
 export interface ArktypeModuleInput {
   /** The whole OpenAPI document. */
-  readonly document: Record<string, unknown>;
+  readonly document: DocObject;
   /** Its `components.schemas` names, sorted. */
   readonly componentNames: readonly string[];
   /** The route keys, in the map's order. */
@@ -1351,7 +1349,7 @@ export interface ArktypeModuleInput {
 
 /** A request part's object of documented parameters; `undefined` when there are none. */
 function parametersObject(
-  parameters: readonly Record<string, unknown>[],
+  parameters: readonly Parameter[],
   location: "query" | "header",
   walk: Walk,
   key: string,
@@ -1383,18 +1381,18 @@ function parametersObject(
  * looser than the document, never stricter (`./headers`). A text event's
  * data is checked the same way.
  */
-function headerSchema(schema: unknown, walk: Walk, at: string): Def {
+function headerSchema(
+  schema: DocValue | undefined,
+  walk: Walk,
+  at: string,
+): Def {
   return isStringSchema(walk.context.document, schema)
     ? convert(schema, walk, at)
     : keyword("string");
 }
 
 /** A parameter's schema: its `schema`, or its `content`'s; a string when neither is given. */
-function parameterSchema(
-  param: Record<string, unknown>,
-  walk: Walk,
-  at: string,
-): Def {
+function parameterSchema(param: DocObject, walk: Walk, at: string): Def {
   if ("schema" in param) return convert(param.schema, walk, at);
   if (isRecord(param.content)) {
     const first = Object.values(param.content)[0];
@@ -1433,7 +1431,7 @@ function routeSchemas(
   const members: (readonly [string, Expr])[] = [];
 
   /* params: the key's own, typed from the documented path parameters. */
-  const documented = new Map<string, Record<string, unknown>>();
+  const documented = new Map<string, DocObject>();
   for (const variant of found)
     for (const param of variant.parameters)
       if (param.in === "path" && !documented.has(String(param.name)))
@@ -1460,7 +1458,7 @@ function routeSchemas(
   if (headers !== undefined) members.push(["headers", asType(headers)]);
 
   /* body: a JSON body or a form's fields; files: a multipart body's. */
-  let body: unknown = operation.requestBody;
+  let body: DocValue | undefined = operation.requestBody;
   if (isRecord(body) && typeof body.$ref === "string")
     body = resolvePointer(walk.context.document, body.$ref);
   if (isRecord(body) && isRecord(body.content)) {
@@ -1568,12 +1566,13 @@ function routeSchemas(
     if (sse) {
       // An event stream's events: each event's data schema by name, `null`
       // for one that carries none; the first 2xx stream's.
-      const declared = media
+      const eventsSchema = media
         .map(([, entry]) => (isRecord(entry) ? entry.schema : undefined))
         .find(
-          (schema): schema is Record<string, unknown> =>
+          (schema): schema is DocObject =>
             isRecord(schema) && isRecord(schema["x-sse-events"]),
-        )?.["x-sse-events"] as Record<string, unknown> | undefined;
+        )?.["x-sse-events"];
+      const declared = isRecord(eventsSchema) ? eventsSchema : undefined;
       // Under `x-sse-data: "text"` an event's data arrives as text, so it
       // is checked as a header is.
       const text = media.some(

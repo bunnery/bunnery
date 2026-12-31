@@ -5,6 +5,7 @@
  * negative control: a wrong call, or a wrong expectation of a generated
  * type, must fail the check. Checked by `bun run check`.
  */
+import type { JsonValue } from "@bunnery/contract";
 import type { Client, Result } from "../../lib/index";
 import type * as corpus from "./fixtures/corpus.gen";
 import type * as pets from "./fixtures/thirdParty.gen";
@@ -44,7 +45,7 @@ type _closed = Expect<
   Equal<corpus.Pet["closed"], Record<string, never> | undefined>
 >;
 type _never = Expect<Equal<corpus.Pet["never"], undefined>>;
-type _unknown = Expect<Equal<corpus.Pet["notString"], unknown>>;
+type _unknown = Expect<Equal<corpus.Pet["notString"], JsonValue | undefined>>;
 type _rating = Expect<Equal<pets.Shelter["rating"], 1 | 2 | 3 | undefined>>;
 type WrongPosition = Equal<corpus.Pet["position"], number[] | undefined>;
 // @ts-expect-error -- a closed tuple is not an array

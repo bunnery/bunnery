@@ -1,3 +1,4 @@
+import { readError } from "@bunnery/contract/lib/readError";
 import type {
   NoValidator,
   ReturnsChecked,
@@ -144,8 +145,8 @@ export type RouteSpecificityOption =
 export interface CachedRouteMatch {
   /** The registered route. */
   route: Route;
-  /** The route's callbacks, in registration order. */
-  callbacks: RouterCallback[];
+  /** The route's callbacks, in registration order: any functions, as `Route.callbacks` types them. */
+  callbacks: ((...args: never[]) => void)[];
 }
 
 /**
@@ -237,7 +238,7 @@ export interface MatchedLayer extends MatchedLayerRecord {
 
 export interface RouteConstructorOption {
   path?: string | null;
-  callbacks: RouterCallback[];
+  callbacks: ((...args: never[]) => void)[];
   name?: string | null;
   group?: string | null;
   host?: string | null;
@@ -785,9 +786,8 @@ interface RouteRecord {
   group?: string | null;
   /** The route's name. */
   name?: string | null;
-  /** The route's callbacks. */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a route's callbacks are any functions, as `Route.callbacks` types them
-  callbacks: any[];
+  /** The route's callbacks: any functions, as `Route.callbacks` types them. */
+  callbacks: ((...args: never[]) => void)[];
 }
 
 /** A router another can take in: anything that lists its routes. */
@@ -2826,7 +2826,7 @@ export class BunRouter<
       .setRouteHandler(path, handler, fnOrOptions, this)
       .catch((error: unknown) => {
         this.logger.error("ws(): failed to register the WebSocket route", {
-          error,
+          error: readError(error),
           path,
         });
       });
@@ -9394,7 +9394,7 @@ export class BunRouter<
     };
     const onLateError = (error: unknown) => {
       this.logger.error("Error after a streamed response started", {
-        error,
+        error: readError(error),
       });
     };
     // An overridden `handle` is run through the override.
@@ -9498,7 +9498,8 @@ export class BunRouter<
     //    with its GET one (the server then drops the body).
     const routeMethod = route.method;
     if (routeMethod) {
-      if (isArray(routeMethod)) {
+      // Route types `method` as a string, though a route given several holds an array (left for the HTTP core's pass).
+      if (Array.isArray(routeMethod)) {
         if (
           !routeMethod.includes(method) &&
           !(method === "HEAD" && routeMethod.includes("GET"))
@@ -10707,7 +10708,7 @@ export class BunRouter<
   /** Logs a layer's rejection after the pipeline moved on, cutting a stream off. */
   #lateRejection(state: PipelineState, error: unknown): void {
     this.logger.error("Error from a handler after it had moved on", {
-      error,
+      error: readError(error),
     });
     const { response } = state.options;
     if (response.isStreamOpen) {
@@ -10833,7 +10834,7 @@ export class BunRouter<
         // finalhandler, cut a streamed response off rather than let it hang
         // open, and log what happened.
         this.logger.error("Unhandled error after the response was sent", {
-          error: state.currentError,
+          error: readError(state.currentError),
         });
         response.destroy(state.currentError);
       }

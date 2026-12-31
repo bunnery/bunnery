@@ -580,3 +580,12 @@ describe("StrictMode", () => {
     expect(hits("GET /users/1")).toBe(2);
   });
 });
+
+describe("createApiHooks() is given", () => {
+  it("refuses a value that is not queries()' factories", () => {
+    // @ts-expect-error not the factories queries() made
+    expect(() => createApiHooks({ query: () => ({}) })).toThrow(
+      "createApiHooks() takes the factories queries() made (`query`, `infinite` and `mutation`)",
+    );
+  });
+});

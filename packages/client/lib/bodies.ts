@@ -11,6 +11,24 @@
  *
  * Nothing here imports a Bun or Node API: it is browser code.
  */
+import type { JsonValue } from "@bunnery/contract";
+import type { Carried } from "./types";
+
+/** `JSON.parse` without a reviver: what it returns is JSON. */
+const parseJson: (text: string) => JsonValue = JSON.parse;
+
+/** A thrown value as an `Error`: an `Error` as it is, anything else wrapped, as its `cause`. */
+function readCause(value: unknown): Error {
+  if (value instanceof Error) return value;
+  let message: string;
+  try {
+    message = String(value);
+  } catch {
+    message = typeof value;
+  }
+  return new Error(message, { cause: value });
+}
+
 /** A file as a call gives it: one, or several for one field. */
 export type FilesInput = Readonly<Record<string, Blob | readonly Blob[]>>;
 
@@ -30,6 +48,13 @@ export function asFile(blob: Blob): File {
   return new File([blob], "blob", { type: blob.type });
 }
 
+/** Whether a field's files are a list (`Array.isArray` leaves a `readonly` one in its `false` branch). */
+function isBlobList<B extends Blob>(
+  value: B | readonly B[],
+): value is readonly B[] {
+  return Array.isArray(value);
+}
+
 /** A call's `files` with every `Blob` a named `File` ({@link asFile}); `undefined` and `null` entries dropped. */
 export function normaliseFiles(
   files: FilesInput,
@@ -37,9 +62,9 @@ export function normaliseFiles(
   const out: Record<string, File | File[]> = {};
   for (const [name, value] of Object.entries(files)) {
     if (value === undefined || value === null) continue;
-    out[name] = Array.isArray(value)
-      ? (value as readonly Blob[]).filter((file) => file != null).map(asFile)
-      : asFile(value as Blob);
+    out[name] = isBlobList(value)
+      ? value.filter((file) => file != null).map(asFile)
+      : asFile(value);
   }
   return out;
 }
@@ -55,13 +80,13 @@ export function normaliseFiles(
  */
 export function formDataOf(
   fields: readonly (readonly [string, string])[],
-  files: Readonly<Record<string, File | readonly File[]>> | undefined,
+  files: FilesInput | undefined,
 ): FormData {
   const form = new FormData();
   for (const [name, value] of fields) form.append(name, value);
   for (const [name, value] of Object.entries(files ?? {})) {
-    for (const file of Array.isArray(value) ? value : [value as File])
-      form.append(name, file, file.name);
+    for (const file of isBlobList(value) ? value : [value])
+      form.append(name, file, file instanceof File ? file.name : "blob");
   }
   return form;
 }
@@ -115,7 +140,7 @@ export function streamed(
   check: LineCheck | undefined,
   key: string,
   ClientError: ClientErrorClass,
-): AsyncIterable<unknown> {
+): AsyncIterable<Carried> {
   return framing === "raw"
     ? rawChunks(response)
     : ndjsonValues(
@@ -130,7 +155,7 @@ export function streamed(
 }
 
 /** What {@link ndjsonValues} checks each line with: the value to deliver, or a throw. */
-export type LineCheck = (value: unknown) => Promise<unknown>;
+export type LineCheck = (value: JsonValue) => Promise<Carried>;
 
 /**
  * An NDJSON body (`chunks()` with `framing: "ndjson"`), one value per line,
@@ -148,22 +173,22 @@ export type LineCheck = (value: unknown) => Promise<unknown>;
 export async function* ndjsonValues(
   response: Response,
   check: LineCheck | undefined,
-  fail: (line: number, cause: unknown) => Error,
-): AsyncGenerator<unknown, void, undefined> {
+  fail: (line: number, cause: Error) => Error,
+): AsyncGenerator<Carried, void, undefined> {
   const decoder = new TextDecoder();
   let buffered = "";
   let line = 0;
   const parse = async (
     text: string,
-  ): Promise<{ value: unknown } | undefined> => {
+  ): Promise<{ value: Carried } | undefined> => {
     const trimmed = text.endsWith("\r") ? text.slice(0, -1) : text;
     line++;
     if (trimmed.trim() === "") return undefined;
-    let value: unknown;
+    let value: JsonValue;
     try {
-      value = JSON.parse(trimmed);
+      value = parseJson(trimmed);
     } catch (error) {
-      throw fail(line, error);
+      throw fail(line, readCause(error));
     }
     return { value: check === undefined ? value : await check(value) };
   };
@@ -207,7 +232,7 @@ export function filenameOf(header: string | null): string | undefined {
 /** A body read: its value, whether it is left unread, and a download's file name. */
 export interface ReadBody {
   /** What `data` or `error` holds. */
-  readonly value: unknown;
+  readonly value: Carried;
   /** The body is left unread (a stream to iterate or read): no whole-body check runs on it. */
   readonly unread?: boolean;
   /** The download's file name, from `Content-Disposition`. */
@@ -255,7 +280,7 @@ export async function read(
 /** The client's `ClientError` constructor, as this module calls it. */
 type ClientErrorClass = new (
   message: string,
-  options: { key: string; cause: unknown },
+  options: { key: string; cause: Error },
 ) => Error;
 
 /**

@@ -16,6 +16,7 @@
  * XOR `n`, without associated data. `n` is not sent: a WebSocket keeps its
  * order, so a frame that is changed, moved, repeated or left out does not open.
  */
+import type { ChannelPayload } from "./types";
 import { concat, utf8 } from "./bytes";
 import { MAGIC_0, MAGIC_1, recordNonce, strictText, VERSION } from "./format";
 
@@ -59,7 +60,7 @@ export interface HelloHead {
  *
  * @throws {TypeError} for what is not text or bytes, such as a `Blob`.
  */
-export function encodeFrame(data: unknown): Uint8Array<ArrayBuffer> {
+export function encodeFrame(data: ChannelPayload): Uint8Array<ArrayBuffer> {
   if (typeof data === "string")
     return concat(new Uint8Array([FRAME.text]), utf8(data));
   if (!ArrayBuffer.isView(data) && !(data instanceof ArrayBuffer))

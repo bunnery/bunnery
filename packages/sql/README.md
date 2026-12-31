@@ -100,6 +100,12 @@ Among its members:
   [Connections](#connections)), `affectedRows`, `isUniqueViolation`, `isDuplicateIndex`, `analyze`,
   `estimatedRows`, `keysetAfter`.
 
+The error checks (`isUniqueViolation`, `isDuplicateIndex`,
+`isConcurrentCreate`, `isMissingHintedIndex`) take whatever was thrown, as
+caught, and read the engine's code and message through its `cause` chain.
+`keysetAfter`'s `bind` receives the values it compares: the cursor's numbers
+and its id.
+
 Each member's description in `lib/dialect/types.ts` gives the measurement
 behind it.
 
@@ -175,14 +181,22 @@ reaches new installs only. `syncSqlSchema` is how an existing database gets
 it.
 
 ```ts
-import { resolveSyncOptions, syncSqlSchema } from "@bunnery/sql/sync";
+import { resolveSyncOptions, syncSqlSchema, type SyncBackend } from "@bunnery/sql/sync";
 
-const backend = {
-  all: async <T>(text: string, params: unknown[]) => (await sql.unsafe(text, params)) as T[],
-  run: (text: string) => sql.unsafe(text),
+const backend: SyncBackend = {
+  all: <TRow>(text: string, params: string[]) => sql.unsafe<TRow[]>(text, params),
+  run: async (text: string) => {
+    await sql.unsafe(text);
+  },
 };
 const plan = await syncSqlSchema(backend, dialect, definition, resolveSyncOptions({ dryRun: true }));
 ```
+
+A `SyncBackend` is two functions. `all` runs one of the sync's catalog
+queries with its bind values, which are always strings (table names, a
+Postgres schema), and returns the rows; the sync names their type, and Bun's
+`sql.unsafe<TRow[]>` carries it. `run` runs a statement for its effect and
+resolves nothing.
 
 **Safe by default.** Adding a column, creating an index and dropping one
 cannot stall a running service on Postgres (`CONCURRENTLY`), MySQL or MariaDB
@@ -238,8 +252,8 @@ import { decodePageCursor, encodePageCursor, keysetAfter } from "@bunnery/sql/cu
 const next = encodePageCursor("au1.", "audit", [tenant], [last.at, last.id]);
 const [at, id] = decodePageCursor(cursor, "au1.", "audit", [tenant], ["number", "string"]);
 
-const params: unknown[] = [tenant];
-const bind = (value: unknown) => (params.push(value), dialect.placeholder(params.length));
+const params: (number | string)[] = [tenant];
+const bind = (value: number | string) => (params.push(value), dialect.placeholder(params.length));
 const rows = await sql.unsafe(
   `SELECT * FROM audit WHERE tenant = ${dialect.placeholder(1)}
      AND ${keysetAfter(dialect, bind, { columns: ["at"], values: [at], idColumn: "id", id, direction: "asc" })}
@@ -306,13 +320,15 @@ MongoDB names an index after its key pattern, so one a driver no longer
 defines looks exactly like one an operator added by hand. **An index is
 dropped only when the `retired` list names it.** The same options as the SQL
 sync apply (`alterColumns` has nothing to mean here). The database is passed
-in, typed structurally; `loadMongoClient(what)` loads the optional
-`mongodb` peer on first call for a caller that opens its own client.
+in, typed structurally (a real `Db` fits), and `collectionOptions` is checked
+against what its `collection` takes; `loadMongoClient(what)` loads the
+optional `mongodb` peer on first call for a caller that opens its own client,
+whose `db()` answers a database the sync takes.
 
 ## Errors
 
 An unusable argument throws @bunnery/common's `ConfigError` (`details` carries the
-offending values). Every refusing function takes a `configError` option, so a
+offending values, as JSON). Every refusing function takes a `configError` option, so a
 package built on @bunnery/sql throws its own class with the same messages:
 
 ```ts

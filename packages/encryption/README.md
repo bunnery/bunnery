@@ -228,8 +228,8 @@ parts are finished standards. No browser or Bun API used here is certified
 const card = await decryptor.decrypt(req.body.card, { purpose: "card" });
 ```
 
-The answer is `unknown`: whoever has the public key can encrypt anything, so
-validate it. A message that does not decrypt throws a
+The answer is the JSON value that was encrypted, or a `Uint8Array` for bytes:
+whoever has the public key can encrypt any of them, so validate it. A message that does not decrypt throws a
 [`DecryptionError`](#errors).
 
 Keys given as text are checked at once, so a wrong one stops the server as it

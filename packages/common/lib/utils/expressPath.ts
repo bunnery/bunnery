@@ -129,6 +129,16 @@ export type ExpressPathToken =
 /** A token outside a group. */
 type FlatToken = Exclude<ExpressPathToken, { type: "group" }>;
 
+/** Tokens of kind `F`, and groups of them at any depth: {@link ExpressPathToken} for `F` = {@link FlatToken}. */
+type NestedToken<F> = F | { type: "group"; tokens: NestedToken<F>[] };
+
+/** Whether `token` is a group (`{…}`) rather than one of the flat tokens `F`. */
+function isGroupToken<F extends FlatToken>(
+  token: NestedToken<F>,
+): token is { type: "group"; tokens: NestedToken<F>[] } {
+  return token.type === "group";
+}
+
 const ID_START = /^[$_\p{ID_Start}]$/u;
 const ID_CONTINUE = /^[$\u200C\u200D\p{ID_Continue}]$/u;
 
@@ -255,17 +265,17 @@ const MAX_COMBINATIONS = 256;
  * Every flat sequence `tokens` expands to, each group present before absent,
  * in path-to-regexp's order (8.4.2 `flatten`, ported).
  */
-function flatten(
-  tokens: readonly ExpressPathToken[],
+function flatten<F extends FlatToken>(
+  tokens: readonly NestedToken<F>[],
   index: number,
-  result: FlatToken[],
-  callback: (sequence: FlatToken[]) => void,
+  result: F[],
+  callback: (sequence: F[]) => void,
 ): void {
   while (index < tokens.length) {
     const token = tokens[index++];
-    if (token.type === "group") {
+    if (isGroupToken(token)) {
       const length = result.length;
-      const rest = (sequence: FlatToken[]) =>
+      const rest = (sequence: F[]) =>
         flatten(tokens, index, sequence, callback);
       flatten(token.tokens, 0, result, rest);
       result.length = length;
@@ -491,8 +501,7 @@ function nestedEmission(
   tokens: readonly ExpressPathToken[],
   path: string,
 ): { source: string; names: string[]; kinds: CaptureKind[] } | undefined {
-  type Tagged =
-    (FlatToken & { id: number }) | { type: "group"; tokens: Tagged[] };
+  type Tagged = NestedToken<FlatToken & { id: number }>;
   let nextId = 0;
   const tag = (list: readonly ExpressPathToken[]): Tagged[] =>
     list.map((token) =>
@@ -504,13 +513,13 @@ function nestedEmission(
 
   const byId = new Map<number, string>();
   let consistent = true;
-  flatten(tagged as ExpressPathToken[], 0, [], (sequence) => {
+  flatten<FlatToken & { id: number }>(tagged, 0, [], (sequence) => {
     if (!consistent) {
       return;
     }
     const pieces = toRegExpPieces(sequence, path);
     for (let i = 0; i < sequence.length; i++) {
-      const id = (sequence[i] as FlatToken & { id: number }).id;
+      const id = sequence[i].id;
       const known = byId.get(id);
       if (known === undefined) {
         byId.set(id, pieces[i]);
@@ -614,7 +623,7 @@ function compileTokens(
   // Every combination compiled in turn, as path-to-regexp does, so the same
   // error comes first.
   const compiled: { pieces: string[]; sequence: FlatToken[] }[] = [];
-  flatten(tokens, 0, [], (sequence) => {
+  flatten<FlatToken>(tokens, 0, [], (sequence) => {
     if (compiled.length >= MAX_COMBINATIONS) {
       throw new PathSyntaxError("Too many path combinations", path);
     }
@@ -689,7 +698,7 @@ export function assertExpressPath(
 }
 
 /** `value` as the string a path segment carries, or `undefined` for a non-scalar. */
-function segmentString(value: unknown): string | undefined {
+function readSegment(value: unknown): string | undefined {
   if (typeof value === "string") {
     return value;
   }
@@ -703,6 +712,31 @@ function segmentString(value: unknown): string | undefined {
   return undefined;
 }
 
+/** A parameter's value: `null` when it is missing, `undefined` when it is not a scalar. */
+function readParam(value: unknown): string | null | undefined {
+  return value == null ? null : readSegment(value);
+}
+
+/**
+ * A wildcard's value: `null` when it is missing, `undefined` when it is not
+ * an array, else each element as {@link readSegment} reads it.
+ */
+function readWildcardParam(
+  value: unknown,
+): (string | undefined)[] | null | undefined {
+  if (value == null) {
+    return null;
+  }
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+  const elements: (string | undefined)[] = [];
+  for (const element of value) {
+    elements.push(readSegment(element));
+  }
+  return elements;
+}
+
 /**
  * Builds a path from `params`, as path-to-regexp 8's `compile` does with its
  * defaults: each value `encodeURIComponent`-ed, a wildcard's array joined
@@ -714,7 +748,7 @@ function segmentString(value: unknown): string | undefined {
 function compileToPath(
   tokens: readonly ExpressPathToken[],
 ): (params?: object) => string {
-  type Builder = (data: Record<string, unknown>, missing: string[]) => string;
+  type Builder = (data: object, missing: string[]) => string;
   const build = (list: readonly ExpressPathToken[]): Builder => {
     const builders: Builder[] = list.map((token): Builder => {
       if (token.type === "text") {
@@ -735,19 +769,19 @@ function compileToPath(
       }
       if (token.type === "wildcard") {
         return (data, missing) => {
-          const value = data[token.name];
-          if (value == null) {
+          const value = readWildcardParam(Reflect.get(data, token.name));
+          if (value === null) {
             missing.push(token.name);
             return "";
           }
-          if (!Array.isArray(value) || value.length === 0) {
+          if (value === undefined || value.length === 0) {
             throw new TypeError(
               `Expected "${token.name}" to be a non-empty array`,
             );
           }
           let result = "";
           for (let i = 0; i < value.length; i++) {
-            const element = segmentString(value[i]);
+            const element = value[i];
             if (element === undefined) {
               throw new TypeError(
                 `Expected "${token.name}/${i}" to be a string`,
@@ -762,12 +796,11 @@ function compileToPath(
         };
       }
       return (data, missing) => {
-        const value = data[token.name];
-        if (value == null) {
+        const text = readParam(Reflect.get(data, token.name));
+        if (text === null) {
           missing.push(token.name);
           return "";
         }
-        const text = segmentString(value);
         if (text === undefined) {
           throw new TypeError(`Expected "${token.name}" to be a string`);
         }
@@ -785,7 +818,7 @@ function compileToPath(
   const builder = build(tokens);
   return (params = {}) => {
     const missing: string[] = [];
-    const result = builder(params as Record<string, unknown>, missing);
+    const result = builder(params, missing);
     if (missing.length > 0) {
       throw new TypeError(`Missing parameters: ${missing.join(", ")}`);
     }

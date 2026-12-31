@@ -394,6 +394,13 @@ edited or committed, including edits the user made and asked you to commit.
 - Fix lint errors with real TypeScript types, with no lazy `any`. Give every
   new or edited property, field, option and constructor parameter a JSDoc
   description: what it is, its default, any gotcha.
+- **Strict types in shipped code** (`lib/`, @bunnery/ui's `app/`): no `any`,
+  no type assertion, no `unknown` outside its allowed places (CLAUDE.md, "The
+  strict-types ratchet"). A part that cleans files ends with
+  `bun scripts/strict-types.ts --write` and the lowered
+  `scripts/strict-types/known.json` in its commit; after a rebase it runs
+  `--write` again instead of resolving the list by hand. A new disable
+  directive for one of those rules is an `exceptions.json` entry, reviewed.
 - **Tests for every change**, and every existing test kept green. Show a
   new check is able to fail: run it on the base, or mutate the code (a
   negative control). Writing tests has repeatedly found real bugs here.

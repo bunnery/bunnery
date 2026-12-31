@@ -449,6 +449,26 @@ describe("writing", () => {
 });
 
 describe("failures never reject", () => {
+  it("a failure that is not an Error reaches onError wrapped in one, as its cause", async () => {
+    const { first, onError } = errorSink();
+    const persister = idbPersister({
+      indexedDB: {
+        open: () => {
+          // eslint-disable-next-line no-throw-literal, @typescript-eslint/only-throw-error -- an implementation that throws a string
+          throw "storage is off";
+        },
+      },
+      onError,
+    });
+    expect(await persister.restoreClient()).toBeUndefined();
+    const error = await first;
+    expect(error).toBeInstanceOf(Error);
+    expect(error).toMatchObject({
+      message: "storage is off",
+      cause: "storage is off",
+    });
+  });
+
   it("a value IndexedDB cannot clone goes to onError, and the next write still lands", async () => {
     const fake = new FakeIndexedDb();
     const { errors, first, onError } = errorSink();

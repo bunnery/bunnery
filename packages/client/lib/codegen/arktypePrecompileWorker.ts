@@ -12,6 +12,10 @@ import type {
   PrecompileRequest,
   PrecompileResponse,
 } from "./arktypePrecompile";
+import { readPrecompileRequest } from "./arktypePrecompile";
+
+/** One of `@ark/aot`'s diagnostics: printed as JSON, never read. */
+type Diagnostic = string | number | boolean | object | null;
 
 /** The part of `@ark/aot`'s root this uses. */
 interface ArkAotModule {
@@ -19,18 +23,37 @@ interface ArkAotModule {
   readonly precompileModule: (
     source: string,
     id: string,
-    host: unknown,
-    options?: Readonly<Record<string, unknown>>,
+    host: object,
+    options?: { readonly cwd: string; readonly inline: boolean },
   ) => {
     /** The compiled module. */
     readonly code: string;
     /** What it could not compile, or warns about. */
-    readonly diagnostics: readonly unknown[];
+    readonly diagnostics: readonly Diagnostic[];
   };
   /** A host that reads the app's files from disk. */
-  readonly createNodeHost: (
-    options?: Readonly<Record<string, unknown>>,
-  ) => unknown;
+  readonly createNodeHost: (options?: { readonly cwd: string }) => object;
+}
+
+/**
+ * Whether a module is `@ark/aot`'s root: its `precompileModule` and
+ * `createNodeHost` are functions. Their signatures cannot be checked here;
+ * the module is trusted by its name, as the import resolved it.
+ */
+function isArkAotModule(value: unknown): value is ArkAotModule {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "precompileModule" in value &&
+    typeof value.precompileModule === "function" &&
+    "createNodeHost" in value &&
+    typeof value.createNodeHost === "function"
+  );
+}
+
+/** `value` as `@ark/aot`'s root, or `undefined` (see {@link isArkAotModule}). */
+function readArkAotModule(value: unknown): ArkAotModule | undefined {
+  return isArkAotModule(value) ? value : undefined;
 }
 
 /** Compiles the request's module with the app's `@ark/aot`. */
@@ -39,11 +62,8 @@ export async function compileArktypeModule(
 ): Promise<PrecompileResponse> {
   const version = request.aotVersion;
   const entry = Bun.resolveSync("@ark/aot", request.aotDirectory);
-  const loaded = (await import(entry)) as Partial<ArkAotModule>;
-  if (
-    typeof loaded.precompileModule !== "function" ||
-    typeof loaded.createNodeHost !== "function"
-  )
+  const loaded = readArkAotModule(await import(entry));
+  if (loaded === undefined)
     return {
       error: `@ark/aot ${version} has no precompileModule or createNodeHost; --arktype-precompile was built against @ark/aot 3.0`,
     };
@@ -76,10 +96,13 @@ export async function compileArktypeModule(
 
 /** Answers the request on stdin, on stdout. */
 async function main(): Promise<void> {
-  const request = JSON.parse(await Bun.stdin.text()) as PrecompileRequest;
+  const request = readPrecompileRequest(JSON.parse(await Bun.stdin.text()));
   let response: PrecompileResponse;
   try {
-    response = await compileArktypeModule(request);
+    response =
+      request === undefined
+        ? { error: "the compiling process was sent no request" }
+        : await compileArktypeModule(request);
   } catch (error) {
     response = {
       error: error instanceof Error ? error.message : String(error),

@@ -372,7 +372,7 @@ describe("readChannels", () => {
       { openapi: "3.1.0", info: { title: "t", version: "1" }, paths: {} },
       { asyncapi: document },
     );
-    expect(generated.code).toContain("next?: unknown;");
+    expect(generated.code).toContain("next?: JsonValue;");
   });
 
   it("leaves out a type starting with $, an SSE channel and a channel no operation names, each but the SSE one with a warning", () => {

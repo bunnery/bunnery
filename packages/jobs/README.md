@@ -951,7 +951,10 @@ await jobs.now("sync", data, { attempts: 5, backoff: { type: "retryAfter", max: 
 
 The job stores only the strategy's name, and each consuming process resolves
 it. A worker that does not know the name falls back to the default backoff and
-logs a warning. It never loses the job's remaining attempts.
+logs a warning. It never loses the job's remaining attempts. A strategy that
+throws, or returns something other than a delay or `false`, falls back the same
+way; the warning's `error` field is what it threw, as an `Error` (anything else
+thrown is wrapped in one, the value as its `cause`).
 
 For a worker you construct yourself, pass `backoffStrategies`. Workers created
 by `BunJobs` receive every strategy registered with `defineBackoff`.
@@ -1476,6 +1479,38 @@ was never defined throws `ConfigError`; to send one to another queue, see
 [Sending a job to another queue](#sending-a-job-to-another-queue). A worker that claims a name its process
 does not define fails the job, leaving it for a deployment that does define
 it.
+
+**A name known only at run time**, such as one a framework reads from a
+decorator, goes through `defineByName(name, handler, options?)`: what
+`define` does, on a context of any job map, with `name` any string. The
+handler's `job.data` is the `schema`'s output when one is given, which checks
+the data where a job is added and before the handler runs; without one, it is
+what the handler's own annotation (or `defineByName<TData, TResult>`) says:
+
+```ts
+for (const { name, handler, schema } of discovered) {
+  jobs.defineByName(name, handler, { attempts: 3, schema });
+}
+```
+
+It throws what `define` throws (an empty name, a bad `concurrency`). On a
+typed context the map is a compile-time promise only, so a name outside it is
+defined like any other, and `definitions()` lists it as a
+`RuntimeJobDefinition`: its `name`, `options` and `schema`, and `visit(f)`,
+which hands the definition, with its own data and result types, to a function
+that works for any of them. Tell the two kinds apart with `"visit" in
+definition`; a declared name that `defineByName()` replaced is a
+`RuntimeJobDefinition` too, until `define()` replaces it back.
+
+```ts
+for (const definition of jobs.definitions()) {
+  if ("visit" in definition) {
+    definition.visit((entry) => console.log(entry.name, entry.options));
+  } else {
+    console.log(definition.name, definition.handler); // a declared job
+  }
+}
+```
 
 ### Typed jobs
 
@@ -7277,6 +7312,11 @@ app.use(api.basePath, api.router);   // HTTP
 api.websocket?.attach(app);          // live events, same port
 await app.listen(3000);
 ```
+
+`jobs` takes a context of any job map: a typed `new BunJobs<AppJobs>(…)`
+goes in as it is, with no cast (until 4.4.0 only an untyped `BunJobs`
+type-checked). Its type is `JobsApiContext`, the members of `BunJobs` the API
+reads, none of which take the map's job types.
 
 `api.openapi()` and `api.asyncapi()` return the documents as plain objects;
 `api.routes` lists what was actually registered; `api.close()` releases what

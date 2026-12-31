@@ -16,6 +16,7 @@
  * Each `@ts-expect-error` is a negative control. Checked by `bun run check`.
  */
 import type { RoutesOf } from "@bunnery/common";
+import type { JsonValue } from "@bunnery/contract";
 import type { Result } from "../../lib/index";
 import type { items } from "./fixtures/returns";
 import type { manifest, Routes as Generated } from "./fixtures/returns.gen";
@@ -119,7 +120,7 @@ type _manifest = Expect<
 
 // Pinned: a table-less returns() route's statuses are its types' alone.
 type _untabledGenerated = Expect<
-  Equal<Generated[Untabled]["responses"], { 200: unknown }>
+  Equal<Generated[Untabled]["responses"], { 200: JsonValue | undefined }>
 >;
 type _untabledInferred = Expect<Mutual<keyof InfReceive<Untabled>, 200 | 404>>;
 

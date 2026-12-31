@@ -5,7 +5,9 @@
  * same way. Type-only imports: `BunResponse` and `BunWebSocket` both use this
  * module, and neither may pull the other in at runtime through it.
  */
+import type { ServerWebSocket } from "bun";
 import type {
+  WebSocketClientData,
   WebSocketCustomDataFn,
   WebSocketRouteOptions,
   WebSocketUpgradeHook,
@@ -58,10 +60,12 @@ export function copyUpgradeData<T extends object>(
 ): T | undefined {
   return layer === undefined
     ? undefined
-    : (copyPlainData(layer, new Map()) as T);
+    : // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the ws.data copy: a walk over any upgrade data, each value copied as it is, whatever its type
+      (copyPlainData(layer, new Map()) as T);
 }
 
 /** `value` with its plain objects and arrays copied; see {@link copyUpgradeData}. */
+// eslint-disable-next-line no-restricted-syntax -- the ws.data copy: a walk over any upgrade data, each value copied as it is, whatever its type
 function copyPlainData(value: unknown, seen: Map<object, unknown>): unknown {
   if (typeof value !== "object" || value === null) {
     return value;
@@ -71,19 +75,22 @@ function copyPlainData(value: unknown, seen: Map<object, unknown>): unknown {
     return known;
   }
   if (Array.isArray(value)) {
+    // eslint-disable-next-line no-restricted-syntax -- the ws.data copy: a walk over any upgrade data, each value copied as it is, whatever its type
     const copy: unknown[] = [];
     seen.set(value, copy);
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions, no-restricted-syntax -- the ws.data copy: a walk over any upgrade data, each value copied as it is, whatever its type
     for (const item of value as unknown[]) {
       copy.push(copyPlainData(item, seen));
     }
     return copy;
   }
-  const proto: unknown = Object.getPrototypeOf(value);
+  const proto = Reflect.getPrototypeOf(value);
   if (proto !== Object.prototype && proto !== null) {
     return value;
   }
   // Enumerable own keys, symbols included, as the spread it replaces.
   const copy = Object.assign(
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions, no-restricted-syntax -- the ws.data copy: a walk over any upgrade data, each value copied as it is, whatever its type
     Object.create(proto) as Record<PropertyKey, unknown>,
     value,
   );
@@ -95,29 +102,28 @@ function copyPlainData(value: unknown, seen: Map<object, unknown>): unknown {
 }
 
 /**
- * Normalises one of the accepted upgrade functions into a
- * {@link WebSocketUpgradeHook}:
- *
- * - `"hook"` — an `onUpgrade` option: used as it is.
- * - `"custom"` — the deprecated `customDataToWsClientFn` shape: its result
- *   always becomes `custom`, whatever its shape, as
- *   `(req, res) => ({ custom: await fn(req, res) })`.
- *
+ * An `onUpgrade` option as a {@link WebSocketUpgradeHook}: the function as
+ * it is, and `undefined` for anything that is not a function.
+ */
+export function upgradeHookOf<TCustom>(
+  fn: WebSocketUpgradeHook<TCustom> | undefined,
+): WebSocketUpgradeHook<TCustom> | undefined {
+  return isFunction(fn) ? fn : undefined;
+}
+
+/**
+ * The deprecated `customDataToWsClientFn` shape as a
+ * {@link WebSocketUpgradeHook}: its result always becomes `custom`, whatever
+ * its shape, as `(req, res) => ({ custom: await fn(req, res) })`.
  * `undefined` for anything that is not a function.
  */
-export function toUpgradeHook<TCustom>(
-  fn:
-    WebSocketUpgradeHook<TCustom> | WebSocketCustomDataFn<TCustom> | undefined,
-  kind: "hook" | "custom",
+export function customDataHookOf<TCustom>(
+  fn: WebSocketCustomDataFn<TCustom> | undefined,
 ): WebSocketUpgradeHook<TCustom> | undefined {
   if (!isFunction(fn)) {
     return undefined;
   }
-  if (kind === "hook") {
-    return fn as WebSocketUpgradeHook<TCustom>;
-  }
-  const mapping = fn as WebSocketCustomDataFn<TCustom>;
-  return async (req, res) => ({ custom: await mapping(req, res) });
+  return async (req, res) => ({ custom: await fn(req, res) });
 }
 
 /**
@@ -131,11 +137,11 @@ export function routeUpgradeHook<TCustom>(
   fnOrOptions:
     WebSocketRouteOptions<TCustom> | WebSocketCustomDataFn<TCustom> | undefined,
 ): WebSocketUpgradeHook<TCustom> | undefined {
-  if (isFunction(fnOrOptions)) {
-    return toUpgradeHook(fnOrOptions, "custom");
+  if (typeof fnOrOptions === "function") {
+    return customDataHookOf(fnOrOptions);
   }
   if (isObject(fnOrOptions)) {
-    return toUpgradeHook(fnOrOptions.onUpgrade, "hook");
+    return upgradeHookOf(fnOrOptions.onUpgrade);
   }
   return undefined;
 }
@@ -150,5 +156,8 @@ export const WS_LIFECYCLE = Symbol("bunnery.ws.lifecycle");
 /** A route handler that may have a {@link WS_LIFECYCLE}. */
 export interface WithLifecycle {
   /** Run before the handler's own `open` and `close`. Safe to run twice. */
-  readonly [WS_LIFECYCLE]?: Record<"open" | "close", (ws: unknown) => void>;
+  readonly [WS_LIFECYCLE]?: Record<
+    "open" | "close",
+    (ws: ServerWebSocket<WebSocketClientData>) => void
+  >;
 }

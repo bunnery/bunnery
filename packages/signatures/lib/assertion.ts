@@ -3,7 +3,7 @@ import type { ClientAssertionOptions } from "./types";
 import {
   checkLifetime,
   joseAlgorithmOf,
-  nowOf,
+  readNow,
   randomId,
   signJws,
 } from "./jose";
@@ -32,7 +32,7 @@ export async function createClientAssertion(
   if (typeof audience !== "string" || audience === "")
     throw new TypeError("audience must be the token endpoint's URL");
   const lifetime = checkLifetime(options.lifetime ?? 60, "lifetime");
-  const iat = Math.floor(nowOf(options.now) / 1000);
+  const iat = Math.floor(readNow(options.now) / 1000);
   const alg = joseAlgorithmOf(key);
   return signJws(
     key,

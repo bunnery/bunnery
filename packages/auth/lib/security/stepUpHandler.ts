@@ -622,7 +622,13 @@ export function createStepUpHandler(
     if (problem === undefined) {
       logger.error(
         `@bunnery/auth: better-auth answered ${upstream.status} to a step-up (${req.method} ${req.path})`,
-        { status: upstream.status, code: upstream.body.code },
+        {
+          status: upstream.status,
+          code:
+            typeof upstream.body.code === "string"
+              ? upstream.body.code
+              : undefined,
+        },
       );
       next(
         new Error(

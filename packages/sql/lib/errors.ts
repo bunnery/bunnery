@@ -1,19 +1,23 @@
 /**
  * The error an unusable option or argument throws, and the seam that lets a
- * package built on @bunnery/sql throw its own instead (@bunnery/security plan §17.16,
- * decision 3; the pattern of @bunnery/common's `envelopeCodec`).
+ * package built on @bunnery/sql throw its own instead (the pattern of
+ * @bunnery/common's `envelopeCodec`).
  *
  * By default @bunnery/sql throws @bunnery/common's `ConfigError`. Every function that
- * can refuse an argument takes a `configError` option, so @bunnery/jobs, which
- * moves onto @bunnery/sql in PR-D0b, keeps throwing its own `ConfigError` (and
- * @bunnery/cache a `TypeError`) with the same messages.
+ * can refuse an argument takes a `configError` option, so @bunnery/jobs keeps
+ * throwing its own `ConfigError` (and @bunnery/cache a `TypeError`) with the
+ * same messages.
  */
+import type { JsonValue } from "@bunnery/common/lib/utils/native";
 import { ConfigError } from "@bunnery/common/lib/errors";
 
-/** Makes the error an unusable option throws, from its message and the offending values. */
+/**
+ * Makes the error an unusable option throws, from its message and the
+ * offending values: JSON, safe to log and to answer with.
+ */
 export type SqlConfigError = (
   message: string,
-  details?: Record<string, unknown>,
+  details?: Record<string, JsonValue>,
 ) => Error;
 
 /** Options every refusing function takes. */

@@ -27,6 +27,7 @@ export type QueryParseOptions = NonNullable<
   Parameters<typeof picoqueryParse>[1]
 >;
 
+// strict-types decision pending: D8, the parsed values are what a value deserializer returns (picoquery types it unknown); records come from Object.create
 /** What the parser answers: picoquery's null-prototype record. */
 export type ParsedQuery = Record<PropertyKey, unknown>;
 
@@ -65,8 +66,7 @@ export const URLENCODED_ARRAY_LIMIT: ArrayIndexLimit = Object.freeze({
  * The prototype of every record picoquery answers (one shared null-prototype
  * object), so a record built here has the same shape as one it built.
  */
-const QUERY_PROTOTYPE = Object.getPrototypeOf(picoqueryParse("", {})) as
-  object | null;
+const QUERY_PROTOTYPE = Reflect.getPrototypeOf(picoqueryParse("", {}));
 
 /** `+`, which a key or value reads as a space. */
 const PLUS = /\+/g;
@@ -746,7 +746,7 @@ function isCappedUnder(
   // rest are capped when they read as a number (`key * 0` is `Number(key) * 0`).
   if (
     isAllowedIndex(key, limit.base) ||
-    (key as unknown as number) * 0 !== 0 ||
+    Number(key) * 0 !== 0 ||
     key.includes(".")
   ) {
     return false;

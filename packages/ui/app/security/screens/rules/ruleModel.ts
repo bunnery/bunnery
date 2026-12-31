@@ -4,13 +4,19 @@
  * ban's length, crawlers, whether it is locked, and its condition. Fields
  * the editor does not show are kept from the rule read.
  */
+import type { SecurityPolicy } from "../../api/routes.gen";
 import type { ConditionNode } from "./conditionModel";
 import { getText } from "../../../kit/i18n";
 import { conditionJson, newMatch, parseCondition } from "./conditionModel";
 import { RULE_MODEL_TEXT } from "./ruleEditorText";
 
-/** A rule as the policy holds it (data: its fields are checked here). */
-export type RuleJson = Readonly<Record<string, unknown>>;
+/** A request rule as the policy holds it. */
+export type PolicyRequestRule = NonNullable<
+  NonNullable<SecurityPolicy["requestRules"]>["rules"]
+>[number];
+
+/** A rule as the policy holds it, read only. */
+export type RuleJson = Readonly<PolicyRequestRule>;
 
 /** The actions. */
 export const RULE_ACTIONS = [
@@ -69,7 +75,7 @@ export function newRule(): RuleForm {
 }
 
 /** A string field, or empty. */
-function text(value: unknown): string {
+function text(value: string | number | object | null | undefined): string {
   return typeof value === "string"
     ? value
     : typeof value === "number"
@@ -79,12 +85,8 @@ function text(value: unknown): string {
 
 /** The editor's form for a rule read. */
 export function ruleForm(rule: RuleJson): RuleForm {
-  const action = (RULE_ACTIONS as readonly unknown[]).includes(rule.action)
-    ? (rule.action as RuleForm["action"])
-    : "block";
-  const mode = (RULE_MODES as readonly unknown[]).includes(rule.mode)
-    ? (rule.mode as RuleForm["mode"])
-    : "enforce";
+  const action = RULE_ACTIONS.find((known) => known === rule.action) ?? "block";
+  const mode = RULE_MODES.find((known) => known === rule.mode) ?? "enforce";
   return {
     id: text(rule.id),
     action,
@@ -106,7 +108,7 @@ export function ruleForm(rule: RuleJson): RuleForm {
 export function ruleJson(
   form: RuleForm,
   base: RuleJson = {},
-): { rule: Record<string, unknown> } | { error: string } {
+): { rule: PolicyRequestRule } | { error: string } {
   const id = form.id.trim();
   if (!RULE_ID.test(id)) return { error: getText(RULE_MODEL_TEXT)("badId") };
   const when = conditionJson(form.when);
@@ -120,7 +122,7 @@ export function ruleJson(
     locked: _l,
     ...kept
   } = base;
-  const out: Record<string, unknown> = {
+  const out: PolicyRequestRule = {
     ...kept,
     id,
     when: when.json,
@@ -151,37 +153,90 @@ export function ruleJson(
   return { rule: out };
 }
 
-/** A policy's own request rules. */
-export function rulesOf(policy: Readonly<Record<string, unknown>>): RuleJson[] {
+/** Whether `value` is a plain object. */
+function isPlainObject(value: unknown): value is object {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Whether `value` is a request rule: an object whose known fields, when
+ * present, have their types (the rest of it is JSON, as everything the
+ * policy editor holds is).
+ */
+function isRule(value: unknown): value is PolicyRequestRule {
+  if (!isPlainObject(value)) return false;
+  return (
+    (!("id" in value) ||
+      value.id === undefined ||
+      typeof value.id === "string") &&
+    (!("when" in value) ||
+      value.when === undefined ||
+      isPlainObject(value.when)) &&
+    (!("action" in value) ||
+      value.action === undefined ||
+      typeof value.action === "string") &&
+    (!("weight" in value) ||
+      value.weight === undefined ||
+      typeof value.weight === "number") &&
+    (!("mode" in value) ||
+      value.mode === undefined ||
+      RULE_MODES.some((known) => known === value.mode)) &&
+    (!("status" in value) ||
+      value.status === undefined ||
+      typeof value.status === "number") &&
+    (!("code" in value) ||
+      value.code === undefined ||
+      typeof value.code === "string") &&
+    (!("duration" in value) ||
+      value.duration === undefined ||
+      value.duration === null ||
+      typeof value.duration === "string" ||
+      isPlainObject(value.duration)) &&
+    (!("crawlers" in value) ||
+      value.crawlers === undefined ||
+      value.crawlers === "apply" ||
+      value.crawlers === "skip") &&
+    (!("locked" in value) ||
+      value.locked === undefined ||
+      typeof value.locked === "boolean")
+  );
+}
+
+/**
+ * The request rules of a policy held as plain JSON (the policy editor's
+ * working copy): its `requestRules.rules`, without any item that is not a
+ * rule.
+ */
+export function readRules(policy: unknown): RuleJson[] {
+  if (!isPlainObject(policy) || !("requestRules" in policy)) return [];
   const section = policy.requestRules;
-  if (typeof section !== "object" || section === null) return [];
-  const rules = (section as { rules?: unknown }).rules;
-  return Array.isArray(rules)
-    ? rules.filter(
-        (rule): rule is RuleJson => typeof rule === "object" && rule !== null,
-      )
-    : [];
+  if (!isPlainObject(section) || !("rules" in section)) return [];
+  return Array.isArray(section.rules) ? section.rules.filter(isRule) : [];
+}
+
+/** A policy's own request rules. */
+export function rulesOf(policy: SecurityPolicy): RuleJson[] {
+  return policy.requestRules?.rules ?? [];
 }
 
 /** `policy` with its request rules replaced by `rules` (its other request-rule settings kept). */
 export function withRules(
-  policy: Readonly<Record<string, unknown>>,
+  policy: SecurityPolicy,
   rules: readonly RuleJson[],
-): Record<string, unknown> {
-  const section =
-    typeof policy.requestRules === "object" && policy.requestRules !== null
-      ? (policy.requestRules as Record<string, unknown>)
-      : {};
-  return { ...policy, requestRules: { ...section, rules: [...rules] } };
+): SecurityPolicy {
+  return {
+    ...policy,
+    requestRules: { ...policy.requestRules, rules: [...rules] },
+  };
 }
 
 /** `policy` with the rule `previousId` (or a new one when `null`) set to `rule`. */
 export function putRule(
-  policy: Readonly<Record<string, unknown>>,
+  policy: SecurityPolicy,
   previousId: string | null,
   rule: RuleJson,
 ):
-  | { readonly ok: true; readonly policy: Record<string, unknown> }
+  | { readonly ok: true; readonly policy: SecurityPolicy }
   | { readonly ok: false; readonly error: string } {
   const rules = rulesOf(policy);
   const clash = rules.some(
@@ -203,10 +258,7 @@ export function putRule(
 }
 
 /** `policy` without the rule `id`. */
-export function removeRule(
-  policy: Readonly<Record<string, unknown>>,
-  id: string,
-): Record<string, unknown> {
+export function removeRule(policy: SecurityPolicy, id: string): SecurityPolicy {
   return withRules(
     policy,
     rulesOf(policy).filter((rule) => rule.id !== id),

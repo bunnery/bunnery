@@ -9,6 +9,7 @@ import { ConfigError, resolveLogger } from "@bunnery/common";
 import { Logger, Scope } from "@nestjs/common";
 import { ContextIdFactory } from "@nestjs/core";
 import { isObservable, lastValueFrom } from "rxjs";
+import { fieldOf, isObjectLike, methodOf } from "./reflection";
 
 /** A guard, as `@UseGuards` takes one: a class, or an instance. */
 export type GuardsAuthorizeGuard = Type<CanActivate> | CanActivate;
@@ -83,7 +84,7 @@ function executionContextFor(
 ): ExecutionContext {
   const handler =
     policy.prototype[
-      (told as { mutation?: unknown }).mutation === true ? "mutate" : "read"
+      fieldOf(told, "mutation", (field) => field === true) ? "mutate" : "read"
     ];
   const args = [req, undefined, undefined];
   const context: ExecutionContext = {
@@ -139,19 +140,24 @@ async function guardFor(
   return await moduleRef.resolve(guard, contextId, { strict: false });
 }
 
+/** A refusal's message, when it has a non-empty one. */
+function reasonOf(exception: object | undefined): string | undefined {
+  const message =
+    exception === undefined
+      ? undefined
+      : fieldOf(exception, "message", (field) => field);
+  return typeof message === "string" && message !== "" ? message : undefined;
+}
+
 /** A failed guard as a denial. Nothing thrown can get past this as an allow, or a 500. */
 function denialOf(
   error: unknown,
   logger: ReturnType<typeof resolveLogger>,
 ): JobsApiAuthorizeResult {
-  const exception = error as {
-    getStatus?: () => unknown;
-    message?: unknown;
-  } | null;
-  const status =
-    typeof exception?.getStatus === "function"
-      ? exception.getStatus()
-      : undefined;
+  const exception = isObjectLike(error) ? error : undefined;
+  const getStatus =
+    exception === undefined ? undefined : methodOf(exception, "getStatus");
+  const status: unknown = getStatus?.call(exception);
   if (typeof status !== "number" || status >= 500) {
     // Not a refusal but a failure, whose message may hold anything: the caller is not told.
     logger.error("A guard failed while deciding jobs API access: denied", {
@@ -162,9 +168,9 @@ function denialOf(
   return {
     allow: false,
     status: status === 401 ? 401 : 403,
-    ...(typeof exception?.message === "string" && exception.message !== ""
-      ? { reason: exception.message }
-      : {}),
+    ...(reasonOf(exception) === undefined
+      ? {}
+      : { reason: reasonOf(exception) }),
   };
 }
 

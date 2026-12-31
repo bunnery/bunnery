@@ -1,10 +1,11 @@
-import type { BunJobs, Job, JobOptions } from "@bunnery/jobs";
+import type { Job, JobOptions } from "@bunnery/jobs";
 import type { INestApplicationContext } from "@nestjs/common";
 import type { StartableWorkers } from "../lifecycle";
 import { ConfigError } from "@bunnery/common";
 import { ModuleRef } from "@nestjs/core";
 import { BunJobsRegistry } from "../registry";
 import { getBunJobsToken } from "../tokens";
+import type { BunJobsModuleContext } from "../moduleContext";
 
 /**
  * How long {@link runJob} and {@link drainJobs} wait by default, in ms: under the 5 s
@@ -35,8 +36,11 @@ export interface RunJobOutcome<TResult = unknown> {
   id: string;
   /** How it ended: `dead` once its attempts ran out. */
   state: "completed" | "dead";
-  /** What the handler returned. Only for `completed`. */
-  result?: TResult;
+  /**
+   * What the handler returned, as the queue stored it: `null` when it
+   * returned nothing (`undefined` is stored as `null`). Only for `completed`.
+   */
+  result?: TResult | null;
   /** How many attempts were made. */
   attempts: number;
   /** The last failure. Only for `dead`. */
@@ -63,7 +67,7 @@ function hostOf(
   app: INestApplicationContext,
   context: string | undefined,
   caller: string,
-): { jobs: BunJobs<any, any>; workers: StartableWorkers } {
+): { jobs: BunJobsModuleContext; workers: StartableWorkers } {
   // Through `ModuleRef`, which every application has: on one from `NestFactory.create`,
   // whose `abortOnError` is on by default, `app.get` of what is missing ends the process.
   const moduleRef = app.get(ModuleRef, { strict: false });
@@ -81,7 +85,7 @@ function hostOf(
     );
   }
   return {
-    jobs: moduleRef.get<BunJobs<any, any>>(getBunJobsToken(context), {
+    jobs: moduleRef.get<BunJobsModuleContext>(getBunJobsToken(context), {
       strict: false,
     }),
     workers,
@@ -137,7 +141,7 @@ export async function runJob<TResult = unknown>(
   });
   const by = Date.now() + settleWithin;
   for (;;) {
-    const job = (await target.getJob(id)) as Job<unknown, TResult> | null;
+    const job = await target.getJob(id);
     if (job === null) {
       throw new Error(
         `runJob: job "${name}" (${id}) on queue "${queue}" was removed before it settled`,
@@ -150,9 +154,7 @@ export async function runJob<TResult = unknown>(
         state: job.state,
         attempts: job.attemptsMade,
         logs,
-        ...(job.state === "completed"
-          ? { result: job.returnValue as TResult }
-          : {}),
+        ...(job.state === "completed" ? { result: job.returnValue } : {}),
         ...(job.state === "dead" && job.failedReason !== null
           ? { error: job.failedReason }
           : {}),
@@ -169,14 +171,14 @@ export async function runJob<TResult = unknown>(
 
 /** A queue's settled jobs. */
 async function settledOf(
-  queue: ReturnType<BunJobs<any, any>["queue"]>,
+  queue: ReturnType<BunJobsModuleContext["queue"]>,
 ): Promise<Job<unknown, unknown>[]> {
   const found: Job<unknown, unknown>[] = [];
   for (;;) {
-    const page = (await queue.list(["completed", "dead"], {
+    const page = await queue.list(["completed", "dead"], {
       offset: found.length,
       limit: 500,
-    })) as Job<unknown, unknown>[];
+    });
     found.push(...page);
     if (page.length < 500) {
       return found;

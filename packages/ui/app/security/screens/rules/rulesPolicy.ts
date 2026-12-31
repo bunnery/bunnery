@@ -12,6 +12,7 @@ import { useQuery } from "@tanstack/react-query";
 import { readSeries } from "../../analytics/api";
 import { REFUSING } from "../../analytics/actions";
 import { useSecurityClient } from "../../context";
+import type { SecurityPolicy } from "../../api/routes.gen";
 import type { RuleJson } from "./ruleModel";
 import { usePolicyLists } from "../lists/policy";
 import { rulesOf } from "./ruleModel";
@@ -70,7 +71,7 @@ export function useRuleHits(scope: string, enabled: boolean) {
 /** An effective policy as the rules read it: its merged policy, each item's origin and each locked item's locking scope. */
 export interface EffectiveRules {
   /** The merged policy. */
-  readonly policy: Readonly<Record<string, unknown>>;
+  readonly policy: SecurityPolicy;
   /** Each field's or keyed item's path → the scope it came from. */
   readonly origins: Readonly<Record<string, string>>;
   /** Each locked item's path → the scope that locked it. */
@@ -106,11 +107,7 @@ export function inheritedRules(
 export function useRulesPolicy(scope: string, poll: boolean) {
   const policy = usePolicyLists(scope, poll);
   const effective = policy.effective;
-  const managed =
-    effective === undefined
-      ? (policy.base.requestRules as { managed?: unknown } | undefined)?.managed
-      : (effective.policy.requestRules as { managed?: unknown } | undefined)
-          ?.managed;
+  const managed = (effective?.policy ?? policy.base).requestRules?.managed;
   return {
     ...policy,
     own: rulesOf(policy.base),

@@ -13,6 +13,7 @@
  *
  * Compiled once per path and cached, so a call costs a walk of the tokens.
  */
+import type { Carried } from "./types";
 import { ClientError } from "./errors";
 
 /** One piece of a compiled path. */
@@ -21,6 +22,13 @@ type Token =
   | { kind: "param"; name: string; optional: boolean }
   | { kind: "wildcard"; name: string }
   | { kind: "group"; tokens: Token[] };
+
+/**
+ * The params a path is written with, by name; an absent one is `undefined`
+ * or `null`. A typed call gives each a {@link PathParamValue}; the builder
+ * writes any value as `String()` does.
+ */
+export type PathParams = Readonly<Record<string, Carried>>;
 
 /** A param's value as the URL builder accepts it. */
 export type PathParamValue =
@@ -133,7 +141,7 @@ function tokenize(path: string, at = 0): [Token[], number] {
 }
 
 /** Writes one param value into the path. */
-function encodeSegment(value: unknown): string {
+function encodeSegment(value: Carried): string {
   return encodeURIComponent(String(value));
 }
 
@@ -143,7 +151,7 @@ function encodeSegment(value: unknown): string {
  */
 function write(
   tokens: readonly Token[],
-  params: Readonly<Record<string, unknown>>,
+  params: PathParams,
 ): [string, string[]] {
   let out = "";
   const missing: string[] = [];
@@ -163,7 +171,7 @@ function write(
         continue;
       }
       if (token.kind === "wildcard") {
-        const segments: readonly unknown[] = Array.isArray(value)
+        const segments: readonly Carried[] = Array.isArray(value)
           ? value
           : [value];
         if (!segments.length) {
@@ -187,7 +195,7 @@ function write(
  */
 export function buildPath(
   pattern: string,
-  params: Readonly<Record<string, unknown>> = {},
+  params: PathParams = {},
   key?: string,
 ): string {
   let tokens = compiled.get(pattern);

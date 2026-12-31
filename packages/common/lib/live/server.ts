@@ -43,6 +43,7 @@
  *   `publishTags` call (@bunnery/cache's bus does not emit `invalidate` for
  *   another process's invalidation).
  */
+import { readError } from "@bunnery/contract/lib/readError";
 import type { ServerWebSocket, WebSocketHandler } from "bun";
 import type { BunRequest } from "../BunRequest";
 import type { BunResponse } from "../BunResponse";
@@ -177,7 +178,7 @@ function judge(
   const refused = (tag: string, error: unknown): false => {
     logger.error(
       "liveInvalidation(): authorizeTag failed, so the tag is refused",
-      { tag, error },
+      { tag, error: readError(error) },
     );
     return false;
   };

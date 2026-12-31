@@ -77,7 +77,7 @@ export function InjectWorker(
     typeof target === "function" ? processorOf(target) : undefined;
   if (metadata === undefined) {
     throw new ConfigError(
-      `@InjectWorker(): ${(target as { name?: string } | undefined)?.name ?? String(target)} has no @Processor. A class declared later in the file, or across an import cycle, reads as undefined here: give the queue's name instead`,
+      `@InjectWorker(): ${typeof target === "function" ? target.name : String(target)} has no @Processor. A class declared later in the file, or across an import cycle, reads as undefined here: give the queue's name instead`,
     );
   }
   return Inject(getWorkerToken(metadata.queue, metadata.context));

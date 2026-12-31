@@ -3,7 +3,9 @@
  * (`bun test` never reads a `*.type-test.ts`). Each `@ts-expect-error` is a
  * negative control: it fails the check if the line beneath it compiles.
  */
-import type { LocaleText } from "../lib/index";
+import type { Cache } from "@bunnery/cache";
+import type { I18nStore, LocaleText } from "../lib/index";
+import { createCache, memoryDriver } from "@bunnery/cache";
 import { createI18n, defineMessages } from "../lib/index";
 
 const CHECKOUT = defineMessages("checkout", {
@@ -92,3 +94,44 @@ export const withSources = createI18n({
 
 // @ts-expect-error a translator answers a string
 createI18n({ translate: async () => 1 });
+
+// A store's results are taken from the store: a @bunnery/cache cache, and
+// a hand-written one.
+/** What an `I18nStore` parameter infers from `store`. */
+function storeResults<TGet, TSet>(
+  store: I18nStore<TGet, TSet>,
+): { readonly get: TGet; readonly set: TSet } {
+  void store;
+  return { get: undefined!, set: undefined! };
+}
+const cache = createCache({ driver: memoryDriver() });
+const typedCache: Cache = cache;
+export const fromCache = storeResults(typedCache);
+export const _cacheInferredGet: Equal<typeof fromCache.get, unknown> = true;
+export const _cacheInferredSet: Equal<typeof fromCache.set, boolean> = true;
+
+const kept = new Map<string, string>();
+const handWritten = {
+  get: async (key: string): Promise<string | undefined> => kept.get(key),
+  set: async <TValue>(key: string, value: TValue): Promise<void> => {
+    kept.set(key, JSON.stringify(value));
+  },
+};
+export const fromHand = storeResults(handWritten);
+export const _handInferredGet: Equal<typeof fromHand.get, string | undefined> =
+  true;
+export const _handInferredSet: Equal<typeof fromHand.set, void> = true;
+
+// Both are an instance's store, and a bare `I18nStore` still takes both.
+export const withCacheStore = createI18n({ cache: { store: cache } });
+export const withHandStore = createI18n({ cache: { store: handWritten } });
+export const _bare: readonly I18nStore[] = [cache, handWritten];
+
+const numberKeyed = {
+  get: async (key: number) => key,
+  set: handWritten.set,
+};
+// @ts-expect-error a store's get takes the key as a string
+createI18n({ cache: { store: numberKeyed } });
+// @ts-expect-error a store has a set
+createI18n({ cache: { store: { get: handWritten.get } } });

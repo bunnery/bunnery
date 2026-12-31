@@ -33,7 +33,7 @@
  */
 import type { Query, QueryClient } from "@tanstack/query-core";
 import type { ChannelClient, ChannelDescriptor } from "./channel";
-import type { EventStream } from "./sse";
+import type { Carried } from "./types";
 
 /** A position in the server's invalidations. */
 interface Cursor {
@@ -90,8 +90,28 @@ export interface LiveApi {
   /** Builds a URL (the channel's). */
   readonly url: (...args: never[]) => string;
   /** Calls a route (the SSE fallback's). */
-  readonly request: (...args: never[]) => Promise<unknown>;
+  readonly request: (...args: never[]) => object;
+  /** The client's configuration: its logger. */
+  readonly [CONFIG]?: {
+    /** Where the layer warns and reports errors. */
+    readonly logger?: Pick<Console, "warn" | "error">;
+  };
 }
+
+/** The SSE fallback's stream, as the layer reads it: its frames' data untyped. */
+interface LiveStream {
+  /** Calls `listener` with each `name` event's data. */
+  readonly on: (name: string, listener: (data: Carried) => void) => () => void;
+  /** The last event id the stream committed. */
+  readonly lastEventId: string;
+  /** Settles when the stream ends. */
+  readonly closed: Promise<void>;
+  /** Stops it. */
+  readonly close: () => void;
+}
+
+/** Opens the SSE fallback's stream on the client. */
+type OpenStream = (api: LiveApi, key: string, options: object) => LiveStream;
 
 /** `live()`'s options, as `./query` declares them. */
 export interface StartOptions {
@@ -121,12 +141,55 @@ function chunked(tags: readonly string[]): string[][] {
 }
 
 /** `value` as a cursor, if it is one. */
-function asCursor(value: unknown): Cursor | undefined {
-  const v = value as Partial<Cursor> | null | undefined;
-  return typeof v?.epoch === "string" &&
-    typeof v.seq === "number" &&
-    Number.isSafeInteger(v.seq)
-    ? { epoch: v.epoch, seq: v.seq }
+function readCursor(value: unknown): Cursor | undefined {
+  return typeof value === "object" &&
+    value !== null &&
+    "epoch" in value &&
+    typeof value.epoch === "string" &&
+    "seq" in value &&
+    typeof value.seq === "number" &&
+    Number.isSafeInteger(value.seq)
+    ? { epoch: value.epoch, seq: value.seq }
+    : undefined;
+}
+
+/** A frame's `name` member as a list of tags (its strings); `undefined` when it is not a list. */
+function readTags(
+  value: unknown,
+  name: "tags" | "denied",
+): string[] | undefined {
+  return typeof value === "object" && value !== null
+    ? readStrings(Reflect.get(value, name))
+    : undefined;
+}
+
+/** A list's strings; `undefined` when it is not a list. */
+function readStrings(list: unknown): string[] | undefined {
+  return Array.isArray(list)
+    ? list.filter((tag): tag is string => typeof tag === "string")
+    : undefined;
+}
+
+/**
+ * The tags a refusal of the SSE fallback names: a `403` `HttpError` whose
+ * body is the `LIVE_TAGS_DENIED` problem, its `denied`; `undefined` for any
+ * other error.
+ */
+function readRefusal(error: unknown): string[] | undefined {
+  if (
+    typeof error !== "object" ||
+    error === null ||
+    !("status" in error) ||
+    error.status !== 403 ||
+    !("error" in error)
+  )
+    return undefined;
+  const problem = error.error;
+  return typeof problem === "object" &&
+    problem !== null &&
+    "code" in problem &&
+    problem.code === "LIVE_TAGS_DENIED"
+    ? (readTags(problem, "denied") ?? [])
     : undefined;
 }
 
@@ -145,9 +208,7 @@ export function startLive(
   options: StartOptions,
   tagsOf: (client: QueryClient, query: Query) => string[],
 ): () => void {
-  const config = (api as unknown as Record<symbol, unknown>)[CONFIG] as
-    { logger?: Pick<Console, "warn" | "error"> } | undefined;
-  const logger = config?.logger ?? console;
+  const logger = api[CONFIG]?.logger ?? console;
   /** Each observed query's held tags, by hash. */
   const holders = new Map<string, ReadonlySet<string>>();
   /** Each held tag's number of queries. */
@@ -164,12 +225,10 @@ export function startLive(
   const logged = new Set<string>();
 
   /** Reports refused tags (`denied`): to `onDenied`, else a warning once per tag. */
-  const refused = (denied: unknown): void => {
-    if (!Array.isArray(denied)) return;
-    const tags = denied.filter((tag): tag is string => typeof tag === "string");
-    if (tags.length === 0 || stopped) return;
+  const refused = (tags: readonly string[] | undefined): void => {
+    if (tags === undefined || tags.length === 0 || stopped) return;
     if (options.onDenied) {
-      options.onDenied(tags);
+      options.onDenied([...tags]);
       return;
     }
     const fresh = tags.filter((tag) => !logged.has(tag));
@@ -199,26 +258,26 @@ export function startLive(
   };
 
   const handlers = {
-    hello(data: unknown): void {
-      const next = asCursor(data);
+    hello(data: Carried): void {
+      const next = readCursor(data);
       if (next !== undefined) moveTo(next, false);
-      refused((data as { denied?: unknown } | null)?.denied);
+      refused(readTags(data, "denied"));
     },
-    gap(data: unknown): void {
-      const next = asCursor(data);
+    gap(data: Carried): void {
+      const next = readCursor(data);
       if (next === undefined) return;
       cursor = next;
       invalidateAll();
     },
-    invalidate(data: unknown): void {
-      const next = asCursor(data);
-      const tags = (data as { tags?: unknown } | null)?.tags;
-      if (next === undefined || !Array.isArray(tags)) return;
+    invalidate(data: Carried): void {
+      const next = readCursor(data);
+      const tags = readTags(data, "tags");
+      if (next === undefined || tags === undefined) return;
       const epochMoved = cursor !== undefined && cursor.epoch !== next.epoch;
       moveTo(next, false);
       if (epochMoved) return;
       const key = `${next.epoch}:${next.seq}`;
-      const wanted = new Set(tags.filter((tag) => typeof tag === "string"));
+      const wanted = new Set(tags);
       // Chosen first, then invalidated: `invalidateQueries` runs its
       // predicate twice (to mark, then to refetch).
       const hits = client.getQueryCache().findAll({
@@ -263,12 +322,14 @@ export function startLive(
     if (!added.delete(tag)) removed.add(tag);
   };
 
-  /** Brings `query`'s held tags up to date: its tags while it has an observer, none otherwise. */
-  const sync = (query: Query, gone = false): void => {
-    const hash = query.queryHash;
+  /**
+   * Brings a query's held tags up to date: its tags while it has an
+   * observer, none otherwise (`undefined`: it left the cache).
+   */
+  const sync = (hash: string, query: Query | undefined): void => {
     const before = holders.get(hash);
     const now: ReadonlySet<string> =
-      !gone && query.getObserversCount() > 0
+      query !== undefined && query.getObserversCount() > 0
         ? new Set(tagsOf(client, query))
         : new Set();
     if (before === undefined && now.size === 0) return;
@@ -280,16 +341,21 @@ export function startLive(
   };
 
   const cache = client.getQueryCache();
-  for (const query of cache.getAll()) sync(query);
+  for (const query of cache.getAll()) sync(query.queryHash, query);
   const unsubscribe = cache.subscribe((event) => {
     if (event.type === "observerResultsUpdated") return;
-    sync(event.query as Query, event.type === "removed");
+    // The cache's own entry for the hash, typed as the cache types it; a
+    // removed query has none.
+    const hash = event.query.queryHash;
+    sync(hash, event.type === "removed" ? undefined : cache.get(hash));
   });
 
   /** The SSE transport: one stream over the held tags, reopened when one is added. */
   const viaSse = async (): Promise<Transport> => {
     const { sse } = await import("./sse");
-    let stream: EventStream<Record<string, unknown>> | undefined;
+    // eslint-disable-next-line no-restricted-syntax, @typescript-eslint/consistent-type-assertions -- live()'s facade: sse() under the route's types, which TypeScript cannot check against a parsed event; the layer reads its frames itself
+    const openStream = sse as unknown as OpenStream;
+    let stream: LiveStream | undefined;
     const open = (): void => {
       const previous = stream;
       stream = undefined;
@@ -298,20 +364,14 @@ export function startLive(
       const lastEventId =
         previous?.lastEventId ||
         (cursor === undefined ? undefined : `${cursor.epoch}:${cursor.seq}`);
-      const opened = (
-        sse as unknown as (
-          api: LiveApi,
-          key: string,
-          options: object,
-        ) => EventStream<Record<string, unknown>>
-      )(api, LIVE_SSE_KEY, {
+      const opened = openStream(api, LIVE_SSE_KEY, {
         query: { tag: [...refs.keys()] },
         ...(lastEventId ? { lastEventId } : {}),
       });
       stream = opened;
-      opened.on("invalidate", (data: unknown) => handlers.invalidate(data));
-      opened.on("gap", (data: unknown) => handlers.gap(data));
-      opened.on("hello", (data: unknown) => handlers.hello(data));
+      opened.on("invalidate", (data) => handlers.invalidate(data));
+      opened.on("gap", (data) => handlers.gap(data));
+      opened.on("hello", (data) => handlers.hello(data));
       opened.closed.catch((error: unknown) => {
         if (stream !== opened) return;
         // Every tag refused: the fallback answers `403` problem+json
@@ -319,11 +379,9 @@ export function startLive(
         // A fatal status, so the stream does not reconnect; a new tag
         // reopens it, and the server decides again. The client has read
         // the body (an `HttpError`'s `error`).
-        const failed = error as { status?: unknown; error?: unknown };
-        const problem = failed.error as
-          { code?: unknown; denied?: unknown } | null | undefined;
-        if (failed.status === 403 && problem?.code === "LIVE_TAGS_DENIED") {
-          refused(problem.denied);
+        const denied = readRefusal(error);
+        if (denied !== undefined) {
+          refused(denied);
           return;
         }
         logger.error("live(): the live stream ended", error);
@@ -408,8 +466,7 @@ export function startLive(
 
   const useSse =
     options.transport === "sse" ||
-    (options.transport === undefined &&
-      typeof (globalThis as { WebSocket?: unknown }).WebSocket !== "function");
+    (options.transport === undefined && typeof WebSocket !== "function");
   void (useSse ? viaSse() : viaChannel()).then(
     (started) => {
       if (stopped) started.close();

@@ -72,6 +72,29 @@ export class WorkerListeners {
     return job.data.to;
   }
 
+  /* The named form takes the job's types where no token class exists. */
+  @OnWorkerEvent<Email, string>("completed")
+  namedTypes(job: Job<Email, string>, result: string) {
+    return [job.data.to, result];
+  }
+
+  @OnWorkerEvent<Email, string, "failed">("failed")
+  namedEvent(job: Job<Email, string>, error: Error) {
+    return [job.data.to, error.message];
+  }
+
+  // @ts-expect-error -- the named types are the job's: its data is an Email
+  @OnWorkerEvent<Email, string>("completed")
+  namedWrongData(job: Job<{ n: number }, string>) {
+    return job.data.n;
+  }
+
+  // @ts-expect-error -- `completed`'s result is the named result type
+  @OnWorkerEvent<Email, string, "completed">("completed")
+  namedWrongResult(job: Job<Email, string>, result: number) {
+    return [job.id, result];
+  }
+
   /* The token form reads the payload's types from the queue. */
   @OnWorkerEvent(EmailsQueue, "completed")
   typed(job: Job<Email, string>, result: string) {

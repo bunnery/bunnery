@@ -156,7 +156,10 @@ function publishingJobs(prefix = "ws"): BunJobs {
 
 /** An API on a listening adapter, with the socket attached. */
 async function served(
-  overrides: Partial<JobsApiConfig> = {},
+  overrides: Partial<Omit<JobsApiConfig, "jobs">> & {
+    /** The context, `publishingJobs()` by default. */
+    jobs?: BunJobs;
+  } = {},
   options: {
     /** Attach the socket before mounting the router. */
     attachFirst?: boolean;

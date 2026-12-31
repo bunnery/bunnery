@@ -10,11 +10,14 @@
 import type { EnglishStream } from "./stream";
 import type { Limiter } from "./limits";
 import type { MessagePart } from "./core/parse";
+import type { TranslatorOptions } from "./core/formatter";
 import { pluralProblems } from "./core/check";
 import { shapeProblem } from "./core/formatter";
 import { parseMessage } from "./core/parse";
+import { readError, readErrorMessage } from "./core/read";
 import { Skipped } from "./limits";
 import { readEnglish } from "./stream";
+import { unrefTimer } from "./timers";
 
 /** One message to translate, as a translator receives it. */
 export interface TranslateRequest {
@@ -65,16 +68,72 @@ export interface MachineProvenance {
   readonly at: number;
 }
 
-/** Anything with `get` and `set`: where translations and loaded messages persist across restarts and are shared between instances. A `@bunnery/cache` cache is one. */
-export interface I18nStore {
+/**
+ * Anything with `get` and `set`: where translations and loaded messages
+ * persist across restarts and are shared between instances. A
+ * `@bunnery/cache` cache is one.
+ *
+ * `TGet` and `TSet` are what its `get` and `set` resolve with, taken from
+ * the store an instance is given (a cache's `get` resolves with what it
+ * holds, its `set` with a boolean; another's `set` with nothing, or the
+ * store). What `get` gives is checked before it is used; what `set` gives
+ * is not read. Unnamed, as in a bare `I18nStore`, they are any value, so
+ * every store fits.
+ */
+// eslint-disable-next-line no-restricted-syntax -- the defaults of a bare `I18nStore`: any store's results, which the instance reads through a checking reader (get) or not at all (set); an instance takes them from the store it is given
+export interface I18nStore<TGet = unknown, TSet = unknown> {
   /** The value at `key`, or `undefined` (or `null`) when there is none. */
-  get: (key: string) => Promise<unknown>;
+  get: (key: string) => Promise<TGet>;
   /** Keeps `value` at `key` for `options.ttl` milliseconds. */
-  set: (
+  set: <TValue>(
     key: string,
-    value: unknown,
+    value: TValue,
     options?: { ttl?: number | null },
-  ) => Promise<unknown>;
+  ) => Promise<TSet>;
+}
+
+/**
+ * A machine translation's record as a store gave it back, its members
+ * checked (its text is checked against its English where it is used), or
+ * `undefined` for anything else.
+ */
+function readProvenance(value: unknown): MachineProvenance | undefined {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("source" in value) ||
+    value.source !== "machine" ||
+    !("translator" in value) ||
+    typeof value.translator !== "string" ||
+    !("at" in value) ||
+    typeof value.at !== "number" ||
+    !("value" in value) ||
+    typeof value.value !== "string"
+  ) {
+    return undefined;
+  }
+  return {
+    value: value.value,
+    source: "machine",
+    translator: value.translator,
+    at: value.at,
+  };
+}
+
+/**
+ * Whether `value` is a translator: a function, or an object with a
+ * `translate` function. Their signatures cannot be checked at run time; a
+ * translation is checked when it arrives.
+ */
+export function isTranslator(value: unknown): value is MachineTranslator {
+  return (
+    typeof value === "function" ||
+    (typeof value === "object" &&
+      value !== null &&
+      !Array.isArray(value) &&
+      "translate" in value &&
+      typeof value.translate === "function")
+  );
 }
 
 /** One message waiting for its translation. */
@@ -94,10 +153,10 @@ interface Wanted {
  * varies has every category the locale uses. Caches no parse, so checking
  * a million messages holds none of them.
  */
-export function arrivalProblem(
+export function arrivalProblem<TTranslation>(
   locale: string,
   english: string,
-  translation: unknown,
+  translation: TTranslation,
 ): string | undefined {
   if (typeof translation !== "string" || translation.trim() === "") {
     return "it is not a non-empty string";
@@ -106,7 +165,7 @@ export function arrivalProblem(
   try {
     theirs = parseMessage(translation);
   } catch (error) {
-    return (error as Error).message;
+    return readErrorMessage(error);
   }
   const ours = parseMessage(english);
   return shapeProblem(ours, theirs) ?? pluralProblems(ours, theirs, locale)[0];
@@ -140,7 +199,7 @@ export interface MachineOptions {
   /** Aborted when the instance closes. */
   readonly signal: AbortSignal;
   /** Where warnings go. */
-  readonly warn: (message: string, details: Record<string, unknown>) => void;
+  readonly warn: NonNullable<TranslatorOptions["warn"]>;
   /** Told when translations of `locale` arrived. */
   readonly arrived: (locale: string) => void;
   /** Who the warnings are from. */
@@ -275,33 +334,16 @@ export function createMachine(options: MachineOptions): Machine {
     digest: string,
   ): Promise<MachineProvenance | undefined> => {
     if (store === undefined) return undefined;
-    let value: unknown;
+    let record: MachineProvenance | undefined;
     try {
-      value = await store.get(storeKey(locale, digest));
+      record = readProvenance(await store.get(storeKey(locale, digest)));
     } catch {
       return undefined;
     }
-    if (
-      typeof value !== "object" ||
-      value === null ||
-      (value as MachineProvenance).source !== "machine" ||
-      typeof (value as MachineProvenance).translator !== "string" ||
-      typeof (value as MachineProvenance).at !== "number" ||
-      arrivalProblem(
-        locale,
-        want.english,
-        (value as MachineProvenance).value,
-      ) !== undefined
-    ) {
-      return undefined;
-    }
-    const record = value as MachineProvenance;
-    return {
-      value: record.value,
-      source: "machine",
-      translator: record.translator,
-      at: record.at,
-    };
+    return record === undefined ||
+      arrivalProblem(locale, want.english, record.value) !== undefined
+      ? undefined
+      : record;
   };
 
   /** Keeps a usable translation in memory and in the store. */
@@ -373,11 +415,12 @@ export function createMachine(options: MachineOptions): Machine {
         signal: requestSignal,
       };
     };
-    const accept = async (at: number, value: unknown): Promise<void> => {
+    const accept = async <TValue>(at: number, value: TValue): Promise<void> => {
       const want = batch[at]!;
       const problem = arrivalProblem(locale, want.english, value);
-      if (problem !== undefined) {
-        refuse(locale, want.key, problem);
+      if (problem !== undefined || typeof value !== "string") {
+        // `arrivalProblem` refuses anything but a non-empty string.
+        refuse(locale, want.key, problem ?? "it is not a non-empty string");
         coolingUntil.set(
           `${locale}\u0000${want.english}`,
           Date.now() + limits.cooldownMs,
@@ -385,7 +428,7 @@ export function createMachine(options: MachineOptions): Machine {
         return;
       }
       const record: MachineProvenance = {
-        value: value as string,
+        value,
         source: "machine",
         translator: name,
         at: Date.now(),
@@ -538,7 +581,7 @@ export function createMachine(options: MachineOptions): Machine {
       queue = { wanted: new Map(), settle: [] };
       queues.set(locale, queue);
       const timer = setTimeout(() => void flush(locale), limits.collectMs);
-      (timer as { unref?: () => void }).unref?.();
+      unrefTimer(timer);
     }
     queue.wanted.set(english, [{ key, english, note }]);
     const settled = new Promise<void>((resolve) => queue.settle.push(resolve));
@@ -554,7 +597,7 @@ export function createMachine(options: MachineOptions): Machine {
   ): Promise<Record<string, string>> => {
     const out: Record<string, string> = {};
     const running = new Set<Promise<void>>();
-    let failure: unknown;
+    let failure: Error | undefined;
     const send = (batch: Wanted[]): void => {
       const job = translateBatch(lang, batch, callSignal, hashOf).then(
         (answers) => {
@@ -563,7 +606,7 @@ export function createMachine(options: MachineOptions): Machine {
           }
         },
         (error: unknown) => {
-          failure ??= error;
+          failure ??= readError(error);
         },
       );
       const tracked = job.finally(() => running.delete(tracked));
@@ -594,8 +637,8 @@ export function createMachine(options: MachineOptions): Machine {
     }
     if (current.length > 0) send(current);
     await Promise.all(running);
-    if (callSignal.aborted) throw callSignal.reason as Error;
-    if (failure !== undefined) throw failure as Error;
+    if (callSignal.aborted) throw readError(callSignal.reason);
+    if (failure !== undefined) throw failure;
     return out;
   };
 

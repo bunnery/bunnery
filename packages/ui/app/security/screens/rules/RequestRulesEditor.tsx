@@ -89,7 +89,7 @@ export function RequestRulesEditor({
   const t = useText(REQUEST_RULES_TEXT);
   const [editing, setEditing] = useState<Editing>(null);
   const [error, setError] = useState<string | null>(null);
-  const policy = { requestRules: { rules } };
+  const policy = { requestRules: { rules: [...rules] } };
   const apply = () => {
     if (editing === null) return;
     const base = editing.index === null ? {} : (rules[editing.index] ?? {});

@@ -154,7 +154,7 @@ if (url === undefined) {
       const items = fresh("items");
       const seen: unknown[] = [];
       const spy: MongoIndexDb = {
-        collection: (name: string, options?: never) => {
+        collection: (name: string, options?: object) => {
           seen.push(options);
           return db.collection(name, options);
         },

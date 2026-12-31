@@ -7,6 +7,7 @@
  */
 import type { MachineTranslator, TranslateRequest } from "../machine";
 import type { Encoded } from "./xml";
+import { readErrorMessage } from "../core/read";
 import { endpointFor, retryAfter, targetLanguage } from "./service";
 import { decodeMessage, encodeMessage } from "./xml";
 
@@ -52,15 +53,70 @@ function failure(
 /** What DeepL's error body says, cut short, or `""`. */
 async function detailOf(response: Response): Promise<string> {
   try {
-    const body = (await response.json()) as {
-      message?: unknown;
-      error?: { message?: unknown };
-    };
-    const message = body.message ?? body.error?.message;
-    return typeof message === "string" ? `: ${message.slice(0, 200)}` : "";
+    return readDetail(await response.json());
   } catch {
     return "";
   }
+}
+
+/** The message of DeepL's error body (`message`, or else `error.message`), cut short, or `""`. */
+function readDetail(body: unknown): string {
+  if (typeof body !== "object" || body === null) return "";
+  if (
+    "message" in body &&
+    body.message !== undefined &&
+    body.message !== null
+  ) {
+    return readDetailText(body.message);
+  }
+  if (
+    "error" in body &&
+    typeof body.error === "object" &&
+    body.error !== null &&
+    "message" in body.error
+  ) {
+    return readDetailText(body.error.message);
+  }
+  return "";
+}
+
+/** A detail's text, cut short, when it is a string; else `""`. */
+function readDetailText(message: unknown): string {
+  return typeof message === "string" ? `: ${message.slice(0, 200)}` : "";
+}
+
+/** DeepL's answer, read: how many translations it holds, and their texts when every one is a string. */
+function readTranslations(answer: unknown): {
+  readonly count: number | undefined;
+  readonly texts: string[] | undefined;
+} {
+  if (
+    typeof answer !== "object" ||
+    answer === null ||
+    !("translations" in answer) ||
+    !Array.isArray(answer.translations)
+  ) {
+    return { count: undefined, texts: undefined };
+  }
+  const texts: string[] = [];
+  for (const each of answer.translations) {
+    const text = readText(each);
+    if (text === undefined) {
+      return { count: answer.translations.length, texts: undefined };
+    }
+    texts.push(text);
+  }
+  return { count: texts.length, texts };
+}
+
+/** One translation's text, when it is a string. */
+function readText(translation: unknown): string | undefined {
+  return typeof translation === "object" &&
+    translation !== null &&
+    "text" in translation &&
+    typeof translation.text === "string"
+    ? translation.text
+    : undefined;
 }
 
 /**
@@ -92,7 +148,7 @@ export function deeplTranslator(options: {
   readonly formality?: (typeof FORMALITIES)[number];
   /** A DeepL glossary's id, applied to every request. Default: none. */
   readonly glossaryId?: string;
-}): Extract<MachineTranslator, { readonly translate: unknown }> {
+}): Exclude<MachineTranslator, (request: TranslateRequest) => Promise<string>> {
   const { apiKey, formality, glossaryId } = options;
   if (typeof apiKey !== "string" || apiKey.trim() === "") {
     throw new TypeError(`${FN}: apiKey must be a non-empty string`);
@@ -131,7 +187,7 @@ export function deeplTranslator(options: {
     const first = requests[0]!;
     const signal = AbortSignal.any(requests.map((each) => each.signal));
     signal.throwIfAborted();
-    const body: Record<string, unknown> = {
+    const body: Record<string, string | readonly string[]> = {
       text: encoded.map((each) => each.xml),
       source_lang: "EN",
       target_lang: targetLanguage(first.lang),
@@ -154,24 +210,18 @@ export function deeplTranslator(options: {
           : { retryable: false },
       );
     }
-    const answer = (await response.json()) as {
-      translations?: readonly { text?: unknown }[];
-    };
-    const texts = answer.translations?.map((each) => each.text);
-    if (
-      texts?.length !== requests.length ||
-      texts.some((each) => typeof each !== "string")
-    ) {
+    const { count, texts } = readTranslations(await response.json());
+    if (texts === undefined || texts.length !== requests.length) {
       throw failure(
-        `DeepL answered ${texts?.length ?? "no"} translations for ${requests.length} messages`,
+        `DeepL answered ${count ?? "no"} translations for ${requests.length} messages`,
       );
     }
-    return (texts as string[]).map((text, at) => {
+    return texts.map((text, at) => {
       try {
         return decodeMessage(text, encoded[at]!);
       } catch (error) {
         throw failure(
-          `DeepL's translation of ${requests[at]!.message} into ${first.lang} lost its markup (${(error as Error).message})`,
+          `DeepL's translation of ${requests[at]!.message} into ${first.lang} lost its markup (${readErrorMessage(error)})`,
         );
       }
     });

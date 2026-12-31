@@ -12,7 +12,7 @@
  * differ on purpose, the difference is pinned rather than skipped:
  *
  * - **`z.date()`** has no JSON Schema (§5.3): the document says `{}`, so the
- *   generated `joined` is `unknown`, where inference reads the `Date`'s
+ *   generated `joined` is `JsonValue`, where inference reads the `Date`'s
  *   JSON, `string`.
  * - **`x-bun-errors`** narrows the generated error bodies' `code` to the
  *   declared codes (§4.3); `RoutesOf` keeps `string`. Narrower, so the
@@ -32,6 +32,7 @@
  * Each `@ts-expect-error` is a negative control. Checked by `bun run check`.
  */
 import type { RoutesOf } from "@bunnery/common";
+import type { JsonValue } from "@bunnery/contract";
 import type { Result } from "../../lib/index";
 import type { api } from "./fixtures/app";
 import type { manifest, Routes as Generated } from "./fixtures/app.gen";
@@ -100,12 +101,12 @@ type StatusParity = {
 };
 type _statuses = Expect<Equal<StatusParity[Key], true>>;
 
-// Pinned: z.date() is `unknown` generated, `string` inferred; the rest of
+// Pinned: z.date() is `JsonValue` generated, `string` inferred; the rest of
 // the user agrees.
 type GenUser = GenReceive<"GET /api/users/:id">[200];
 type InfUser = InfReceive<"GET /api/users/:id">[200];
 type _joinedGenerated = Expect<
-  Equal<Generated["GET /api/users/:id"]["responses"][200]["joined"], unknown>
+  Equal<Generated["GET /api/users/:id"]["responses"][200]["joined"], JsonValue>
 >;
 type _joinedInferred = Expect<Equal<InfUser["joined"], string>>;
 type _user = Expect<Mutual<Omit<GenUser, "joined">, Omit<InfUser, "joined">>>;

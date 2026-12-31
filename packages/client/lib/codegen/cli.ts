@@ -32,6 +32,7 @@
 import { dirname, resolve } from "node:path";
 import process from "node:process";
 import { parseArgs } from "node:util";
+import { readCause } from "../errors";
 import type { AsyncApiFileSource, DocumentSource } from "./load";
 import { readClientConfig, targetSource } from "./config";
 import {
@@ -188,13 +189,13 @@ function parse<const T extends Record<string, { type: "string" | "boolean" }>>(
       allowPositionals: false,
       options: { ...options, help: { type: "boolean" } },
     });
-    if ((values as Record<string, unknown>).help === true) {
+    if ("help" in values && values.help === true) {
       out(USAGE);
       return undefined;
     }
     return values;
   } catch (error) {
-    err(`bun-client ${name}: ${(error as Error).message}\n\n${USAGE}`);
+    err(`bun-client ${name}: ${readCause(error).message}\n\n${USAGE}`);
     return undefined;
   }
 }
@@ -358,7 +359,7 @@ async function generate(args: readonly string[], io: Io): Promise<number> {
                 : { asyncapi: values.asyncapi }),
             }
           : {
-              module: values.module as string,
+              module: values.module!,
               ...(values.export === undefined ? {} : { export: values.export }),
             };
   return await generateTarget(
@@ -482,7 +483,7 @@ async function generateTarget(
     const refused =
       tokenFile !== undefined && /answered 40[134]\b/.test(String(error));
     err(
-      `bun-client generate: ${(error as Error).message}${refused ? ` (the token in ${tokenFile} was sent: a stale token file?)` : ""}\n`,
+      `bun-client generate: ${readCause(error).message}${refused ? ` (the token in ${tokenFile} was sent: a stale token file?)` : ""}\n`,
     );
     return 2;
   }
@@ -498,7 +499,7 @@ async function generateTarget(
         aot,
       );
     } catch (error) {
-      err(`bun-client generate: ${(error as Error).message}\n`);
+      err(`bun-client generate: ${readCause(error).message}\n`);
       return 2;
     }
   }
@@ -637,6 +638,19 @@ interface TargetFlags {
   include?: string;
 }
 
+/** Each target flag's member of {@link TargetFlags}. */
+const TARGET_FLAG_KEYS: ReadonlyMap<
+  string,
+  Exclude<keyof TargetFlags, "document">
+> = new Map([
+  ["out", "out"],
+  ["zod", "zod"],
+  ["zod-flavour", "zodFlavour"],
+  ["arktype", "arktype"],
+  ["arktype-precompile", "arktypePrecompile"],
+  ["include", "include"],
+]);
+
 /**
  * Groups `watch`'s target flags in the order given: each `--document` starts
  * a target, and `--out`, `--zod`, `--zod-flavour`, `--arktype`,
@@ -660,12 +674,8 @@ export function groupWatchTargets(
       continue;
     }
     const group = groups.at(-1)!;
-    const key =
-      name === "zod-flavour"
-        ? "zodFlavour"
-        : name === "arktype-precompile"
-          ? "arktypePrecompile"
-          : (name as "out" | "zod" | "arktype" | "include");
+    const key = TARGET_FLAG_KEYS.get(name);
+    if (key === undefined) continue;
     if (group[key] !== undefined) {
       const which =
         group.document === undefined
@@ -733,7 +743,7 @@ async function watch(args: readonly string[], io: Io): Promise<number> {
   try {
     parsed = parseWatchArgs(args);
   } catch (error) {
-    err(`bun-client watch: ${(error as Error).message}\n\n${USAGE}`);
+    err(`bun-client watch: ${readCause(error).message}\n\n${USAGE}`);
     return 2;
   }
   const values = parsed.values;

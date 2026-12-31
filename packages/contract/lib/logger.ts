@@ -18,6 +18,49 @@
  */
 
 /**
+ * What the contract core writes in a record's fields: the transport and side
+ * every record names, and what one kind of record adds. Each guard warning
+ * carries `issues` (value-free) and, on a keyed side, `key`; a failing
+ * `onIssues` hook's error carries `error`; a merge warning names the `part`
+ * and the layers (`wire` and `refinedBy`, or `validator` and `documented`).
+ * No received value is ever among them.
+ */
+// eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- a type literal on purpose: a logger whose fields are a `Record<string, …>` (@bunnery/common's) must accept it, and an interface has no index signature to match one
+type ContractLogFields = {
+  /** The transport's name (`"http"`, `"websocket"`). */
+  readonly transport: string;
+  /** The side the record is about. */
+  readonly side: "inbound" | "outbound";
+  /** The declared key (a status, a message type), on a keyed side. */
+  readonly key?: string;
+  /** The part a merge warning is about. */
+  readonly part?: string;
+  /** What an `onIssues` hook threw, as an `Error`. */
+  readonly error?: Error;
+  /** A guard warning's issues, value-free. */
+  readonly issues?: readonly {
+    /** The part that failed, or the key field for an undeclared key. */
+    readonly target: string;
+    /** The issue's dotted path, `""` for the part itself. */
+    readonly path: string;
+    /** What is wrong, with any received value withheld. */
+    readonly message: string;
+    /** The declared key, on a keyed side. */
+    readonly key?: string;
+    /** The declared media type, on a media-typed part. */
+    readonly mediaType?: string;
+  }[];
+  /** The layer whose schema checks the raw value, when an inner one refines it. */
+  readonly wire?: string;
+  /** The inner layers that refine it. */
+  readonly refinedBy?: readonly string[];
+  /** The layer whose validator wins over a `documented()` schema. */
+  readonly validator?: string;
+  /** The layer that declared the `documented()` schema. */
+  readonly documented?: string;
+};
+
+/**
  * One record handed to a {@link ContractLogSink}. Its fields are those of
  * @bunnery/common's `LogEvent` that a record must have, so a @bunnery/common `LogSink`
  * is a {@link ContractLogSink}.
@@ -28,14 +71,14 @@ export interface ContractLogEvent {
   /** The message, e.g. `"contract mismatch"`. */
   message: string;
   /**
-   * The `Error` behind the record, lifted from `fields.error` when that is
-   * one; absent otherwise.
+   * The `Error` behind the record, lifted from `fields.error`; absent when
+   * the record has none.
    */
   error?: Error;
-  /** The record's structured fields (transport, side, issues). */
-  fields: Record<string, unknown>;
+  /** The record's structured fields: the transport, the side, and what the record adds (the issues, a merge's layers). */
+  fields: ContractLogFields;
   /** Fields bound to the logger; always empty here, kept for `LogEvent`'s shape. */
-  bindings: Record<string, unknown>;
+  bindings: Readonly<Record<string, never>>;
   /** When the record was made (`Date.now()`). */
   time: number;
 }
@@ -48,10 +91,10 @@ export type ContractLogSink = (event: ContractLogEvent) => void;
  * structured fields. @bunnery/common's `Logger` and the console are this shape.
  */
 export interface ContractLogger {
-  /** Writes a warning: the message and its fields. */
-  warn: (message: string, fields?: Record<string, unknown>) => void;
-  /** Writes an error: the message and its fields. */
-  error: (message: string, fields?: Record<string, unknown>) => void;
+  /** Writes a warning: the message and its fields (the core always gives both). */
+  warn: (message: string, fields: ContractLogFields) => void;
+  /** Writes an error: the message and its fields (the core always gives both). */
+  error: (message: string, fields: ContractLogFields) => void;
 }
 
 /**
@@ -77,34 +120,28 @@ export type ContractLoggerResolver = (
  * its declarations, with no environment's types (it imports none).
  */
 declare const console: {
-  /** Writes a warning. */
-  warn: (...data: unknown[]) => void;
-  /** Writes an error. */
-  error: (...data: unknown[]) => void;
+  /** Writes a warning: the message, then its fields. */
+  warn: (message: string, fields: ContractLogFields) => void;
+  /** Writes an error: the message, then its fields. */
+  error: (message: string, fields: ContractLogFields) => void;
 };
 
 /** The console, as a {@link ContractLogger}; the default when no logger is given. */
 const consoleLogger: ContractLogger = {
-  warn: (message, fields) => {
-    if (fields === undefined) console.warn(message);
-    else console.warn(message, fields);
-  },
-  error: (message, fields) => {
-    if (fields === undefined) console.error(message);
-    else console.error(message, fields);
-  },
+  warn: (message, fields) => console.warn(message, fields),
+  error: (message, fields) => console.error(message, fields),
 };
 
 /** A logger writing each record to `sink`. */
 function sinkLogger(sink: ContractLogSink): ContractLogger {
   const write =
     (level: ContractLogEvent["level"]) =>
-    (message: string, fields: Record<string, unknown> = {}): void => {
+    (message: string, fields: ContractLogFields): void => {
       const error = fields.error;
       sink({
         level,
         message,
-        ...(error instanceof Error ? { error } : {}),
+        ...(error === undefined ? {} : { error }),
         fields,
         bindings: {},
         time: Date.now(),

@@ -45,8 +45,13 @@
  * client's configuration through the client object), so an HTTP-only bundle
  * carries none of it, and this entry none of the HTTP pipeline.
  */
-import type { StandardSchemaV1 } from "@bunnery/contract";
 import type {
+  JsonObject,
+  JsonValue,
+  StandardSchemaV1,
+} from "@bunnery/contract";
+import type {
+  Carried,
   Client,
   ClientConfig,
   ClientFlags,
@@ -55,7 +60,8 @@ import type {
   HeadersOption,
   RetryConfig,
 } from "./types";
-import { ClientError, GraphQLResponseError, HttpError } from "./errors";
+import { ClientError, GraphQLResponseError, httpError } from "./errors";
+import { isJsonObject, isJsonValue } from "./json";
 
 /* ------------------------------------------------------------------ */
 /* Documents                                                            */
@@ -106,10 +112,8 @@ interface DocumentNodeLike {
  * gql.tada's `graphql()` and graphql-codegen's client preset return
  * (`@graphql-typed-document-node/core`'s shape, structurally).
  */
-export type TypedDocumentNode<
-  R = unknown,
-  V = Readonly<Record<string, unknown>>,
-> = DocumentNodeLike & DocumentDecoration<R, V>;
+export type TypedDocumentNode<R = JsonValue, V = object> = DocumentNodeLike &
+  DocumentDecoration<R, V>;
 
 /**
  * A document's text typed by its result `R` and variables `V`, for an app
@@ -117,30 +121,28 @@ export type TypedDocumentNode<
  * string } }, Record<never, never>>`. graphql-codegen's
  * `TypedDocumentString` (a `String` object) is taken too.
  */
-export type TypedString<
-  R = unknown,
-  V = Readonly<Record<string, unknown>>,
-> = string & DocumentDecoration<R, V>;
+export type TypedString<R = JsonValue, V = object> = string &
+  DocumentDecoration<R, V>;
 
 /** Any document a call takes: a parsed document, a string, or a `String` object (codegen's `TypedDocumentString`), typed or not. */
 // eslint-disable-next-line @typescript-eslint/no-wrapper-object-types -- codegen's TypedDocumentString extends String
 export type GraphQLDocument = DocumentNodeLike | string | String;
 
-/** A document's result type (as gql.tada's and `@graphql-typed-document-node/core`'s); `unknown` for an untyped one. */
+/** A document's result type (as gql.tada's and `@graphql-typed-document-node/core`'s); `JsonValue` for an untyped one. */
 export type ResultOf<D> = D extends {
   readonly __apiType?: (variables: never) => infer R;
 }
   ? R
-  : unknown;
+  : JsonValue;
 
-/** A document's variables type (as gql.tada's and `@graphql-typed-document-node/core`'s); any variables for an untyped one. */
+/** A document's variables type (as gql.tada's and `@graphql-typed-document-node/core`'s); any object of variables for an untyped one. */
 export type VariablesOf<D> = D extends {
-  readonly __apiType?: (variables: infer V) => unknown;
+  readonly __apiType?: (variables: infer V) => infer _R;
 }
   ? unknown extends V
-    ? Readonly<Record<string, unknown>>
+    ? object
     : V
-  : Readonly<Record<string, unknown>>;
+  : object;
 
 /** The keys of `T` whose property is required. */
 type RequiredKeys<T> = {
@@ -170,7 +172,7 @@ export interface GraphQLError {
   /** The response field the error is for (`["user", "friends", 0]`), for a field error. */
   readonly path?: readonly (string | number)[];
   /** The server's own fields (`code`, …). */
-  readonly extensions?: Readonly<Record<string, unknown>>;
+  readonly extensions?: JsonObject;
 }
 
 /** A 2xx GraphQL response: complete, or (without `throwOnGraphQLErrors`) partial, with errors. */
@@ -185,7 +187,7 @@ type Answered<R, G> =
       /** Absent: the operation ran without an error. */
       errors?: undefined;
       /** The response's `extensions`, when it has them. */
-      extensions?: Readonly<Record<string, unknown>>;
+      extensions?: JsonObject;
       /** The response, its body read. */
       response: Response;
     }
@@ -205,7 +207,7 @@ type Answered<R, G> =
           /** What went wrong: at least one error. */
           errors: readonly GraphQLError[];
           /** The response's `extensions`, when it has them. */
-          extensions?: Readonly<Record<string, unknown>>;
+          extensions?: JsonObject;
           /** The response, its body read. */
           response: Response;
         });
@@ -219,7 +221,7 @@ interface Failed {
   /** Absent on failure. */
   data?: undefined;
   /** The body: a GraphQL response's JSON, another JSON body, or text. */
-  error: unknown;
+  error: JsonValue | string;
   /** The body's `errors`, when it is a GraphQL response with any. */
   errors?: readonly GraphQLError[];
   /** The response, its body read. */
@@ -235,7 +237,7 @@ interface Failed {
  * @typeParam G `true` under `throwOnGraphQLErrors`: no result has errors.
  * @typeParam H `true` under `throwOnError`: a failed status throws `HttpError`.
  */
-export type GraphQLResult<R = unknown, G = false, H = false> =
+export type GraphQLResult<R = JsonValue, G = false, H = false> =
   Answered<R, G> | (H extends true ? never : Failed);
 
 /* ------------------------------------------------------------------ */
@@ -332,7 +334,7 @@ export interface GraphQLClient<G = false, H = false> {
 
 /** The options of {@link createGraphQLClient}. */
 export interface GraphQLClientOptions<
-  R = unknown,
+  R = object,
   F extends ClientFlags = Record<never, never>,
   G = false,
 > {
@@ -472,12 +474,18 @@ function escapePath(path: string): string {
   return path.replace(/[\\{}]|[:*](?=[$_\p{ID_Start}"])/gu, "\\$&");
 }
 
+/** A GraphQL response's members, as the client read them. */
+interface ResponseBody {
+  /** The operation's result. */
+  readonly data?: Carried;
+  /** What went wrong. */
+  readonly errors?: Carried;
+  /** The server's own fields. */
+  readonly extensions?: Carried;
+}
+
 /** Whether a body is a GraphQL response: an object with `data` or `errors`. */
-function isResponse(body: unknown): body is {
-  data?: unknown;
-  errors?: unknown;
-  extensions?: Readonly<Record<string, unknown>>;
-} {
+function isResponse(body: Carried): body is ResponseBody {
   return (
     typeof body === "object" &&
     body !== null &&
@@ -486,12 +494,84 @@ function isResponse(body: unknown): body is {
   );
 }
 
+/** Whether a value is a list (`Array.isArray` leaves a `readonly` one in its `false` branch). */
+function isList(value: Carried): value is readonly Carried[] {
+  return Array.isArray(value);
+}
+
+/** Whether an entry of an error's `locations` is a line and a column. */
+function isLocation(at: unknown): at is { line: number; column: number } {
+  return (
+    typeof at === "object" &&
+    at !== null &&
+    "line" in at &&
+    typeof at.line === "number" &&
+    "column" in at &&
+    typeof at.column === "number"
+  );
+}
+
+/** Whether an entry of `errors` has the spec's shape: a `message`, and JSON `extensions` when it has any. */
+function isGraphQLError(value: Carried): value is GraphQLError {
+  if (typeof value !== "object" || value === null || !("message" in value))
+    return false;
+  if (typeof value.message !== "string") return false;
+  if ("path" in value && value.path !== undefined) {
+    const path = value.path;
+    if (
+      !Array.isArray(path) ||
+      !path.every(
+        (step) => typeof step === "string" || typeof step === "number",
+      )
+    )
+      return false;
+  }
+  if ("locations" in value && value.locations !== undefined) {
+    const locations = value.locations;
+    if (!Array.isArray(locations) || !locations.every(isLocation)) return false;
+  }
+  return (
+    !("extensions" in value) ||
+    value.extensions === undefined ||
+    isJsonObject(value.extensions)
+  );
+}
+
+/**
+ * One entry of `errors` as a {@link GraphQLError}: the entry itself when it
+ * has the spec's shape, otherwise an error whose `message` is the entry's
+ * `message` when it is a string, or the entry as text.
+ */
+function readGraphQLError(entry: Carried): GraphQLError {
+  if (isGraphQLError(entry)) return entry;
+  const message =
+    typeof entry === "object" &&
+    entry !== null &&
+    "message" in entry &&
+    typeof entry.message === "string"
+      ? entry.message
+      : (JSON.stringify(entry) ?? String(entry));
+  return { message };
+}
+
 /** A response's errors: a non-empty array, else `undefined`. */
-function errorsOf(body: unknown): readonly GraphQLError[] | undefined {
+function errorsOf(body: Carried): readonly GraphQLError[] | undefined {
   const errors = isResponse(body) ? body.errors : undefined;
-  return Array.isArray(errors) && errors.length > 0
-    ? (errors as GraphQLError[])
+  return isList(errors) && errors.length > 0
+    ? errors.every(isGraphQLError)
+      ? errors
+      : errors.map(readGraphQLError)
     : undefined;
+}
+
+/** A response's `extensions`, when they are a JSON object. */
+function extensionsOf(body: ResponseBody): JsonObject | undefined {
+  return isJsonObject(body.extensions) ? body.extensions : undefined;
+}
+
+/** A failed status's body as {@link GraphQLResult} types it: JSON, or text. */
+function failedBody(body: Carried): JsonValue | string {
+  return typeof body === "string" || isJsonValue(body) ? body : String(body);
 }
 
 /**
@@ -505,11 +585,15 @@ function onData(schema: StandardSchemaV1): StandardSchemaV1 {
       version: 1,
       vendor: schema["~standard"].vendor,
       validate: (body) => {
-        const response = body as { data?: unknown } | null | undefined;
-        if (response?.data == null) return { value: body };
-        const settle = (
-          result: StandardSchemaV1.Result<unknown>,
-        ): StandardSchemaV1.Result<unknown> =>
+        if (
+          typeof body !== "object" ||
+          body === null ||
+          !("data" in body) ||
+          body.data == null
+        )
+          return { value: body };
+        const response = body;
+        const settle = <T>(result: StandardSchemaV1.Result<T>) =>
           result.issues
             ? {
                 issues: result.issues.map((issue) => ({
@@ -532,6 +616,19 @@ type RuntimeCall = GraphQLCallOptions<
   StandardSchemaV1 | undefined
 >;
 
+/** What this entry reads of the client: its untyped call and its configuration. */
+interface RuntimeApi {
+  /** The client's `request`, untyped. */
+  readonly request: RuntimeRequest;
+  /** The client's configuration. */
+  readonly [CONFIG]?: ClientConfig;
+}
+
+/** A printer's output: the document's text, when it printed a string. */
+function readPrinted(value: unknown): string | undefined {
+  return typeof value === "string" ? value : undefined;
+}
+
 /** The client's call, untyped, as this entry makes it. */
 type RuntimeRequest = (
   key: string,
@@ -539,8 +636,8 @@ type RuntimeRequest = (
 ) => Promise<{
   ok: boolean;
   status: number;
-  data?: unknown;
-  error?: unknown;
+  data?: Carried;
+  error?: Carried;
   response: Response;
 }>;
 
@@ -564,12 +661,10 @@ export function createGraphQLClient<
   options: GraphQLClientOptions<R, F, G>,
 ): GraphQLClient<G, F extends { throwOnError: true } ? true : false>;
 export function createGraphQLClient(
-  options: GraphQLClientOptions<unknown, ClientFlags, boolean>,
+  options: GraphQLClientOptions<object, ClientFlags, boolean>,
 ): object {
-  const api = options.client as unknown as {
-    request: RuntimeRequest;
-    [CONFIG]?: ClientConfig;
-  };
+  // eslint-disable-next-line no-restricted-syntax, @typescript-eslint/consistent-type-assertions -- graphql()'s facade: the typed client read as the untyped core it is; TypeScript cannot check a parsed result against the document's types, and the optional `validate:` checks it at run time
+  const api = options.client as unknown as RuntimeApi;
   const config: ClientConfig = api[CONFIG] ?? {};
   const base = config.baseUrl ?? "";
   let target = options.url;
@@ -609,9 +704,9 @@ export function createGraphQLClient(
       );
       const source =
         document.loc?.source.body ??
-        (options.print as ((document: object) => string) | undefined)?.(
-          document,
-        );
+        (options.print === undefined
+          ? undefined
+          : readPrinted(Reflect.apply(options.print, undefined, [document])));
       if (source === undefined)
         throw new ClientError(
           `${options.url}: the document carries no source (loc); pass createGraphQLClient a print (gql.tada's and graphql-codegen's documents need one)`,
@@ -630,9 +725,9 @@ export function createGraphQLClient(
   const run = async (
     kind: "query" | "mutation",
     document: GraphQLDocument,
-    variables?: unknown,
+    variables?: object,
     call: RuntimeCall = {},
-  ): Promise<unknown> => {
+  ): Promise<object> => {
     const operation = describe(document);
     const method =
       kind === "mutation" ? "POST" : (call.method ?? options.method ?? "POST");
@@ -685,8 +780,8 @@ export function createGraphQLClient(
     const errors = errorsOf(read);
     if (status < 200 || status > 299) {
       if (call.throwOnError ?? config.throwOnError)
-        throw new HttpError(status, read, response, key);
-      return { ok: false, status, error: read, errors, response };
+        throw httpError(status, read, response, key);
+      return { ok: false, status, error: failedBody(read), errors, response };
     }
     if (!isResponse(read))
       throw new ClientError(
@@ -697,12 +792,12 @@ export function createGraphQLClient(
       errors &&
       (call.throwOnGraphQLErrors ?? options.throwOnGraphQLErrors ?? false)
     )
-      throw new GraphQLResponseError(
+      throw new GraphQLResponseError<Carried>(
         key,
         status,
         errors,
         read.data,
-        read.extensions,
+        extensionsOf(read),
         response,
       );
     return {
@@ -710,7 +805,7 @@ export function createGraphQLClient(
       status,
       data: read.data,
       errors,
-      extensions: read.extensions,
+      extensions: extensionsOf(read),
       response,
     };
   };
@@ -719,12 +814,12 @@ export function createGraphQLClient(
   return {
     query: (
       document: GraphQLDocument,
-      variables?: unknown,
+      variables?: object,
       call?: RuntimeCall,
     ) => run("query", document, variables, call),
     mutate: (
       document: GraphQLDocument,
-      variables?: unknown,
+      variables?: object,
       call?: RuntimeCall,
     ) => run("mutation", document, variables, call),
     [INTERNALS]: internals,

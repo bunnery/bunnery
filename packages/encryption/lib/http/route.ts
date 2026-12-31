@@ -6,6 +6,7 @@ import type {
   RouterMiddlewareHandler,
 } from "@bunnery/common";
 import type { RequestHead } from "../format";
+import type { JsonObject } from "../json";
 import type { Decryptor } from "../server/decryptor";
 import type { RefusalCode } from "./refusal";
 import type { ReplayStore } from "./replay";
@@ -162,26 +163,27 @@ function isProduction(): boolean {
  */
 function loggerOf(logger: LoggerLike | undefined): Logger | undefined {
   if (logger === undefined) return undefined;
-  let resolved: Logger | undefined;
-  let cause: unknown;
+  // `null` is refused too: only a missing logger means the default.
+  if (logger === null) throw loggerRefusal(undefined);
+  let resolved: Logger;
   try {
-    // `null` is refused too: only a missing logger means the default.
-    if (logger !== null) resolved = resolveLogger(logger);
+    resolved = resolveLogger(logger);
   } catch (error) {
-    cause = error;
+    throw loggerRefusal(error);
   }
-  if (resolved === undefined)
-    throw new TypeError(
-      "logger must be a Logger, a function that takes each record, a console-like object, or a pino, bunyan, winston, consola, log4js, tslog or NestJS logger",
-      { cause },
-    );
   return resolved.child({}, { name: LOGGER_NAME });
 }
 
+/** The refusal of a `logger` option, with why it could not be used. */
+function loggerRefusal<C>(cause: C): TypeError {
+  return new TypeError(
+    "logger must be a Logger, a function that takes each record, a console-like object, or a pino, bunyan, winston, consola, log4js, tslog or NestJS logger",
+    { cause },
+  );
+}
+
 /** The head of a request's content, or `undefined` for another kind of content. */
-function requestHead(
-  head: Readonly<Record<string, unknown>>,
-): RequestHead | undefined {
+function requestHead(head: Readonly<JsonObject>): RequestHead | undefined {
   const { m, p, q, t, at, id } = head;
   // A single value's head has a purpose: it was meant for a field, not a route.
   return typeof m === "string" &&
@@ -205,8 +207,10 @@ async function readUpTo(
 ): Promise<Uint8Array<ArrayBuffer> | undefined> {
   const chunks: Uint8Array[] = [];
   let length = 0;
+  // Bun's declarations type a request's body as a stream of `any`: bytes.
+  const stream: AsyncIterable<Uint8Array> | Iterable<Uint8Array> = body ?? [];
   // Leaving the loop cancels the rest.
-  for await (const chunk of body ?? []) {
+  for await (const chunk of stream) {
     length += chunk.length;
     if (length > limit) return undefined;
     chunks.push(chunk);
@@ -255,12 +259,12 @@ async function messageOf(
     // Two messages: which one is meant is anyone's guess.
     if (header !== null || body === undefined || body.length === 0)
       return "MALFORMED";
-    // A view, not a copy: an upload is in memory often enough.
-    return new Uint8Array(
-      body.buffer as ArrayBuffer,
-      body.byteOffset,
-      body.byteLength,
-    );
+    // A view, not a copy: an upload is in memory often enough. Bytes in
+    // shared memory, which no body is read into, would be copied.
+    const { buffer } = body;
+    return buffer instanceof ArrayBuffer
+      ? new Uint8Array(buffer, body.byteOffset, body.byteLength)
+      : new Uint8Array(body);
   }
   // The header speaks for a request without a body: this one was added.
   if (hasBody) return "ENCRYPTION_REQUIRED";
@@ -325,7 +329,9 @@ export function encryptedRoute(
   const logger = loggerOf(options.logger);
   const windowMs = replay?.windowMs ?? WINDOW_MS;
   if (replay !== undefined) {
-    if (typeof (replay as Partial<typeof replay>).store?.claim !== "function")
+    // From JavaScript, anything.
+    const store: Partial<ReplayStore> | undefined = replay.store;
+    if (typeof store?.claim !== "function")
       throw new TypeError(
         "replay.store must be memoryReplayStore() or replayStore(cache)",
       );
@@ -409,7 +415,9 @@ export function encryptedRoute(
       // A key source that is down is the server's failure, not the sender's.
       if (!(error instanceof DecryptionError)) throw error;
       if ("cause" in error) throw error.cause;
-      return refuse(res, error.code as RefusalCode);
+      // Never for a request, whose message names no purpose.
+      if (error.code === "WRONG_PURPOSE") throw error;
+      return refuse(res, error.code);
     }
     const { content, ...exchange } = opened;
     const inBody = req.getHeader(MESSAGE_HEADER) === null;

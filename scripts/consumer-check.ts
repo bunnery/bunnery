@@ -18,7 +18,14 @@
  * 4. imports every runtime spelling under Bun, so the `exports` map is proven
  *    to resolve at runtime and not only for the type checker;
  * 5. scans the shipped declarations for imports of packages a consumer is not
- *    guaranteed to have (optional peers, undeclared packages).
+ *    guaranteed to have (optional peers, undeclared packages);
+ * 6. scans the declarations each spelling reaches for a loose type: any `any`,
+ *    and any `unknown` outside the places the strict-types ratchet allows
+ *    (`scripts/strict-types.ts`). Emitted declarations show what no source
+ *    lint can, an inferred `any` or `unknown`. A finding in a declaration
+ *    whose source file the ratchet still lists (`known.json`), or for which a
+ *    reviewed exception names the rule, is accounted for there; any other
+ *    turns the spelling's `OK` cells `LOOSE` ({@link scanLoose}).
  *
  * Every tarball first goes through the pack guard (`scripts/pack-guard.ts`):
  * one whose `package.json` still names `workspace:` or `catalog:` fails the
@@ -62,7 +69,7 @@
  *
  * A cell is `OK` only with zero diagnostics anywhere, and only `OK` passes:
  * a cell in any other status (`UNRESOLVED`, `ANY`, `PROBE-ERRORS`,
- * `LIB-ERRORS`), a runtime import that fails, a leaked import and a browser
+ * `LIB-ERRORS`, `LOOSE`), a runtime import that fails, a leaked import and a browser
  * environment leak each fail the run (see {@link failures}). `PROBE-ERRORS` in
  * particular means the probe snippet itself does not type-check, which hides
  * whatever it was meant to assert, so it is never ignored. With `--baseline`, a
@@ -82,10 +89,20 @@ import {
 } from "node:fs";
 import { builtinModules } from "node:module";
 import { homedir } from "node:os";
-import { basename, join, relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import process from "node:process";
 import ts from "typescript";
 import { guardTarball } from "./pack-guard";
+import type { Counts } from "./strict-types";
+import {
+  DECLARATIONS_PATH,
+  JOB_PACKAGES,
+  loadDeclarations,
+  loadExceptions,
+  loadKnown,
+  looseTypes,
+  RULES,
+} from "./strict-types";
 
 /** One import spelling a consumer may write. */
 export interface EntryConfig {
@@ -159,7 +176,8 @@ export type CellStatus =
   | "UNRESOLVED" // the spelling does not resolve (TS2307 and friends in the probe)
   | "ANY" // resolves, but a probed name is `any` or missing
   | "PROBE-ERRORS" // other errors in the probe file (e.g. a failed deep assertion)
-  | "LIB-ERRORS"; // the probe is clean, but errors surface inside installed packages
+  | "LIB-ERRORS" // the probe is clean, but errors surface inside installed packages
+  | "LOOSE"; // the probe is clean, but a declaration it reaches has an `any` or `unknown` the ratchet does not account for
 
 /** One (spelling, resolution, skipLibCheck, environment) result. */
 export interface CellResult {
@@ -193,6 +211,10 @@ export interface RunResult {
   runtime: Record<string, string>;
   /** Shipped declarations importing a package the consumer may not have. */
   leaks: string[];
+  /** Per spelling, the loose types its declarations carry that the ratchet does not account for ({@link scanLoose}). Absent in older runs. */
+  loose?: Record<string, string[]>;
+  /** Source files whose declarations carry fewer inferred loose types than the declaration budget allows (`scripts/strict-types/declarations.json`). Absent in older runs. */
+  looseStale?: string[];
   /** Spellings checked in the consumer with optional peers, and which peers. Absent in older runs. */
   peerScoped?: Record<string, string[]>;
   /** The consumers the run installed, one per optional-peer set, with their install time. Absent in older runs. */
@@ -551,6 +573,232 @@ export function scanLeaks(installed: string, scoped: Set<string>): string[] {
     }
   }
   return leaks;
+}
+
+/**
+ * Reads a package manifest's `exports` (parsed): each subpath key to its
+ * `types` target. An entry without a string `types` is left out.
+ */
+export function readTypesExports(manifest: unknown): Map<string, string> {
+  const out = new Map<string, string>();
+  if (typeof manifest !== "object" || manifest === null) return out;
+  if (!("exports" in manifest)) return out;
+  const exports = manifest.exports;
+  if (typeof exports !== "object" || exports === null) return out;
+  for (const [key, target] of Object.entries(exports)) {
+    const types = readTypesTarget(target);
+    if (types !== undefined) out.set(key, types);
+  }
+  return out;
+}
+
+/** Reads one `exports` entry's `types` target. */
+function readTypesTarget(entry: unknown): string | undefined {
+  if (typeof entry !== "object" || entry === null) return undefined;
+  if (!("types" in entry) || typeof entry.types !== "string") return undefined;
+  return entry.types;
+}
+
+/**
+ * The declaration file a spelling's `types` condition names, relative to the
+ * package (`./dts/index.d.ts`), following an exact key first and then a
+ * single-`*` pattern; undefined when nothing matches.
+ */
+export function declarationOf(
+  exports: Map<string, string>,
+  packageName: string,
+  spelling: string,
+): string | undefined {
+  if (spelling !== packageName && !spelling.startsWith(`${packageName}/`))
+    return undefined;
+  const subpath = `.${spelling.slice(packageName.length)}`;
+  const exact = exports.get(subpath);
+  if (exact !== undefined) return exact;
+  for (const [key, target] of exports) {
+    const star = key.indexOf("*");
+    if (star === -1) continue;
+    const prefix = key.slice(0, star);
+    const suffix = key.slice(star + 1);
+    if (
+      subpath.length >= prefix.length + suffix.length &&
+      subpath.startsWith(prefix) &&
+      subpath.endsWith(suffix)
+    )
+      return target.replace(
+        "*",
+        subpath.slice(prefix.length, subpath.length - suffix.length),
+      );
+  }
+  return undefined;
+}
+
+/**
+ * The declaration files reachable from `start` (an absolute path) through
+ * relative imports, `start` included, sorted. A specifier ending in `.js` is
+ * the `.d.ts` beside it, as the build writes them.
+ */
+export function reachableDeclarations(start: string): string[] {
+  const seen = new Set<string>();
+  const stack = [start];
+  for (let file = stack.pop(); file !== undefined; file = stack.pop()) {
+    if (seen.has(file) || !existsSync(file)) continue;
+    seen.add(file);
+    const imports = ts.preProcessFile(readFileSync(file, "utf8"), true, true);
+    for (const imported of imports.importedFiles) {
+      if (!imported.fileName.startsWith(".")) continue;
+      const target = resolve(dirname(file), imported.fileName);
+      stack.push(
+        target.endsWith(".js")
+          ? `${target.slice(0, -3)}.d.ts`
+          : target.endsWith(".d.ts")
+            ? target
+            : `${target}.d.ts`,
+      );
+    }
+  }
+  return [...seen].sort();
+}
+
+/**
+ * The source file a shipped declaration was emitted from, relative to the
+ * repository root: `dts/app/<x>.d.ts` from `app/<x>.ts(x)`, any other
+ * `dts/<x>.d.ts` from `lib/<x>.ts(x)`. Undefined when neither exists.
+ */
+export function sourceOf(
+  packageRel: string,
+  declaration: string,
+  root = REPO_ROOT,
+): string | undefined {
+  if (!declaration.startsWith("dts/") || !declaration.endsWith(".d.ts"))
+    return undefined;
+  const inner = declaration.slice("dts/".length, -".d.ts".length);
+  const base = inner.startsWith("app/") ? inner : `lib/${inner}`;
+  return [".ts", ".tsx"]
+    .map((extension) => `${packageRel}/${base}${extension}`)
+    .find((candidate) => existsSync(join(root, candidate)));
+}
+
+/** Whether the ratchet accounts for a loose type in a source file: still listed in known.json, or excepted for that rule. */
+export type LooseAccepted = (
+  source: string | undefined,
+  kind: "any" | "unknown",
+) => boolean;
+
+/** The ratchet's own acceptance, read from `scripts/strict-types/`. */
+export function ratchetAccepts(root = REPO_ROOT): LooseAccepted {
+  const known = loadKnown(root);
+  const exceptions = loadExceptions(root);
+  return (source, kind) =>
+    source !== undefined &&
+    (known.has(source) ||
+      exceptions.some(
+        (exception) =>
+          exception.file === source && exception.rule === RULES[kind],
+      ));
+}
+
+/** What {@link scanLoose} found. */
+export interface LooseScan {
+  /** Per spelling, the loose types its declarations carry that nothing accounts for, as `<declaration>:<line> <kind>`. */
+  spellings: Record<string, string[]>;
+  /** Source files whose declarations carry fewer loose types than the declaration budget allows: lower it. */
+  stale: string[];
+}
+
+/**
+ * Per spelling, every `any` and every `unknown` outside the allowed places
+ * in the declarations it reaches, leaving out what `accepted` accounts for
+ * and what the declaration budget allows. A source file in the budget must
+ * carry exactly its count: more is `LOOSE`, fewer is stale. A spelling whose
+ * declaration does not resolve gets none: its cells are `UNRESOLVED` already.
+ */
+export function scanLoose(options: {
+  /** The installed package, an absolute path. */
+  installed: string;
+  /** Its name, e.g. `@bunnery/jobs`: @bunnery/jobs' and @bunnery/nest's untyped-job defaults are allowed. */
+  packageName: string;
+  /** Its directory relative to the repository root, e.g. `packages/jobs`. */
+  packageRel: string;
+  /** The spellings to scan. */
+  spellings: string[];
+  /** What the ratchet accounts for. */
+  accepted: LooseAccepted;
+  /** Per source file, the inferred loose types its declarations may carry; none by default. */
+  budget?: Counts;
+  /** Where source files are looked up; the repository by default. */
+  root?: string;
+}): LooseScan {
+  const exports = readTypesExports(
+    JSON.parse(readFileSync(join(options.installed, "package.json"), "utf8")),
+  );
+  const jobDefaults = JOB_PACKAGES.some(
+    (name) => options.packageName === `@bunnery/${name}`,
+  );
+  const perFile = new Map<string, string[]>();
+  const stale: string[] = [];
+  /** One declaration file's unaccounted loose types. */
+  const scanFile = (file: string, rel: string): string[] => {
+    const source = sourceOf(options.packageRel, rel, options.root);
+    const found = looseTypes(readFileSync(file, "utf8"), rel, jobDefaults)
+      .filter((loose) => !options.accepted(source, loose.kind))
+      .map((loose) => ({
+        ...loose,
+        text: `${rel}:${loose.line} ${loose.kind}`,
+      }));
+    const allowed =
+      source === undefined ? undefined : options.budget?.get(source);
+    if (allowed === undefined) return found.map((loose) => loose.text);
+    const over = (["any", "unknown"] as const).some(
+      (kind) =>
+        found.filter((loose) => loose.kind === kind).length >
+        (allowed[kind] ?? 0),
+    );
+    if (over) return found.map((loose) => loose.text);
+    for (const kind of ["any", "unknown"] as const) {
+      const have = found.filter((loose) => loose.kind === kind).length;
+      const want = allowed[kind] ?? 0;
+      if (have < want)
+        stale.push(
+          `${source}: its declarations carry ${have} ${kind}, ${DECLARATIONS_PATH} allows ${want}: lower it, or delete its line when none is left`,
+        );
+    }
+    return [];
+  };
+  const out: Record<string, string[]> = {};
+  for (const spelling of options.spellings) {
+    const declaration = declarationOf(exports, options.packageName, spelling);
+    const found: string[] = [];
+    if (declaration !== undefined) {
+      for (const file of reachableDeclarations(
+        resolve(options.installed, declaration),
+      )) {
+        const rel = relative(options.installed, file).split("\\").join("/");
+        let lines = perFile.get(rel);
+        if (lines === undefined) {
+          lines = scanFile(file, rel);
+          perFile.set(rel, lines);
+        }
+        found.push(...lines);
+      }
+    }
+    out[spelling] = found;
+  }
+  return { spellings: out, stale };
+}
+
+/** Turns each `OK` cell of a spelling with loose types `LOOSE`, its first findings in the sample. */
+export function markLoose(
+  cells: CellResult[],
+  loose: Record<string, string[]>,
+): void {
+  for (const cell of cells) {
+    const found = loose[cell.spelling] ?? [];
+    if (cell.status !== "OK" || found.length === 0) continue;
+    cell.status = "LOOSE";
+    cell.sample = [
+      `loose types in the declarations: ${found.slice(0, 3).join(", ")}${found.length > 3 ? ` (+${found.length - 3})` : ""}`,
+    ];
+  }
 }
 
 /** Runs `tasks` with at most `limit` in flight. */
@@ -939,12 +1187,25 @@ export async function runCheck(options: CheckOptions): Promise<RunResult> {
   const installed = join(consumer, "node_modules", manifest.name);
   const leaks = scanLeaks(installed, scoped);
 
+  // 6. Loose types the ratchet does not account for.
+  const loose = scanLoose({
+    installed,
+    packageName: manifest.name,
+    packageRel: relative(REPO_ROOT, packageDir).split("\\").join("/"),
+    spellings: config.entries.map((entry) => entry.spelling),
+    accepted: ratchetAccepts(),
+    budget: loadDeclarations(REPO_ROOT),
+  });
+  markLoose(cells, loose.spellings);
+
   const result: RunResult = {
     package: manifest.name,
     typescript,
     cells,
     runtime,
     leaks,
+    loose: loose.spellings,
+    looseStale: loose.stale,
     peerScoped: Object.fromEntries(
       config.entries
         .filter((e) => e.peers?.length)
@@ -1078,15 +1339,21 @@ export interface ReuseInputs {
  * The reuse key: a sha256 over everything the run's verdict reads. The
  * tarballs' contents and the consumers' installed versions (what the probes
  * compile against and the runtime imports load), the package's spellings,
- * this harness's own source and that of the pack guard it runs, the
+ * this harness's own source, that of the pack guard it runs and of the
+ * strict-types ratchet whose lists decide `LOOSE`, the
  * TypeScript it parses declarations with, the Bun that runs the imports, and
  * the options. A change to any of them is a new key, so a stored result is
  * only ever re-used for the same inputs.
  */
 export function reuseKey(inputs: ReuseInputs): string {
-  const harness = ["consumer-check.ts", "pack-guard.ts"].map((file) =>
-    sha256(readFileSync(join(import.meta.dir, file))),
-  );
+  const harness = [
+    "consumer-check.ts",
+    "pack-guard.ts",
+    "strict-types.ts",
+    "strict-types/known.json",
+    "strict-types/exceptions.json",
+    "strict-types/declarations.json",
+  ].map((file) => sha256(readFileSync(join(import.meta.dir, file))));
   return sha256(
     JSON.stringify({
       ...inputs,
@@ -1179,6 +1446,16 @@ function report(result: RunResult): void {
     console.log(`\ndeclarations import packages a consumer may not have:`);
     for (const l of result.leaks) console.log(`  ${l}`);
   }
+  const loose = Object.entries(result.loose ?? {}).filter(
+    ([, found]) => found.length > 0,
+  );
+  if (loose.length > 0) {
+    console.log(
+      `\nloose types the strict-types ratchet does not account for (fix them, or the declaration's source is clean in name only):`,
+    );
+    for (const [spelling, found] of loose)
+      console.log(`  ${spelling}: ${found.join(", ")}`);
+  }
   const consumers = result.consumers ?? [];
   if (consumers.length > 0) {
     // One install per optional-peer set; each set beyond the peerless one is
@@ -1240,12 +1517,13 @@ export interface Verdict {
  * | State | Without a baseline | With a baseline |
  * |---|---|---|
  * | cell `OK` | pass | pass (`fixed` if it was not `OK`) |
- * | cell `UNRESOLVED`, `ANY`, `PROBE-ERRORS`, `LIB-ERRORS` | fail | pass only if the baseline had that same status; `NEW-BROKEN` if it was `OK`, otherwise a new or changed status fails |
+ * | cell `UNRESOLVED`, `ANY`, `PROBE-ERRORS`, `LIB-ERRORS`, `LOOSE` | fail | pass only if the baseline had that same status; `NEW-BROKEN` if it was `OK`, otherwise a new or changed status fails |
  * | cell not in the baseline, not `OK` | fail | fail |
  * | baseline cell no longer checked | n/a | fail |
  * | runtime import `ok` | pass | pass |
  * | runtime import failing | fail | pass only if the baseline's failed too; `NEW-BROKEN` if it was `ok` |
  * | leaked import in a declaration | fail | fail |
+ * | a declaration budget above what the declarations carry (`LOOSE-STALE`) | fail | fail |
  * | Node/Bun types in a browser cell | fail | fail |
  */
 export function failures(now: RunResult, baseline?: RunResult): Verdict {
@@ -1285,6 +1563,8 @@ export function failures(now: RunResult, baseline?: RunResult): Verdict {
       failed.push(`NEW-BROKEN  ${key}: no longer checked`);
   }
   for (const l of now.leaks) failed.push(`LEAK  ${now.package}: ${l}`);
+  for (const l of now.looseStale ?? [])
+    failed.push(`LOOSE-STALE  ${now.package}: ${l}`);
   for (const c of now.cells)
     if (c.envLeaks)
       failed.push(

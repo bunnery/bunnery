@@ -1,4 +1,5 @@
 /** `markEncrypted()`: an OpenAPI document's operations marked as encrypted, for `bun-client generate`. */
+import type { Value } from "../json";
 import { MEDIA_TYPE } from "../format";
 
 /** The extension of an OpenAPI operation that says it takes encrypted requests. */
@@ -25,7 +26,7 @@ const METHODS = [
 const WITH_METHOD = /^([a-z]+) (\/.*)$/i;
 
 /** A plain object. */
-function isRecord(value: unknown): value is Record<string, unknown> {
+function isRecord(value: unknown): value is Readonly<Record<string, Value>> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
@@ -61,7 +62,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * @throws {TypeError} for a document without `paths`, an empty `paths`
  *   option, or a path or operation the document does not have.
  */
-export function markEncrypted<D extends { readonly paths?: unknown }>(
+export function markEncrypted<D extends object>(
   document: D,
   options: {
     /**
@@ -84,7 +85,8 @@ export function markEncrypted<D extends { readonly paths?: unknown }>(
       throw new TypeError(
         'paths must list the paths or operations to mark, such as "/sign-in/email" or "POST /sign-in/email"; leave it out to mark them all',
       );
-    for (const entry of options.paths as readonly unknown[]) {
+    for (const entry of options.paths) {
+      // From JavaScript, anything.
       if (typeof entry !== "string")
         throw new TypeError("paths must be strings");
       const match = WITH_METHOD.exec(entry);
@@ -99,10 +101,7 @@ export function markEncrypted<D extends { readonly paths?: unknown }>(
         continue;
       }
       const method = match[1].toLowerCase();
-      if (
-        !METHODS.includes(method as (typeof METHODS)[number]) ||
-        !isRecord(item[method])
-      )
+      if (!METHODS.some((name) => name === method) || !isRecord(item[method]))
         throw new TypeError(
           `paths has "${entry}", but the document has no ${match[1].toUpperCase()} operation at "${path}"`,
         );
@@ -112,11 +111,11 @@ export function markEncrypted<D extends { readonly paths?: unknown }>(
     }
   }
 
-  const paths: Record<string, unknown> = { ...items };
+  const paths: Record<string, Value> = { ...items };
   for (const [path, methods] of wanted) {
     const item = items[path];
     if (!isRecord(item)) continue;
-    const marked: Record<string, unknown> = { ...item };
+    const marked: Record<string, Value> = { ...item };
     for (const method of METHODS) {
       const operation = item[method];
       if (

@@ -18,6 +18,7 @@ import type { StandardSchemaV1 } from "./standardSchema";
  *
  * @internal
  */
+// strict-types decision pending: D17, a top type that phantom shapes and specs are checked against
 export type AnyReply = Reply<
   number,
   unknown,

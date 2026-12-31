@@ -5,8 +5,8 @@ import type {
 } from "./types";
 import {
   MAX_ID_LENGTH,
-  nowOption,
-  secondsOption,
+  readNow,
+  readSeconds,
   splitJws,
   verifyJose,
 } from "./jose";
@@ -53,9 +53,9 @@ export function verifyClientAssertion(
   assertion: string | null | undefined,
   options: VerifyClientAssertionOptions,
 ): AssertionVerification {
-  const now = nowOption(options.now) / 1000;
-  const maxLifetime = secondsOption(options.maxLifetime, "maxLifetime", 300);
-  const skew = secondsOption(options.skew, "skew", 30);
+  const now = readNow(options.now) / 1000;
+  const maxLifetime = readSeconds(options.maxLifetime, "maxLifetime", 300);
+  const skew = readSeconds(options.skew, "skew", 30);
   const audiences =
     typeof options.audience === "string"
       ? [options.audience]
@@ -89,7 +89,11 @@ export function verifyClientAssertion(
   if (iss !== options.clientId || sub !== options.clientId)
     return refuse("its iss and sub must be the client id");
   const audList = Array.isArray(aud) ? aud : [aud];
-  if (!audList.some((entry) => audiences.includes(entry as string)))
+  if (
+    !audList.some(
+      (entry) => typeof entry === "string" && audiences.includes(entry),
+    )
+  )
     return refuse("its aud is not this server");
   if (!isTime(exp)) return refuse("its exp is not a number");
   if (exp < now - skew) return refuse("it has expired");

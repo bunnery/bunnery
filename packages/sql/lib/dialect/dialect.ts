@@ -15,6 +15,7 @@ import type {
 import { Mutex } from "@bunnery/common/lib/utils/native";
 import { withLockRetry } from "../connection/connection";
 import { sqliteTransactionLock } from "../connection/sqlite-lock";
+import { errorChain, hasErrorCode } from "../errorChain";
 import { failWith } from "../errors";
 
 /** Postgres' clause changing one column's type. */
@@ -27,7 +28,6 @@ function mysqlAlterClause({ column, type, suffix }: AlterColumn): string {
   return `MODIFY COLUMN ${column} ${type}${suffix ? ` ${suffix}` : ""}`;
 }
 
-/** `(?, ?, …)` repeated once per row, for the `?`-placeholder engines. */
 /** `($1, $2), ($3, $4), …` for engines that number their placeholders. */
 function numberedRows(columns: readonly string[], rows: number): string {
   return Array.from(
@@ -39,6 +39,7 @@ function numberedRows(columns: readonly string[], rows: number): string {
   ).join(", ");
 }
 
+/** `(?, ?, …)` repeated once per row, for the `?`-placeholder engines. */
 function anonymousRows(columns: readonly string[], rows: number): string {
   const one = `(${columns.map(() => "?").join(", ")})`;
   return Array.from({ length: rows }).fill(one).join(", ");
@@ -62,7 +63,7 @@ function anonymousRows(columns: readonly string[], rows: number): string {
  * decides it on the id.
  */
 function rowValueKeysetAfter(
-  bind: (value: unknown) => string,
+  bind: (value: number | string) => string,
   cursor: KeysetCursor,
 ): string {
   const strict = cursor.direction === "desc" ? "<" : ">";
@@ -92,7 +93,7 @@ function rowValueKeysetAfter(
  * window (on Postgres it is the reverse: this form is a filter there).
  */
 function expandedKeysetAfter(
-  bind: (value: unknown) => string,
+  bind: (value: number | string) => string,
   cursor: KeysetCursor,
 ): string {
   const strict = cursor.direction === "desc" ? "<" : ">";
@@ -140,9 +141,12 @@ function postgresObject(column: string): string {
 }
 
 /** Reads an affected-row count off a result, for engines that report one. */
-async function countFromResult(result: unknown): Promise<number> {
-  const count = (result as { count?: number } | null)?.count;
-  return typeof count === "number" ? count : 0;
+function countFromResult<TResult>(result: TResult): Promise<number> {
+  const count =
+    typeof result === "object" && result !== null && "count" in result
+      ? result.count
+      : undefined;
+  return Promise.resolve(typeof count === "number" ? count : 0);
 }
 
 /** Serialises SQLite writers inside one process; the file lock does the rest. */
@@ -153,39 +157,21 @@ const sqliteWriteLock = new Mutex();
  *
  * Each engine says so differently — Postgres in SQLSTATE, MySQL with a driver
  * code, SQLite only in the message — and the error reaches here through Bun's
- * SQL client, which surfaces whichever the server gave it.
+ * SQL client, which surfaces whichever the server gave it. The driver wraps
+ * what the server said in a `DriverError`, so the engine's own code and message
+ * are one or more `cause` links down: checking only the outermost error would
+ * never match, and the insert path would fail a call it is meant to recover
+ * from.
  */
-function isUniqueViolationError(
-  error: unknown,
-  codes: (string | number)[],
+function isUniqueViolationError<TError>(
+  error: TError,
+  codes: readonly (string | number)[],
 ): boolean {
-  // The driver wraps what the server said in a `DriverError`, so the engine's
-  // own code and message are one or more `cause` links down. Checking only the
-  // outermost error would never match, and the insert path would fail a call
-  // it is meant to recover from.
-  for (let at = error, depth = 0; at != null && depth < 5; depth++) {
-    if (typeof at !== "object") {
-      break;
-    }
-
-    const { errno, code, message } = at as {
-      errno?: unknown;
-      code?: unknown;
-      message?: unknown;
-    };
-
-    if (codes.some((wanted) => errno === wanted || code === wanted)) {
-      return true;
-    }
-
-    if (/unique constraint|duplicate key/i.test(String(message ?? ""))) {
-      return true;
-    }
-
-    at = (at as { cause?: unknown }).cause;
-  }
-
-  return false;
+  return errorChain(error).some(
+    ({ errno, code, message }) =>
+      codes.some((wanted) => errno === wanted || code === wanted) ||
+      /unique constraint|duplicate key/i.test(message ?? ""),
+  );
 }
 
 /**
@@ -212,24 +198,6 @@ export function declaredCollation(type: string): string | null {
  * unrecognised pair reads as "different" only when the strings really do
  * differ.
  */
-/**
- * Whether an error, or one it wraps, carries one of `codes` — the server's own
- * code sits one or more `cause` links below the client's wrapper.
- */
-function hasErrorCode(error: unknown, codes: (string | number)[]): boolean {
-  for (let at = error, depth = 0; at != null && depth < 5; depth++) {
-    if (typeof at !== "object") {
-      break;
-    }
-    const { errno, code } = at as { errno?: unknown; code?: unknown };
-    if (codes.some((wanted) => errno === wanted || code === wanted)) {
-      return true;
-    }
-    at = (at as { cause?: unknown }).cause;
-  }
-  return false;
-}
-
 function normalizeSqlType(type: string): string {
   const bare = type
     .toLowerCase()
@@ -268,7 +236,7 @@ function normalizeSqlType(type: string): string {
  *   `jsonOut` parses it once ({@link parseJson}).
  * - **MySQL and MariaDB**: the engine parses text bound into a `JSON` column,
  *   and Bun's client decodes the column on the way out, so `jsonOut` takes
- *   the value as it comes. Parsing again was a bug — see `mysql.jsonOut`.
+ *   the value as it comes. Parsing again was a bug — see {@link parseMysqlJson}.
  * - **Postgres** is the subtle one. Bun binds a JS string into a `json`
  *   column as a JSON *string*, so the text `{"a":1}` is stored as the JSON
  *   string `"{\"a\":1}"` — an envelope around the value's JSON text — and the
@@ -337,6 +305,21 @@ function parsePostgresJson<T>(value: unknown, fallback: T): T {
   return value as T;
 }
 
+/**
+ * MySQL's and MariaDB's reader: the column as the client already decoded it.
+ *
+ * Bun's MySQL client decodes a `JSON` column itself — MariaDB's too, whose
+ * `JSON` is `LONGTEXT` with a validity check — so a stored `"done"` arrives
+ * as the string `done`, an object as an object. Parsing that again, as the
+ * shared reader does for engines that hand back text, threw on every plain
+ * string and fell back to `null`, and turned a string that happens to be
+ * valid JSON, such as `"42"`, into a different type. A job's data, progress
+ * and return value were all lost that way whenever they were a string.
+ */
+function parseMysqlJson<T>(value: unknown, fallback: T): T {
+  return value === null || value === undefined ? fallback : (value as T);
+}
+
 /** An identifier in double quotes, a `"` inside doubled: Postgres's and SQLite's. */
 function doubleQuote(identifier: string): string {
   return `"${identifier.replaceAll('"', '""')}"`;
@@ -350,11 +333,11 @@ function backtickQuote(identifier: string): string {
 /** Shared behaviour, overridden per engine below. */
 const base = {
   jsonOut: parseJson,
-  jsonIn: (value: unknown) => JSON.stringify(value ?? null),
+  jsonIn: <TValue>(value: TValue) => JSON.stringify(value ?? null),
   // Only Postgres expands a document into rows; see "JSON columns" above.
-  jsonEmbed: (value: unknown) => value ?? null,
+  jsonEmbed: <TValue>(value: TValue) => value ?? null,
   limitedIdSubquery: (select: string) => select,
-  pragmas: [] as string[],
+  pragmas: [],
 } satisfies Partial<SqlDialect>;
 
 /**
@@ -393,7 +376,7 @@ function makeDialects(fail: SqlConfigError): Record<SqlAdapter, SqlDialect> {
     // See "JSON columns" above: a string is stored in its envelope on every
     // path, and read back by parsing exactly once.
     jsonOut: parsePostgresJson,
-    jsonEmbed: (value: unknown) =>
+    jsonEmbed: <TValue>(value: TValue) =>
       typeof value === "string" ? JSON.stringify(value) : (value ?? null),
     partialIndex: (predicate) => ` WHERE ${predicate}`,
     concurrentIndex: "CONCURRENTLY ",
@@ -520,7 +503,11 @@ function makeDialects(fail: SqlConfigError): Record<SqlAdapter, SqlDialect> {
     upsertIncoming: (column) => `EXCLUDED.${column}`,
     greatest: (first, second) => `GREATEST(${first}, ${second})`,
     least: (first, second) => `LEAST(${first}, ${second})`,
-    transaction: async (sql, fn) => (await sql.begin(fn as never)) as never,
+    // The result travels in a box: Bun's `begin` types what it resolves
+    // through a conditional over the callback's result (an array of queries is
+    // awaited as a pipeline), which a caller's own `T` cannot be read through.
+    transaction: async (sql, fn) =>
+      (await sql.begin(async (tx) => ({ value: await fn(tx) }))).value,
     affectedRows: countFromResult,
     analyze: (table) => `ANALYZE ${table}`,
     // `reltuples` is maintained by `ANALYZE` itself, so this is a catalog
@@ -635,19 +622,8 @@ function makeDialects(fail: SqlConfigError): Record<SqlAdapter, SqlDialect> {
     timeType: "BIGINT",
     serialType: "BIGINT AUTO_INCREMENT PRIMARY KEY",
     longTextType: "MEDIUMTEXT",
-    /**
-     * Reads a JSON column as the client already decoded it.
-     *
-     * Bun's MySQL client decodes a `JSON` column itself — MariaDB's too, whose
-     * `JSON` is `LONGTEXT` with a validity check — so a stored `"done"` arrives
-     * as the string `done`, an object as an object. Parsing that again, as the
-     * shared reader does for engines that hand back text, threw on every plain
-     * string and fell back to `null`, and turned a string that happens to be
-     * valid JSON, such as `"42"`, into a different type. A job's data, progress
-     * and return value were all lost that way whenever they were a string.
-     */
-    jsonOut: <T>(value: unknown, fallback: T): T =>
-      value === null || value === undefined ? fallback : (value as T),
+    // Reads the column as the client already decoded it: see parseMysqlJson.
+    jsonOut: parseMysqlJson,
     jsonSetInteger: (column, key, placeholder) =>
       `JSON_SET(COALESCE(${column}, JSON_OBJECT()), '$.${key}', CAST(${placeholder} AS SIGNED))`,
     jsonSetValues: (column, entries) =>
@@ -751,14 +727,18 @@ function makeDialects(fail: SqlConfigError): Record<SqlAdapter, SqlDialect> {
           connection.release();
         }
       }),
-    affectedRows: async (result) => {
+    affectedRows: async <TResult>(result: TResult) => {
       // Bun's client reports it on every result (measured on 1.4.3: INSERT 2,
       // matched-but-unchanged UPDATE 0, INSERT IGNORE of a duplicate 0, an
       // upsert that updates 2 — `ROW_COUNT()` exactly). Absent, the count is
       // unknown, and a silent 0 would make every conditional write report
       // failure, so it is refused instead.
-      const affected = (result as { affectedRows?: unknown } | null)
-        ?.affectedRows;
+      const affected =
+        typeof result === "object" &&
+        result !== null &&
+        "affectedRows" in result
+          ? result.affectedRows
+          : undefined;
       if (typeof affected !== "number" && typeof affected !== "bigint") {
         throw new TypeError(
           "the MySQL client reported no affectedRows for a write; Bun >= 1.4.2 is required",
@@ -838,7 +818,9 @@ function makeDialects(fail: SqlConfigError): Record<SqlAdapter, SqlDialect> {
     alterColumnTypes: () => null,
     indexIfNotExists: true,
     isDuplicateIndex: (error) =>
-      /index .* already exists/i.test(String((error as Error | null)?.message)),
+      errorChain(error).some(({ message }) =>
+        /index .* already exists/i.test(message ?? ""),
+      ),
     isConcurrentCreate: () => false,
     dropIndex: (name, _table, schema) => {
       refuseSchema("sqlite", schema);

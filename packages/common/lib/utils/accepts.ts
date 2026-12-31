@@ -568,7 +568,7 @@ function sortedNames<T extends { q: number; i: number }>(
 }
 
 /** An offered media type (`"json"`, `"text/html"`) as the mime type negotiation compares. */
-function offeredMime(type: unknown): string | false {
+function offeredMime<T>(type: T): string | false {
   if (typeof type !== "string") {
     return false;
   }
@@ -599,21 +599,23 @@ export function listMediaTypes(accept: string | undefined): string[] {
  * extensions, answered as given) for `accept`, else `false`. With no header
  * (or an empty one), the first type.
  */
-export function negotiateMediaType(
+export function negotiateMediaType<T>(
   accept: string | undefined,
-  types: readonly unknown[],
-): string | false {
+  types: readonly T[],
+): T | string | false {
   if (!accept) {
-    return types[0] as string | false;
+    return types[0];
   }
   const specs = cached(mediaCache, accept, parseMediaSpecs);
   let best = -1;
+  let bestOffer: string | undefined;
   let bestQ = 0;
   let bestS = 0;
   let bestO = 0;
   for (let index = 0; index < types.length; index++) {
-    const mime = offeredMime(types[index]);
-    if (mime === false) {
+    const type = types[index];
+    const mime = offeredMime(type);
+    if (mime === false || typeof type !== "string") {
       continue;
     }
     const offer = cached(offeredMediaCache, mime, parseOfferedMedia);
@@ -629,18 +631,19 @@ export function negotiateMediaType(
       better(scratch.q, scratch.s, scratch.o, index, bestQ, bestS, bestO, best)
     ) {
       best = index;
+      bestOffer = type;
       bestQ = scratch.q;
       bestS = scratch.s;
       bestO = scratch.o;
     }
   }
-  return best === -1 ? false : (types[best] as string);
+  return bestOffer ?? false;
 }
 
 /** The best of `offered` against `specs` (`provided[...][0] || false`). */
-function negotiateTokens(
+function negotiateTokens<T>(
   specs: readonly TokenSpec[],
-  offered: readonly unknown[],
+  offered: readonly T[],
   rank: (
     offer: string,
     specs: readonly TokenSpec[],
@@ -648,6 +651,7 @@ function negotiateTokens(
   ) => boolean,
 ): string | false {
   let best = -1;
+  let bestOffer: string | undefined;
   let bestQ = 0;
   let bestS = 0;
   let bestO = 0;
@@ -664,12 +668,13 @@ function negotiateTokens(
       better(scratch.q, scratch.s, scratch.o, index, bestQ, bestS, bestO, best)
     ) {
       best = index;
+      bestOffer = offer;
       bestQ = scratch.q;
       bestS = scratch.s;
       bestO = scratch.o;
     }
   }
-  return best === -1 ? false : (offered[best] as string) || false;
+  return bestOffer || false;
 }
 
 function rankToken(
@@ -703,9 +708,9 @@ export function listCharsets(header: string | undefined): string[] {
 }
 
 /** `accepts(req).charsets(charsets)`. */
-export function negotiateCharset(
+export function negotiateCharset<T>(
   header: string | undefined,
-  charsets: readonly unknown[],
+  charsets: readonly T[],
 ): string | false {
   return negotiateTokens(
     cached(charsetCache, header ?? "*", parseTokenSpecs),
@@ -723,9 +728,9 @@ export function listEncodings(header: string | undefined): string[] {
 }
 
 /** `accepts(req).encodings(encodings)`. */
-export function negotiateEncoding(
+export function negotiateEncoding<T>(
   header: string | undefined,
-  encodings: readonly unknown[],
+  encodings: readonly T[],
 ): string | false {
   return negotiateTokens(
     cached(encodingCache, header ?? "", parseEncodingSpecs),
@@ -743,9 +748,9 @@ export function listLanguages(header: string | undefined): string[] {
 }
 
 /** `accepts(req).languages(languages)`. */
-export function negotiateLanguage(
+export function negotiateLanguage<T>(
   header: string | undefined,
-  languages: readonly unknown[],
+  languages: readonly T[],
 ): string | false {
   return negotiateTokens(
     cached(languageCache, header ?? "*", parseLanguageSpecs),
@@ -760,12 +765,20 @@ export function negotiateLanguage(
  * argument is a value; a falsy first argument (`undefined`, `""`) means no
  * values, so the method lists.
  */
-export function listOf(args: readonly unknown[]): readonly unknown[] {
-  const first = args[0];
-  if (!first) {
+export function listOf<T>(
+  args: readonly T[] | readonly [readonly T[]],
+): readonly T[] {
+  if (!args[0]) {
     return [];
   }
-  return Array.isArray(first) ? (first as unknown[]) : args;
+  return isListArgument(args) ? args[0] : args;
+}
+
+/** Whether `args`' first argument is the list itself (`accepts(["json", "html"])`). */
+function isListArgument<T>(
+  args: readonly T[] | readonly [readonly T[]],
+): args is readonly [readonly T[]] {
+  return Array.isArray(args[0]);
 }
 
 /** A media type negotiation: the best of the types given, or with none every acceptable type. */
@@ -817,7 +830,7 @@ interface HeadersCarrier {
 }
 
 /** The {@link Accepts} of one request, reading its headers on each call. */
-class RequestAccepts {
+class RequestAccepts implements Accepts {
   /** The request whose headers are negotiated. */
   readonly #request: HeadersCarrier;
 
@@ -829,7 +842,7 @@ class RequestAccepts {
     return headerText(this.#request.headers[name]);
   }
 
-  types(...args: unknown[]): string[] | string | false {
+  #types(args: string[] | [string[]]): string[] | string | false {
     const types = listOf(args);
     const accept = this.#header("accept");
     return types.length === 0
@@ -837,11 +850,7 @@ class RequestAccepts {
       : negotiateMediaType(accept, types);
   }
 
-  type(...args: unknown[]): string[] | string | false {
-    return this.types(...args);
-  }
-
-  encodings(...args: unknown[]): string[] | string | false {
+  #encodings(args: string[] | [string[]]): string[] | string | false {
     const encodings = listOf(args);
     const header = this.#header("accept-encoding");
     return encodings.length === 0
@@ -849,11 +858,7 @@ class RequestAccepts {
       : negotiateEncoding(header, encodings);
   }
 
-  encoding(...args: unknown[]): string[] | string | false {
-    return this.encodings(...args);
-  }
-
-  charsets(...args: unknown[]): string[] | string | false {
+  #charsets(args: string[] | [string[]]): string[] | string | false {
     const charsets = listOf(args);
     const header = this.#header("accept-charset");
     return charsets.length === 0
@@ -861,11 +866,7 @@ class RequestAccepts {
       : negotiateCharset(header, charsets);
   }
 
-  charset(...args: unknown[]): string[] | string | false {
-    return this.charsets(...args);
-  }
-
-  languages(...args: unknown[]): string[] | string | false {
+  #languages(args: string[] | [string[]]): string[] | string | false {
     const languages = listOf(args);
     const header = this.#header("accept-language");
     return languages.length === 0
@@ -873,20 +874,86 @@ class RequestAccepts {
       : negotiateLanguage(header, languages);
   }
 
-  language(...args: unknown[]): string[] | string | false {
-    return this.languages(...args);
+  /** {@inheritDoc Accepts.types} */
+  types(types: string[]): string[] | string | false;
+  types(...types: string[]): string[] | string | false;
+  types(...args: string[] | [string[]]): string[] | string | false {
+    return this.#types(args);
   }
 
-  lang(...args: unknown[]): string[] | string | false {
-    return this.languages(...args);
+  /** {@inheritDoc Accepts.type} */
+  type(types: string[]): string[] | string | false;
+  type(...types: string[]): string[] | string | false;
+  type(...args: string[] | [string[]]): string[] | string | false {
+    return this.#types(args);
   }
 
-  langs(...args: unknown[]): string[] | string | false {
-    return this.languages(...args);
+  /** {@inheritDoc Accepts.encodings} */
+  encodings(): string[];
+  encodings(values: string[]): string | false;
+  encodings(...values: string[]): string | false;
+  encodings(...args: string[] | [string[]]): string[] | string | false {
+    return this.#encodings(args);
+  }
+
+  /** {@inheritDoc Accepts.encoding} */
+  encoding(): string[];
+  encoding(values: string[]): string | false;
+  encoding(...values: string[]): string | false;
+  encoding(...args: string[] | [string[]]): string[] | string | false {
+    return this.#encodings(args);
+  }
+
+  /** {@inheritDoc Accepts.charsets} */
+  charsets(): string[];
+  charsets(values: string[]): string | false;
+  charsets(...values: string[]): string | false;
+  charsets(...args: string[] | [string[]]): string[] | string | false {
+    return this.#charsets(args);
+  }
+
+  /** {@inheritDoc Accepts.charset} */
+  charset(): string[];
+  charset(values: string[]): string | false;
+  charset(...values: string[]): string | false;
+  charset(...args: string[] | [string[]]): string[] | string | false {
+    return this.#charsets(args);
+  }
+
+  /** {@inheritDoc Accepts.languages} */
+  languages(): string[];
+  languages(values: string[]): string | false;
+  languages(...values: string[]): string | false;
+  languages(...args: string[] | [string[]]): string[] | string | false {
+    return this.#languages(args);
+  }
+
+  /** {@inheritDoc Accepts.language} */
+  language(): string[];
+  language(values: string[]): string | false;
+  language(...values: string[]): string | false;
+  language(...args: string[] | [string[]]): string[] | string | false {
+    return this.#languages(args);
+  }
+
+  /** {@inheritDoc Accepts.lang} */
+  lang(): string[];
+  lang(values: string[]): string | false;
+  lang(...values: string[]): string | false;
+  lang(...args: string[] | [string[]]): string[] | string | false {
+    return this.#languages(args);
+  }
+
+  /** {@inheritDoc Accepts.langs} */
+  langs(): string[];
+  langs(values: string[]): string | false;
+  langs(...values: string[]): string | false;
+  langs(...args: string[] | [string[]]): string[] | string | false {
+    return this.#languages(args);
   }
 }
 
 /** `accepts(request)`: negotiation over any object with `headers`. */
 export function createAccepts(request: HeadersCarrier): Accepts {
-  return new RequestAccepts(request) as unknown as Accepts;
+  return new RequestAccepts(request);
 }

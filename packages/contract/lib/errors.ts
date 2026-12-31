@@ -15,12 +15,14 @@
  */
 export class ConfigError extends Error {
   /** The offending values, safe to log. */
+  // eslint-disable-next-line no-restricted-syntax -- a diagnostic sink: any value an error names, logged as is; the class cannot take a type per call
   readonly details?: Record<string, unknown>;
 
   constructor(
     /** What is wrong, and ideally how to fix it. */
     message: string,
     /** The offending values, safe to log. */
+    // eslint-disable-next-line no-restricted-syntax -- a diagnostic sink: any value an error names, logged as is; the class cannot take a type per call
     details?: Record<string, unknown>,
   ) {
     super(message);

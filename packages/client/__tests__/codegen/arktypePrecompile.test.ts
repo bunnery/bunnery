@@ -252,6 +252,16 @@ describe.skipIf(unprepared !== undefined)("--arktype-precompile", () => {
       recursive: true,
     });
     await cp(join(PACKAGE, "package.json"), join(installed, "package.json"));
+    // …and its one dependency, @bunnery/contract, beside it.
+    const contract = join(app, "node_modules", "@bunnery", "contract");
+    const contractSource = join(PACKAGE, "..", "contract");
+    await cp(join(contractSource, "lib"), join(contract, "lib"), {
+      recursive: true,
+    });
+    await cp(
+      join(contractSource, "package.json"),
+      join(contract, "package.json"),
+    );
     const generated = bun(
       join(installed, "lib", "codegen", "cli.ts"),
       ...corpus("api.arktype.gen.ts", "--arktype-precompile").slice(0, 4),

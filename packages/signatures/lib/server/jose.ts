@@ -1,9 +1,13 @@
 /** Compact JWS (RFC 7515) checked on `node:crypto`, synchronously, for DPoP proofs and client assertions. */
 import type { KeyObject } from "node:crypto";
+import type { JoseAlgorithm } from "../jose";
+import type { ThumbprintJwk } from "../types";
+import type { JsonObject, JsonValue } from "./json";
 import { Buffer } from "node:buffer";
 import { createHash, createPublicKey, verify } from "node:crypto";
 import { fromBase64Url } from "../bytes";
 import { thumbprintInput } from "../thumbprint";
+import { isJsonObject } from "./json";
 
 /** The longest compact JWS read. */
 export const MAX_JWS_LENGTH = 8192;
@@ -16,9 +20,9 @@ const DECODER = new TextDecoder("utf-8", { fatal: true });
 /** A compact JWS, split and decoded, its signature not yet checked. */
 export interface Jws {
   /** The protected header. */
-  readonly header: Record<string, unknown>;
+  readonly header: JsonObject;
   /** The claims. */
-  readonly payload: Record<string, unknown>;
+  readonly payload: JsonObject;
   /** What was signed: the first two parts and the dot between them. */
   readonly signingInput: Uint8Array;
   /** The signature's bytes. */
@@ -26,17 +30,19 @@ export interface Jws {
 }
 
 /** A JSON object from base64url, or `undefined`. */
-function jsonPart(text: string): Record<string, unknown> | undefined {
+function jsonPart(text: string): JsonObject | undefined {
   const bytes = fromBase64Url(text);
   if (bytes === undefined) return undefined;
   try {
-    const value: unknown = JSON.parse(DECODER.decode(bytes));
-    return typeof value === "object" && value !== null && !Array.isArray(value)
-      ? (value as Record<string, unknown>)
-      : undefined;
+    return readJsonPart(JSON.parse(DECODER.decode(bytes)));
   } catch {
     return undefined;
   }
+}
+
+/** What `JSON.parse` gave for a part, when it is an object. */
+function readJsonPart(value: unknown): JsonObject | undefined {
+  return isJsonObject(value) ? value : undefined;
 }
 
 /** Splits a compact JWS, or answers why it is not one. */
@@ -59,9 +65,9 @@ export function splitJws(token: string): Jws | string {
   };
 }
 
-/** Whether `signature` over `input` verifies with `key` under JOSE algorithm `alg` (`EdDSA` or `ES256`). */
+/** Whether `signature` over `input` verifies with `key` under JOSE algorithm `alg`. */
 export function verifyJose(
-  alg: unknown,
+  alg: JoseAlgorithm,
   key: KeyObject,
   input: Uint8Array,
   signature: Uint8Array,
@@ -99,47 +105,38 @@ const PRIVATE_MEMBERS = ["d", "p", "q", "dp", "dq", "qi", "k", "oth"] as const;
  * thumbprint, or why it is refused.
  */
 export function publicJwkKey(
-  jwk: unknown,
+  jwk: JsonValue | undefined,
 ): { key: KeyObject; thumbprint: string } | string {
   if (typeof jwk !== "object" || jwk === null || Array.isArray(jwk))
     return "its jwk is missing";
-  const record = jwk as Record<string, unknown>;
   for (const member of PRIVATE_MEMBERS)
-    if (member in record) return "its jwk holds a private key";
-  const okp =
-    record.kty === "OKP" &&
-    record.crv === "Ed25519" &&
-    typeof record.x === "string" &&
-    record.x.length === 43;
-  const ec =
-    record.kty === "EC" &&
-    record.crv === "P-256" &&
-    typeof record.x === "string" &&
-    record.x.length === 43 &&
-    typeof record.y === "string" &&
-    record.y.length === 43;
-  if (!okp && !ec) return "its jwk is not an Ed25519 or a P-256 public key";
+    if (member in jwk) return "its jwk holds a private key";
+  const { kty, crv, x, y } = jwk;
+  let publicJwk: { kty: string; crv: string; x: string; y?: string };
+  if (typeof x !== "string" || x.length !== 43)
+    return "its jwk is not an Ed25519 or a P-256 public key";
+  if (kty === "OKP" && crv === "Ed25519")
+    publicJwk = { kty: "OKP", crv: "Ed25519", x };
+  else if (
+    kty === "EC" &&
+    crv === "P-256" &&
+    typeof y === "string" &&
+    y.length === 43
+  )
+    publicJwk = { kty: "EC", crv: "P-256", x, y };
+  else return "its jwk is not an Ed25519 or a P-256 public key";
   let key: KeyObject;
   try {
-    key = createPublicKey({
-      key: okp
-        ? { kty: "OKP", crv: "Ed25519", x: record.x as string }
-        : {
-            kty: "EC",
-            crv: "P-256",
-            x: record.x as string,
-            y: record.y as string,
-          },
-      format: "jwk",
-    });
+    key = createPublicKey({ key: publicJwk, format: "jwk" });
   } catch {
     return "its jwk is not a valid key";
   }
-  return { key, thumbprint: syncThumbprint(record) };
+  // The thumbprint covers only the members copied: kty, crv, x (and y).
+  return { key, thumbprint: syncThumbprint(publicJwk) };
 }
 
 /** RFC 7638's thumbprint, synchronously. */
-export function syncThumbprint(jwk: Record<string, unknown>): string {
+export function syncThumbprint(jwk: ThumbprintJwk): string {
   return createHash("sha256").update(thumbprintInput(jwk)).digest("base64url");
 }
 
@@ -149,7 +146,7 @@ export function athOf(token: string): string {
 }
 
 /** The clock option, checked. */
-export function nowOption(now: unknown): number {
+export function readNow(now: unknown): number {
   if (now === undefined) return Date.now();
   if (typeof now !== "number" || !Number.isFinite(now))
     throw new TypeError(
@@ -159,7 +156,7 @@ export function nowOption(now: unknown): number {
 }
 
 /** A non-negative number of seconds, checked, or its default. */
-export function secondsOption(
+export function readSeconds(
   value: unknown,
   name: string,
   fallback: number,

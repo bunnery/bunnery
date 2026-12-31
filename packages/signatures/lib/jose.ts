@@ -6,12 +6,16 @@ export type JoseAlgorithm = "EdDSA" | "ES256";
 
 /** The JOSE algorithm of a WebCrypto key: Ed25519 is `EdDSA`, ECDSA P-256 is `ES256`. */
 export function joseAlgorithmOf(key: CryptoKey): JoseAlgorithm {
-  const algorithm = key.algorithm as { name: string; namedCurve?: string };
+  const algorithm = key.algorithm;
+  // An ECDSA key's algorithm is an EcKeyAlgorithm, which names its curve.
+  const namedCurve =
+    "namedCurve" in algorithm && typeof algorithm.namedCurve === "string"
+      ? algorithm.namedCurve
+      : undefined;
   if (algorithm.name === "Ed25519") return "EdDSA";
-  if (algorithm.name === "ECDSA" && algorithm.namedCurve === "P-256")
-    return "ES256";
+  if (algorithm.name === "ECDSA" && namedCurve === "P-256") return "ES256";
   throw new TypeError(
-    `the key must be an Ed25519 or an ECDSA P-256 key, not ${algorithm.name}${algorithm.namedCurve ? ` ${algorithm.namedCurve}` : ""}`,
+    `the key must be an Ed25519 or an ECDSA P-256 key, not ${algorithm.name}${namedCurve ? ` ${namedCurve}` : ""}`,
   );
 }
 
@@ -59,7 +63,7 @@ export function checkLifetime(seconds: unknown, name: string): number {
 }
 
 /** `now` checked, or the clock. */
-export function nowOf(now: unknown): number {
+export function readNow(now: unknown): number {
   if (now === undefined) return Date.now();
   if (typeof now !== "number" || !Number.isFinite(now))
     throw new TypeError(

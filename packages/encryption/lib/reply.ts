@@ -74,7 +74,7 @@ function piecesOf(stream: ReadableStream<Uint8Array>) {
       return false;
     },
     /** Stops reading: the rest of the stream is not wanted. */
-    cancel: (reason?: unknown): Promise<void> => reader.cancel(reason),
+    cancel: <T>(reason?: T): Promise<void> => reader.cancel(reason),
   };
 }
 
@@ -149,15 +149,14 @@ export async function openReply(
     const next = await recordsOf(pieces, exchange);
     const first = await next();
     const { head, body } = readContent(first.content);
+    const { s, t, d } = head;
     if (
-      typeof head.s !== "number" ||
-      [head.t, head.d].some(
-        (value) => value !== undefined && typeof value !== "string",
-      )
+      typeof s !== "number" ||
+      (t !== undefined && typeof t !== "string") ||
+      (d !== undefined && typeof d !== "string")
     )
       throw new DecryptionError("MALFORMED");
-    const { s, t, d } = head as unknown as ReplyHead;
-    const opened = { s, t, d };
+    const opened: ReplyHead = { s, t, d };
     if (first.last) {
       await checkEnd(pieces);
       return { head: opened, body };

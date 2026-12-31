@@ -3202,7 +3202,7 @@ through untouched, and these of its own:
 | Option     | Default | What it does |
 |------------|---------|--------------|
 | `isGlobal` | `true`  | Registers the module globally, so `registerQueue` in a feature module needs nothing but itself. With `false`, import this same module where the context is injected; a queue reaches it through `registerQueueAsync({ imports: [thatModule], … })`. |
-| `jobs`     | none    | An existing `BunJobs` to borrow instead of building one (and then no `BunJobs` option beside it). |
+| `jobs`     | none    | An existing `BunJobs` to borrow instead of building one (and then no `BunJobs` option beside it). A typed one, `new BunJobs<AppJobs>(…)`, goes in as it is: its type is `BunJobsModuleContext`, the members the module calls. |
 | `name`     | none    | The context's name; see [several contexts](#several-contexts-in-one-application). |
 | `token`    | none    | A named class extending `BunJobs<Jobs>`, provided as well, so a typed registry keeps its checks where it is injected. |
 | `logger`   | `new Logger("BunJobs")` | @bunnery/jobs' `logger`. The default is Nest's, so its records reach `app.useLogger()`; `false` drops them; anything `resolveLogger` accepts takes them instead. |
@@ -3218,6 +3218,15 @@ and `imports`), a class with a `createBunJobsOptions()` method (`useClass`) or a
 provider of one (`useExisting`). `isGlobal`, `name` and `token` stay on the call,
 since Nest needs them before any factory runs. None of the three is a
 `ConfigError`.
+
+**Typed contexts need no cast.** `jobs` and `token` take a
+`BunJobsModuleContext`: the members of `BunJobs` the module calls, none of
+which takes the job map's types, so `new BunJobs<AppJobs>(…)` and
+`class AppJobsContext extends BunJobs<AppJobs> {}` both fit. The module
+registers each `@DefineJob` handler with `jobs.defineByName()`, by the name it
+reads from the decorator: a method found at run time is an untyped job, its
+data checked by the job's `schema`. (Before 4.4.0 they were typed
+`BunJobs<any, any>`.)
 
 The context is injected as the class, `constructor(jobs: BunJobs)`, or with
 `@InjectBunJobs(context?)`; `getBunJobsToken(context?)` is its token.
@@ -3570,7 +3579,7 @@ export class TenantEmails {
 
   ```ts
   attach(contextId, request) {
-    const tenant = isBunJob(request) ? request.data.tenant : request.headers["x-tenant"];
+    const tenant = isBunJob<{ tenant: string }>(request) ? request.data.tenant : request.headers["x-tenant"];
     …
   }
   ```
@@ -3798,6 +3807,22 @@ difference from `@Process` is @bunnery/jobs': a defined job lives on the registr
 context, and `forRoot({ token: AppJobs })` keeps a typed registry's compile-time
 checks where it is injected.
 
+**Give the decorator the result type** and the method must answer with it, whatever
+its parameters are: `@DefineJob<Receipt>("pay")` and the plain `@Process<Receipt>("pay")`
+refuse, at compile time, a method whose return is not a `Receipt` (or a promise of one),
+and with `@DefineJob<Receipt>` a `schema.result` must take a `Receipt`. Without a type
+argument the decorators are the plain `MethodDecorator`s they always were, so
+`applyDecorators()` takes them and any method fits; such a job is untyped, its data and
+result `unknown` unless its `schema` checks them at run time. (Since 4.4.0.)
+
+```ts
+@Injectable()
+export class PaymentJobs {
+  @DefineJob<Receipt>("pay", { schema: { data: Payment, result: ReceiptSchema } })
+  async pay(@JobData() payment: Payment): Promise<Receipt> { … }
+}
+```
+
 ### Events
 
 @bunnery/jobs has four event sources, and a decorator for each, attached at bootstrap before
@@ -3824,6 +3849,9 @@ export class EmailProcessor {
 
   @OnWorkerEvent(EmailsQueue, "completed") // the payload typed from the queue's token
   sent(job: Job<Email, string>, result: string) { … }
+
+  @OnWorkerEvent<Email, string>("completed") // the payload's types named, no token
+  delivered(job: Job<Email, string>, result: string) { … }
 }
 
 @Injectable()
@@ -3834,7 +3862,12 @@ export class Audit {
 ```
 
 **The method's parameters are checked against the event at compile time**, and a scoped
-form exists only for the job events that have one. A method can carry several.
+form exists only for the job events that have one. A method can carry several. The plain
+string form types the job as untyped, `Job<unknown, unknown>`, so a parameter typed
+`Job<Email, string>` is refused there: name the types, `@OnWorkerEvent<Email, string>(…)`
+(since 4.4.0), or use the token form. With the types named, the method must fit one of the
+worker's listeners for them; add the event as a third type argument,
+`<Email, string, "completed">`, to hold it to that event's alone.
 
 - **An error in a listener is logged, never rethrown**, with the class and method, thrown
   or rejected, and affects no job. @bunnery/jobs swallows a synchronous throw in silence, and an
@@ -4066,6 +4099,8 @@ check refuses: put `forRoot()` in the root module, where a test leaves it out.
 stopped, and answers once the job settles, through the real pipeline: guards, pipes, filters, scope.
 
 - A job that fails is an outcome, not a rejection: `state: "dead"`, with `error` and `attempts`.
+- A completed job's `result` is what its handler returned, as the queue stored it: `null` when it
+  returned nothing, so it is typed `TResult | null`.
 - Backoff is `0` unless `options.backoff` says otherwise.
 - `options` is what `add()` takes, plus `context` for a named context and `settleWithin` (4 s), past
   which it rejects with the job's state. `add()`'s own `timeout` is per attempt.
@@ -5922,7 +5957,7 @@ Any `lib/` module is importable by path too (`@bunnery/nest/lib/<module>`).
 | Group | Exports |
 |---|---|
 | Cache module (subpath only) | `BunCacheModule`, `InjectCache`, `getCacheToken`, `BUN_CACHE`, `BUN_CACHE_OPTIONS`, `Cacheable`, `CachePut`, `CacheEvict`, `CacheNotReadyError`, `BunCacheInterceptor`, `CacheKey`, `CacheTTL`, `CacheTags`, `NoCache`, `BunIdempotencyInterceptor`, `Idempotent`; types `BunCacheInterceptorOptions`, `BunCacheModuleOptions`, `BunCacheModuleAsyncOptions`, `CacheableOptions`, `CachePutOptions`, `CacheEvictOptions`, and @bunnery/cache's `Cache`, `CreateCacheOptions`, `GetOrSetOptions`, `SetOptions` re-exported; `cacheThrottleStore` (types `CacheThrottleStore`, `CacheThrottleStoreOptions`), @bunnery/cache's throttle store, for [Throttling](#throttling); `cacheLiveBus`, `DEFAULT_LIVE_NAMESPACE` (type `CacheLiveBusOptions`), @bunnery/cache's live bus, for [`@Invalidates`](#invalidates-live-invalidation) across instances |
-| Jobs module (subpath only) | `BunJobsModule`, `InjectQueue`, `InjectBunJobs`, `InjectWorker`, `QueueToken`, `Processor`, `Process`, `DefineJob`, `Cron`, `Every`, `InjectRunner`, `getRunnerToken`, `runSummonedApplication`, `createProcessorContext`, `InjectSummonController`, `getSummonControllerToken`, `RemoteHandler`, `BunRemoteExecutorModule`, `BunRemoteExecutorHost`, `OnWorkerEvent`, `OnQueueEvent`, `OnJobsEvent`, `OnRunnerEvent`, `InjectJobsNotifier`, `getJobsNotifierToken`, `JobsHost`, `WorkerRef`, `BunJobsLifecycle`, `isBunJob`, `BunJobsExecutionContext`, `isBunJobsContext`, `JobData`, `JobId`, `JobName`, `CurrentJob`, `JobContext`, `JobSignal`, `JobProgress`, `JobLogger`, `JobAttempt`, `JobForbiddenError`, `UnrecoverableOn`, `BaseJobExceptionFilter`, `JobLoggingInterceptor`, `getBunJobsToken`, `getQueueToken`, `getWorkerToken`; types `RunSummonedApplicationOptions`, `RemoteHandlerOptions`, `BunRemoteExecutorModuleOptions`, `BunRemoteExecutorModuleAsyncOptions`, `CronOptions`, `EveryOptions`, `ScheduleOptions`, `RegisterRunnerOptions`, `JobsEventKind`, `JobsEventOf`, `OnEventOptions`, `OnJobsEventOptions`, `TypedListenerDecorator`, `BunJobsContextType`, `JobDataOptions`, `JobPipe`, `JobProgressFn`, `OnDenied`, `OnInvalid`, `QueueJobData`, `QueueJobName`, `QueueJobResult`, `TypedProcessDecorator`, `BunJobsModuleOptions`, `BunJobsModuleAsyncOptions`, `BunJobsModuleContextOptions`, `BunJobsContextOptions`, `BunJobsBuildOptions`, `BunJobsBorrowOptions`, `BunJobsRunOptions`, `BunJobsShutdownOptions`, `BunJobsOptionsFactory`, `BunJobsQueueOptions`, `BunJobsWorkerOptions`, `RegisterQueueOptions`, `RegisterQueueAsyncOptions`, `RegisterWorkerOptions`, `RegisterRemoteWorkerOptions`, `RegisterRemoteWorkerAsyncOptions`, `ProcessorOptions`, `ProcessOptions`, `DefineJobOptions`, `QueueTokenClass`, and @bunnery/jobs's `BunJobsOptions`, `BunQueueOptions`, `BunQueueWorker`, `Job`, `JobDefinitionOptions`, `NameLimits`, `ProcessorContext`, `BunQueueEvents`, `BunQueueWorkerEvents`, `BunRunnerEvents`, `DriverEvent`, `JobsNotifier`, `JobsNotifierOptions`, `BunRunner`, `BunRunnerOptions`, `RunSummonedOptions`, `SummonController`, `SummonedExit`, `SummonPolicy` |
+| Jobs module (subpath only) | `BunJobsModule`, `InjectQueue`, `InjectBunJobs`, `InjectWorker`, `QueueToken`, `Processor`, `Process`, `DefineJob`, `Cron`, `Every`, `InjectRunner`, `getRunnerToken`, `runSummonedApplication`, `createProcessorContext`, `InjectSummonController`, `getSummonControllerToken`, `RemoteHandler`, `BunRemoteExecutorModule`, `BunRemoteExecutorHost`, `OnWorkerEvent`, `OnQueueEvent`, `OnJobsEvent`, `OnRunnerEvent`, `InjectJobsNotifier`, `getJobsNotifierToken`, `JobsHost`, `WorkerRef`, `BunJobsLifecycle`, `isBunJob`, `BunJobsExecutionContext`, `isBunJobsContext`, `JobData`, `JobId`, `JobName`, `CurrentJob`, `JobContext`, `JobSignal`, `JobProgress`, `JobLogger`, `JobAttempt`, `JobForbiddenError`, `UnrecoverableOn`, `BaseJobExceptionFilter`, `JobLoggingInterceptor`, `getBunJobsToken`, `getQueueToken`, `getWorkerToken`; types `RunSummonedApplicationOptions`, `RemoteHandlerOptions`, `BunRemoteExecutorModuleOptions`, `BunRemoteExecutorModuleAsyncOptions`, `CronOptions`, `EveryOptions`, `ScheduleOptions`, `RegisterRunnerOptions`, `JobsEventKind`, `JobsEventOf`, `OnEventOptions`, `OnJobsEventOptions`, `TypedListenerDecorator`, `BunJobsContextType`, `JobDataOptions`, `JobPipe`, `JobProgressFn`, `OnDenied`, `OnInvalid`, `QueueJobData`, `QueueJobName`, `QueueJobResult`, `TypedProcessDecorator`, `BunJobsModuleOptions`, `BunJobsModuleAsyncOptions`, `BunJobsModuleContextOptions`, `BunJobsModuleContext`, `BunJobsContextOptions`, `BunJobsBuildOptions`, `BunJobsBorrowOptions`, `BunJobsRunOptions`, `BunJobsShutdownOptions`, `BunJobsOptionsFactory`, `BunJobsQueueOptions`, `BunJobsWorkerOptions`, `RegisterQueueOptions`, `RegisterQueueAsyncOptions`, `RegisterWorkerOptions`, `RegisterRemoteWorkerOptions`, `RegisterRemoteWorkerAsyncOptions`, `ProcessorOptions`, `ProcessOptions`, `DefineJobOptions`, `QueueTokenClass`, and @bunnery/jobs's `BunJobsOptions`, `BunQueueOptions`, `BunQueueWorker`, `Job`, `JobDefinitionOptions`, `NameLimits`, `ProcessorContext`, `BunQueueEvents`, `BunQueueWorkerEvents`, `BunRunnerEvents`, `DriverEvent`, `JobsNotifier`, `JobsNotifierOptions`, `BunRunner`, `BunRunnerOptions`, `RunSummonedOptions`, `SummonController`, `SummonedExit`, `SummonPolicy` |
 | Jobs health (`./jobs/terminus` only) | `BunJobsHealthIndicator`, `BunJobsHealthModule`; type `BunJobsHealthOptions` |
 | Jobs testing (`./jobs/testing` only) | `BunJobsTestingModule`, `runJob`, `drainJobs`; types `BunJobsTestingModuleOptions`, `RunJobOptions`, `RunJobOutcome`, `DrainJobsOptions` |
 | Jobs API module (subpath only) | `BunJobsApiModule`, `InjectJobsApi`, `BUN_JOBS_API`, `BUN_JOBS_API_OPTIONS`, `guardsAuthorize`, `jobsApiContextOf`; types `GuardsAuthorize`, `GuardsAuthorizeGuard`, `GuardsAuthorizeOptions`, `GuardsAuthorizePolicy`, `BunJobsApiModuleOptions`, `BunJobsApiModuleAsyncOptions`, and @bunnery/jobs's `JobsApi`, `JobsApiAction`, `JobsApiAuthorize`, `JobsApiConfig` re-exported so they can be named without importing @bunnery/jobs directly |

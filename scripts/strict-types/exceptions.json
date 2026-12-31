@@ -1,0 +1,248 @@
+[
+  {
+    "file": "packages/client/lib/channel.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 2,
+    "reason": "channel()'s facade: a channel contract is erased to AnyContract once its keys leave the type; the client and its sender are typed by the contract the caller names, and its schemas check them at run time"
+  },
+  {
+    "file": "packages/client/lib/channel.ts",
+    "rule": "no-restricted-syntax",
+    "count": 1,
+    "reason": "channel()'s facade: a channel contract is erased to AnyContract once its keys leave the type; the client and its sender are typed by the contract the caller names, and its schemas check them at run time"
+  },
+  {
+    "file": "packages/client/lib/channelChecks.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 2,
+    "reason": "channel()'s facade: a channel contract is erased to AnyContract once its keys leave the type; the client and its sender are typed by the contract the caller names, and its schemas check them at run time"
+  },
+  {
+    "file": "packages/client/lib/channelChecks.ts",
+    "rule": "no-restricted-syntax",
+    "count": 1,
+    "reason": "channel()'s facade: a channel contract is erased to AnyContract once its keys leave the type; the client and its sender are typed by the contract the caller names, and its schemas check them at run time"
+  },
+  {
+    "file": "packages/client/lib/client.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 2,
+    "reason": "createClient()'s facade: the untyped core under the route map's types, which TypeScript cannot check against a parsed response; the optional `validate:` checks it at run time"
+  },
+  {
+    "file": "packages/client/lib/client.ts",
+    "rule": "no-restricted-syntax",
+    "count": 1,
+    "reason": "createClient()'s facade: the untyped core under the route map's types, which TypeScript cannot check against a parsed response; the optional `validate:` checks it at run time"
+  },
+  {
+    "file": "packages/client/lib/errors.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "createClient()'s facade: an error body the untyped core parsed, typed by the route's declared errors; the optional `validate:` checks it at run time"
+  },
+  {
+    "file": "packages/client/lib/graphql.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 2,
+    "reason": "graphql()'s facade: the typed client read as the untyped core it is; TypeScript cannot check a parsed result against the document's types, and the optional `validate:` checks it at run time"
+  },
+  {
+    "file": "packages/client/lib/graphql.ts",
+    "rule": "no-restricted-syntax",
+    "count": 1,
+    "reason": "graphql()'s facade: the typed client read as the untyped core it is; TypeScript cannot check a parsed result against the document's types, and the optional `validate:` checks it at run time"
+  },
+  {
+    "file": "packages/client/lib/live.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 2,
+    "reason": "live()'s facade: sse() under the route's types, which TypeScript cannot check against a parsed event; the layer reads its frames itself"
+  },
+  {
+    "file": "packages/client/lib/live.ts",
+    "rule": "no-restricted-syntax",
+    "count": 1,
+    "reason": "live()'s facade: sse() under the route's types, which TypeScript cannot check against a parsed event; the layer reads its frames itself"
+  },
+  {
+    "file": "packages/client/lib/query.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 2,
+    "reason": "queries()' facade: the untyped factories under the route map's types, which TypeScript cannot check against a parsed response; the optional `validate:` checks it at run time"
+  },
+  {
+    "file": "packages/client/lib/query.ts",
+    "rule": "no-restricted-syntax",
+    "count": 1,
+    "reason": "queries()' facade: the untyped factories under the route map's types, which TypeScript cannot check against a parsed response; the optional `validate:` checks it at run time"
+  },
+  {
+    "file": "packages/client/lib/react.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 2,
+    "reason": "createApiHooks()' facade: the untyped hooks under the route map's types, which TypeScript cannot check against a parsed response; the optional `validate:` checks it at run time"
+  },
+  {
+    "file": "packages/client/lib/react.ts",
+    "rule": "no-restricted-syntax",
+    "count": 1,
+    "reason": "createApiHooks()' facade: the untyped hooks under the route map's types, which TypeScript cannot check against a parsed response; the optional `validate:` checks it at run time"
+  },
+  {
+    "file": "packages/client/lib/sse.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 2,
+    "reason": "sse()'s facade: the route's typed client and options read by the untyped stream; TypeScript cannot check a parsed event against an arbitrary route map, and the optional `validate:` checks it at run time"
+  },
+  {
+    "file": "packages/client/lib/webrtc.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 2,
+    "reason": "typedDataChannel()'s facade: the untyped channel under the contract's types read from this peer's side, which TypeScript cannot check against a parsed frame; the contract's schemas check it at run time"
+  },
+  {
+    "file": "packages/client/lib/webrtc.ts",
+    "rule": "no-restricted-syntax",
+    "count": 1,
+    "reason": "typedDataChannel()'s facade: the untyped channel under the contract's types read from this peer's side, which TypeScript cannot check against a parsed frame; the contract's schemas check it at run time"
+  },
+  {
+    "file": "packages/common/lib/utils/native.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 2,
+    "reason": "jsonClone: the clone claims the result type its caller names, which JSON.parse cannot check"
+  },
+  {
+    "file": "packages/common/lib/utils/native.ts",
+    "rule": "no-restricted-syntax",
+    "count": 1,
+    "reason": "Deferred.reject: any value may be a promise's rejection reason, as Promise's own reject takes"
+  },
+  {
+    "file": "packages/common/lib/utils/native.ts",
+    "rule": "no-restricted-syntax",
+    "count": 3,
+    "reason": "get's walk: the value at each step of a path read at run time, whatever its type"
+  },
+  {
+    "file": "packages/common/lib/utils/native.ts",
+    "rule": "no-restricted-syntax",
+    "count": 2,
+    "reason": "get<T>(obj, path): the caller states the result type of a path the types cannot follow"
+  },
+  {
+    "file": "packages/common/lib/utils/native.ts",
+    "rule": "no-restricted-syntax",
+    "count": 2,
+    "reason": "merge's walk: each source and target value read as it is, whatever its type"
+  },
+  {
+    "file": "packages/common/lib/utils/wsUpgrade.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 3,
+    "reason": "the ws.data copy: a walk over any upgrade data, each value copied as it is, whatever its type"
+  },
+  {
+    "file": "packages/common/lib/utils/wsUpgrade.ts",
+    "rule": "no-restricted-syntax",
+    "count": 6,
+    "reason": "the ws.data copy: a walk over any upgrade data, each value copied as it is, whatever its type"
+  },
+  {
+    "file": "packages/contract/lib/errors.ts",
+    "rule": "no-restricted-syntax",
+    "count": 2,
+    "reason": "a diagnostic sink: any value an error names, logged as is; the class cannot take a type per call"
+  },
+  {
+    "file": "packages/contract/lib/guard.ts",
+    "rule": "no-restricted-syntax",
+    "count": 2,
+    "reason": "a receiver's input, and a loose receiver's output: what arrives, passed on unchecked by its policy"
+  },
+  {
+    "file": "packages/contract/lib/guard.ts",
+    "rule": "no-restricted-syntax",
+    "count": 1,
+    "reason": "a receiver's input: whatever arrives, which the guard checks"
+  },
+  {
+    "file": "packages/contract/lib/schemas.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "a pass-through schema: the Standard Schema input it must accept, claimed as the type its caller names without a check"
+  },
+  {
+    "file": "packages/contract/lib/schemas.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "a record built from the schema map's own keys, which its type cannot see built"
+  },
+  {
+    "file": "packages/contract/lib/schemas.ts",
+    "rule": "no-restricted-syntax",
+    "count": 1,
+    "reason": "a pass-through schema: the Standard Schema input it must accept, claimed as the type its caller names without a check"
+  },
+  {
+    "file": "packages/contract/lib/schemas.ts",
+    "rule": "no-restricted-syntax",
+    "count": 1,
+    "reason": "a schema known only as JSON Schema checks nothing, so what it lets through is unknown unless the caller names it"
+  },
+  {
+    "file": "packages/contract/lib/standardSchema.ts",
+    "rule": "no-restricted-syntax",
+    "count": 13,
+    "reason": "the Standard Schema spec's own types, kept as the spec writes them so that every library's schemas fit"
+  },
+  {
+    "file": "packages/contract/lib/transport.ts",
+    "rule": "no-restricted-syntax",
+    "count": 1,
+    "reason": "a reader's input: any value, which it checks for a contract"
+  },
+  {
+    "file": "packages/encryption/lib/encryptor.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "the brand of an encrypted string: only an assertion makes one, and encrypt() is the one place that does"
+  },
+  {
+    "file": "packages/encryption/lib/standardSchema.ts",
+    "rule": "no-restricted-syntax",
+    "count": 13,
+    "reason": "the Standard Schema spec's own types, kept as the spec writes them so that every library's schemas fit"
+  },
+  {
+    "file": "packages/i18n/lib/i18n.ts",
+    "rule": "no-restricted-syntax",
+    "count": 2,
+    "reason": "the defaults of a bare `I18nOptions`: any store's results, as `I18nStore`'s defaults; `createI18n()` takes them from the store it is given"
+  },
+  {
+    "file": "packages/i18n/lib/machine.ts",
+    "rule": "no-restricted-syntax",
+    "count": 2,
+    "reason": "the defaults of a bare `I18nStore`: any store's results, which the instance reads through a checking reader (get) or not at all (set); an instance takes them from the store it is given"
+  },
+  {
+    "file": "packages/jobs/lib/BunJobs.ts",
+    "rule": "@typescript-eslint/no-explicit-any",
+    "count": 2,
+    "reason": "any worker, whatever its job types: the set below holds them all"
+  },
+  {
+    "file": "packages/nest/lib/MulterModule.ts",
+    "rule": "@typescript-eslint/no-explicit-any",
+    "count": 1,
+    "reason": "Nest's factory contract"
+  },
+  {
+    "file": "packages/ui/app/security/screens/policies/PolicyEditor.tsx",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "the generic editor's JSON, checked by the control plane on save; its 422 issues map back to the fields; removed when the security UI is retyped"
+  }
+]

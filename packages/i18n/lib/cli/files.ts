@@ -6,12 +6,54 @@
 import type { ScannedMessage } from "./scan";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { readErrorMessage } from "../core/read";
 
 /** The format of the English for translators. */
 export type EnglishFormat = "json" | "ndjson";
 
+/** A value a JSON file holds. */
+type JsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | readonly JsonValue[]
+  | { readonly [key: string]: JsonValue };
+
+/** A JSON object: what a translation file holds, key by key. */
+interface JsonObject {
+  /** A member. */
+  readonly [key: string]: JsonValue;
+}
+
+/**
+ * What `JSON.parse` gave, read as JSON, member by member.
+ *
+ * @throws A `TypeError` for a value JSON cannot hold.
+ */
+function readJson(value: unknown): JsonValue {
+  if (
+    value === null ||
+    typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "boolean"
+  ) {
+    return value;
+  }
+  if (Array.isArray(value)) return value.map((each) => readJson(each));
+  if (typeof value === "object") return readJsonObject(value);
+  throw new TypeError(`${typeof value} is not a JSON value`);
+}
+
+/** An object's members, read as JSON. */
+function readJsonObject(value: object): JsonObject {
+  const out: Record<string, JsonValue> = {};
+  for (const [key, each] of Object.entries(value)) out[key] = readJson(each);
+  return out;
+}
+
 /** A JSON file's text as the command line writes it: two spaces, a final new line. */
-export function jsonText(value: unknown): string {
+export function jsonText<TValue>(value: TValue): string {
   return `${JSON.stringify(value, null, 2)}\n`;
 }
 
@@ -88,10 +130,8 @@ const NOT_A_LOCALE = /^en\.json$|\.(?:notes|machine)\.json$/;
  *
  * @throws An `Error` naming a file that is not a JSON object.
  */
-export function translationsIn(
-  dir: string,
-): Map<string, Record<string, unknown>> {
-  const out = new Map<string, Record<string, unknown>>();
+export function translationsIn(dir: string): Map<string, JsonObject> {
+  const out = new Map<string, JsonObject>();
   if (!existsSync(dir)) return out;
   for (const name of readdirSync(dir).toSorted()) {
     const match = /^(.+)\.json$/.exec(name);
@@ -106,17 +146,35 @@ export function translationsIn(
  *
  * @throws An `Error` naming the file when it is not one.
  */
-export function readObject(file: string): Record<string, unknown> {
-  let value: unknown;
+export function readObject(file: string): JsonObject {
+  let value: JsonValue;
   try {
-    value = JSON.parse(readFileSync(file, "utf8"));
+    value = readJson(JSON.parse(readFileSync(file, "utf8")));
   } catch (error) {
-    throw new Error(`${file}: ${(error as Error).message}`, { cause: error });
+    throw new Error(`${file}: ${readErrorMessage(error)}`, { cause: error });
   }
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+  if (!isJsonObject(value)) {
     throw new Error(`${file}: not a JSON object of messages`);
   }
-  return value as Record<string, unknown>;
+  return value;
+}
+
+/** Whether a JSON value is an object (not `null`, not an array). */
+function isJsonObject(value: JsonValue): value is JsonObject {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** A machine translation's record, when its members are what `translate` writes. */
+function readMachineRecord(
+  value: JsonValue | undefined,
+): MachineRecord | undefined {
+  if (value === undefined || !isJsonObject(value)) return undefined;
+  const { value: text, translator, at } = value;
+  return typeof text === "string" &&
+    typeof translator === "string" &&
+    typeof at === "string"
+    ? { value: text, translator, at }
+    : undefined;
 }
 
 /** What `translate` records of one machine translation in `<locale>.machine.json`. */
@@ -140,17 +198,21 @@ export function machineRecords(
   locale: string,
 ): Record<string, MachineRecord> {
   const file = machineFile(dir, locale);
-  return existsSync(file)
-    ? (readObject(file) as Record<string, MachineRecord>)
-    : {};
+  const out: Record<string, MachineRecord> = {};
+  if (!existsSync(file)) return out;
+  for (const [key, value] of Object.entries(readObject(file))) {
+    const record = readMachineRecord(value);
+    if (record !== undefined) out[key] = record;
+  }
+  return out;
 }
 
 /**
  * The keys of `translations` that are still a machine's work: recorded in
  * `records`, and unchanged since.
  */
-export function unreviewed(
-  translations: Readonly<Record<string, unknown>>,
+export function unreviewed<TValue>(
+  translations: Readonly<Record<string, TValue>>,
   records: Readonly<Record<string, MachineRecord>>,
 ): string[] {
   return Object.keys(records).filter(

@@ -10,19 +10,30 @@
  * - A `$ref` to `#/components/schemas/<name>` is that component's named type,
  *   which is what makes recursion work: a recursive schema refers to its own
  *   name. Any other local pointer is resolved and inlined; one that leads
- *   back into itself is `unknown`, with a warning.
+ *   back into itself is `JsonValue`, with a warning.
  * - Keywords that change what a value may be and that TypeScript cannot say
  *   (`not`, `if`/`then`/`else`, `dependentSchemas`, `unevaluatedProperties`,
  *   `unevaluatedItems`, `$dynamicRef`, `$recursiveRef`) make their schema
- *   `unknown`, with a warning: never a type that is silently wrong.
+ *   `JsonValue` (any JSON value), with a warning: never a type that is
+ *   silently wrong.
  * - Validation keywords (lengths, ranges, `pattern`, `format`, `multipleOf`,
  *   `uniqueItems`, `contains`, `minProperties`, `dependentRequired`,
  *   a `propertyNames` other than a list of names, …) and annotations (`title`, `default`, `examples`,
  *   `readOnly`, `writeOnly`, …) do not change the type and are ignored;
  *   `description` and `deprecated` become JSDoc.
  */
+import type { DocObject, DocValue } from "./json";
 import type { TsMember, TsType } from "./print";
-import { intersection, keyword, union, UNKNOWN } from "./print";
+import {
+  fitsJsonMember,
+  intersection,
+  isJsonValue,
+  JSON_MEMBER,
+  JSON_OBJECT,
+  JSON_VALUE,
+  keyword,
+  union,
+} from "./print";
 
 /** Where component schemas live in an OpenAPI document. */
 export const COMPONENT_PREFIX = "#/components/schemas/";
@@ -30,7 +41,7 @@ export const COMPONENT_PREFIX = "#/components/schemas/";
 /** What converting a schema needs from the document around it. */
 export interface SchemaContext {
   /** The whole document, for resolving `$ref` pointers. */
-  readonly document: unknown;
+  readonly document: DocValue | undefined;
   /** The identifier a component is emitted under, by its name in `components.schemas`; `undefined` when there is none. */
   readonly componentType: (name: string) => string | undefined;
   /** Records a warning, at a place in the document. */
@@ -71,7 +82,7 @@ export function mediaKind(mediaType: string): MediaKind {
 }
 
 /** Whether `value` is a plain JSON object. */
-export function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: DocValue | undefined): value is DocObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
@@ -86,8 +97,8 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
  * @param document The document, for a `$ref`.
  */
 export function enumeratedKeys(
-  propertyNames: unknown,
-  document: unknown,
+  propertyNames: DocValue | undefined,
+  document: DocValue | undefined,
 ): string[] | undefined {
   let names = propertyNames;
   if (isRecord(names) && typeof names.$ref === "string")
@@ -116,7 +127,10 @@ function decodeSegment(segment: string): string {
  * Resolves a local `$ref` (`#/a/b`) in `document`; `undefined` when it does
  * not resolve. Percent-encoding is decoded, as JSON Pointer fragments are.
  */
-export function resolvePointer(document: unknown, ref: string): unknown {
+export function resolvePointer(
+  document: DocValue | undefined,
+  ref: string,
+): DocValue | undefined {
   if (!ref.startsWith("#")) return undefined;
   let pointer: string;
   try {
@@ -126,7 +140,7 @@ export function resolvePointer(document: unknown, ref: string): unknown {
   }
   if (pointer === "") return document;
   if (!pointer.startsWith("/")) return undefined;
-  let current: unknown = document;
+  let current: DocValue | undefined = document;
   for (const raw of pointer.slice(1).split("/")) {
     const key = decodeSegment(raw);
     if (Array.isArray(current)) {
@@ -155,7 +169,7 @@ export function componentOf(ref: string): string | undefined {
 }
 
 /** The type of a JSON value as a literal type: `"a"`, `1`, `[1, "a"]`, `{ a: 1 }`. */
-export function valueType(value: unknown): TsType {
+export function valueType(value: DocValue | undefined): TsType {
   if (value === null) return keyword("null");
   if (
     typeof value === "string" ||
@@ -175,11 +189,11 @@ export function valueType(value: unknown): TsType {
       })),
     };
   }
-  return UNKNOWN;
+  return JSON_VALUE;
 }
 
 /** A schema's `description` and `deprecated`, as JSDoc text; `undefined` when it has neither. */
-export function schemaDoc(schema: unknown): string | undefined {
+export function schemaDoc(schema: DocValue | undefined): string | undefined {
   if (!isRecord(schema)) return undefined;
   const parts: string[] = [];
   if (typeof schema.description === "string" && schema.description.trim())
@@ -204,7 +218,7 @@ interface Walk {
  * @param at Where the schema sits, for warnings (`"GET /users/:id response 200"`).
  */
 export function schemaToType(
-  schema: unknown,
+  schema: DocValue | undefined,
   context: SchemaContext,
   at: string,
 ): TsType {
@@ -212,12 +226,12 @@ export function schemaToType(
 }
 
 /** {@link schemaToType}, with the recursion guard. */
-function convert(schema: unknown, walk: Walk, at: string): TsType {
-  if (schema === true || schema === undefined) return UNKNOWN;
+function convert(schema: DocValue | undefined, walk: Walk, at: string): TsType {
+  if (schema === true || schema === undefined) return JSON_VALUE;
   if (schema === false) return keyword("never");
   if (!isRecord(schema)) {
-    walk.context.warn(at, "not a JSON Schema; typed `unknown`");
-    return UNKNOWN;
+    walk.context.warn(at, "not a JSON Schema; typed `JsonValue`");
+    return JSON_VALUE;
   }
 
   // `not: {}` (or `not: true`) matches nothing: zod's `z.never()`.
@@ -232,9 +246,9 @@ function convert(schema: unknown, walk: Walk, at: string): TsType {
   if (inexpressible.length > 0) {
     walk.context.warn(
       at,
-      `${inexpressible.map((name) => `\`${name}\``).join(", ")} cannot be expressed in TypeScript; typed \`unknown\``,
+      `${inexpressible.map((name) => `\`${name}\``).join(", ")} cannot be expressed in TypeScript; typed \`JsonValue\``,
     );
-    return UNKNOWN;
+    return JSON_VALUE;
   }
 
   const parts: TsType[] = [];
@@ -242,8 +256,8 @@ function convert(schema: unknown, walk: Walk, at: string): TsType {
   if (typeof schema.$ref === "string") {
     parts.push(convertRef(schema.$ref, walk, at));
   } else if ("$ref" in schema) {
-    walk.context.warn(at, "`$ref` is not a string; typed `unknown`");
-    return UNKNOWN;
+    walk.context.warn(at, "`$ref` is not a string; typed `JsonValue`");
+    return JSON_VALUE;
   }
 
   const base = convertBase(schema, walk, at);
@@ -279,14 +293,9 @@ function convert(schema: unknown, walk: Walk, at: string): TsType {
   return type;
 }
 
-/** Whether `type` is `Record<string, unknown>`, what `{ type: "object" }` alone converts to. */
+/** Whether `type` is `JsonObject`, what `{ type: "object" }` alone converts to. */
 function isAnyObject(type: TsType): boolean {
-  return (
-    type.kind === "ref" &&
-    type.name === "Record" &&
-    type.args?.[1]?.kind === "keyword" &&
-    type.args[1].name === "unknown"
-  );
+  return type === JSON_OBJECT;
 }
 
 /**
@@ -299,7 +308,7 @@ function namesComponent(type: TsType): boolean {
   switch (type.kind) {
     case "ref":
       return type.args === undefined
-        ? true
+        ? type !== JSON_VALUE && type !== JSON_OBJECT
         : type.args.some((arg) => namesComponent(arg));
     case "object":
       return (
@@ -329,31 +338,31 @@ function convertRef(ref: string, walk: Walk, at: string): TsType {
     if (name !== undefined) return { kind: "ref", name };
     walk.context.warn(
       at,
-      `\`$ref\` "${ref}" names no component; typed \`unknown\``,
+      `\`$ref\` "${ref}" names no component; typed \`JsonValue\``,
     );
-    return UNKNOWN;
+    return JSON_VALUE;
   }
   if (!ref.startsWith("#")) {
     walk.context.warn(
       at,
-      `\`$ref\` "${ref}" points outside the document; typed \`unknown\``,
+      `\`$ref\` "${ref}" points outside the document; typed \`JsonValue\``,
     );
-    return UNKNOWN;
+    return JSON_VALUE;
   }
   if (walk.inlining.includes(ref)) {
     walk.context.warn(
       at,
-      `\`$ref\` "${ref}" is recursive and not a component, so it has no name to recurse through; typed \`unknown\``,
+      `\`$ref\` "${ref}" is recursive and not a component, so it has no name to recurse through; typed \`JsonValue\``,
     );
-    return UNKNOWN;
+    return JSON_VALUE;
   }
   const target = resolvePointer(walk.context.document, ref);
   if (target === undefined) {
     walk.context.warn(
       at,
-      `\`$ref\` "${ref}" does not resolve; typed \`unknown\``,
+      `\`$ref\` "${ref}" does not resolve; typed \`JsonValue\``,
     );
-    return UNKNOWN;
+    return JSON_VALUE;
   }
   return convert(
     target,
@@ -364,7 +373,7 @@ function convertRef(ref: string, walk: Walk, at: string): TsType {
 
 /** The type the schema's own keywords give (`type`, `enum`, `const`, properties, items); `undefined` when they say nothing. */
 function convertBase(
-  schema: Record<string, unknown>,
+  schema: DocObject,
   walk: Walk,
   at: string,
 ): TsType | undefined {
@@ -411,9 +420,9 @@ function convertBase(
         default:
           walk.context.warn(
             at,
-            `unknown \`type\` "${name}"; that member typed \`unknown\``,
+            `unknown \`type\` "${name}"; that member typed \`JsonValue\``,
           );
-          return UNKNOWN;
+          return JSON_VALUE;
       }
     }),
   );
@@ -429,11 +438,7 @@ function patternOf(pattern: string): RegExp | undefined {
 }
 
 /** An object schema: its properties, and an index signature for `additionalProperties`/`patternProperties`. */
-function convertObject(
-  schema: Record<string, unknown>,
-  walk: Walk,
-  at: string,
-): TsType {
+function convertObject(schema: DocObject, walk: Walk, at: string): TsType {
   const required = new Set(
     Array.isArray(schema.required)
       ? schema.required.filter(
@@ -456,7 +461,7 @@ function convertObject(
   // Converted once each: every key outside `properties` is checked by them.
   const additionalType =
     additional === undefined || additional === true
-      ? UNKNOWN
+      ? JSON_VALUE
       : additional === false
         ? keyword("never")
         : convert(additional, walk, `${at} additionalProperties`);
@@ -472,7 +477,7 @@ function convertObject(
   /**
    * A key outside `properties` (JSON Schema's rule): every
    * `patternProperties` its name matches applies, and `additionalProperties`
-   * only when none does (#780: a required key took `unknown`).
+   * only when none does (#780: a required key took any value).
    */
   const keyType = (name: string): TsType => {
     const matched = patterns.filter(
@@ -519,18 +524,36 @@ function convertObject(
           name: "Record",
           args: [keyword("string"), keyword("never")],
         }
-      : { kind: "ref", name: "Record", args: [keyword("string"), UNKNOWN] };
+      : JSON_OBJECT;
   }
   const values = union(extra);
   // `Record<string, …>`, unless its values name a component: a component's
   // alias may then refer to itself through it, which TypeScript rejects as
   // circular (TS2456, #902), where an index signature is allowed.
   if (members.length === 0)
-    return namesComponent(values)
-      ? { kind: "object", members: [], index: values }
-      : { kind: "ref", name: "Record", args: [keyword("string"), values] };
+    return isJsonValue(values)
+      ? JSON_OBJECT
+      : namesComponent(values)
+        ? { kind: "object", members: [], index: values }
+        : { kind: "ref", name: "Record", args: [keyword("string"), values] };
   // Every named property must fit the index signature, so the signature
-  // admits their types too (and `undefined` for an optional one).
+  // admits their types too (and `undefined` for an optional one). Where any
+  // other member may be any JSON value, that is `JsonMember`, beside the
+  // named members' types it does not already admit.
+  if (
+    values === JSON_VALUE ||
+    (values.kind === "union" && values.members.includes(JSON_VALUE))
+  ) {
+    const others = [
+      ...(values.kind === "union" ? values.members : []),
+      ...members.map((member) => member.type),
+    ].filter((type) => !fitsJsonMember(type));
+    return {
+      kind: "object",
+      members,
+      index: union([JSON_MEMBER, keyword("undefined"), ...others]),
+    };
+  }
   const index = union([
     values,
     ...members.map((member) => member.type),
@@ -542,11 +565,7 @@ function convertObject(
 }
 
 /** An array schema: `T[]`, or a tuple from `prefixItems` (or 3.0's array-form `items`). */
-function convertArray(
-  schema: Record<string, unknown>,
-  walk: Walk,
-  at: string,
-): TsType {
+function convertArray(schema: DocObject, walk: Walk, at: string): TsType {
   const prefix = Array.isArray(schema.prefixItems)
     ? schema.prefixItems
     : Array.isArray(schema.items)

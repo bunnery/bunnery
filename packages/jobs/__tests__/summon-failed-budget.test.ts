@@ -1,4 +1,4 @@
-import type { LogEvent } from "@bunnery/common";
+import type { LogEvent, LogFields } from "@bunnery/common";
 import type {
   JobsDriver,
   SummonControllerOptions,
@@ -992,10 +992,7 @@ function throwsForAttempts(base = noopLogger): typeof noopLogger {
   return new Proxy(base, {
     get(target, key) {
       if (key === "child") {
-        return (
-          bindings?: Record<string, unknown>,
-          options?: { name?: string },
-        ) => {
+        return (bindings?: LogFields, options?: { name?: string }) => {
           if (bindings !== undefined && "attempt" in bindings) {
             throw new Error("no logger for an attempt");
           }

@@ -4,7 +4,7 @@ import { buildBase } from "./base";
 import { toBase64, utf8 } from "./bytes";
 import { contentDigest } from "./digest";
 import { parseSignatureInput, serializeSignatureInput } from "./input";
-import { checkLifetime, nowOf, randomId } from "./jose";
+import { checkLifetime, readNow, randomId } from "./jose";
 import { isKey } from "./structured";
 
 /** The components every signature covers. */
@@ -12,6 +12,18 @@ const ALWAYS = ["@method", "@target-uri"] as const;
 
 /** The components a request with a body adds. */
 const WITH_BODY = ["content-digest", "content-type"] as const;
+
+/** The hash an HMAC key's algorithm (an `HmacKeyAlgorithm`) names, or `undefined`. */
+function hmacHashOf(algorithm: CryptoKey["algorithm"]): string | undefined {
+  if (!("hash" in algorithm)) return undefined;
+  const hash = algorithm.hash;
+  return typeof hash === "object" &&
+    hash !== null &&
+    "name" in hash &&
+    typeof hash.name === "string"
+    ? hash.name
+    : undefined;
+}
 
 /** The WebCrypto key for `options`, checked against its algorithm. */
 async function signingKey(
@@ -32,11 +44,10 @@ async function signingKey(
         ["sign"],
       );
     }
-    const algorithm = key.algorithm as {
-      name: string;
-      hash?: { name: string };
-    };
-    if (algorithm.name !== "HMAC" || algorithm.hash?.name !== "SHA-256")
+    if (
+      key.algorithm.name !== "HMAC" ||
+      hmacHashOf(key.algorithm) !== "SHA-256"
+    )
       throw new TypeError(
         "an hmac-sha256 key must be the secret's bytes or an HMAC SHA-256 CryptoKey",
       );
@@ -91,7 +102,7 @@ export async function signRequest(
       `label must be lower-case letters, digits, "_", "-", "." or "*", starting with a letter, not ${JSON.stringify(label)}`,
     );
   const lifetime = checkLifetime(options.lifetime ?? 60, "lifetime");
-  const created = Math.floor(nowOf(options.now) / 1000);
+  const created = Math.floor(readNow(options.now) / 1000);
 
   const headers = new Headers(request.headers);
   const body =

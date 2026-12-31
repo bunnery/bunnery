@@ -11,7 +11,7 @@
  * is a negative control: remove the refusal it covers and the check fails
  * on the unused directive.
  */
-import type { StandardSchemaV1 } from "@bunnery/contract";
+import type { JsonValue, StandardSchemaV1 } from "@bunnery/contract";
 import type {
   GraphQLResult,
   ResultOf,
@@ -55,10 +55,8 @@ export type _result = Expect<Equal<ResultOf<typeof UserNode>, UserData>>;
 export type _variables = Expect<
   Equal<VariablesOf<typeof UserText>, { id: string }>
 >;
-export type _untyped = Expect<Equal<ResultOf<"{ me }">, unknown>>;
-export type _untypedVariables = Expect<
-  Equal<VariablesOf<"{ me }">, Readonly<Record<string, unknown>>>
->;
+export type _untyped = Expect<Equal<ResultOf<"{ me }">, JsonValue>>;
+export type _untypedVariables = Expect<Equal<VariablesOf<"{ me }">, object>>;
 
 const api = createClient();
 const gh = createGraphQLClient({ client: api, url: "/graphql" });
@@ -75,7 +73,7 @@ async function probe() {
     }
   } else {
     const _status: Equal<typeof r.status, number> = true;
-    const _error: Equal<typeof r.error, unknown> = true;
+    const _error: Equal<typeof r.error, JsonValue | string> = true;
     void _status;
     void _error;
   }
@@ -84,7 +82,7 @@ async function probe() {
   const fromString = await gh.query(UserString, { id: "1" });
   const _string: Equal<typeof fromString, GraphQLResult<UserData>> = true;
   const untyped = await gh.query("{ me }");
-  const _any: Equal<typeof untyped, GraphQLResult<unknown>> = true;
+  const _any: Equal<typeof untyped, GraphQLResult<JsonValue>> = true;
   void [fromText, fromString, untyped, _text, _string, _any];
 
   // Variables: required when one is required, optional otherwise.

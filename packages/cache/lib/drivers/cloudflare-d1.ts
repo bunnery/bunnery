@@ -813,8 +813,9 @@ export class CloudflareD1CacheDriver implements CacheDriver {
               { sql: text, params: params.map(String) },
             ])
           )[0]?.results ?? []) as T[],
-        run: async (text: string) =>
-          await this.client.d1Query(this.#databaseId, [{ sql: text }]),
+        run: async (text: string) => {
+          await this.client.d1Query(this.#databaseId, [{ sql: text }]);
+        },
       },
       "sqlite",
       sqlCacheSchema("sqlite", this.tables, false),

@@ -1,11 +1,11 @@
 /** `translateProblems()`: error answers in the reader's language, by their code. */
 import type {
   BunResponseTransform,
+  BunResponseTransformBody,
   RouterMiddlewareHandler,
 } from "@bunnery/common";
 import type { EnglishEntry } from "../core/define";
 import type { I18n } from "../i18n";
-import type { I18nRequest } from "./middleware";
 import { internalsFor } from "./shared";
 
 /** Who the errors are from. */
@@ -25,8 +25,54 @@ interface CodeText {
   detail?: EnglishEntry;
 }
 
+/** A member of a parsed problem: what `JSON.parse` gives. */
+type ProblemMember = string | number | boolean | object | null;
+
+/** A parsed problem's members, or `undefined` when it is not a JSON object. */
+function readProblem(
+  value: unknown,
+): Record<string, ProblemMember> | undefined {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return undefined;
+  }
+  const out: Record<string, ProblemMember> = {};
+  for (const [key, member] of Object.entries(value)) {
+    out[key] = readMember(member);
+  }
+  return out;
+}
+
+/** One member of a parsed problem: `JSON.parse` gives nothing else, so anything else (never met) reads as `null`. */
+function readMember(value: unknown): ProblemMember {
+  return typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "boolean" ||
+    typeof value === "object"
+    ? value
+    : null;
+}
+
+/** A catalogue as `translateProblems()` reads it. @throws A `TypeError` for anything else. */
+function readProblemCatalogue(value: unknown): {
+  readonly namespace: string;
+  readonly messages: object;
+} {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("namespace" in value) ||
+    typeof value.namespace !== "string" ||
+    !("messages" in value) ||
+    typeof value.messages !== "object" ||
+    value.messages === null
+  ) {
+    throw new TypeError(`${FN}: catalogue must be one defineMessages() made`);
+  }
+  return { namespace: value.namespace, messages: value.messages };
+}
+
 /** Text of a buffered body, or `undefined` for one that is not text or bytes, or is too large. */
-function textOf(body: unknown): string | undefined {
+function textOf(body: BunResponseTransformBody): string | undefined {
   if (typeof body === "string") {
     return body.length > MAX_BODY ? undefined : body;
   }
@@ -84,23 +130,12 @@ export function translateProblems(
   },
 ): RouterMiddlewareHandler {
   const internals = internalsFor(i18n, FN);
-  const namespace: unknown = (catalogue as { namespace?: unknown } | null)
-    ?.namespace;
-  const messages: unknown = (catalogue as { messages?: unknown } | null)
-    ?.messages;
-  if (
-    typeof namespace !== "string" ||
-    typeof messages !== "object" ||
-    messages === null
-  ) {
-    throw new TypeError(`${FN}: catalogue must be one defineMessages() made`);
-  }
+  const { namespace, messages } = readProblemCatalogue(catalogue);
   const codes = new Map<string, CodeText>();
-  for (const [key, message] of Object.entries(
-    messages as Record<string, string>,
-  )) {
+  for (const [key, given] of Object.entries(messages)) {
     const full = `${namespace}.${key}`;
-    if (internals.english.get(full) !== message) {
+    const message = internals.english.get(full);
+    if (message === undefined || message !== given) {
       throw new TypeError(
         `${FN}: the catalogue "${namespace}" is not one of the instance's catalogues`,
       );
@@ -116,16 +151,13 @@ export function translateProblems(
 
   /** The body translated into `locale`, or `undefined` when nothing in it is known. */
   const translated = (source: string, locale: string): string | undefined => {
-    let body: unknown;
+    let problem: Record<string, ProblemMember> | undefined;
     try {
-      body = JSON.parse(source);
+      problem = readProblem(JSON.parse(source));
     } catch {
       return undefined;
     }
-    if (typeof body !== "object" || body === null || Array.isArray(body)) {
-      return undefined;
-    }
-    const problem = body as Record<string, unknown>;
+    if (problem === undefined) return undefined;
     const code = problem.code;
     const text = typeof code === "string" ? codes.get(code) : undefined;
     if (text === undefined) return undefined;
@@ -163,11 +195,12 @@ export function translateProblems(
       if (response.status < 400 || response.body === null) return response;
       const type = response.headers.get("content-type");
       if (type === null || !type.includes("json")) return response;
-      const req = res.req as unknown as Partial<I18nRequest>;
+      // `req.locale` is i18nMiddleware()'s, when it ran.
+      const req = res.req;
       const locale =
-        typeof req.locale === "string"
+        "locale" in req && typeof req.locale === "string"
           ? req.locale
-          : i18n.negotiate(res.req.get("accept-language"));
+          : i18n.negotiate(req.get("accept-language"));
       if (body !== undefined) {
         const source = textOf(body);
         const out =

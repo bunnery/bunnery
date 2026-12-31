@@ -37,10 +37,10 @@ interface WrapperView {
 function classesMissingMetadata(modules: ModulesContainer): string[] {
   const names = new Set<string>();
   for (const module of modules.values()) {
-    const wrappers = [
+    const wrappers: WrapperView[] = [
       ...module.providers.values(),
       ...module.controllers.values(),
-    ] as WrapperView[];
+    ];
     for (const { metatype, inject } of wrappers) {
       if (
         typeof metatype === "function" &&

@@ -8,6 +8,24 @@ import type { CaptureKind } from "./expressPath";
 import { routejsHostRegex, routejsPathRegex } from "./routejsPath";
 
 /**
+ * A route's callback: any function. A router calls it as the kind its
+ * parameter count says (a handler, or an error handler with four).
+ */
+type RouteCallback = (...args: never[]) => void;
+
+/** Whether `value` is a list of callbacks (each is checked as it is copied). */
+function isRouteCallbackList(
+  value: readonly RouteCallback[] | RouteCallback,
+): value is readonly RouteCallback[] {
+  return Array.isArray(value);
+}
+
+/** Whether `value` can be a route's callback: a function. */
+function isRouteCallback(value: unknown): value is RouteCallback {
+  return typeof value === "function";
+}
+
+/**
  * What {@link Route.match} returns for a request a route matches: the route's
  * own host, method, path and callbacks, and the request's captures.
  */
@@ -19,8 +37,7 @@ export interface matchedRoute {
   /** The route's path, not the request's. */
   path: string;
   /** The route's callbacks. */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the type this record has always had (it was `@routejs/router`'s), kept so code written against it still compiles
-  callbacks: any[];
+  callbacks: RouteCallback[];
   /** The path's (and host's) captures, by key, decoded. */
   params: object;
   /** The host pattern's captures, by key, decoded. */
@@ -32,7 +49,7 @@ export interface RouteOptions {
   /** The route's exact path; `null`/absent for middleware. */
   path?: string | null;
   /** The route's callbacks (a single function is accepted too). */
-  callbacks: unknown[];
+  callbacks: readonly RouteCallback[] | RouteCallback;
   /** Its name, for `route(name, params)`. */
   name?: string | null;
   /** The prefix a middleware (a route without `path`) matches. */
@@ -80,8 +97,7 @@ export class Route {
   /** The keys of the host's captures, in order. */
   subdomains: string[];
   /** The route's callbacks. */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the type this field has always had (it was `@routejs/router`'s), kept so code written against it still compiles
-  callbacks: any[];
+  callbacks: RouteCallback[];
   /** Whether matching is case-sensitive. */
   caseSensitive: boolean;
 
@@ -138,7 +154,7 @@ export class Route {
     let methods: string | string[] | null | undefined = method;
     if (methods) {
       if (Array.isArray(methods)) {
-        methods = methods.map((each: unknown) => {
+        methods = methods.map((each) => {
           if (!isStringLike(each)) {
             throw new TypeError(
               "route method accepts only string or array of string as an argument",
@@ -159,7 +175,7 @@ export class Route {
       throw new TypeError("route path accepts only string as an argument");
     }
 
-    if (!Array.isArray(callbacks) && typeof callbacks !== "function") {
+    if (!isRouteCallbackList(callbacks) && !isRouteCallback(callbacks)) {
       throw new TypeError(
         "route callback accepts only function as an argument",
       );
@@ -172,6 +188,7 @@ export class Route {
       ? compileOrReject(path, () => routejsPathRegex(path, this.caseSensitive))
       : prefixRegex(group || "/", this.caseSensitive);
 
+    // strict-types decision pending: D9, these fields are typed as routejs typed them (string), though an unset one holds null or undefined
     this.host = host as string;
     this.hostRegexp = hostCompiled?.regex as RegExp;
     this.method = methods as string;
@@ -183,9 +200,9 @@ export class Route {
     this.params = pathCompiled.params.map((param) => param.name) as string[];
     this.subdomains = (hostCompiled?.params.map((param) => param.name) ??
       undefined) as string[];
-    this.callbacks = Array.isArray(callbacks)
-      ? callbacks.map((callback: unknown) => {
-          if (typeof callback !== "function") {
+    this.callbacks = isRouteCallbackList(callbacks)
+      ? callbacks.map((callback) => {
+          if (!isRouteCallback(callback)) {
             throw new TypeError(
               `${path ? "route" : "middleware"} callback accepts only function as an argument`,
             );
@@ -239,13 +256,15 @@ export class Route {
       return false;
     }
 
+    const params: Record<string, string> = {};
+    const subdomains: Record<string, string> = {};
     const route: matchedRoute = {
       host: this.host,
       method: this.method,
       path: this.path,
       callbacks: this.callbacks,
-      params: {},
-      subdomains: {},
+      params,
+      subdomains,
     };
 
     if (this.hostRegexp) {
@@ -255,7 +274,6 @@ export class Route {
       }
       const names = this.subdomains;
       if (hostMatch.length > 1 && names.length > 0) {
-        const subdomains = route.subdomains as Record<string, string>;
         for (let i = 1; i < hostMatch.length; i++) {
           if (Object.hasOwn(names, i - 1) && hostMatch[i] !== undefined) {
             subdomains[names[i - 1]] = decodeURIComponent(hostMatch[i]);
@@ -264,7 +282,8 @@ export class Route {
       }
     }
 
-    const own = this.method as string | string[] | null | undefined;
+    // Typed `string`, but a route made with several methods holds them all.
+    const own: string | string[] | null | undefined = this.method;
     if (own) {
       const upper = String(method).toUpperCase();
       if (Array.isArray(own) ? !own.includes(upper) : upper !== own) {
@@ -278,7 +297,6 @@ export class Route {
     }
     const names = this.params;
     if (pathMatch.length > 1 && names.length > 0) {
-      const params = route.params as Record<string, string>;
       for (let i = 1; i < pathMatch.length; i++) {
         if (Object.hasOwn(names, i - 1) && pathMatch[i] !== undefined) {
           params[names[i - 1]] = decodeURIComponent(pathMatch[i]);

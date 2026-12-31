@@ -14,6 +14,8 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import { statSync } from "node:fs";
 import { dirname, extname, join, resolve } from "node:path";
 import process from "node:process";
+import type { DocValue } from "./json";
+import { isDocObject, readDocument } from "./json";
 
 /** A running dev server, as its token file describes it. */
 export interface DevServer {
@@ -46,7 +48,10 @@ const TOKEN_PATTERN = /^[\w.~-]{16,}$/;
 export const DOCUMENT_NAME_PATTERN = /^[a-z0-9][\w-]*$/i;
 
 /** Whether `value` is a URL with one of `protocols`. */
-function isUrlWith(value: unknown, protocols: readonly string[]): boolean {
+function isUrlWith(
+  value: DocValue | undefined,
+  protocols: readonly string[],
+): value is string {
   if (typeof value !== "string") return false;
   try {
     return protocols.includes(new URL(value).protocol);
@@ -69,14 +74,15 @@ export function parseTokenFile(
   file: string,
   mtimeMs = 0,
 ): DevServer | undefined {
-  let value: unknown;
+  let value: DocValue | undefined;
   try {
-    value = JSON.parse(text);
+    value = readDocument(JSON.parse(text));
   } catch {
     return undefined;
   }
-  if (typeof value !== "object" || value === null) return undefined;
-  const { url, ws, token, pid, documents } = value as Record<string, unknown>;
+  if (!isDocObject(value)) return undefined;
+  const { url, ws, token, pid, documents } = value;
+  const names = documentNames(documents);
   if (
     !isUrlWith(url, ["http:", "https:"]) ||
     !isUrlWith(ws, ["ws:", "wss:"]) ||
@@ -86,22 +92,29 @@ export function parseTokenFile(
     return undefined;
   }
   return {
-    url: url as string,
-    ws: ws as string,
+    url,
+    ws,
     token,
     ...(typeof pid === "number" && Number.isInteger(pid) && pid > 0
       ? { pid }
       : {}),
     // A malformed list is read as none: the file is otherwise usable.
-    ...(Array.isArray(documents) &&
-    documents.every(
-      (name) => typeof name === "string" && DOCUMENT_NAME_PATTERN.test(name),
-    )
-      ? { documents: documents as string[] }
-      : {}),
+    ...(names === undefined ? {} : { documents: names }),
     file,
     mtimeMs,
   };
+}
+
+/** A token file's document names, or `undefined` when the list is malformed. */
+function documentNames(value: DocValue | undefined): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const names: string[] = [];
+  for (const name of value) {
+    if (typeof name !== "string" || !DOCUMENT_NAME_PATTERN.test(name))
+      return undefined;
+    names.push(name);
+  }
+  return names;
 }
 
 /** Whether process `pid` is running (a process we may not signal counts as running). */
@@ -110,7 +123,7 @@ export function isProcessAlive(pid: number): boolean {
     process.kill(pid, 0);
     return true;
   } catch (error) {
-    return (error as { code?: unknown }).code === "EPERM";
+    return error instanceof Error && "code" in error && error.code === "EPERM";
   }
 }
 

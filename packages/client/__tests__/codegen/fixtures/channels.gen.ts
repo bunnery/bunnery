@@ -10,7 +10,7 @@
  * - GET /rooms/:room: GET /rooms/:room is a "websocket" route; OpenAPI documents HTTP only — skipped
  * - GET /ticker: GET /ticker is a "websocket" route; OpenAPI documents HTTP only — skipped
  * - GET /health: no responses declared (neither the validator nor .describe() declares any); a placeholder `default` was emitted — strict mode rejects this
- * - GET /health: no response is declared; typed `{ 200: unknown }`
+ * - GET /health: no response is declared; typed `{ 200: JsonValue | undefined }`
  */
 import type { RouteManifest } from "@bunnery/client";
 import type { ChannelDescriptors } from "@bunnery/client/channel";
@@ -21,6 +21,17 @@ import type { ChannelDescriptors } from "@bunnery/client/channel";
  */
 export const typesHash = "7148c7ccdcc5b570";
 
+/** Any JSON value: what a schema that says nothing of its value describes. */
+type JsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | JsonValue[]
+  | {
+      [key: string]: JsonValue;
+    };
+
 export interface Routes {
   "GET /health": {
     operationId: "getHealth";
@@ -29,7 +40,7 @@ export interface Routes {
     headers: Record<never, never>;
     body: undefined;
     responses: {
-      200: unknown;
+      200: JsonValue | undefined;
     };
   };
 }

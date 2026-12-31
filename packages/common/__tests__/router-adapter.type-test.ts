@@ -258,7 +258,9 @@ chat.eventEmitter.emit("close", "unexpected");
 
 type _status = Expect<Equal<ReturnType<typeof errorStatusCode>, number>>;
 type _layerBaseUrl = Expect<Equal<MatchedLayer["baseUrl"], string>>;
-type _stub = Expect<Equal<typeof FETCH_STUB_SERVER, Server<unknown>>>;
+type _stub = Expect<
+  Equal<typeof FETCH_STUB_SERVER, Server<object | undefined>>
+>;
 
 type _baseUrl = Expect<Equal<BunRequestInterface["baseUrl"], string>>;
 type _cookies = Expect<

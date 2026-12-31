@@ -356,7 +356,9 @@ Calls to `translate` go through `limits`; every field is optional.
 - **Memory always**, per instance. **`cache.store`** is optional: anything
   with `get(key)` and `set(key, value, { ttl })`, such as a `@bunnery/cache`
   cache, so translations survive a restart and are shared between
-  instances.
+  instances. Whatever its `get` and `set` resolve with is accepted: the
+  types `I18nStore<TGet, TSet>` and `I18nOptions` take it from the store
+  given, and what `get` gives is checked before it is used.
 - **Keyed by the English**: editing an English message translates it
   again, and a deploy that leaves it alone reuses the translation.
 - The machine translations made in bulk are kept in memory only up to
@@ -518,7 +520,9 @@ app.get("/basket", (req: I18nRequest, res) => {
   locale, else the first offered one the `Accept-Language` header asks for,
   else the fallback. It sets `req.locale`, `req.t` and `req.text` (the
   locale's `LocaleText`), and `res.locals.locale` and `res.locals.t` for a
-  view's template.
+  view's template. With the router's cookie parsing off
+  (`parseCookies: false`) there is no stored choice to read, and the header
+  alone decides.
 - **Every answer carries `Content-Language`**, and, when more than one
   locale is offered, `Vary: Accept-Language` (and `Cookie` with the
   option), so a cache keeps one copy per language.

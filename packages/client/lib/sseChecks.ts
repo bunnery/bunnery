@@ -7,18 +7,23 @@
  * issue marking and runner it uses), so the core client's checks chunk
  * carries none of it (`__tests__/budget.test.ts`).
  */
-import type { StandardOutcome } from "@bunnery/contract";
 import type { ValidationErrorIssue } from "./errors";
-import type { RouteSchemas } from "./types";
+import type { Carried, RouteSchemas } from "./types";
 import type { Checked, PartPlan } from "./validation";
-import { builtinIssues, customIssues, validateStandard } from "./validation";
+import {
+  builtinIssues,
+  customIssues,
+  isSchema,
+  readCarried,
+  validateStandard,
+} from "./validation";
 
 /** One event of an event stream, as `sse()` delivers it. */
 export interface StreamEvent {
   /** The event's name. */
   readonly event: string;
   /** Its data, decoded. */
-  readonly data: unknown;
+  readonly data: Carried;
   /** The last event ID as of it, when there is one. */
   readonly id?: string;
 }
@@ -43,15 +48,39 @@ function eventIssue(name: string, message: string): ValidationErrorIssue {
  */
 function eventsOf(route: RouteSchemas, status: number): RouteSchemas["events"] {
   if (route.events !== undefined) return route.events;
-  const declared = route.responses?.[status] as {
-    kind?: unknown;
-    events?: unknown;
-  } | null;
-  return declared?.kind === "sse" &&
-    typeof declared.events === "object" &&
-    declared.events !== null
-    ? (declared.events as RouteSchemas["events"])
-    : undefined;
+  const declared = route.responses?.[status];
+  if (
+    declared === undefined ||
+    declared === null ||
+    !("kind" in declared) ||
+    declared.kind !== "sse" ||
+    !("events" in declared)
+  )
+    return undefined;
+  const events = declared.events;
+  return isEventSchemas(events) ? events : undefined;
+}
+
+/** Whether a value is a route's `events`: an object of Standard Schemas (or `null`, for an event without data). */
+function isEventSchemas(
+  value: unknown,
+): value is NonNullable<RouteSchemas["events"]> {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    Object.values(value).every((schema) => schema === null || isSchema(schema))
+  );
+}
+
+/** Whether a BYO schema's output is an event: an object with a string `event` (and a string `id`, when it has one); its `data` may be absent. */
+function isStreamEvent(value: Carried): value is StreamEvent {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "event" in value &&
+    typeof value.event === "string" &&
+    (!("id" in value) || value.id === undefined || typeof value.id === "string")
+  );
 }
 
 /**
@@ -98,7 +127,7 @@ export async function checkEvent(
       } else if (!data.parsed) {
         issues.push(eventIssue(name, "The event's data is not valid JSON"));
       } else {
-        const result: StandardOutcome<unknown> = await validateStandard(
+        const result = await validateStandard(
           schema,
           event.data,
           "data",
@@ -106,14 +135,14 @@ export async function checkEvent(
           undefined,
           { stripProtoKeys: "nest" },
         );
-        if (result.ok) checked = { ...event, data: result.value };
+        if (result.ok) checked = { ...event, data: readCarried(result.value) };
         else issues.push(...builtinIssues(result.issues, false));
       }
     }
   }
   let value = event;
   if (plan.custom !== undefined) {
-    const result: StandardOutcome<unknown> = await validateStandard(
+    const result = await validateStandard(
       plan.custom,
       checked,
       "data",
@@ -121,8 +150,18 @@ export async function checkEvent(
       undefined,
       { stripProtoKeys: "nest" },
     );
-    if (result.ok) value = result.value as StreamEvent;
-    else issues.push(...customIssues(result.issues));
+    const output = result.ok ? readCarried(result.value) : undefined;
+    if (!result.ok) issues.push(...customIssues(result.issues));
+    else if (isStreamEvent(output)) value = output;
+    else
+      issues.push({
+        target: "data",
+        key: name,
+        message:
+          "The schema's output is not an event (an object with a string `event`)",
+        path: "",
+        source: "custom",
+      });
   }
   return { value, issues };
 }

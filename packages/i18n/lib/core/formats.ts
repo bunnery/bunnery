@@ -81,15 +81,16 @@ const DURATION_UNITS: readonly [string, number][] = [
 
 /** The formatters of `locale`. */
 export function createFormats(locale: string): Formats {
-  const cache = new Map<string, Intl.NumberFormat | Intl.DateTimeFormat>();
+  const numbers = new Map<string, Intl.NumberFormat>();
+  const dates = new Map<string, Intl.DateTimeFormat>();
   const numberFormat = (
     key: string,
     options: Intl.NumberFormatOptions,
   ): Intl.NumberFormat => {
-    let found = cache.get(key) as Intl.NumberFormat | undefined;
+    let found = numbers.get(key);
     if (found === undefined) {
       found = new Intl.NumberFormat(locale, options);
-      cache.set(key, found);
+      numbers.set(key, found);
     }
     return found;
   };
@@ -97,10 +98,10 @@ export function createFormats(locale: string): Formats {
     key: string,
     options: Intl.DateTimeFormatOptions,
   ): Intl.DateTimeFormat => {
-    let found = cache.get(key) as Intl.DateTimeFormat | undefined;
+    let found = dates.get(key);
     if (found === undefined) {
       found = new Intl.DateTimeFormat(locale, options);
-      cache.set(key, found);
+      dates.set(key, found);
     }
     return found;
   };

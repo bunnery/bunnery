@@ -7,6 +7,8 @@
  * `locked`). Changes are immutable: each returns a new policy.
  */
 
+import type { SecurityPolicy } from "../../api/routes.gen";
+
 /** A path into a policy: keys and array indexes. */
 export type PolicyPath = readonly (string | number)[];
 
@@ -77,7 +79,7 @@ export function keyedPath(section: string, key: string): string {
 /** The effective policy a field's inheritance is read from. */
 export interface EffectiveView {
   /** The merged policy. */
-  readonly policy: Readonly<JsonObject>;
+  readonly policy: SecurityPolicy;
   /** Each field's or keyed item's path → the scope it came from. */
   readonly origins: Readonly<Record<string, string>>;
   /** Each locked item's path → the scope that locked it. */

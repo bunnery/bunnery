@@ -1016,3 +1016,30 @@ describe("observe() (§6.3)", () => {
     expect("fetchNextPage" in observed).toBe(false);
   });
 });
+
+describe("what the factories are given", () => {
+  it("queries() refuses a value that is not a client", () => {
+    // @ts-expect-error not a client
+    expect(() => queries({ request: "nope" })).toThrow(
+      "queries() takes a client made by createClient() (with `request` and `url`)",
+    );
+  });
+
+  it("observe() refuses a value that is not query options", () => {
+    const client = newQueryClient();
+    // @ts-expect-error not query options
+    expect(() => observe(client, { queryKey: "users" })).toThrow(
+      "observe() takes query options (an object with a `queryKey` list)",
+    );
+  });
+
+  it("an observed store's setOptions refuses a value that is not query options", () => {
+    const observed = observe(
+      newQueryClient(),
+      q.query("/users/:id", { params: { id: "1" } }),
+    );
+    expect(() => observed.setOptions({})).toThrow(
+      "observe(): setOptions() takes query options (an object with a `queryKey` list)",
+    );
+  });
+});

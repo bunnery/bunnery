@@ -18,7 +18,15 @@ import {
   PROCESS_METADATA,
   PROCESSOR_METADATA,
 } from "../metadata";
-import { requireQueueToken } from "../queueToken";
+import { isQueueTokenTarget, requireQueueToken } from "../queueToken";
+import {
+  fieldOf,
+  isObjectLike,
+  isOptionalObject,
+  isOptionalString,
+  isString,
+  readMetadata,
+} from "../reflection";
 
 /**
  * What `jobs.worker()` takes, without what the module owns (`autorun`: it
@@ -111,6 +119,30 @@ export type QueueJobData<Q> = QueueTypes<Q>["data"];
 export type QueueJobResult<Q> = QueueTypes<Q>["result"];
 /** The job names a queue token class declares. */
 export type QueueJobName<Q> = QueueTypes<Q>["name"];
+
+/** The options `jobs.defineByName()` takes for a job of these types. */
+type ByNameOptions<TData, TResult> = NonNullable<
+  Parameters<typeof BunJobs.prototype.defineByName<TData, TResult>>[2]
+>;
+
+/** A result schema whose input is `TResult`, as `jobs.defineByName()` takes it. */
+type ResultSchema<TResult> = NonNullable<
+  NonNullable<ByNameOptions<never, TResult>["schema"]>["result"]
+>;
+
+/**
+ * What {@link DefineJob} and the plain {@link Process} return: a method
+ * decorator that checks the method answers with `TResult`, from the
+ * decorator's type argument or its `result` schema, whatever its parameters
+ * are. With neither, any method fits, as before.
+ */
+type ResultCheckedDecorator<TResult> = <
+  M extends (...args: never[]) => TResult | Promise<TResult>,
+>(
+  target: object,
+  key: string | symbol,
+  descriptor: TypedPropertyDescriptor<M>,
+) => void;
 
 /**
  * What the typed form of {@link Process} returns: a decorator whose method must
@@ -246,6 +278,17 @@ export function Process(
   name?: string,
   options?: ProcessOptions,
 ): MethodDecorator;
+/**
+ * The plain form with the result it answers with, `@Process<Receipt>("pay")`:
+ * the method must answer with `TResult`, whatever its parameters are.
+ *
+ * @param name The job name; the catch-all when left out.
+ * @param options See {@link ProcessOptions}.
+ */
+export function Process<TResult>(
+  name?: string,
+  options?: ProcessOptions,
+): ResultCheckedDecorator<TResult>;
 export function Process(
   first?: string | QueueTokenClass,
   second?: string | ProcessOptions,
@@ -254,11 +297,14 @@ export function Process(
   const recorded: ProcessMetadata =
     typeof first === "function"
       ? {
-          name: second as string | undefined,
+          name: typeof second === "string" ? second : undefined,
           options: third,
           token: requireQueueToken(first, "@Process()"),
         }
-      : { name: first, options: second as ProcessOptions | undefined };
+      : {
+          name: first,
+          options: typeof second === "object" ? second : undefined,
+        };
   return SetMetadata(PROCESS_METADATA, recorded);
 }
 
@@ -272,6 +318,25 @@ export function Process(
  * @param name The job name.
  * @param options See {@link DefineJobOptions}.
  */
+export function DefineJob(
+  name: string,
+  options?: DefineJobOptions,
+): MethodDecorator;
+/**
+ * {@link DefineJob} with the result the method answers with,
+ * `@DefineJob<Receipt>("pay")`: the method must answer with `TResult`,
+ * whatever its parameters are, and a `result` schema must take it.
+ *
+ * @param name The job name.
+ * @param options See {@link DefineJobOptions}.
+ */
+export function DefineJob<TResult>(
+  name: string,
+  options?: DefineJobOptions & {
+    /** The job's schemas; a `result` schema's input is what the method answers with. */
+    schema?: { result?: ResultSchema<TResult> };
+  },
+): ResultCheckedDecorator<TResult>;
 export function DefineJob(
   name: string,
   options?: DefineJobOptions,
@@ -290,6 +355,37 @@ export function DefineJob(
 
 /** What `@Processor()` recorded on a class. */
 export function processorOf(target: object): ProcessorMetadata | undefined {
-  return Reflect.getMetadata(PROCESSOR_METADATA, target) as
-    ProcessorMetadata | undefined;
+  return readMetadata(isProcessorMetadata, PROCESSOR_METADATA, target);
+}
+
+/** Whether `value` is what `@Processor()` stores. */
+function isProcessorMetadata(value: unknown): value is ProcessorMetadata {
+  return (
+    isObjectLike(value) &&
+    fieldOf(value, "queue", isString) &&
+    fieldOf(value, "context", isOptionalString) &&
+    fieldOf(value, "options", isObjectLike)
+  );
+}
+
+/** Whether `value` is what `@Process()` stores. */
+export function isProcessMetadata(value: unknown): value is ProcessMetadata {
+  if (!isObjectLike(value)) return false;
+  const token = fieldOf(value, "token", (field) => field);
+  return (
+    fieldOf(value, "name", isOptionalString) &&
+    fieldOf(value, "options", isOptionalObject) &&
+    (token === undefined || isQueueTokenTarget(token))
+  );
+}
+
+/** Whether `value` is what `@DefineJob()` stores. */
+export function isDefineJobMetadata(
+  value: unknown,
+): value is DefineJobMetadata {
+  return (
+    isObjectLike(value) &&
+    fieldOf(value, "name", isString) &&
+    fieldOf(value, "options", isOptionalObject)
+  );
 }

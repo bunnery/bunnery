@@ -114,6 +114,14 @@ The silent ones come first, then the loud ones.
    type.
 6. **A forgotten `await`.** The type is a `MaybePromise`.
 7. **`.sync()` with an async schema** throws `TypeError`.
+8. **A contract assembled by hand with `makeContract`** skips `contract()`'s
+   checks, but the guards and `describeContract` read its declaration the
+   same way, so a part that is not a schema, a media map or `null` throws a
+   `TypeError` when the guard is built. And `getContract` returns `undefined`
+   for anything under `CONTRACT` that is not a contract.
+9. **An error hook's `error` is always an `Error`.** A thrown string or
+   object reaches the log wrapped (`readError`), with the original as
+   `cause`: read `error.cause` for it.
 
 ## Testing
 
@@ -230,9 +238,9 @@ Every name each `exports` entry of @bunnery/contract's `package.json` exports, r
 
 ### `@bunnery/contract`
 
-Values: `CONTRACT`, `ConfigError`, `ContractError`, `attachContract`, `channelContract`, `channelErrorFrame`, `createReceiver`, `createSender`, `defineTransport`, `describeContract`, `documented`, `forwardContract`, `getContract`, `mergeContracts`, `recordOf`, `validateStandard`, `wsTransport`
+Values: `CONTRACT`, `ConfigError`, `ContractError`, `attachContract`, `channelContract`, `channelErrorFrame`, `createReceiver`, `createSender`, `defineTransport`, `describeContract`, `documented`, `forwardContract`, `getContract`, `mergeContracts`, `readError`, `recordOf`, `validateStandard`, `wsTransport`
 
-Types: `AnyContract`, `Carries`, `ChannelContract`, `ChannelErrorCode`, `ChannelErrorFrame`, `ChannelMessage`, `ChannelMessages`, `ChannelMeta`, `ChannelRequestSchemas`, `ChannelSpec`, `Contract`, `ContractDef`, `ContractDescription`, `ContractEncoding`, `ContractEntry`, `ContractKind`, `ContractLogEvent`, `ContractLogSink`, `ContractLogger`, `ContractLoggerLike`, `ContractMeta`, `ContractWire`, `Guard`, `GuardOptions`, `IssueContext`, `MediaMap`, `Policy`, `Received`, `Sent`, `Side`, `SideSpec`, `StandardJSONSchemaV1`, `StandardOutcome`, `StandardSchemaV1`, `StandardTypedV1`, `Transport`, `TransportSpec`, `ValidationIssue`, `WireInput`
+Types: `AnyContract`, `Carries`, `ChannelContract`, `ChannelErrorCode`, `ChannelErrorFrame`, `ChannelMessage`, `ChannelMessages`, `ChannelMeta`, `ChannelRequestSchemas`, `ChannelSpec`, `Contract`, `ContractDef`, `ContractDescription`, `ContractEncoding`, `ContractEntry`, `ContractKind`, `ContractLogEvent`, `ContractLogSink`, `ContractLogger`, `ContractLoggerLike`, `ContractMeta`, `ContractWire`, `Guard`, `GuardOptions`, `IssueContext`, `JsonObject`, `JsonPrimitive`, `JsonValue`, `MediaMap`, `Policy`, `Received`, `Sent`, `Side`, `SideSpec`, `StandardJSONSchemaV1`, `StandardOutcome`, `StandardSchemaV1`, `StandardTypedV1`, `Transport`, `TransportSpec`, `ValidationIssue`, `WireInput`
 
 ## Documentation pages
 

@@ -8,19 +8,20 @@
  * It is what a generated file's header records, and what the dev endpoint
  * serves as its `ETag`, so the watcher can compare them.
  */
+import type { DocObject, DocValue } from "./json";
+import { isDocObject, readDocument } from "./json";
 
 /** JSON with every object's keys sorted, at every depth; arrays keep their order. */
-function canonicalJson(value: unknown): string {
-  return JSON.stringify(value, (_key, child: unknown) => {
-    if (typeof child !== "object" || child === null || Array.isArray(child)) {
-      return child;
-    }
-    const sorted: Record<string, unknown> = {};
-    for (const key of Object.keys(child).sort()) {
-      sorted[key] = (child as Record<string, unknown>)[key];
-    }
-    return sorted;
-  });
+function canonicalJson(value: DocValue | undefined): string {
+  return JSON.stringify(
+    readDocument(value) ?? null,
+    (_key, child: DocValue) => {
+      if (!isDocObject(child)) return child;
+      const sorted: DocObject = {};
+      for (const key of Object.keys(child).sort()) sorted[key] = child[key];
+      return sorted;
+    },
+  );
 }
 
 /**
@@ -37,9 +38,11 @@ export function documentsHash(documents: {
   /** The AsyncAPI document. Default: none. */
   readonly asyncapi?: object;
 }): string {
-  const covered: Record<string, unknown> = {};
-  if (documents.asyncapi !== undefined) covered.asyncapi = documents.asyncapi;
-  if (documents.openapi !== undefined) covered.openapi = documents.openapi;
+  const covered: DocObject = {};
+  if (documents.asyncapi !== undefined)
+    covered.asyncapi = readDocument(documents.asyncapi);
+  if (documents.openapi !== undefined)
+    covered.openapi = readDocument(documents.openapi);
   return new Bun.CryptoHasher("sha256")
     .update(canonicalJson(covered))
     .digest("hex")

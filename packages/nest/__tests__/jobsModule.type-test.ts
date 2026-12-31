@@ -7,6 +7,7 @@
 import type { BunQueueOptions, JobMapFromSchemas } from "@bunnery/jobs";
 import { BunJobs, BunQueue, MemoryDriver } from "@bunnery/jobs";
 import { z } from "zod";
+import type { BunJobsModuleContext } from "../lib/jobs/index";
 import { BunJobsModule, InjectQueue, QueueToken } from "../lib/jobs/index";
 
 interface Email {
@@ -64,6 +65,12 @@ export async function usesSchemaToken(queue: SchemaQueue): Promise<void> {
 @QueueToken("no")
 export abstract class NotAQueue {}
 
+// @ts-expect-error -- a class with a `name` alone is not a queue
+@QueueToken("named")
+export abstract class NamedOnly {
+  readonly name: string = "named";
+}
+
 export const notAToken = class {};
 // @ts-expect-error -- neither a name nor a queue token class
 InjectQueue(notAToken);
@@ -88,6 +95,27 @@ BunJobsModule.forRoot({
     driver,
   }),
 });
+// A typed context and a class extending one fit `jobs` and `token` with no
+// cast: both are a `BunJobsModuleContext`.
+interface TypedJobs {
+  welcome: { data: { to: string }; result: { sent: boolean } };
+}
+export class AppJobsContext extends BunJobs<TypedJobs> {}
+const typedJobs = new BunJobs<TypedJobs>({ namespace: "t", driver });
+BunJobsModule.forRoot({ jobs: typedJobs, token: AppJobsContext });
+BunJobsModule.forRoot({
+  jobs: new AppJobsContext({ namespace: "t", driver }),
+  token: AppJobsContext,
+});
+export const asContext: BunJobsModuleContext = typedJobs;
+BunJobsModule.forRootAsync({
+  token: AppJobsContext,
+  useFactory: () => ({ jobs: typedJobs }),
+});
+// @ts-expect-error -- a BunQueue is not a jobs context
+BunJobsModule.forRoot({ jobs: new BunQueue("q", { namespace: "t", driver }) });
+// @ts-expect-error -- nor is an object with a few of its members
+export const partial: BunJobsModuleContext = { namespace: "t", driver };
 // @ts-expect-error -- `namespace` is required when the module builds the context
 BunJobsModule.forRoot({ driver });
 // @ts-expect-error -- a borrowed context's options are the application's

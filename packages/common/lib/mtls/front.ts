@@ -4,6 +4,7 @@
  * with the certificate attached. `Bun.serve` verifies client certificates
  * but does not say which one it was; `node:https` in Bun does.
  */
+import { readError } from "@bunnery/contract/lib/readError";
 import { X509Certificate } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createServer } from "node:https";
@@ -231,7 +232,9 @@ export async function serveMtls(
         })
         .then((response) => writeResponse(response, res, method === "HEAD"))
         .catch((error: unknown) => {
-          logger.error("serveMtls(): the request failed", { error });
+          logger.error("serveMtls(): the request failed", {
+            error: readError(error),
+          });
           if (!res.headersSent) {
             res.writeHead(500, { "content-type": "text/plain" });
             res.end("Internal Server Error");

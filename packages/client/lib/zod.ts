@@ -15,20 +15,36 @@
  * loaded (`z.config(z.locales.en())`); the paths are there either way.
  */
 import type { $ZodType } from "zod/v4/core";
-import type { SchemaSource } from "./types";
+import type { Carried, SchemaSource } from "./types";
 
 /** The request parts a route's schemas may name. */
 const PARTS = ["params", "query", "headers", "body", "files"] as const;
 
 /** Whether `value` is a zod 4 schema: a Standard Schema whose vendor is zod. */
-function isZodSchema(value: unknown): boolean {
-  if (typeof value !== "object" || value === null) return false;
-  const props = (value as { "~standard"?: { vendor?: unknown } })["~standard"];
+function isZodSchema(value: Carried): boolean {
+  if (typeof value !== "object" || value === null || !("~standard" in value))
+    return false;
+  const props = value["~standard"];
   return (
     typeof props === "object" &&
     props !== null &&
+    "vendor" in props &&
     props.vendor === "zod" &&
-    typeof (props as { validate?: unknown }).validate === "function"
+    "validate" in props &&
+    typeof props.validate === "function"
+  );
+}
+
+/** Whether a member is one a check reads: anything but a `symbol`. */
+function isCarried(value: unknown): value is Carried {
+  return typeof value !== "symbol";
+}
+
+/** An object's own members by name (anything else, none), as a check reads them. */
+function readMembers(value: Carried): (readonly [string, Carried])[] {
+  if (typeof value !== "object" || value === null) return [];
+  return Object.entries(value).map(
+    ([name, member]) => [name, isCarried(member) ? member : undefined] as const,
   );
 }
 
@@ -80,49 +96,47 @@ export function schemasFromZod<R>(schemas: {
     readonly events?: { readonly [name: string]: $ZodType | null };
   };
 }): SchemaSource<R>["schemas"] {
-  for (const [key, route] of Object.entries(
-    schemas as Readonly<Record<string, Record<string, unknown> | undefined>>,
-  )) {
+  for (const [key, route] of readMembers(schemas)) {
     if (!/^[A-Z]+ \//.test(key))
       throw new TypeError(
         `schemasFromZod(): "${key}" is not a route key ("VERB /path")`,
       );
-    if (route === undefined) continue;
+    if (typeof route !== "object" || route === null) continue;
+    const members = new Map(readMembers(route));
     for (const part of PARTS) {
-      if (route[part] !== undefined && !isZodSchema(route[part]))
+      const schema = members.get(part);
+      if (schema !== undefined && !isZodSchema(schema))
         throw new TypeError(
           `schemasFromZod(): ${key} ${part} is not a zod 4 schema`,
         );
     }
-    const responses = (route.responses ?? {}) as Record<string, unknown>;
-    for (const [status, schema] of Object.entries(responses)) {
+    for (const [status, schema] of readMembers(members.get("responses"))) {
       if (schema !== null && !isZodSchema(schema))
         throw new TypeError(
           `schemasFromZod(): ${key} response ${status} is not a zod 4 schema (or null)`,
         );
     }
-    const media = (route.responseMedia ?? {}) as Record<string, unknown>;
-    for (const [status, byType] of Object.entries(media)) {
+    for (const [status, byType] of readMembers(members.get("responseMedia"))) {
       if (typeof byType !== "object" || byType === null)
         throw new TypeError(
           `schemasFromZod(): ${key} response ${status} media is not an object of schemas by media type`,
         );
-      for (const [type, schema] of Object.entries(byType)) {
+      for (const [type, schema] of readMembers(byType)) {
         if (schema !== null && !isZodSchema(schema))
           throw new TypeError(
             `schemasFromZod(): ${key} response ${status} "${type}" is not a zod 4 schema (or null)`,
           );
       }
     }
-    const headers = (route.responseHeaders ?? {}) as Record<string, unknown>;
-    for (const [status, schema] of Object.entries(headers)) {
+    for (const [status, schema] of readMembers(
+      members.get("responseHeaders"),
+    )) {
       if (!isZodSchema(schema))
         throw new TypeError(
           `schemasFromZod(): ${key} response ${status} headers is not a zod 4 schema`,
         );
     }
-    const events = (route.events ?? {}) as Record<string, unknown>;
-    for (const [name, schema] of Object.entries(events)) {
+    for (const [name, schema] of readMembers(members.get("events"))) {
       if (schema !== null && !isZodSchema(schema))
         throw new TypeError(
           `schemasFromZod(): ${key} event "${name}" is not a zod 4 schema (or null)`,

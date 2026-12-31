@@ -8,6 +8,8 @@
  * same message back, synchronously, with nothing allocated.
  */
 import type { IssueFormat } from "./issues";
+import type { StandardSchemaV1 } from "./standardSchema";
+import type { KeyedDecl } from "./transport";
 import type { ContractLogger } from "./logger";
 import type { MediaMatcher } from "./media";
 import type { ProtoKeyRule } from "./protoKeys";
@@ -18,6 +20,7 @@ import type {
   MaybePromise,
   MediaMap,
   PartDecl,
+  PartsDecl,
   Policy,
   Received,
   Schema,
@@ -29,10 +32,11 @@ import type {
 import { runSchema } from "./issues";
 import { resolveContractLogger } from "./logger";
 import { compileMediaMap } from "./media";
-import { variantsOf } from "./model";
+import { declaresVariants } from "./model";
+import { readError } from "./readError";
 import { checkProtoKeyRule, stripProtoKeys } from "./protoKeys";
 import { isDocumented } from "./schemas";
-import { isSchema } from "./transport";
+import { isSchema, readKeyed, readShape } from "./transport";
 
 /** Raised (or returned by a guard) when a message fails its contract under `"error"`. */
 export class ContractError extends Error {
@@ -99,6 +103,12 @@ export interface Guard<In, Out> {
 /** The parts a message shape checks, in the order the contract declares them. */
 type Plan = readonly (readonly [part: string, decl: PartDecl])[];
 
+/** What a schema's `validate` gives a guard: the output, typed as the spec types an erased schema's. */
+type PartOutput = StandardSchemaV1.InferOutput<Schema>;
+
+/** One part's outcome: its output, or its issues. */
+type PartOutcome = StandardOutcome<PartOutput>;
+
 /** Whether a part declaration does nothing at runtime: `documented()`, or a media map of only those. */
 function documentsOnly(decl: PartDecl): boolean {
   if (decl === null) return false;
@@ -108,24 +118,25 @@ function documentsOnly(decl: PartDecl): boolean {
 }
 
 /** The parts of one message shape worth checking. */
-function toPlan(parts: object): Plan {
+function toPlan(parts: PartsDecl): Plan {
   return Object.entries(parts).filter(
-    ([, decl]) => decl !== undefined && !documentsOnly(decl as PartDecl),
-  ) as [string, PartDecl][];
+    (entry): entry is [string, PartDecl] =>
+      entry[1] !== undefined && !documentsOnly(entry[1]),
+  );
 }
 
 /** A key in canonical integer form (`"200"`), which a message may also give as a number. */
 const INTEGER_KEY = /^(?:0|[1-9]\d*)$/;
 
-/** The guard of a side with nothing to check: returns its argument, allocates nothing. */
-const identity: Guard<unknown, unknown> = Object.assign(
-  (message: unknown): unknown => message,
-  {
-    checks: false,
-    checksKey: (_key: string | number): boolean => false,
-    sync: (message: unknown): unknown => message,
-  },
-);
+/**
+ * The guard of a side with nothing to check: returns its argument, allocates
+ * nothing. Generic, so it is a guard of any message type.
+ */
+const identity = Object.assign(<M>(message: M): M => message, {
+  checks: false,
+  checksKey: (_key: string | number): boolean => false,
+  sync: <M>(message: M): M => message,
+});
 
 /** Takes a rejection off a promise nobody will await, so it is not reported as unhandled. */
 function ignoreRejection(): void {}
@@ -157,6 +168,34 @@ function declaredList(keys: readonly string[]): string {
   return keys.length > 10 ? `${shown}, …` : shown;
 }
 
+/** A message's key, when it is one a plan can be found by: a string or a number. */
+function readKey(value: unknown): string | number | undefined {
+  return typeof value === "string" || typeof value === "number"
+    ? value
+    : undefined;
+}
+
+/**
+ * A media-typed part's value, `{ mediaType, value }`: its media type when
+ * that is a string, and its value; `undefined` when it is not such an object.
+ */
+function readMediaValue(
+  value: unknown,
+): { readonly mediaType: string; readonly value: PartOutput } | undefined {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("mediaType" in value) ||
+    typeof value.mediaType !== "string"
+  ) {
+    return undefined;
+  }
+  return {
+    mediaType: value.mediaType,
+    value: "value" in value ? value.value : undefined,
+  };
+}
+
 /**
  * Checks one part of a message. A receiver's part is what arrived, so its
  * prototype-pollution keys are stripped in place by `strip`'s rule before
@@ -171,7 +210,7 @@ function checkPart(
   key: string | number | undefined,
   format: IssueFormat,
   strip: ProtoKeyRule | undefined,
-): MaybePromise<StandardOutcome<unknown>> {
+): MaybePromise<PartOutcome> {
   if (decl === null) {
     if (value === undefined) return { ok: true, value };
     const issue: ValidationIssue = {
@@ -186,12 +225,10 @@ function checkPart(
     if (strip !== undefined) stripProtoKeys(value, strip);
     return runSchema(decl, value, part, key, undefined, format);
   }
-  const media = value as { mediaType?: unknown; value?: unknown } | undefined;
+  const media = readMediaValue(value);
   const found =
-    typeof media?.mediaType === "string"
-      ? mediaEntry(decl, media.mediaType)
-      : undefined;
-  if (found === undefined) {
+    media === undefined ? undefined : mediaEntry(decl, media.mediaType);
+  if (media === undefined || found === undefined) {
     const issue: ValidationIssue = {
       target: part,
       message: `This media type is not declared (${Object.keys(decl).join(", ")})`,
@@ -203,7 +240,7 @@ function checkPart(
   const [declared, schema] = found;
   if (schema === null) {
     // This media type is declared with no body.
-    if (media!.value === undefined) return { ok: true, value };
+    if (media.value === undefined) return { ok: true, value };
     const issue: ValidationIssue = {
       target: part,
       message: `No ${part} is declared for this media type`,
@@ -213,11 +250,11 @@ function checkPart(
     if (key !== undefined) issue.key = String(key);
     return { ok: false, issues: [issue] };
   }
-  if (strip !== undefined) stripProtoKeys(media!.value, strip);
-  const outcome = runSchema(schema, media!.value, part, key, declared, format);
-  const wrap = (o: StandardOutcome<unknown>): StandardOutcome<unknown> =>
+  if (strip !== undefined) stripProtoKeys(media.value, strip);
+  const outcome = runSchema(schema, media.value, part, key, declared, format);
+  const wrap = (o: PartOutcome): PartOutcome =>
     o.ok
-      ? { ok: true, value: { mediaType: media!.mediaType, value: o.value } }
+      ? { ok: true, value: { mediaType: media.mediaType, value: o.value } }
       : o;
   return outcome instanceof Promise ? outcome.then(wrap) : wrap(outcome);
 }
@@ -231,29 +268,65 @@ function checkPart(
 function refuseVariants(
   transport: string,
   side: Side,
-  def: Record<string, object> | undefined,
+  shape: PartsDecl | undefined,
+  keyed: KeyedDecl | undefined,
   keyName: string | undefined,
 ): void {
-  if (def === undefined) return;
   const found =
-    keyName === undefined
-      ? variantsOf(def) === undefined
-        ? undefined
-        : ""
-      : Object.keys(def).find((k) => variantsOf(def[k]) !== undefined);
+    keyed !== undefined
+      ? Object.keys(keyed).find((k) => declaresVariants(keyed[k]))
+      : shape !== undefined && declaresVariants(shape)
+        ? ""
+        : undefined;
   if (found === undefined) return;
   throw new TypeError(
     `${transport} ${side}${found === "" ? "" : ` ${keyName} ${JSON.stringify(found)}`} is declared with variants(), which the contract core's guards (createSender, createReceiver) do not check yet; HTTP's validate() checks them`,
   );
 }
 
+/**
+ * What a guard hands on for a message whose every checked part passed:
+ * the message itself (a sender), or a copy with each part's output (a
+ * receiver).
+ */
+type Finish<M, Out> = (
+  message: M,
+  plan: Plan,
+  settled: readonly MaybePromise<PartOutcome>[],
+) => Out;
+
+/** A sender's finish: the very message it was given. */
+const handBack = <M>(message: M): M => message;
+
+/**
+ * A receiver's finish: a copy of the message (its own enumerable members,
+ * or none when it is not an object) with each checked part's output.
+ */
+function withOutputs<M>(
+  message: M,
+  plan: Plan,
+  settled: readonly MaybePromise<PartOutcome>[],
+): object {
+  const out: object =
+    typeof message === "object" && message !== null ? { ...message } : {};
+  for (let i = 0; i < plan.length; i++) {
+    const outcome = settled[i];
+    // Settled by now (the guard awaited any promise first), and passing.
+    if (!(outcome instanceof Promise) && outcome.ok) {
+      Reflect.set(out, plan[i][0], outcome.value);
+    }
+  }
+  return out;
+}
+
 /** Compiles one side of `contract` into a guard. */
-function compile(
+function compile<M, Out>(
   contract: AnyContract,
   side: Side,
   options: GuardOptions,
   parse: boolean,
-): Guard<unknown, unknown> {
+  done: Finish<M, Out>,
+): Guard<M, M | Out> {
   const policy: Policy = options.policy ?? "error";
   const undeclaredKey = options.undeclaredKey ?? "report";
   const { onIssues } = options;
@@ -272,19 +345,24 @@ function compile(
       : { redactPaths: options.redactPaths }),
   };
   const spec = contract.transport[side];
-  const def = (contract.def as Partial<Record<Side, Record<string, object>>>)[
-    side
-  ];
   const keyName = spec?.key;
-  refuseVariants(contract.transport.name, side, def, keyName);
-  const single: Plan =
-    def === undefined || keyName !== undefined ? [] : toPlan(def);
+  const where = `${contract.transport.name} ${side}`;
+  const shape =
+    spec !== undefined && keyName === undefined
+      ? readShape(where, spec, Reflect.get(contract.def, side))
+      : undefined;
+  const keyed =
+    spec !== undefined && keyName !== undefined
+      ? readKeyed(where, spec, Reflect.get(contract.def, side))
+      : undefined;
+  refuseVariants(contract.transport.name, side, shape, keyed, keyName);
+  const single: Plan = shape === undefined ? [] : toPlan(shape);
 
   // "off", no side declared, or an unkeyed side without schemas: nothing to do per message.
   if (
     policy === "off" ||
     spec === undefined ||
-    def === undefined ||
+    (shape === undefined && keyed === undefined) ||
     (keyName === undefined && single.length === 0)
   ) {
     return identity;
@@ -292,8 +370,8 @@ function compile(
 
   const plans = new Map<string | number, Plan>();
   const declaredKeys: string[] = [];
-  if (keyName !== undefined) {
-    for (const [k, parts] of Object.entries(def)) {
+  if (keyed !== undefined) {
+    for (const [k, parts] of Object.entries(keyed)) {
       const plan = toPlan(parts);
       plans.set(k, plan);
       if (INTEGER_KEY.test(k)) plans.set(Number(k), plan);
@@ -315,10 +393,10 @@ function compile(
     (logger ??= resolveContractLogger(options.logger));
 
   const fail = (
-    message: unknown,
+    message: M,
     issues: ValidationIssue[],
     key: string | undefined,
-  ): unknown => {
+  ): M | ContractError => {
     const context: IssueContext =
       key === undefined
         ? { transport, side, policy }
@@ -330,7 +408,7 @@ function compile(
         log().error("contract onIssues hook failed", {
           transport,
           side,
-          error,
+          error: readError(error),
         });
       }
     }
@@ -351,40 +429,33 @@ function compile(
   };
 
   const finish = (
-    message: unknown,
+    message: M,
     plan: Plan,
-    settled: readonly StandardOutcome<unknown>[],
+    settled: readonly MaybePromise<PartOutcome>[],
     key: string | undefined,
-  ): unknown => {
+  ): M | Out | ContractError => {
     let issues: ValidationIssue[] | undefined;
     for (const outcome of settled) {
-      if (!outcome.ok) (issues ??= []).push(...outcome.issues);
+      // Every outcome is settled here: the guard awaited them first.
+      if (!(outcome instanceof Promise) && !outcome.ok) {
+        (issues ??= []).push(...outcome.issues);
+      }
     }
     if (issues !== undefined) return fail(message, issues, key);
-    if (!parse) return message;
-    const out: Record<string, unknown> =
-      typeof message === "object" && message !== null
-        ? { ...(message as Record<string, unknown>) }
-        : {};
-    for (let i = 0; i < plan.length; i++) {
-      out[plan[i][0]] = (settled[i] as { value: unknown }).value;
-    }
-    return out;
+    return done(message, plan, settled);
   };
 
-  const guard = (message: unknown): MaybePromise<unknown> => {
-    const msg =
-      typeof message === "object" && message !== null
-        ? (message as Record<string, unknown>)
-        : undefined;
+  const guard = (message: M): MaybePromise<M | Out | ContractError> => {
+    const holder =
+      typeof message === "object" && message !== null ? message : undefined;
     let plan = single;
     let rawKey: string | number | undefined;
     if (keyName !== undefined) {
-      const given = msg?.[keyName];
-      const found =
-        typeof given === "string" || typeof given === "number"
-          ? plans.get(given)
-          : undefined;
+      const given =
+        holder === undefined
+          ? undefined
+          : readKey(Reflect.get(holder, keyName));
+      const found = given === undefined ? undefined : plans.get(given);
       if (found === undefined) {
         if (undeclaredKey === "allow") return message;
         return fail(
@@ -402,15 +473,22 @@ function compile(
       // A key with no schema: the same message back, nothing allocated.
       if (found.length === 0) return message;
       plan = found;
-      rawKey = given as string | number;
+      rawKey = given;
     }
-    const results: MaybePromise<StandardOutcome<unknown>>[] = Array.from({
+    const results: MaybePromise<PartOutcome>[] = Array.from({
       length: plan.length,
     });
     let pending = false;
     for (let i = 0; i < plan.length; i++) {
       const [part, decl] = plan[i];
-      const result = checkPart(part, decl, msg?.[part], rawKey, format, strip);
+      const result = checkPart(
+        part,
+        decl,
+        holder === undefined ? undefined : Reflect.get(holder, part),
+        rawKey,
+        format,
+        strip,
+      );
       results[i] = result;
       pending ||= result instanceof Promise;
     }
@@ -419,7 +497,7 @@ function compile(
       ? Promise.all(results).then((settled) =>
           finish(message, plan, settled, key),
         )
-      : finish(message, plan, results as StandardOutcome<unknown>[], key);
+      : finish(message, plan, results, key);
   };
 
   const checksKey =
@@ -431,7 +509,7 @@ function compile(
             ? undeclaredKey === "report"
             : plan.length > 0;
         };
-  const sync = (message: unknown): unknown => {
+  const sync = (message: M): M | Out | ContractError => {
     const result = guard(message);
     if (!(result instanceof Promise)) return result;
     result.then(undefined, ignoreRejection);
@@ -465,18 +543,20 @@ export function createReceiver<C extends AnyContract, Sd extends Side>(
     /** `"error"`, or left out: the receiver's output is typed as parsed. */
     policy?: "error";
   },
+  // eslint-disable-next-line no-restricted-syntax -- a receiver's input: whatever arrives, which the guard checks
 ): Guard<unknown, Received<C, Sd>>;
 export function createReceiver<C extends AnyContract, Sd extends Side>(
   contract: C,
   side: Sd,
   options: GuardOptions,
+  // eslint-disable-next-line no-restricted-syntax -- a receiver's input, and a loose receiver's output: what arrives, passed on unchecked by its policy
 ): Guard<unknown, unknown>;
-export function createReceiver(
+export function createReceiver<M>(
   contract: AnyContract,
   side: Side,
   options?: GuardOptions,
-): Guard<unknown, unknown> {
-  return compile(contract, side, options ?? {}, true);
+): Guard<M, M | object> {
+  return compile(contract, side, options ?? {}, true, withOutputs);
 }
 
 /**
@@ -496,8 +576,11 @@ export function createSender<C extends AnyContract, Sd extends Side>(
   side: Sd,
   options?: GuardOptions,
 ): Guard<Sent<C, Sd>, Sent<C, Sd>> {
-  return compile(contract, side, options ?? {}, false) as Guard<
-    Sent<C, Sd>,
-    Sent<C, Sd>
-  >;
+  return compile<Sent<C, Sd>, Sent<C, Sd>>(
+    contract,
+    side,
+    options ?? {},
+    false,
+    handBack,
+  );
 }

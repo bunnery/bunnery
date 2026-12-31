@@ -18,6 +18,20 @@ import type { RouteManifest } from "@bunnery/client";
  */
 export const typesHash = "6a77ac61a58422fc";
 
+/** Any JSON value: what a schema that says nothing of its value describes. */
+type JsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | JsonValue[]
+  | {
+      [key: string]: JsonValue;
+    };
+
+/** A JSON object: what `{ type: "object" }` alone describes. */
+type JsonObject = Record<string, JsonValue>;
+
 export interface Error {
   code: number;
   message: string;
@@ -37,7 +51,7 @@ export type Pet = NewPet & {
   id: number;
   createdAt?: string;
   owner?: Person | Shelter;
-  attributes?: Record<string, unknown>;
+  attributes?: JsonObject;
 };
 
 export type Pets = Pet[];

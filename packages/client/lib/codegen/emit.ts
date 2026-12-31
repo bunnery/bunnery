@@ -6,6 +6,7 @@
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, relative, resolve } from "node:path";
 import process from "node:process";
+import type { DocValue } from "./json";
 import type { CodegenWarning } from "./openapi";
 import { generateRoutes } from "./openapi";
 
@@ -85,7 +86,7 @@ const KIND_NAMES: Readonly<Record<DocumentKind, string>> = {
  * @returns The kinds, or a message saying what is wrong.
  */
 export function parseInclude(
-  value: string | readonly unknown[],
+  value: string | readonly (DocValue | undefined)[],
   at: string,
 ): readonly DocumentKind[] | string {
   const items =
@@ -97,11 +98,11 @@ export function parseInclude(
     return `${at} names no document: give ${expected}`;
   const kinds = new Set<DocumentKind>();
   for (const item of items) {
-    if (!DOCUMENT_KINDS.includes(item as DocumentKind))
+    const kind = DOCUMENT_KINDS.find((known) => known === item);
+    if (kind === undefined)
       return `${at}: ${JSON.stringify(item)} is not a document kind (give ${expected})`;
-    if (kinds.has(item as DocumentKind))
-      return `${at}: "${String(item)}" is given twice`;
-    kinds.add(item as DocumentKind);
+    if (kinds.has(kind)) return `${at}: "${kind}" is given twice`;
+    kinds.add(kind);
   }
   return DOCUMENT_KINDS.filter((kind) => kinds.has(kind));
 }

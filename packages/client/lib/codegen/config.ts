@@ -33,6 +33,9 @@
  */
 import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
+import { readCause } from "../errors";
+import type { DocValue } from "./json";
+import { isDocObject as isRecord, readDocument } from "./json";
 import type { DocumentKind } from "./emit";
 import type { AsyncApiFileSource, DocumentSource } from "./load";
 import { DOCUMENT_NAME_PATTERN } from "./devServer";
@@ -103,14 +106,9 @@ const TARGET_KEYS = new Set([
   "include",
 ]);
 
-/** Whether `value` is a plain object. */
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 /** `value` when it is a non-empty string, `undefined` when absent; a message otherwise. */
 function optionalString(
-  value: unknown,
+  value: DocValue | undefined,
   at: string,
 ): string | undefined | { error: string } {
   if (value === undefined) return undefined;
@@ -129,11 +127,11 @@ export function parseClientConfig(
   text: string,
   file: string,
 ): ClientConfig | string {
-  let value: unknown;
+  let value: DocValue | undefined;
   try {
-    value = JSON.parse(text);
+    value = readDocument(JSON.parse(text));
   } catch (error) {
-    return `not JSON: ${(error as Error).message}`;
+    return `not JSON: ${readCause(error).message}`;
   }
   if (!isRecord(value)) return "the file must hold a JSON object";
   const unknown = Object.keys(value).filter((key) => !FILE_KEYS.has(key));
@@ -329,7 +327,7 @@ export async function readClientConfig(
   try {
     text = await readFile(path, "utf8");
   } catch (error) {
-    return `cannot read it: ${(error as Error).message}`;
+    return `cannot read it: ${readCause(error).message}`;
   }
   return parseClientConfig(text, path);
 }

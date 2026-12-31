@@ -24,7 +24,10 @@ export const typed = await runJob<string>(app, "emails", "welcome", {
 export const untyped = await runJob(app, "emails", "welcome", {});
 export const settled = await drainJobs(app);
 
-export type _Result = Expect<Equal<typeof typed.result, string | undefined>>;
+// `null` when the handler returned nothing: the queue stores `undefined` as `null`.
+export type _Result = Expect<
+  Equal<typeof typed.result, string | null | undefined>
+>;
 export type _Unknown = Expect<Equal<typeof untyped.result, unknown>>;
 export type _Outcome = Expect<Equal<typeof typed, RunJobOutcome<string>>>;
 export type _State = Expect<Equal<typeof typed.state, "completed" | "dead">>;

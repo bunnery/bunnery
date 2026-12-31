@@ -25,8 +25,11 @@ import { dirname, join, resolve } from "node:path";
 import process from "node:process";
 import { defineMessages } from "../core/define";
 import { canonicalLocale } from "../core/locale";
+import { readErrorMessage } from "../core/read";
 import { createI18n } from "../i18n";
 import { internalsOf } from "../internals";
+import { readLimits } from "../limits";
+import { isTranslator } from "../machine";
 import { pseudoMessages, PSEUDO_LOCALES } from "../pseudo/index";
 import { localeProblems } from "./check";
 import {
@@ -187,19 +190,51 @@ type TranslateConfig = Pick<I18nOptions, "translate" | "limits">;
 
 /** Loads a `--config` module. @throws A {@link UsageError} when it has no `translate`. */
 async function configOf(file: string): Promise<TranslateConfig> {
-  const loaded = (await import(file)) as { default?: unknown };
-  const config = loaded.default as Partial<TranslateConfig> | undefined;
-  const translate = config?.translate as unknown;
+  return readConfig(await import(file), file);
+}
+
+/**
+ * A `--config` module's default export, read: its `translate` (a function
+ * or an object with a `translate` function) and its `limits`, checked as
+ * `createI18n()` checks them.
+ *
+ * @throws A {@link UsageError} when it has no `translate`, and a
+ *   `TypeError` for limits `createI18n()` refuses.
+ */
+function readConfig(loaded: unknown, file: string): TranslateConfig {
   if (
-    typeof translate !== "function" &&
-    typeof (translate as { translate?: unknown } | undefined)?.translate !==
-      "function"
+    typeof loaded !== "object" ||
+    loaded === null ||
+    !("default" in loaded) ||
+    typeof loaded.default !== "object" ||
+    loaded.default === null ||
+    !("translate" in loaded.default) ||
+    !isTranslator(loaded.default.translate)
   ) {
     throw new UsageError(
       `${file}: its default export must be { translate, limits? }, translate a function or an object with a translate function`,
     );
   }
-  return { translate: config!.translate, limits: config!.limits };
+  const config = loaded.default;
+  return {
+    translate: loaded.default.translate,
+    limits: readLimits(
+      "limits" in config ? config.limits : undefined,
+      "createI18n",
+    ),
+  };
+}
+
+/** Whether `value` is one of the pseudo-locales. */
+function isPseudoLocale(
+  value: string | undefined,
+): value is (typeof PSEUDO_LOCALES)[number] {
+  return PSEUDO_LOCALES.some((locale) => locale === value);
+}
+
+/** Whether `value` is a format of the English. */
+function isEnglishFormat(value: string): value is EnglishFormat {
+  return value === "json" || value === "ndjson";
 }
 
 /** Runs one call. Resolves with its exit status: 0 done, 1 problems found, 2 a wrong call. */
@@ -218,8 +253,8 @@ export async function run(
       case "extract": {
         if (positional.length === 0)
           throw new UsageError("extract needs an entry");
-        const format = (options.get("format") ?? "json") as EnglishFormat;
-        if (format !== "json" && format !== "ndjson") {
+        const format = options.get("format") ?? "json";
+        if (!isEnglishFormat(format)) {
           throw new UsageError("--format is json or ndjson");
         }
         const messages = englishOf(positional, "", cwd);
@@ -280,7 +315,7 @@ export async function run(
       }
       case "pseudo": {
         const locale = options.get("locale");
-        if (!PSEUDO_LOCALES.includes(locale as "en-XA")) {
+        if (!isPseudoLocale(locale)) {
           throw new UsageError("--locale is en-XA or ar-XB");
         }
         const dir = dirOption("locales");
@@ -289,7 +324,7 @@ export async function run(
           Object.fromEntries(
             [...english].map(([key, message]) => [key, message.english]),
           ),
-          locale as "en-XA" | "ar-XB",
+          locale,
         );
         write(join(dir, `${locale}.json`), jsonText(messages));
         out(
@@ -334,7 +369,9 @@ export async function run(
         try {
           await internalsOf(i18n)!.loaded(to);
           const translated = internalsOf(i18n)!.messagesOf(to);
-          const merged: Record<string, unknown> = { ...existing };
+          const merged: Record<string, (typeof existing)[string]> = {
+            ...existing,
+          };
           for (const [key, value] of Object.entries(translated)) {
             if (typeof merged[key] !== "string") merged[key] = value;
           }
@@ -346,12 +383,11 @@ export async function run(
             (key) => typeof existing[key] !== "string",
           );
           const records = { ...machineRecords(dir, to) };
-          const translator = config.translate as
-            { readonly name?: string } | ((...args: never[]) => unknown);
+          const translator = config.translate;
           const name =
             typeof translator === "function"
               ? translator.name || "function"
-              : (translator.name ?? "unknown");
+              : (translator?.name ?? "unknown");
           const at = new Date().toISOString();
           for (const key of added) {
             records[key] = { value: translated[key]!, translator: name, at };
@@ -383,7 +419,7 @@ export async function run(
         throw new UsageError(`unknown command ${command}`);
     }
   } catch (error) {
-    err(`bunnery-i18n: ${(error as Error).message}`);
+    err(`bunnery-i18n: ${readErrorMessage(error)}`);
     if (error instanceof UsageError) {
       err(USAGE);
       return error.status;

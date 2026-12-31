@@ -47,7 +47,7 @@ export function llmTranslator(options: {
   ) => Promise<string>;
   /** The name recorded with each translation it makes (the model's, say). Default: `"llm"`. */
   readonly name?: string;
-}): Extract<MachineTranslator, { readonly translate: unknown }> {
+}): Exclude<MachineTranslator, (request: TranslateRequest) => Promise<string>> {
   const { complete, name = "llm" } = options;
   if (typeof complete !== "function") {
     throw new TypeError(`${FN}: complete must be a function`);

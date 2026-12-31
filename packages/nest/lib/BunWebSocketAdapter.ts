@@ -183,7 +183,7 @@ function routeWsExceptionsThroughEmit(): void {
       if (isFunction(strict)) {
         strict(event, payload);
       } else {
-        emit.call(client, event, payload);
+        Reflect.apply(emit, client, [event, payload]);
       }
       return;
     }

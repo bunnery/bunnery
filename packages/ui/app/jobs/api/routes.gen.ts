@@ -14,12 +14,41 @@ import type { RouteManifest } from "@bunnery/client";
  */
 export const typesHash = "a6cd2e388cb2bce1";
 
+/** Any JSON value: what a schema that says nothing of its value describes. */
+type JsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | JsonValue[]
+  | {
+      [key: string]: JsonValue;
+    };
+
+/** A JSON object: what `{ type: "object" }` alone describes. */
+type JsonObject = Record<string, JsonValue>;
+
+/**
+ * A JSON value whose objects' members may be absent: what a member of an
+ * object its schema leaves open holds, so that the named members (and their
+ * optional members) fit beside it.
+ */
+type JsonMember =
+  | string
+  | number
+  | boolean
+  | null
+  | JsonMember[]
+  | {
+      [key: string]: JsonMember | undefined;
+    };
+
 /** One job of a flow, with the jobs it waits on. A flow holds at most 100 jobs and nests at most 10 levels (the top job is level 1); more is 400 VALIDATION at the first job past the bound. */
 export interface AddFlowNode {
   /** The job name; must be addable (`MetaDto.addableNames`), or 403 NAME_NOT_ADDABLE with this path in `context.path`. */
   name: string;
   /** The payload. JSON; `null` is allowed. */
-  data: unknown;
+  data: JsonValue;
   /** The options POST /queues/{queue}/jobs accepts, plus `ignoreFailure`. Repeat, debounce, throttle, dead-letter and retention options are not accepted over HTTP. */
   opts?: {
     /** A new job's id, at most 191 characters. @bunnery/jobs may still refuse it (400 INVALID_ARGUMENT): control characters, a leading ".", a lone surrogate, or more than 191 UTF-16 units. */
@@ -137,9 +166,9 @@ export interface Error {
   code?: string | number;
   /** The stack trace: present only when the API was created with `serialize.exposeStacks` (off by default). */
   stack?: string;
-  data?: Record<string, unknown>;
+  data?: JsonObject;
   /** The cause, shaped as an Error. */
-  cause?: unknown;
+  cause?: JsonValue;
 }
 
 export interface Job {
@@ -156,7 +185,7 @@ export interface Job {
   attemptsMade: number;
   maxAttempts: number;
   stalledCount: number;
-  progress: number | Record<string, unknown> | null;
+  progress: number | JsonObject | null;
   failedReason: Error | null;
   lockExpiresAt: number | null;
   workerId: string | null;
@@ -164,9 +193,9 @@ export interface Job {
   repeatKey: string | null;
   flow: JobFlow | null;
   /** With `include=data`. */
-  data?: unknown;
+  data?: JsonValue;
   /** With `include=returnValue`. */
-  returnValue?: unknown;
+  returnValue?: JsonValue;
   /** With `include=stacktrace`: recent failures, newest first. An entry carries `stack` only when the API was created with `serialize.exposeStacks` (off by default); otherwise it is the error's `name` and `message`, plus `code`, `data` and `cause` when it had them. */
   stacktrace?: Error[];
   opts?: JobOptions;
@@ -211,7 +240,7 @@ export interface JobDefaults {
           factor?: number;
           max?: number;
           jitter?: number | boolean;
-          [key: string]: unknown;
+          [key: string]: JsonMember | undefined;
         };
     timeout?: number;
     priority?: number;
@@ -303,7 +332,7 @@ export interface JobDefaultsValues {
         factor?: number;
         max?: number;
         jitter?: number | boolean;
-        [key: string]: unknown;
+        [key: string]: JsonMember | undefined;
       };
   timeout: number;
   priority: number;
@@ -330,7 +359,7 @@ export interface JobFlow {
   parent: JobRef | null;
   children: JobRef[];
   pending: number;
-  values: Record<string, unknown>;
+  values: JsonObject;
   failures: {
     [key: string]: Error;
   };
@@ -348,7 +377,7 @@ export interface JobOptions {
         factor?: number;
         max?: number;
         jitter?: number | boolean;
-        [key: string]: unknown;
+        [key: string]: JsonMember | undefined;
       };
   timeout: number;
   removeOnComplete:
@@ -380,7 +409,7 @@ export interface JobOptions {
     | "keepLogs"
     | "keepStacktraces"
   )[];
-  [key: string]: unknown;
+  [key: string]: JsonMember | undefined;
 }
 
 export interface JobPage {
@@ -717,7 +746,7 @@ export interface Problem {
     path: string;
     message: string;
   }[];
-  context?: Record<string, unknown>;
+  context?: JsonObject;
 }
 
 /** A provider's config as a JSON Schema, for a config form. Only for a config schema that implements Standard JSON Schema. */
@@ -727,7 +756,7 @@ export interface ProviderConfigSchema {
   /** The JSON Schema dialect. */
   target: "draft-2020-12";
   /** The config's input JSON Schema, from `~standard.jsonSchema.input({ target })`, made secret-free. `default`, `example`, `examples`, `const` and every `x-*` key are removed everywhere (root, nested, `$defs`, combinators): a form built from it has no pre-filled values. `enum` is kept, except under a property that is a declared secret or has a credential's name, and in every definition such a property reaches through `$ref`, transitively (one reached from both a secret and a non-secret property counts as secret; a pointer into a definition counts as all of it, and one anywhere else in the document, `#` included, drops every enum). Enums with non-scalar values are dropped wherever they are. Every other string is redacted as a detail is; a string equal to a declared secret is replaced, a number equal to one dropped. */
-  schema: Record<string, unknown>;
+  schema: JsonObject;
 }
 
 /** The compute providers configured in the API's process, and the plugin API versions it speaks. */
@@ -962,7 +991,7 @@ export interface Repeatable {
   createdAt: number;
   updatedAt: number;
   /** With `include=data`. */
-  data?: unknown;
+  data?: JsonValue;
 }
 
 export interface RunLogLine {
@@ -1007,7 +1036,7 @@ export interface RunRecord {
   exitCode?: number | null;
   signal?: string | null;
   error?: Error;
-  result?: unknown;
+  result?: JsonValue;
   detached?: boolean;
   /** Lines this run's log holds, after the caps; `0` when it logged nothing. Written when the run settles, so a run still going has neither counter — read the log route for a live count. Absent on a settled run means the backend stores no run logs, or this run's log has aged out. */
   logLines?: number;
@@ -2234,7 +2263,7 @@ export interface Routes {
     responses: {
       200: {
         asyncapi: string;
-        [key: string]: unknown;
+        [key: string]: JsonMember | undefined;
       };
       401: Omit<Problem, "code"> & {
         code: "FORBIDDEN" | "UNAUTHORIZED";
@@ -2256,13 +2285,13 @@ export interface Routes {
         items: {
           name: string;
           /** The definition's job options, as JSON. */
-          options: Record<string, unknown>;
+          options: JsonObject;
           /** The definition's `schema: { data, result }` as JSON Schema; a side whose vendor could not be converted is `{}`. */
           schema?: {
             /** The data schema as a JSON Schema document, of what a client sends. */
-            data?: Record<string, unknown>;
+            data?: JsonObject;
             /** The result schema as a JSON Schema document, of what a client receives. */
-            result?: Record<string, unknown>;
+            result?: JsonObject;
           };
         }[];
       };
@@ -2372,7 +2401,7 @@ export interface Routes {
     responses: {
       200: {
         openapi: string;
-        [key: string]: unknown;
+        [key: string]: JsonMember | undefined;
       };
       401: Omit<Problem, "code"> & {
         code: "FORBIDDEN" | "UNAUTHORIZED";
@@ -3772,7 +3801,7 @@ export interface Routes {
     body: {
       name: string;
       /** The payload. JSON; `null` is allowed. */
-      data: unknown;
+      data: JsonValue;
       /** Repeat, debounce, throttle, dead-letter, retention and flow options are not accepted over HTTP. */
       opts?: {
         /** A new job's id, at most 191 characters. @bunnery/jobs may still refuse it (400 INVALID_ARGUMENT): control characters, a leading ".", a lone surrogate, or more than 191 UTF-16 units. */
@@ -3949,7 +3978,7 @@ export interface Routes {
     headers: Record<never, never>;
     body: {
       /** The new payload. */
-      data?: unknown;
+      data?: JsonValue;
       priority?: number;
       runAt?: number | string;
       onlyIn?: JobState[];
@@ -4213,7 +4242,7 @@ export interface Routes {
           queue: string;
           id: string;
           job: Job | null;
-          value?: unknown;
+          value?: JsonValue;
           failure?: Error;
         }[];
         truncated: boolean;
@@ -4562,7 +4591,7 @@ export interface Routes {
     };
     query: Record<never, never>;
     headers: Record<never, never>;
-    body: unknown;
+    body: JsonValue | undefined;
     responses: {
       200: {
         promoted: true;
@@ -5562,7 +5591,7 @@ export interface Routes {
     };
     query: Record<never, never>;
     headers: Record<never, never>;
-    body: unknown;
+    body: JsonValue | undefined;
     responses: {
       200: {
         paused: boolean;
@@ -5703,7 +5732,7 @@ export interface Routes {
     headers: Record<never, never>;
     body: {
       /** The series' new payload, for every occurrence from now on and the one already scheduled. */
-      data: unknown;
+      data: JsonValue;
     };
     responses: {
       200: Repeatable;
@@ -5896,7 +5925,7 @@ export interface Routes {
     };
     query: Record<never, never>;
     headers: Record<never, never>;
-    body: unknown;
+    body: JsonValue | undefined;
     responses: {
       200: {
         disabled: true;
@@ -5991,7 +6020,7 @@ export interface Routes {
     };
     query: Record<never, never>;
     headers: Record<never, never>;
-    body: unknown;
+    body: JsonValue | undefined;
     responses: {
       200: {
         enabled: true;
@@ -6085,7 +6114,7 @@ export interface Routes {
     };
     query: Record<never, never>;
     headers: Record<never, never>;
-    body: unknown;
+    body: JsonValue | undefined;
     responses: {
       200: {
         paused: boolean;
@@ -8258,7 +8287,7 @@ export interface Routes {
     };
     query: Record<never, never>;
     headers: Record<never, never>;
-    body: unknown;
+    body: JsonValue | undefined;
     responses: {
       200: {
         paused: boolean;
@@ -8671,7 +8700,7 @@ export interface Routes {
     };
     query: Record<never, never>;
     headers: Record<never, never>;
-    body: unknown;
+    body: JsonValue | undefined;
     responses: {
       204: undefined;
       400: Omit<Problem, "code"> & {
@@ -8781,7 +8810,7 @@ export interface Routes {
           /** Run even while paused. */
           force?: boolean;
           /** Arguments for the run. Refused (400 ARGS_NOT_ALLOWED) unless the API was created with `runnerTriggerArgs: true`. */
-          args?: unknown;
+          args?: JsonValue;
         }
       | undefined;
     responses: {

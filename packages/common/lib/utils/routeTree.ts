@@ -253,15 +253,26 @@ interface TreeNode {
  */
 const NONE: number[] = [];
 
+/** {@link NONE} for `restKinds`. Never pushed to. */
+const NO_KINDS: RestKind[] = [];
+
 /** `list` to push onto: itself, or a new array in place of {@link NONE}. */
-function own<K extends "ends" | "prefixes" | "rests" | "restKinds" | "leaves">(
+function own(
   node: TreeNode,
-  key: K,
-): TreeNode[K] {
+  key: "ends" | "prefixes" | "rests" | "leaves",
+): number[] {
   if (node[key] === NONE) {
-    node[key] = [] as TreeNode[K];
+    node[key] = [];
   }
   return node[key];
+}
+
+/** A node's `restKinds` to push onto: its own, or a new array in place of {@link NO_KINDS}. */
+function ownKinds(node: TreeNode): RestKind[] {
+  if (node.restKinds === NO_KINDS) {
+    node.restKinds = [];
+  }
+  return node.restKinds;
 }
 
 function createNode(label: string): TreeNode {
@@ -272,7 +283,7 @@ function createNode(label: string): TreeNode {
     ends: NONE,
     prefixes: NONE,
     rests: NONE,
-    restKinds: NONE as RestKind[],
+    restKinds: NO_KINDS,
     leaves: NONE,
   };
 }
@@ -315,7 +326,7 @@ function descend(node: TreeNode, text: string): TreeNode {
       child.ends = NONE;
       child.prefixes = NONE;
       child.rests = NONE;
-      child.restKinds = NONE as RestKind[];
+      child.restKinds = NO_KINDS;
       child.leaves = NONE;
     }
     current = child;
@@ -362,7 +373,8 @@ export class RouteTree {
     this.#exact = createNode("");
     this.#hasExact = false;
     for (let index = 0; index < routes.length; index++) {
-      const regexp = routes[index].pathRegexp as RegExp | null | undefined;
+      // Typed `RegExp`, but a route whose path failed to compile holds `null`.
+      const regexp: RegExp | null | undefined = routes[index].pathRegexp;
       if (regexp === null || regexp === undefined) {
         continue;
       }
@@ -400,7 +412,7 @@ export class RouteTree {
           node = node.param ??= createNode("");
         } else {
           own(node, "rests").push(index);
-          own(node, "restKinds").push(part.rest);
+          ownKinds(node).push(part.rest);
           added = true;
         }
       }

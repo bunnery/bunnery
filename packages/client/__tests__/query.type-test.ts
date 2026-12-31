@@ -14,6 +14,7 @@ import type {
 } from "../lib/query";
 import type { InfiniteData } from "@tanstack/query-core";
 import { MutationObserver, QueryClient } from "@tanstack/query-core";
+import type { OptimisticData } from "../lib/types";
 import { z } from "zod";
 import { createClient } from "../lib/index";
 import { invalidateTags, observe, queries } from "../lib/query";
@@ -249,7 +250,7 @@ q.mutation("PUT /users/:id");
 export type _snapshot = Expect<
   Equal<
     Parameters<ReturnType<typeof q.mutation<"POST /users">>["onError"]>[2],
-    OptimisticSnapshot | undefined
+    OptimisticSnapshot<OptimisticData<Routes>> | undefined
   >
 >;
 

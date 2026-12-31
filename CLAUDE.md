@@ -292,6 +292,41 @@ Two rules for `bun lint --fix`, which no directory may break:
   `protocol.ts`, under a disable directive that says so). Fix by hand, or
   suppress with a reason.
 
+**The strict-types ratchet** (the user's rules of 2026-12-27,
+[plan](docs/plans/strict-types/README.md)). In shipped code (every package's
+`lib/` and @bunnery/ui's `app/`) there is no `any`, no type assertion (`as
+const` is fine), no `@ts-ignore`/`@ts-expect-error`, no implicit `any` (the
+five `no-unsafe-*` rules, errors there), and no `unknown` outside its allowed
+places: a type guard's or reader's input (`read*`, `parse*`, `decode*`,
+`validate*`, `check*`, `coerce*` returning a value), a caught error or
+rejection reason, a rest-tuple constraint, inside a conditional or mapped
+type, and an untyped job's `TData`/`TResult`/`TArgs`/`TAdHocResult`/`TQueueData`/`TQueueResult`
+default in @bunnery/jobs and @bunnery/nest. `scripts/strict-types.ts` is the one
+definition; it writes the rules into `bunfig.toml`'s generated `strict-types
+rules` block. What develop still has is `scripts/strict-types/known.json`
+(per file, its counts by kind), which the generated `strict-types known` block
+turns off for those files. Three rules:
+
+- **It only shrinks.** A part that cleans files runs
+  `bun scripts/strict-types.ts --write`, which lowers the counts, drops clean
+  files and rewrites both blocks, and refuses to add a file or raise a count.
+  New code is clean: fix a finding, never record it. After a rebase, run
+  `--write` again rather than merging the lists by hand. `--seed` (records the
+  tree as it is) is for a change to the rules alone.
+- **A disable directive is a reviewed exception**: it names the rule, gives a
+  reason after `--`, and is an entry of `scripts/strict-types/exceptions.json`
+  (file, rule, count, reason). The vendored Standard Schema spec copies are
+  the standing ones (the user's decision, Q4).
+- **`bun run test:scripts` holds it** (`scripts/__tests__/strictTypes.test.ts`,
+  about 15 s): the blocks match known.json, each listed file has exactly its
+  counts (fewer fails too: lower it), an unlisted file has none, nothing grew
+  against `origin/develop`, and every directive is an exception. `bun
+  scripts/strict-types.ts` prints the same verdict; `--summary` the counts by
+  package. consumer-check adds `LOOSE`: an `any`, or a disallowed `unknown`, in
+  the declarations a spelling reaches whose source is not on those lists, or
+  beyond `scripts/strict-types/declarations.json` (the inferred ones, by source
+  file, exact and shrink-only; `LOOSE-STALE` when the declarations carry fewer).
+
 **The one-time reformat** is its own commit, listed in `.git-blame-ignore-revs`;
 run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once per clone.
 `bun scripts/reformat.ts` is how it was made (tracked files in `[fmt]`'s scope;

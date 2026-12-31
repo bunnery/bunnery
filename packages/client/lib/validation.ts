@@ -20,21 +20,34 @@
  * output is what is sent or delivered.
  */
 import type {
-  AnyContract,
-  StandardOutcome,
+  JsonValue,
   StandardSchemaV1,
   ValidationIssue,
 } from "@bunnery/contract";
+import type {
+  MaybePromise,
+  PartsDef,
+  SideDef,
+} from "@bunnery/contract/lib/model";
+import type { FilesInput } from "./bodies";
 import type {
   ClientError,
   ValidationError,
   ValidationErrorIssue,
 } from "./errors";
+import type { PathParamValue } from "./path";
 import type {
+  Carried,
   FailureMode,
+  JsonInput,
   PartValidation,
+  QueryObject,
+  QueryValue,
+  RequestBody,
+  RouteEntry,
   RouteSchemas,
   SchemaSource,
+  SentOptions,
   ValidationConfig,
 } from "./types";
 import {
@@ -42,6 +55,7 @@ import {
   ContractError,
   createReceiver,
   createSender,
+  readError,
   validateStandard,
 } from "@bunnery/contract";
 import { httpTransport } from "@bunnery/contract/lib/http";
@@ -77,11 +91,198 @@ export interface Checked<T> {
   readonly issues: readonly ValidationErrorIssue[];
 }
 
+/** A message a guard checks: its parts (and a response's `status`), by name. */
+type Message = Readonly<Record<string, Carried>>;
+
 /**
  * A compiled guard as this module calls it: a message in, the message (a
  * receiver's parsed) or a `ContractError` out, maybe asynchronously.
  */
-type Check = (message: Record<string, unknown>) => unknown;
+type Check = (message: Message) => MaybePromise<Carried | ContractError>;
+
+/**
+ * What a guard or a schema handed back, as the value the client carries:
+ * anything but a `symbol`, which no schema the client runs produces.
+ */
+export function readCarried(value: unknown): Carried {
+  if (
+    value === null ||
+    value === undefined ||
+    typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "boolean" ||
+    typeof value === "bigint" ||
+    typeof value === "object" ||
+    typeof value === "function"
+  )
+    return value;
+  return undefined;
+}
+
+/** A guard's outcome as a {@link Check}'s: a `ContractError`, or the value it handed back. */
+function readOutcome(value: unknown): Carried | ContractError {
+  return value instanceof ContractError ? value : readCarried(value);
+}
+
+/** Whether a value is one a path param takes: a scalar, or a list of scalars. */
+function isPathParamValue(value: Carried): value is PathParamValue {
+  return Array.isArray(value) ? value.every(isPathScalar) : isPathScalar(value);
+}
+
+/** Whether a value is a path param's scalar. */
+function isPathScalar(
+  value: unknown,
+): value is string | number | boolean | bigint {
+  return (
+    typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "boolean" ||
+    typeof value === "bigint"
+  );
+}
+
+/**
+ * A BYO params schema's output as the path builder takes it: an object of
+ * values (anything else, none); a value that is not a param's is written as
+ * its text, as the builder writes it.
+ */
+function readParams(
+  value: Carried,
+): Readonly<Record<string, PathParamValue | null | undefined>> {
+  const out: Record<string, PathParamValue | null | undefined> = {};
+  if (typeof value !== "object" || value === null) return out;
+  for (const [name, param] of Object.entries(value)) {
+    const given = readCarried(param);
+    out[name] =
+      given === null || given === undefined || isPathParamValue(given)
+        ? given
+        : String(given);
+  }
+  return out;
+}
+
+/** A BYO files schema's output as a multipart body takes it: each field's `Blob` or list of them (anything else left out). */
+function readFiles(value: Carried): FilesInput | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const out: Record<string, Blob | readonly Blob[]> = {};
+  for (const [name, field] of Object.entries(value)) {
+    const given = readCarried(field);
+    if (given instanceof Blob) out[name] = given;
+    else if (
+      Array.isArray(given) &&
+      given.every((file) => file instanceof Blob)
+    )
+      out[name] = given.filter((file) => file instanceof Blob);
+  }
+  return out;
+}
+
+/** How deep {@link readQueryValue} copies before it leaves a value out (a cycle). */
+const MAX_QUERY_DEPTH = 32;
+
+/**
+ * A BYO query schema's output as the query string takes it: an object
+ * (anything else, none), copied with the values the query string writes and
+ * nothing it would skip.
+ */
+function readQuery(value: Carried): QueryObject | undefined {
+  const read = readQueryValue(value, 0);
+  return typeof read === "object" &&
+    read !== null &&
+    !(read instanceof Date) &&
+    !isQueryList(read)
+    ? read
+    : undefined;
+}
+
+/** Whether a query value is a list (`Array.isArray` leaves a `readonly` one in its `false` branch). */
+function isQueryList(value: QueryValue): value is readonly QueryValue[] {
+  return Array.isArray(value);
+}
+
+/** One value as the query string writes it; `undefined` for one it skips. */
+function readQueryValue(value: unknown, depth: number): QueryValue {
+  if (
+    value === null ||
+    typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "boolean" ||
+    typeof value === "bigint" ||
+    value instanceof Date
+  )
+    return value;
+  if (typeof value !== "object" || depth >= MAX_QUERY_DEPTH) return undefined;
+  if (Array.isArray(value))
+    return value.map((item) => readQueryValue(item, depth + 1));
+  const out: Record<string, QueryValue> = {};
+  for (const [name, member] of Object.entries(value))
+    out[name] = readQueryValue(member, depth + 1);
+  return out;
+}
+
+/** Whether a value is one `fetch` takes as a body as it is. */
+function isRawBody(value: Carried): value is Exclude<RequestBody, JsonInput> {
+  return (
+    (typeof FormData !== "undefined" && value instanceof FormData) ||
+    (typeof URLSearchParams !== "undefined" &&
+      value instanceof URLSearchParams) ||
+    (typeof Blob !== "undefined" && value instanceof Blob) ||
+    (typeof ReadableStream !== "undefined" &&
+      value instanceof ReadableStream) ||
+    value instanceof ArrayBuffer ||
+    ArrayBuffer.isView(value)
+  );
+}
+
+/** Whether a value is sent as JSON as it is: JSON, `Date`s and `undefined` members. */
+function isJsonInput(value: unknown, depth = 0): value is JsonInput {
+  if (
+    value === null ||
+    typeof value === "string" ||
+    typeof value === "boolean" ||
+    value instanceof Date
+  )
+    return true;
+  if (typeof value === "number") return Number.isFinite(value);
+  if (typeof value !== "object" || depth >= MAX_QUERY_DEPTH) return false;
+  if (Array.isArray(value))
+    return value.every((item) => isJsonInput(item, depth + 1));
+  const proto = Reflect.getPrototypeOf(value);
+  if (proto !== Object.prototype && proto !== null) return false;
+  for (const member of Object.values(value))
+    if (member !== undefined && !isJsonInput(member, depth + 1)) return false;
+  return true;
+}
+
+/** `JSON.parse`, typed as what it returns. */
+const parseJson: (text: string) => JsonValue = JSON.parse;
+
+/**
+ * A BYO body schema's output as the client sends it: a body `fetch` takes
+ * as it is, JSON as it is, and anything else as its JSON form (what the
+ * client would have sent for it); `undefined` for none.
+ */
+function readRequestBody(value: Carried): RequestBody | undefined {
+  if (value === undefined || isRawBody(value) || isJsonInput(value))
+    return value;
+  const text = JSON.stringify(value);
+  return text === undefined ? undefined : parseJson(text);
+}
+
+/** The HTTP transport's declaration. */
+type HttpSpec = typeof httpTransport.spec;
+
+/** A request contract's declaration: its inbound side's parts. */
+interface InboundDef {
+  /** The parts checked. */
+  readonly inbound: PartsDef<HttpSpec["inbound"]>;
+}
+
+/** A response contract's declaration: its outbound side's parts, by status. */
+interface OutboundDef {
+  /** The statuses checked. */
+  readonly outbound: SideDef<HttpSpec["outbound"]>;
+}
 
 /** The guards compiled for one route's schemas, by the parts or status they check. */
 const GUARDS = new WeakMap<RouteSchemas, Map<string, Check>>();
@@ -101,9 +302,51 @@ function cached(route: RouteSchemas, id: string, build: () => Check): Check {
   return guard;
 }
 
-/** The HTTP contract of `def`, built through the server's own transport. */
-function contractOf(def: object): AnyContract {
-  return httpTransport.contract(def as never);
+/** A sender over `def`'s inbound side, built through the server's own transport, as a {@link Check}. */
+function senderOf(def: InboundDef): Check {
+  const guard = createSender(httpTransport.contract(def), "inbound");
+  return (message) => {
+    const outcome = guard(message);
+    return outcome instanceof Promise
+      ? outcome.then(readOutcome)
+      : readOutcome(outcome);
+  };
+}
+
+/** A receiver over `def`'s outbound side that lets undeclared keys through, as a {@link Check}. */
+function receiverOf(def: OutboundDef): Check {
+  const guard = createReceiver(httpTransport.contract(def), "outbound", {
+    undeclaredKey: "allow",
+  });
+  return (message) => {
+    const outcome = guard(message);
+    return outcome instanceof Promise
+      ? outcome.then(readOutcome)
+      : readOutcome(outcome);
+  };
+}
+
+/** The targets a client's issue names. */
+const TARGETS = [
+  "params",
+  "query",
+  "body",
+  "headers",
+  "files",
+  "response",
+  "data",
+] as const;
+
+/**
+ * An issue's target as the client names it; a guard's other target (a
+ * response's `status`, when the status is not declared) is the response's.
+ */
+function targetOf(
+  target: string,
+  response: boolean,
+): ValidationErrorIssue["target"] {
+  if (response && target === "body") return "response";
+  return TARGETS.find((known) => known === target) ?? "response";
 }
 
 /**
@@ -116,9 +359,7 @@ export function builtinIssues(
 ): ValidationErrorIssue[] {
   return issues.map((issue) => ({
     ...issue,
-    target: (response && issue.target === "body"
-      ? "response"
-      : issue.target) as ValidationErrorIssue["target"],
+    target: targetOf(issue.target, response),
     source: "builtin",
   }));
 }
@@ -129,14 +370,23 @@ export function builtinIssues(
  * a streamed NDJSON status is checked line by line against it.
  */
 function bodySchema(schema: StandardSchemaV1 | null): StandardSchemaV1 | null {
-  const declared = schema as { kind?: unknown; chunk?: unknown } | null;
-  return declared !== null &&
-    declared.kind === "chunks" &&
-    typeof declared.chunk === "object" &&
-    declared.chunk !== null &&
-    "~standard" in declared.chunk
-    ? (declared.chunk as StandardSchemaV1)
-    : schema;
+  if (schema === null || !("kind" in schema) || schema.kind !== "chunks")
+    return schema;
+  const chunk = "chunk" in schema ? schema.chunk : undefined;
+  return isSchema(chunk) ? chunk : schema;
+}
+
+/** Whether a value is a Standard Schema: an object with a `~standard` whose `validate` is a function. */
+export function isSchema(value: unknown): value is StandardSchemaV1 {
+  if (typeof value !== "object" || value === null || !("~standard" in value))
+    return false;
+  const props = value["~standard"];
+  return (
+    typeof props === "object" &&
+    props !== null &&
+    "validate" in props &&
+    typeof props.validate === "function"
+  );
 }
 
 /** A BYO schema's issues, marked as such. */
@@ -145,10 +395,19 @@ export function customIssues(
 ): ValidationErrorIssue[] {
   return issues.map((issue) => ({
     ...issue,
-    target: issue.target as ValidationErrorIssue["target"],
+    target: targetOf(issue.target, false),
     source: "custom",
   }));
 }
+
+/** The request parts, in the order they are checked and reported. */
+const REQUEST_PARTS: readonly RequestPart[] = [
+  "params",
+  "query",
+  "body",
+  "headers",
+  "files",
+];
 
 /**
  * Checks request parts: the built-in schemas of the parts whose plan
@@ -165,27 +424,21 @@ export function customIssues(
 export async function checkRequest(
   route: RouteSchemas | undefined,
   plans: Partial<Record<RequestPart, PartPlan>>,
-  values: Partial<Record<RequestPart, unknown>>,
-): Promise<Checked<Partial<Record<RequestPart, unknown>>>> {
-  const parts = Object.keys(plans) as RequestPart[];
+  values: Partial<Record<RequestPart, Carried>>,
+): Promise<Checked<Partial<Record<RequestPart, Carried>>>> {
+  const parts = REQUEST_PARTS.filter((part) => Object.hasOwn(plans, part));
   const issues: ValidationErrorIssue[] = [];
   const builtin = parts.filter(
     (part) =>
       part !== "files" && plans[part]!.builtin && route?.[part] !== undefined,
   );
   if (route !== undefined && builtin.length > 0) {
-    const guard = cached(
-      route,
-      `request:${builtin.join(",")}`,
-      () =>
-        createSender(
-          contractOf({
-            inbound: Object.fromEntries(
-              builtin.map((part) => [part, route[part]]),
-            ),
-          }),
-          "inbound",
-        ) as unknown as Check,
+    const guard = cached(route, `request:${builtin.join(",")}`, () =>
+      senderOf({
+        inbound: Object.fromEntries(
+          builtin.map((part) => [part, route[part] ?? null]),
+        ),
+      }),
     );
     const message = Object.fromEntries(
       builtin.map((part) => [part, values[part]]),
@@ -195,16 +448,12 @@ export async function checkRequest(
       issues.push(...builtinIssues(outcome.issues, false));
   }
   if (plans.files?.builtin === true && route?.files !== undefined) {
-    const result: StandardOutcome<unknown> = await validateStandard(
-      route.files,
-      values.files,
-      "files",
-    );
+    const result = await validateStandard(route.files, values.files, "files");
     if (!result.ok) issues.push(...builtinIssues(result.issues, false));
   }
   // Every part named, so the copy has one shape whichever parts are given;
   // the caller reads the parts by value.
-  const out: Partial<Record<RequestPart, unknown>> = {
+  const out: Partial<Record<RequestPart, Carried>> = {
     params: values.params,
     query: values.query,
     body: values.body,
@@ -214,12 +463,8 @@ export async function checkRequest(
   for (const part of parts) {
     const custom = plans[part]!.custom;
     if (custom === undefined) continue;
-    const result: StandardOutcome<unknown> = await validateStandard(
-      custom,
-      values[part],
-      part,
-    );
-    if (result.ok) out[part] = result.value;
+    const result = await validateStandard(custom, values[part], part);
+    if (result.ok) out[part] = readCarried(result.value);
     else issues.push(...customIssues(result.issues));
   }
   return { value: out, issues };
@@ -236,7 +481,7 @@ export interface ResponseInput {
   /** Check the body (`false` for one left unread, or the headers alone). */
   readonly checkBody: boolean;
   /** The body as the client read it (JSON parsed, text, …). */
-  readonly body?: unknown;
+  readonly body?: Carried;
   /** The headers as they arrived, by lower-case name; `undefined` leaves them unchecked (an NDJSON line). */
   readonly headers?: Readonly<Record<string, string>>;
 }
@@ -260,9 +505,9 @@ export async function checkResponse(
   status: number,
   plan: ResponsePlan,
   input: ResponseInput,
-): Promise<Checked<unknown>> {
+): Promise<Checked<Carried>> {
   const issues: ValidationErrorIssue[] = [];
-  let parsed: { ok: true; value: unknown } | undefined;
+  let parsed: { ok: true; value: Carried } | undefined;
   // A status with bodies of several kinds (`responseMedia`) is checked by
   // the schema of the media type that arrived, without its parameters, so
   // the guard is per type; `responses` wins over it.
@@ -296,37 +541,45 @@ export async function checkResponse(
             : []),
           ...(headers ? Object.keys(route.responseHeaders ?? {}) : []),
         ]);
-        return createReceiver(
-          contractOf({
-            outbound: Object.fromEntries(
-              [...statuses].map((code) => {
-                const parts: Record<string, unknown> = {};
-                const declared = route.responseHeaders?.[Number(code)];
-                if (headers && declared !== undefined) parts.headers = declared;
-                const schema = schemaOf(Number(code));
-                if (body && schema !== undefined)
-                  parts.body = bodySchema(schema);
-                return [code, parts];
-              }),
-            ),
-          }),
-          "outbound",
-          { undeclaredKey: "allow" },
-        );
+        return receiverOf({
+          outbound: Object.fromEntries(
+            [...statuses].map((code) => {
+              const declared = route.responseHeaders?.[Number(code)];
+              const schema = schemaOf(Number(code));
+              return [
+                code,
+                {
+                  ...(headers && declared !== undefined
+                    ? { headers: declared }
+                    : {}),
+                  ...(body && schema !== undefined
+                    ? { body: bodySchema(schema) }
+                    : {}),
+                },
+              ];
+            }),
+          ),
+        });
       },
     );
-    const message: Record<string, unknown> = { status };
+    const message: Record<string, Carried> = { status };
     if (headers) message.headers = { ...input.headers };
     if (body) message.body = input.body;
     const outcome = await guard(message);
     if (outcome instanceof ContractError)
       issues.push(...builtinIssues(outcome.issues, true));
     else if (body)
-      parsed = { ok: true, value: (outcome as { body: unknown }).body };
+      parsed = {
+        ok: true,
+        value:
+          typeof outcome === "object" && outcome !== null && "body" in outcome
+            ? readCarried(outcome.body)
+            : undefined,
+      };
   }
   let value = input.body;
   if (input.checkBody && plan.custom !== undefined) {
-    const result: StandardOutcome<unknown> = await validateStandard(
+    const result = await validateStandard(
       plan.custom,
       parsed === undefined ? input.body : parsed.value,
       "response",
@@ -334,7 +587,7 @@ export async function checkResponse(
       undefined,
       { stripProtoKeys: "nest" },
     );
-    if (result.ok) value = result.value;
+    if (result.ok) value = readCarried(result.value);
     else issues.push(...customIssues(result.issues));
   }
   return { value, issues };
@@ -347,8 +600,8 @@ export async function checkResponse(
  */
 type Reviewed = readonly [
   target: ValidationErrorIssue["target"],
-  input: unknown,
-  output: unknown,
+  input: Carried,
+  output: Carried,
 ];
 
 /**
@@ -400,14 +653,22 @@ function reviewDropped(
 /* The configuration (§6.2), resolved per call.                              */
 /* ------------------------------------------------------------------------ */
 
-/** The request parts, in the order they are checked and reported. */
-const REQUEST_PARTS: readonly RequestPart[] = [
-  "params",
-  "query",
-  "body",
-  "headers",
-  "files",
-];
+/**
+ * One level of validation: a {@link ValidationConfig}, or an event
+ * stream's, whose response failure may also be `"drop"` (discard the
+ * event); an HTTP check reads `"drop"` as `"warn"`.
+ */
+export type ValidationLevel = Omit<ValidationConfig, "onFailure"> & {
+  /** What a failure does. */
+  onFailure?:
+    | FailureMode
+    | {
+        /** For a request part. */
+        request?: FailureMode;
+        /** For a response, or an event. */
+        response?: FailureMode | "drop";
+      };
+};
 
 /** One part's (or one status's) validation, as the levels resolved it. */
 interface PartState {
@@ -429,8 +690,8 @@ interface ResolvedValidation {
   statuses: Map<number, PartState>;
   /** What a request failure does. */
   onRequest: FailureMode;
-  /** What a response failure does. */
-  onResponse: FailureMode;
+  /** What a response failure does (`"drop"`: an event stream's, a warning for anything else). */
+  onResponse: FailureMode | "drop";
   /** The keys a BYO schema dropped: looked for unless `"strip"`. */
   unknownKeys: "strip" | "warn" | "reject";
 }
@@ -467,7 +728,7 @@ function applyPart(state: PartState, entry: PartValidation | undefined): void {
  */
 function resolveValidation(
   development: boolean,
-  levels: readonly (ValidationConfig | false | undefined)[],
+  levels: readonly (ValidationLevel | false | undefined)[],
 ): ResolvedValidation {
   const fresh = (): PartState => ({
     enabled: development,
@@ -580,8 +841,8 @@ export interface ChecksContext {
   readonly development: boolean;
   /** The built-in schemas' source, as configured. */
   readonly source:
-    | SchemaSource<Record<string, unknown>>
-    | (() => Promise<SchemaSource<Record<string, unknown>>>)
+    | SchemaSource<Record<string, RouteEntry>>
+    | (() => Promise<SchemaSource<Record<string, RouteEntry>>>)
     | undefined;
   /** Where `"warn"` writes. */
   readonly logger: Pick<Console, "warn">;
@@ -607,17 +868,10 @@ export interface CallChecks {
    * `URLSearchParams`, `Blob`, buffer or stream, which passes through as it
    * is) is not checked, nor are the files (a `FormData` carries its own).
    */
-  readonly request: <
-    O extends {
-      params?: unknown;
-      query?: unknown;
-      body?: unknown;
-      files?: unknown;
-    },
-  >(
-    options: O,
+  readonly request: (
+    options: SentOptions,
     raw: boolean,
-  ) => Promise<O>;
+  ) => Promise<SentOptions>;
   /** Checks the headers as sent, on the first attempt; `undefined` when nothing checks them. */
   readonly headers: ((request: Request) => Promise<void>) | undefined;
   /**
@@ -627,9 +881,9 @@ export interface CallChecks {
    */
   readonly response: (
     status: number,
-    body: unknown,
+    body: Carried,
     headers?: Headers,
-  ) => Promise<unknown>;
+  ) => Promise<Carried>;
   /**
    * Checks a declared status's headers alone, for a body left unread
    * (a stream, or a download as `"stream"`): resolves, or rejects under
@@ -649,7 +903,7 @@ export interface CallChecks {
 /** The checks of one client: each call's, from its route key and its validation levels. */
 export type Checks = (
   key: string,
-  levels: readonly (ValidationConfig | false | undefined)[],
+  levels: readonly (ValidationLevel | false | undefined)[],
 ) => CallChecks;
 
 /**
@@ -666,17 +920,17 @@ export function createChecks(context: ChecksContext): Checks {
     key: string,
   ): Promise<Readonly<Record<string, RouteSchemas | undefined>>> => {
     loaded ??= (async () => {
-      let module: SchemaSource<Record<string, unknown>> | undefined;
+      let module: SchemaSource<Record<string, RouteEntry>> | undefined;
       try {
         module = typeof source === "function" ? await source() : source;
       } catch (error) {
         loaded = undefined;
         throw new ClientError(`${key}: the built-in schemas failed to load`, {
           key,
-          cause: error,
+          cause: readError(error),
         });
       }
-      const schemas = (module as { schemas?: unknown } | undefined)?.schemas;
+      const schemas = module?.schemas;
       if (typeof schemas !== "object" || schemas === null) {
         loaded = undefined;
         throw new ClientError(
@@ -684,7 +938,7 @@ export function createChecks(context: ChecksContext): Checks {
           { key },
         );
       }
-      return schemas as Readonly<Record<string, RouteSchemas | undefined>>;
+      return schemas;
     })();
     return loaded;
   };
@@ -709,9 +963,9 @@ export function createChecks(context: ChecksContext): Checks {
       : undefined;
 
   /** Applies a failure mode: throws, warns, or calls the hook. */
-  const failed = (mode: FailureMode, error: ValidationError): void => {
+  const failed = (mode: FailureMode | "drop", error: ValidationError): void => {
     if (mode === "throw") throw error;
-    if (mode === "warn") logger.warn(error.message);
+    if (mode === "warn" || mode === "drop") logger.warn(error.message);
     else mode(error);
   };
 
@@ -753,10 +1007,22 @@ export function createChecks(context: ChecksContext): Checks {
             validation.onRequest,
             new ValidationError(key, "request", issues),
           );
-        const out: Record<string, unknown> = { ...options };
-        for (const part of Object.keys(plans))
-          out[part] = value[part as RequestPart];
-        return out as typeof options;
+        // Each part a plan checked takes its checked value.
+        return {
+          ...options,
+          ...(plans.params === undefined
+            ? {}
+            : { params: readParams(value.params) }),
+          ...(plans.query === undefined
+            ? {}
+            : { query: readQuery(value.query) }),
+          ...(plans.body === undefined
+            ? {}
+            : { body: readRequestBody(value.body) }),
+          ...(plans.files === undefined
+            ? {}
+            : { files: readFiles(value.files) }),
+        };
       },
       headers:
         headersPlan === undefined
@@ -839,7 +1105,7 @@ export function createChecks(context: ChecksContext): Checks {
           : {
               plan,
               route: await routeOf(key, [plan]),
-              mode: validation.onResponse as FailureMode | "drop",
+              mode: validation.onResponse,
             };
       },
     };

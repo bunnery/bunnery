@@ -62,7 +62,8 @@ import type {
 // own project has Bun's types and no DOM lib, and the browser's
 // `IDBFactory` (or another implementation's) must fit it. Event handlers
 // take `never` because their events are never read, which every DOM
-// handler type accepts.
+// handler type accepts. `V` is the value the store holds: this persister
+// keeps one `PersistedClient` per key.
 
 /** An IndexedDB request: its result once it succeeded. */
 interface IdbRequest<T> {
@@ -71,66 +72,79 @@ interface IdbRequest<T> {
   /** Why it failed. */
   readonly error: Error | null;
   /** Called when it succeeds. */
-  onsuccess: ((event: never) => unknown) | null;
+  onsuccess: ((event: never) => void) | null;
   /** Called when it fails. */
-  onerror: ((event: never) => unknown) | null;
+  onerror: ((event: never) => void) | null;
 }
 
 /** An `indexedDB.open()` request. */
-interface IdbOpenRequest extends IdbRequest<IdbDatabase> {
+interface IdbOpenRequest<V> extends IdbRequest<IdbDatabase<V>> {
   /** Called when the database is new or its version is raised. */
-  onupgradeneeded: ((event: never) => unknown) | null;
+  onupgradeneeded: ((event: never) => void) | null;
 }
 
-/** An open database. */
-interface IdbDatabase {
+/** An open database, whose stores hold values `V`. */
+interface IdbDatabase<V> {
   /** Its version. */
   readonly version: number;
   /** The names of its object stores. */
   readonly objectStoreNames: { contains: (name: string) => boolean };
   /** Creates an object store (in an upgrade only). */
-  createObjectStore: (name: string) => unknown;
+  createObjectStore: (name: string) => void;
   /** Starts a transaction on one store. */
   transaction: (
     store: string,
     mode: "readonly" | "readwrite",
-  ) => IdbTransaction;
+  ) => IdbTransaction<V>;
   /** Closes the connection. */
   close: () => void;
   /** Called when another connection asks to upgrade or delete the database. */
-  onversionchange: ((event: never) => unknown) | null;
+  onversionchange: ((event: never) => void) | null;
   /** Called when the connection closes unexpectedly (storage cleared, say). */
-  onclose: ((event: never) => unknown) | null;
+  onclose: ((event: never) => void) | null;
 }
 
 /** A transaction: done once it completes. */
-interface IdbTransaction {
+interface IdbTransaction<V> {
   /** Its object store. */
-  objectStore: (name: string) => IdbObjectStore;
+  objectStore: (name: string) => IdbObjectStore<V>;
   /** Why it failed or aborted. */
   readonly error: Error | null;
   /** Called when it commits. */
-  oncomplete: ((event: never) => unknown) | null;
+  oncomplete: ((event: never) => void) | null;
   /** Called when one of its requests fails. */
-  onerror: ((event: never) => unknown) | null;
+  onerror: ((event: never) => void) | null;
   /** Called when it aborts. */
-  onabort: ((event: never) => unknown) | null;
+  onabort: ((event: never) => void) | null;
 }
 
-/** An object store, with out-of-line keys. */
-interface IdbObjectStore {
-  /** Reads the record at `key`. */
-  get: (key: string) => IdbRequest<unknown>;
-  /** Writes `value` at `key` (a structured clone). */
-  put: (value: unknown, key: string) => IdbRequest<unknown>;
-  /** Deletes the record at `key`. */
-  delete: (key: string) => IdbRequest<unknown>;
+/** An object store of values `V`, with out-of-line keys. */
+interface IdbObjectStore<V> {
+  /** Reads the record at `key`: `undefined` when there is none. */
+  get: (key: string) => IdbRequest<V | undefined>;
+  /** Writes `value` at `key` (a structured clone); its request is not read. */
+  put: (value: V, key: string) => void;
+  /** Deletes the record at `key`; its request is not read. */
+  delete: (key: string) => void;
 }
 
-/** What opens databases: the browser's `indexedDB`, or another implementation's factory. */
-interface IdbFactory {
+/**
+ * What opens databases whose stores hold values `V`: the browser's
+ * `indexedDB`, or another implementation's factory.
+ */
+interface IdbFactory<V> {
   /** Opens (creating or upgrading) database `name`. */
-  open: (name: string, version?: number) => IdbOpenRequest;
+  open: (name: string, version?: number) => IdbOpenRequest<V>;
+}
+
+/** The browser's `indexedDB`, where there is one (read with `typeof`). */
+declare const indexedDB: IdbFactory<PersistedClient> | undefined;
+
+/** A failure as `onError` takes it: an `Error` as it is, anything else wrapped. */
+function readFailure(error: unknown): Error {
+  return error instanceof Error
+    ? error
+    : new Error(String(error), { cause: error });
 }
 
 /* ------------------------------------------------------------------ */
@@ -162,13 +176,14 @@ export interface IdbPersisterOptions {
    * The IndexedDB to use. Default: `globalThis.indexedDB`, read on first
    * use; none makes every method a no-op (a server render).
    */
-  indexedDB?: IdbFactory;
+  indexedDB?: IdbFactory<PersistedClient>;
   /**
    * Called with the error of a failed open, read or write, which is
-   * otherwise swallowed (a restore then resolves `undefined`). Default:
+   * otherwise swallowed (a restore then resolves `undefined`); a failure
+   * that is not an `Error` arrives wrapped in one, as its `cause`. Default:
    * none.
    */
-  onError?: (error: unknown) => void;
+  onError?: (error: Error) => void;
 }
 
 /* ------------------------------------------------------------------ */
@@ -176,7 +191,7 @@ export interface IdbPersisterOptions {
 /* ------------------------------------------------------------------ */
 
 /** Resolves once `transaction` commits; rejects with its error if it fails or aborts. */
-function committed(transaction: IdbTransaction): Promise<void> {
+function committed<V>(transaction: IdbTransaction<V>): Promise<void> {
   return new Promise((resolve, reject) => {
     const fail = (): void =>
       reject(transaction.error ?? new Error("IndexedDB transaction aborted"));
@@ -204,14 +219,17 @@ export function idbPersister(options: IdbPersisterOptions = {}): Persister {
   const throttleTime = options.throttleTime ?? 1_000;
 
   /** The open connection, once opening started; `undefined` when there is none to use. */
-  let connection: Promise<IdbDatabase | undefined> | undefined;
+  let connection: Promise<IdbDatabase<PersistedClient> | undefined> | undefined;
   /** The cache waiting for the throttled write. */
   let latest: PersistedClient | undefined;
   /** The throttled write's timer. */
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   /** Opens the database (at `version`, the current one when omitted), creating the store if it is missing. */
-  function open(factory: IdbFactory, version?: number): Promise<IdbDatabase> {
+  function open(
+    factory: IdbFactory<PersistedClient>,
+    version?: number,
+  ): Promise<IdbDatabase<PersistedClient>> {
     return new Promise((resolve, reject) => {
       const request = factory.open(database, version);
       request.onupgradeneeded = () => {
@@ -240,10 +258,11 @@ export function idbPersister(options: IdbPersisterOptions = {}): Persister {
   }
 
   /** The connection, opened on first use; `undefined` without IndexedDB. */
-  function db(): Promise<IdbDatabase | undefined> {
+  function db(): Promise<IdbDatabase<PersistedClient> | undefined> {
     if (connection) return connection;
     const factory =
-      options.indexedDB ?? (globalThis as { indexedDB?: IdbFactory }).indexedDB;
+      options.indexedDB ??
+      (typeof indexedDB === "object" ? indexedDB : undefined);
     connection = factory ? open(factory) : Promise.resolve(undefined);
     // A failed open is tried again on the next use.
     connection.catch(() => {
@@ -260,7 +279,10 @@ export function idbPersister(options: IdbPersisterOptions = {}): Persister {
    * the order they were created (a read sees every write before it).
    */
   async function transact<T>(
-    operation: (objectStore: IdbObjectStore, done: Promise<void>) => Promise<T>,
+    operation: (
+      objectStore: IdbObjectStore<PersistedClient>,
+      done: Promise<void>,
+    ) => Promise<T>,
     mode: "readonly" | "readwrite",
     fallback: T,
   ): Promise<T> {
@@ -274,7 +296,7 @@ export function idbPersister(options: IdbPersisterOptions = {}): Persister {
       done.catch(() => {});
       return await operation(transaction.objectStore(store), done);
     } catch (error) {
-      options.onError?.(error);
+      options.onError?.(readFailure(error));
       return fallback;
     }
   }
@@ -307,7 +329,7 @@ export function idbPersister(options: IdbPersisterOptions = {}): Persister {
           await done;
           const value = request.result;
           return typeof value === "object" && value !== null
-            ? (value as PersistedClient)
+            ? value
             : undefined;
         },
         "readonly",

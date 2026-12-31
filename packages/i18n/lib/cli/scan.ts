@@ -7,6 +7,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import process from "node:process";
+import { readErrorMessage } from "../core/read";
 
 /** One message of a catalogue, as the command line reads it from source. */
 export interface ScannedMessage {
@@ -20,13 +21,16 @@ export interface ScannedMessage {
   readonly file: string;
 }
 
+/** The loaders the scan reads source with. */
+const LOADERS = ["js", "jsx", "ts", "tsx"] as const;
+
 /** Transpilers by loader: they turn TypeScript and JSX into JavaScript, which has no type or JSX syntax left to mislead the reader below. */
 const transpilers = new Map<string, Bun.Transpiler>();
 
 /** The transpiler for `file`, by its extension (a `.ts` file is not read as JSX, where `<T>(x) => x` means something else). */
 function transpilerOf(file: string): Bun.Transpiler {
   const extension = /\.[cm]?([jt]sx?)$/.exec(file)?.[1] ?? "tsx";
-  const loader = extension as "js" | "jsx" | "ts" | "tsx";
+  const loader = LOADERS.find((each) => each === extension) ?? "tsx";
   let made = transpilers.get(loader);
   if (made === undefined) {
     made = new Bun.Transpiler({ loader });
@@ -35,19 +39,32 @@ function transpilerOf(file: string): Bun.Transpiler {
   return made;
 }
 
-/** What Bun's transpiler throws for source it cannot read. */
-interface BuildMessageLike {
-  /** What is wrong. */
-  readonly message?: string;
-  /** Where. */
-  readonly position?: { readonly line: number; readonly column: number } | null;
+/** The message of Bun's refusal of `file`: the file, the line and the column when known, and what is wrong. */
+function unreadableMessage(
+  file: string,
+  where: string | undefined,
+  message: string,
+): string {
+  return `${where === undefined ? file : `${file}:${where}`}: ${message}`;
 }
 
-/** Bun's refusal of `file` as an `Error` naming the file, the line and the column. */
-function unreadable(file: string, error: unknown): Error {
-  const { message, position } = error as BuildMessageLike;
-  const where = position ? `${file}:${position.line}:${position.column}` : file;
-  return new Error(`${where}: ${message ?? String(error)}`, { cause: error });
+/** The `line:column` of what Bun's transpiler throws (a `BuildMessage`'s `position`), when it has one. */
+function readPosition(error: unknown): string | undefined {
+  if (
+    typeof error !== "object" ||
+    error === null ||
+    !("position" in error) ||
+    typeof error.position !== "object" ||
+    error.position === null ||
+    !("line" in error.position) ||
+    !("column" in error.position)
+  ) {
+    return undefined;
+  }
+  const { line, column } = error.position;
+  return typeof line === "number" && typeof column === "number"
+    ? `${line}:${column}`
+    : undefined;
 }
 
 /** A string read from JavaScript source, and where it ended. */
@@ -484,7 +501,10 @@ export function cataloguesIn(file: string, text: string): ScannedMessage[] {
   try {
     js = transpilerOf(file).transformSync(text);
   } catch (error) {
-    throw unreadable(file, error);
+    throw new Error(
+      unreadableMessage(file, readPosition(error), readErrorMessage(error)),
+      { cause: error },
+    );
   }
   const out: ScannedMessage[] = [];
   let from = 0;
@@ -515,9 +535,9 @@ interface Manifest {
   /** Its directory. */
   readonly dir: string;
   /** Its name. */
-  readonly name?: string;
-  /** Its `exports`. */
-  readonly exports?: unknown;
+  readonly name: string | undefined;
+  /** Its `exports`, when it is an object of subpaths. */
+  readonly exports: object | undefined;
 }
 
 /** The nearest `package.json` at or above `dir`, or `undefined`. */
@@ -525,14 +545,39 @@ function manifestOf(dir: string): Manifest | undefined {
   for (let at = dir; ; at = dirname(at)) {
     const file = join(at, "package.json");
     if (existsSync(file)) {
-      const read = JSON.parse(readFileSync(file, "utf8")) as Omit<
-        Manifest,
-        "dir"
-      >;
-      return { dir: at, name: read.name, exports: read.exports };
+      return readManifest(JSON.parse(readFileSync(file, "utf8")), at);
     }
     if (dirname(at) === at) return undefined;
   }
+}
+
+/** A parsed `package.json`'s `name` and `exports` (an object of subpaths). */
+function readManifest(read: unknown, dir: string): Manifest {
+  if (typeof read !== "object" || read === null) {
+    return { dir, name: undefined, exports: undefined };
+  }
+  return {
+    dir,
+    name:
+      "name" in read && typeof read.name === "string" ? read.name : undefined,
+    exports:
+      "exports" in read &&
+      typeof read.exports === "object" &&
+      read.exports !== null
+        ? read.exports
+        : undefined,
+  };
+}
+
+/** The file an `exports` target names: a string, or a conditions object's `default`. */
+function readTarget(target: unknown): string | undefined {
+  if (typeof target === "string") return target;
+  return typeof target === "object" &&
+    target !== null &&
+    "default" in target &&
+    typeof target.default === "string"
+    ? target.default
+    : undefined;
 }
 
 /** The source file a package's own `exports` maps `specifier` to, or `undefined`. */
@@ -544,13 +589,15 @@ function selfReference(from: string, specifier: string): string | undefined {
   ) {
     return undefined;
   }
-  const target = (manifest.exports as Record<string, unknown> | undefined)?.[
-    `.${specifier.slice(manifest.name.length)}`
-  ];
   const path =
-    typeof target === "string"
-      ? target
-      : (target as { default?: string } | undefined)?.default;
+    manifest.exports === undefined
+      ? undefined
+      : readTarget(
+          Reflect.get(
+            manifest.exports,
+            `.${specifier.slice(manifest.name.length)}`,
+          ),
+        );
   return path === undefined ? undefined : join(manifest.dir, path);
 }
 
@@ -593,7 +640,10 @@ export function reachable(entries: readonly string[]): string[] {
     try {
       imports = transpilerOf(file).scanImports(readFileSync(file, "utf8"));
     } catch (error) {
-      throw unreadable(file, error);
+      throw new Error(
+        unreadableMessage(file, readPosition(error), readErrorMessage(error)),
+        { cause: error },
+      );
     }
     for (const { path } of imports) {
       const target = resolveImport(file, path);

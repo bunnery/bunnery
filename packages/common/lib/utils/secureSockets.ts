@@ -7,6 +7,7 @@
  *
  * Internal: not exported from the package's entries.
  */
+import { readError } from "@bunnery/contract/lib/readError";
 import type { Server, ServerWebSocket } from "bun";
 import type { WebSocketClientData } from "../BunWebSocket";
 
@@ -79,6 +80,30 @@ export function seldom(): () => boolean {
   };
 }
 
+/**
+ * Whether `failure` is the one reported last: the same `Error`, or the same
+ * thrown value that {@link readError} wrapped.
+ */
+function sameFailure(failure: Error, reported: Error | undefined): boolean {
+  return (
+    reported !== undefined &&
+    (failure === reported ||
+      (failure.cause !== undefined && failure.cause === reported.cause))
+  );
+}
+
+/**
+ * The port a socket's data says it arrived on, if it says one. A channel
+ * publishes through any socket, whose data this package may not have made.
+ */
+// strict-types decision pending: D10, a run-time read of the publishing socket's data on each publish, in place of a cast
+function readPort(data: unknown): number | undefined {
+  if (typeof data !== "object" || data === null || !("port" in data)) {
+    return undefined;
+  }
+  return typeof data.port === "number" ? data.port : undefined;
+}
+
 /** One socket's encryption. */
 interface SecureState {
   /** The connection's keys, once its hello is accepted. */
@@ -96,7 +121,7 @@ interface SecureState {
 }
 
 /** A socket, whatever its data is declared as. */
-type Socket = ServerWebSocket<never>;
+type Socket = ServerWebSocket<WebSocketClientData>;
 
 /** What {@link secureSockets} needs of who serves the connections. */
 export interface SecureSocketsOptions {
@@ -105,7 +130,7 @@ export interface SecureSocketsOptions {
   /** The subprotocol `ws` is expected to have sealed; `undefined` for none. */
   readonly subprotocol: (data: WebSocketClientData) => string | undefined;
   /** Told of the server's own failure to open a hello: once for each failure, and not more often than {@link seldom} says. */
-  readonly failed: (error: unknown) => void;
+  readonly failed: (error: Error) => void;
   /** Told that `ws` has its keys, before any message of it is read. Default: nothing. */
   readonly accepted?: (ws: Socket) => void;
   /** How bytes and a close are written. Default: the socket's own `send` and `close`. */
@@ -150,14 +175,14 @@ export interface SecureSockets {
    * out) or a server. Answers `-1` when any is under backpressure, `0` when
    * none was sent to, else the bytes sent to all of them.
    */
-  publish: (
-    target: ServerWebSocket<unknown> | Server<unknown>,
+  publish: <T>(
+    target: ServerWebSocket<T> | Server<T>,
     topic: string,
     message: string | Uint8Array,
   ) => number;
   /** How many of these sockets {@link publish} would send to. */
-  subscribers: (
-    target: ServerWebSocket<unknown> | Server<unknown>,
+  subscribers: <T>(
+    target: ServerWebSocket<T> | Server<T>,
     topic: string,
   ) => number;
 }
@@ -179,7 +204,7 @@ export function secureSockets({
   /** The sockets whose hello is accepted: those that are published to. */
   const members = new Set<Socket>();
   /** The server's failure that was reported last. */
-  let reported: unknown;
+  let reported: Error | undefined;
   /** Whether another may be. */
   const mayReport = seldom();
 
@@ -230,7 +255,7 @@ export function secureSockets({
     let result: ChannelSession | string;
     try {
       const { decryptor, path } = encryption(ws);
-      const data = ws.data as WebSocketClientData;
+      const data = ws.data;
       const called = path?.(data) ?? data.path;
       const queryAt = called.indexOf("?");
       result = await decryptor["~channel"](frame, {
@@ -244,9 +269,10 @@ export function secureSockets({
       // `path` that throws. Nothing a client sealed is in it. Every hello until
       // the next load fails with the same error, and a `path` may make a new one
       // each time. Anyone may send a hello, so neither may fill the log.
-      if (error !== reported && mayReport()) {
-        reported = error;
-        failed(error);
+      const failure = readError(error);
+      if (!sameFailure(failure, reported) && mayReport()) {
+        reported = failure;
+        failed(failure);
       }
       if (!state.closed) shut(ws, state, UNAVAILABLE, "ENCRYPTION_UNAVAILABLE");
       return;
@@ -284,18 +310,15 @@ export function secureSockets({
   };
 
   /** The sockets on `target`'s server that are subscribed to `topic`, but for `target` itself. */
-  const subscribed = (
-    target: ServerWebSocket<unknown> | Server<unknown>,
+  const subscribed = <T>(
+    target: ServerWebSocket<T> | Server<T>,
     topic: string,
   ): Socket[] => {
     // Topics are a server's own, and the sockets may be on several.
-    const port =
-      "upgrade" in target
-        ? target.port
-        : (target.data as WebSocketClientData | undefined)?.port;
+    const port = "upgrade" in target ? target.port : readPort(target.data);
     return [...members].filter((ws) => {
-      if ((ws as unknown) === target || !ws.isSubscribed(topic)) return false;
-      const arrived = (ws.data as WebSocketClientData).port;
+      if (Object.is(ws, target) || !ws.isSubscribed(topic)) return false;
+      const arrived = ws.data.port;
       return port === undefined || arrived === undefined || arrived === port;
     });
   };

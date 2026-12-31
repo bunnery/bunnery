@@ -51,6 +51,25 @@ interface Token {
   regex?: string;
 }
 
+/** A token that captures: the tokenizer gives each its `name` and `regex`. */
+type CaptureToken = Token & {
+  /** The capture's key. */
+  name: string | number;
+  /** The capture's regular expression source. */
+  regex: string;
+};
+
+/** Whether `token` is a `*` modifier (an unnamed capture of anything), which the tokenizer gives a `name` and `regex`. */
+function isWildcardMark(token: Token | undefined): token is CaptureToken {
+  return (
+    token !== undefined &&
+    token.type === "MODIFIER" &&
+    token.value === "*" &&
+    token.name !== undefined &&
+    token.regex !== undefined
+  );
+}
+
 /** A compiled capture: its key, its source, and whether it may be absent. */
 export interface RoutejsParam {
   /** The key the capture is published under: a name, or a number. */
@@ -209,7 +228,7 @@ function tokenize(str: string, delimiter: "/" | "."): Token[] {
 }
 
 /** Whether `token` is a capture that a `?` may follow. */
-function isCapture(token: Token | undefined): boolean {
+function isCapture(token: Token | undefined): token is CaptureToken {
   return (
     token !== undefined &&
     (token.type === "PARAM" ||
@@ -228,7 +247,6 @@ function isOptionalMark(token: Token | undefined): boolean {
 /** routejs's builder over `tokens` (the same for paths and hosts). */
 function builder(tokens: Token[]): (params?: object) => string {
   return (params = {}) => {
-    const given = params as Record<string | number, unknown>;
     let compiled = "";
     let i = 0;
     while (i < tokens.length) {
@@ -238,17 +256,12 @@ function builder(tokens: Token[]): (params?: object) => string {
         i++;
         continue;
       }
-      if (
-        token.type === "PARAM" ||
-        token.type === "PARAM_REGEX" ||
-        token.type === "REGEX" ||
-        (token.type === "MODIFIER" && token.value === "*")
-      ) {
-        const name = token.name as string | number;
-        if (Object.hasOwn(given, name)) {
+      if (isCapture(token) || isWildcardMark(token)) {
+        const name = token.name;
+        if (Object.hasOwn(params, name)) {
           // `+`, not `String()`: an object converts through `valueOf` first,
           // as routejs's concatenation did.
-          compiled += given[name] as string;
+          compiled += Reflect.get(params, name);
           i++;
           continue;
         }
@@ -303,8 +316,8 @@ export function routejsPathRegex(
 
     if (isCapture(token)) {
       const param: RoutejsParam = {
-        name: token.name as string | number,
-        regex: token.regex as string,
+        name: token.name,
+        regex: token.regex,
         optional: isOptionalMark(tokens[index + 1]),
       };
       if (
@@ -323,13 +336,13 @@ export function routejsPathRegex(
       continue;
     }
 
-    if (token.type === "MODIFIER" && token.value === "*") {
+    if (isWildcardMark(token)) {
       params.push({
-        name: token.name as number,
-        regex: token.regex as string,
+        name: token.name,
+        regex: token.regex,
         optional: false,
       });
-      source += token.regex as string;
+      source += token.regex;
       index++;
       continue;
     }
@@ -393,8 +406,8 @@ export function routejsHostRegex(
 
     if (isCapture(token)) {
       const param: RoutejsParam = {
-        name: token.name as string | number,
-        regex: token.regex as string,
+        name: token.name,
+        regex: token.regex,
         optional: isOptionalMark(tokens[index + 1]),
       };
       if (param.optional) {
@@ -431,13 +444,13 @@ export function routejsHostRegex(
       continue;
     }
 
-    if (token.type === "MODIFIER" && token.value === "*") {
+    if (isWildcardMark(token)) {
       params.push({
-        name: token.name as number,
-        regex: token.regex as string,
+        name: token.name,
+        regex: token.regex,
         optional: false,
       });
-      source += token.regex as string;
+      source += token.regex;
       index++;
       continue;
     }

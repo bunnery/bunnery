@@ -7,15 +7,15 @@
  * typesHash: 2cbb857f685e0106
  *
  * Warnings:
- * - GET /agent/artefacts/:sha256: no response is declared; typed `{ 200: unknown }`
- * - GET /agent/bans: no response is declared; typed `{ 200: unknown }`
- * - GET /agent/bundle: no response is declared; typed `{ 200: unknown }`
- * - GET /agent/nudge: no response is declared; typed `{ 200: unknown }`
- * - GET /asyncapi.json: no response is declared; typed `{ 200: unknown }`
- * - GET /openapi.json: no response is declared; typed `{ 200: unknown }`
- * - POST /agent/ban-reports: no response is declared; typed `{ 200: unknown }`
- * - POST /agent/events: no response is declared; typed `{ 200: unknown }`
- * - POST /agent/heartbeat: no response is declared; typed `{ 200: unknown }`
+ * - GET /agent/artefacts/:sha256: no response is declared; typed `{ 200: JsonValue | undefined }`
+ * - GET /agent/bans: no response is declared; typed `{ 200: JsonValue | undefined }`
+ * - GET /agent/bundle: no response is declared; typed `{ 200: JsonValue | undefined }`
+ * - GET /agent/nudge: no response is declared; typed `{ 200: JsonValue | undefined }`
+ * - GET /asyncapi.json: no response is declared; typed `{ 200: JsonValue | undefined }`
+ * - GET /openapi.json: no response is declared; typed `{ 200: JsonValue | undefined }`
+ * - POST /agent/ban-reports: no response is declared; typed `{ 200: JsonValue | undefined }`
+ * - POST /agent/events: no response is declared; typed `{ 200: JsonValue | undefined }`
+ * - POST /agent/heartbeat: no response is declared; typed `{ 200: JsonValue | undefined }`
  */
 import type { RouteManifest } from "@bunnery/client";
 
@@ -24,6 +24,35 @@ import type { RouteManifest } from "@bunnery/client";
  * persisted query cache (`@bunnery/client/persist`).
  */
 export const typesHash = "2cbb857f685e0106";
+
+/** Any JSON value: what a schema that says nothing of its value describes. */
+type JsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | JsonValue[]
+  | {
+      [key: string]: JsonValue;
+    };
+
+/** A JSON object: what `{ type: "object" }` alone describes. */
+type JsonObject = Record<string, JsonValue>;
+
+/**
+ * A JSON value whose objects' members may be absent: what a member of an
+ * object its schema leaves open holds, so that the named members (and their
+ * optional members) fit beside it.
+ */
+type JsonMember =
+  | string
+  | number
+  | boolean
+  | null
+  | JsonMember[]
+  | {
+      [key: string]: JsonMember | undefined;
+    };
 
 export interface Schema1 {
   id: string;
@@ -162,7 +191,7 @@ export interface SecurityPolicy {
   keys?: {
     /** an IPv6 client is keyed by this prefix; default 64 */
     ipv6Prefix?: number;
-    [key: string]: unknown;
+    [key: string]: JsonMember | undefined;
   };
   /** the internal never-block list (see the @bunnery/security README's Lists section): true (default), false, or narrowed to some of its ranges */
   internal?:
@@ -170,7 +199,7 @@ export interface SecurityPolicy {
     | {
         /** the ranges kept */
         ranges?: string[];
-        [key: string]: unknown;
+        [key: string]: JsonMember | undefined;
       };
   /** allow and deny entries (see the @bunnery/security README's Lists section), keyed by `id` or their subject */
   lists?: {
@@ -210,7 +239,7 @@ export interface SecurityPolicy {
     createdBy?: string;
     /** the refusal's problem code */
     code?: string;
-    [key: string]: unknown;
+    [key: string]: JsonMember | undefined;
   }[];
   /** sibling services allowed to call under their own identity (see the @bunnery/security README's Who the client is section) */
   serviceIdentity?: {
@@ -230,9 +259,9 @@ export interface SecurityPolicy {
       forwardsClientIp?: boolean;
       /** what a verified call skips; default all four */
       exempt?: ("lists" | "bans" | "countedRules" | "globalLimits")[];
-      [key: string]: unknown;
+      [key: string]: JsonMember | undefined;
     }[];
-    [key: string]: unknown;
+    [key: string]: JsonMember | undefined;
   };
   /** the trust-misconfiguration check (see the @bunnery/security README's Who the client is section); false for none */
   trustCheck?:
@@ -252,7 +281,7 @@ export interface SecurityPolicy {
             };
         /** a minute with fewer requests never counts; default 20 */
         minRequests?: number;
-        [key: string]: unknown;
+        [key: string]: JsonMember | undefined;
       }
     | false;
   /** connection and in-flight limits (see the @bunnery/security README's Connection limits and outcomes section); false for none */
@@ -275,7 +304,7 @@ export interface SecurityPolicy {
             };
         /** enforce applies it; dryRun records what it would have done; off skips it */
         mode?: "enforce" | "dryRun" | "off";
-        [key: string]: unknown;
+        [key: string]: JsonMember | undefined;
       }
     | false;
   /** rate limits (see the @bunnery/security README's Rate limits section), keyed by `id` */
@@ -347,7 +376,7 @@ export interface SecurityPolicy {
     profile?: string;
     /** only requests whose API key is on this plan count; every request when absent */
     apiKeyPlan?: string;
-    [key: string]: unknown;
+    [key: string]: JsonMember | undefined;
   }[];
   /** counted rules (see the @bunnery/security README's Counted rules section), keyed by `id` */
   countedRules?: {
@@ -428,7 +457,7 @@ export interface SecurityPolicy {
     onStoreError?: "local" | "open";
     /** only requests of routes with this profile count (`securityProfile()`); every route when absent */
     profile?: string;
-    [key: string]: unknown;
+    [key: string]: JsonMember | undefined;
   }[];
   /** bans (see the @bunnery/security README's Bans section) */
   bans?: {
@@ -440,7 +469,7 @@ export interface SecurityPolicy {
     maxActive?: number;
     /** enforce applies it; dryRun records what it would have done; off skips it */
     mode?: "enforce" | "dryRun" | "off";
-    [key: string]: unknown;
+    [key: string]: JsonMember | undefined;
   };
   /** the offence ladder (see the @bunnery/security README's Bans section, The offence score and the ladder); false for none */
   ladder?:
@@ -473,7 +502,7 @@ export interface SecurityPolicy {
                 days?: number;
                 weeks?: number;
               };
-          [key: string]: unknown;
+          [key: string]: JsonMember | undefined;
         }[];
         /** the first escalating ban's length */
         base?:
@@ -514,7 +543,7 @@ export interface SecurityPolicy {
         weights?: Record<string, number>;
         /** enforce applies it; dryRun records what it would have done; off skips it */
         mode?: "enforce" | "dryRun" | "off";
-        [key: string]: unknown;
+        [key: string]: JsonMember | undefined;
       }
     | false;
   /** request shape (see the @bunnery/security README's Request shape section); false for none */
@@ -552,11 +581,11 @@ export interface SecurityPolicy {
           contentTypes?: string[];
           /** accept %2F in the path; default false */
           allowEncodedSlash?: boolean;
-          [key: string]: unknown;
+          [key: string]: JsonMember | undefined;
         }[];
         /** enforce applies it; dryRun records what it would have done; off skips it */
         mode?: "enforce" | "dryRun" | "off";
-        [key: string]: unknown;
+        [key: string]: JsonMember | undefined;
       }
     | false;
   /** deception (see the @bunnery/security README's Deception section) */
@@ -571,7 +600,7 @@ export interface SecurityPolicy {
           answer?: "pass" | "not-found";
           /** enforce applies it; dryRun records what it would have done; off skips it */
           mode?: "enforce" | "dryRun" | "off";
-          [key: string]: unknown;
+          [key: string]: JsonMember | undefined;
         };
     /** canary credentials, keyed by `id` */
     canaries?: {
@@ -585,9 +614,9 @@ export interface SecurityPolicy {
       userHash?: string;
       /** an API key's key, 32 hex */
       apiKeyHash?: string;
-      [key: string]: unknown;
+      [key: string]: JsonMember | undefined;
     }[];
-    [key: string]: unknown;
+    [key: string]: JsonMember | undefined;
   };
   /** request rules (see the @bunnery/security README's Request rules section) */
   requestRules?: {
@@ -596,7 +625,7 @@ export interface SecurityPolicy {
       /** a stable id, unique in its list: letters, digits, _, . and -, starting with a letter or digit, at most 64 */
       id?: string;
       /** the condition: a matcher, or all / any / not of conditions (see the @bunnery/security README's Request rules section; checked by the validator) */
-      when?: Record<string, unknown>;
+      when?: JsonObject;
       /** what a match does (block, challenge, captcha, tag, log, ban, drop, delay) */
       action?: string;
       /** the offence weight a match adds */
@@ -623,7 +652,7 @@ export interface SecurityPolicy {
       crawlers?: "apply" | "skip";
       /** lower scopes cannot override or disable it; default false */
       locked?: boolean;
-      [key: string]: unknown;
+      [key: string]: JsonMember | undefined;
     }[];
     /** the managed probe set: true, false, or settings */
     managed?:
@@ -635,11 +664,11 @@ export interface SecurityPolicy {
           exclude?: string[];
           /** the offence weight a hit adds */
           weight?: number;
-          [key: string]: unknown;
+          [key: string]: JsonMember | undefined;
         };
     /** the most characters a regex reads */
     maxRegexInput?: number;
-    [key: string]: unknown;
+    [key: string]: JsonMember | undefined;
   };
   /** where counters live (see the @bunnery/security README's Shared state across processes section) */
   state?: {
@@ -651,7 +680,7 @@ export interface SecurityPolicy {
     nodes?: number;
     /** whose counters a store holds */
     scope?: "shared" | "service";
-    [key: string]: unknown;
+    [key: string]: JsonMember | undefined;
   };
   /** WebSocket message limits (see the @bunnery/security README's WebSocket message limits section) */
   messages?: {
@@ -673,7 +702,7 @@ export interface SecurityPolicy {
               };
           /** accept a window under one second */
           subSecond?: boolean;
-          [key: string]: unknown;
+          [key: string]: JsonMember | undefined;
         }
       | false;
     /** messages allowed in a burst */
@@ -760,11 +789,11 @@ export interface SecurityPolicy {
       profile?: string;
       /** only requests whose API key is on this plan count; every request when absent */
       apiKeyPlan?: string;
-      [key: string]: unknown;
+      [key: string]: JsonMember | undefined;
     }[];
     /** enforce applies it; dryRun records what it would have done; off skips it */
     mode?: "enforce" | "dryRun" | "off";
-    [key: string]: unknown;
+    [key: string]: JsonMember | undefined;
   };
   /** CAPTCHA rules (see the @bunnery/security README's CAPTCHA rules section) */
   captcha?: {
@@ -773,7 +802,7 @@ export interface SecurityPolicy {
       /** a stable id, unique in its list: letters, digits, _, . and -, starting with a letter or digit, at most 64 */
       id?: string;
       /** the requests it covers: a request-rule condition (checked by the validator) */
-      when?: Record<string, unknown>;
+      when?: JsonObject;
       /** the route profile it covers */
       profile?: string;
       /** the provider's name in captchaProviders(), or alternatives in order */
@@ -789,7 +818,7 @@ export interface SecurityPolicy {
         | {
             /** the fallback provider's name */
             fallback?: string;
-            [key: string]: unknown;
+            [key: string]: JsonMember | undefined;
           };
       /** a second provider for a middling score */
       escalate?: {
@@ -797,7 +826,7 @@ export interface SecurityPolicy {
         below?: number;
         /** the provider asked for instead */
         to?: string;
-        [key: string]: unknown;
+        [key: string]: JsonMember | undefined;
       };
       /** when a token is asked for; default always (see the @bunnery/security README's CAPTCHA rules section) */
       require?:
@@ -831,7 +860,7 @@ export interface SecurityPolicy {
                   days?: number;
                   weeks?: number;
                 };
-            [key: string]: unknown;
+            [key: string]: JsonMember | undefined;
           };
       /** with require "onRisk": the request risk that asks for a token, above 0 */
       riskAt?: number;
@@ -850,7 +879,7 @@ export interface SecurityPolicy {
       mode?: "enforce" | "dryRun" | "off";
       /** lower scopes cannot override or disable it; default false */
       locked?: boolean;
-      [key: string]: unknown;
+      [key: string]: JsonMember | undefined;
     }[];
     /** where the token is read */
     token?: {
@@ -860,9 +889,9 @@ export interface SecurityPolicy {
       field?: boolean;
       /** a JSON body's field, or false for none */
       jsonField?: string | false;
-      [key: string]: unknown;
+      [key: string]: JsonMember | undefined;
     };
-    [key: string]: unknown;
+    [key: string]: JsonMember | undefined;
   };
   /** bot signals (see the @bunnery/security README's Challenges section) */
   botSignals?: {
@@ -995,7 +1024,7 @@ export interface SecurityPolicy {
         };
   };
   /** presets switched: true (as it ships), "enforce", or false (off) */
-  presets?: Record<string, unknown>;
+  presets?: JsonObject;
   /** the sensitive endpoints' profiles (see the @bunnery/security README's Sensitive endpoints section) */
   profiles?: {
     /** the login profile's account defences */
@@ -1042,7 +1071,7 @@ export interface SecurityPolicy {
                   days?: number;
                   weeks?: number;
                 };
-            [key: string]: unknown;
+            [key: string]: JsonMember | undefined;
           };
           /** distinct usernames failing from one address */
           distinctUsernames?:
@@ -1073,7 +1102,7 @@ export interface SecurityPolicy {
                       days?: number;
                       weeks?: number;
                     };
-                [key: string]: unknown;
+                [key: string]: JsonMember | undefined;
               }
             | false;
           /** distinct addresses failing for one username */
@@ -1092,7 +1121,7 @@ export interface SecurityPolicy {
                     };
                 /** default 10 */
                 stepUpAt?: number;
-                [key: string]: unknown;
+                [key: string]: JsonMember | undefined;
               }
             | false;
           /** failures before a success is risky; false for none */
@@ -1113,7 +1142,7 @@ export interface SecurityPolicy {
                       days?: number;
                       weeks?: number;
                     };
-                [key: string]: unknown;
+                [key: string]: JsonMember | undefined;
               }
             | false;
           /** infer the outcome from the status */
@@ -1180,14 +1209,14 @@ export interface SecurityPolicy {
                   };
               /** keyed by */
               by?: "asn" | "hosting";
-              [key: string]: unknown;
+              [key: string]: JsonMember | undefined;
             };
-            [key: string]: unknown;
+            [key: string]: JsonMember | undefined;
           };
-          [key: string]: unknown;
+          [key: string]: JsonMember | undefined;
         }
       | false;
-    [key: string]: unknown;
+    [key: string]: JsonMember | undefined;
   };
   /** identifier checks (see the @bunnery/security README's Sensitive endpoints section) */
   identifiers?: {
@@ -1203,7 +1232,7 @@ export interface SecurityPolicy {
       reason?: string;
       /** enforce applies it; dryRun records what it would have done; off skips it */
       mode?: "enforce" | "dryRun" | "off";
-      [key: string]: unknown;
+      [key: string]: JsonMember | undefined;
     }[];
     /** refuse reserved names */
     reserved?: boolean;
@@ -1211,9 +1240,9 @@ export interface SecurityPolicy {
     ownDomains?: string[];
     /** the refusal's problem code */
     code?: string;
-    [key: string]: unknown;
+    [key: string]: JsonMember | undefined;
   };
-  [key: string]: unknown;
+  [key: string]: JsonMember | undefined;
 }
 
 export interface Routes {
@@ -1226,7 +1255,7 @@ export interface Routes {
     headers: Record<never, never>;
     body: undefined;
     responses: {
-      200: unknown;
+      200: JsonValue | undefined;
     };
   };
   "POST /agent/ban-reports": {
@@ -1236,7 +1265,7 @@ export interface Routes {
     headers: Record<never, never>;
     body: undefined;
     responses: {
-      200: unknown;
+      200: JsonValue | undefined;
     };
   };
   "GET /agent/bans": {
@@ -1246,7 +1275,7 @@ export interface Routes {
     headers: Record<never, never>;
     body: undefined;
     responses: {
-      200: unknown;
+      200: JsonValue | undefined;
     };
   };
   "GET /agent/bundle": {
@@ -1256,7 +1285,7 @@ export interface Routes {
     headers: Record<never, never>;
     body: undefined;
     responses: {
-      200: unknown;
+      200: JsonValue | undefined;
     };
   };
   "POST /agent/events": {
@@ -1266,7 +1295,7 @@ export interface Routes {
     headers: Record<never, never>;
     body: undefined;
     responses: {
-      200: unknown;
+      200: JsonValue | undefined;
     };
   };
   "POST /agent/heartbeat": {
@@ -1276,7 +1305,7 @@ export interface Routes {
     headers: Record<never, never>;
     body: undefined;
     responses: {
-      200: unknown;
+      200: JsonValue | undefined;
     };
   };
   "GET /agent/nudge": {
@@ -1286,7 +1315,7 @@ export interface Routes {
     headers: Record<never, never>;
     body: undefined;
     responses: {
-      200: unknown;
+      200: JsonValue | undefined;
     };
   };
   /** Agents, a page at a time, with their health (late after 3 missed heartbeats, offline after 10) */
@@ -1416,11 +1445,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -1458,11 +1487,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -1500,11 +1529,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -1542,11 +1571,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -1682,11 +1711,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -1724,11 +1753,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -1766,11 +1795,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -1808,11 +1837,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -1850,11 +1879,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -1892,11 +1921,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -2024,11 +2053,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -2066,11 +2095,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -2108,11 +2137,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -2150,11 +2179,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -2192,11 +2221,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -2327,11 +2356,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -2369,11 +2398,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -2411,11 +2440,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -2453,11 +2482,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -2495,11 +2524,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -2537,11 +2566,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -2676,11 +2705,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -2718,11 +2747,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -2760,11 +2789,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -2802,11 +2831,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -2844,11 +2873,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -2886,11 +2915,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -2963,11 +2992,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -3005,11 +3034,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -3047,11 +3076,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -3089,11 +3118,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -3171,11 +3200,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -3213,11 +3242,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -3255,11 +3284,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -3297,11 +3326,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -3339,11 +3368,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -3408,11 +3437,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -3450,11 +3479,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -3492,11 +3521,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -3534,11 +3563,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -3576,11 +3605,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -3656,11 +3685,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -3698,11 +3727,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -3740,11 +3769,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -3782,11 +3811,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -3824,11 +3853,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -3866,11 +3895,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -3925,11 +3954,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -3967,11 +3996,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -4009,11 +4038,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -4051,11 +4080,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -4093,11 +4122,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -4135,11 +4164,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -4211,11 +4240,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -4253,11 +4282,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -4295,11 +4324,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -4337,11 +4366,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -4379,11 +4408,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -4421,11 +4450,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -4477,11 +4506,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -4519,11 +4548,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -4561,11 +4590,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -4603,11 +4632,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -4645,11 +4674,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -4718,11 +4747,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -4760,11 +4789,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -4802,11 +4831,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -4844,11 +4873,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -4899,11 +4928,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -4941,11 +4970,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -4983,11 +5012,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -5025,11 +5054,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -5067,11 +5096,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -5140,11 +5169,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -5182,11 +5211,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -5224,11 +5253,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -5266,11 +5295,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -5330,11 +5359,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -5372,11 +5401,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -5414,11 +5443,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -5456,11 +5485,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -5523,11 +5552,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -5565,11 +5594,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -5607,11 +5636,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -5649,11 +5678,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -5691,11 +5720,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -5725,7 +5754,7 @@ export interface Routes {
           scope: string;
           severity: "info" | "warning" | "critical";
           /** what the rule watches: threshold, rate, baseline, sustained, banStorm, agentSilent or agentWarning (see the @bunnery/security README's Alerts section) */
-          condition: Record<string, unknown>;
+          condition: JsonObject;
           channels: Schema12[];
           enabled: boolean;
           revision: number;
@@ -5766,11 +5795,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -5808,11 +5837,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -5850,11 +5879,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -5892,11 +5921,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -5921,7 +5950,7 @@ export interface Routes {
         scope: string;
         severity: "info" | "warning" | "critical";
         /** what the rule watches: threshold, rate, baseline, sustained, banStorm, agentSilent or agentWarning (see the @bunnery/security README's Alerts section) */
-        condition: Record<string, unknown>;
+        condition: JsonObject;
         channels: Schema12[];
         enabled: boolean;
         revision: number;
@@ -5959,11 +5988,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -6001,11 +6030,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -6043,11 +6072,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -6085,11 +6114,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -6127,11 +6156,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -6153,7 +6182,7 @@ export interface Routes {
       scope: string;
       severity: "info" | "warning" | "critical";
       /** what the rule watches: threshold, rate, baseline, sustained, banStorm, agentSilent or agentWarning (see the @bunnery/security README's Alerts section) */
-      condition: Record<string, unknown>;
+      condition: JsonObject;
       channels: string[];
       enabled?: boolean;
       revision: number | null;
@@ -6166,7 +6195,7 @@ export interface Routes {
         scope: string;
         severity: "info" | "warning" | "critical";
         /** what the rule watches: threshold, rate, baseline, sustained, banStorm, agentSilent or agentWarning (see the @bunnery/security README's Alerts section) */
-        condition: Record<string, unknown>;
+        condition: JsonObject;
         channels: Schema12[];
         enabled: boolean;
         revision: number;
@@ -6178,7 +6207,7 @@ export interface Routes {
         scope: string;
         severity: "info" | "warning" | "critical";
         /** what the rule watches: threshold, rate, baseline, sustained, banStorm, agentSilent or agentWarning (see the @bunnery/security README's Alerts section) */
-        condition: Record<string, unknown>;
+        condition: JsonObject;
         channels: Schema12[];
         enabled: boolean;
         revision: number;
@@ -6216,11 +6245,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -6258,11 +6287,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -6300,11 +6329,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -6342,11 +6371,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -6384,11 +6413,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -6426,11 +6455,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -6485,11 +6514,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -6527,11 +6556,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -6569,11 +6598,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -6611,11 +6640,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -6653,11 +6682,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -6695,11 +6724,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -6766,11 +6795,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -6808,11 +6837,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -6850,11 +6879,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -6892,11 +6921,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -6976,11 +7005,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -7018,11 +7047,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -7060,11 +7089,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -7102,11 +7131,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -7144,11 +7173,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -7212,7 +7241,7 @@ export interface Routes {
           /** on a sampled allow: the share of allows kept */
           sampleRate?: number;
           /** the redacted request (events:read) */
-          sample?: unknown;
+          sample?: JsonValue;
         }[];
         next?: string;
         totalEstimate?: number;
@@ -7250,11 +7279,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -7292,11 +7321,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -7334,11 +7363,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -7376,11 +7405,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -7418,11 +7447,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -7464,7 +7493,7 @@ export interface Routes {
         /** on a sampled allow: the share of allows kept */
         sampleRate?: number;
         /** the redacted request (events:read) */
-        sample?: unknown;
+        sample?: JsonValue;
       };
       400: {
         type: string;
@@ -7499,11 +7528,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -7541,11 +7570,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -7583,11 +7612,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -7625,11 +7654,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -7667,11 +7696,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -7736,11 +7765,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -7778,11 +7807,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -7820,11 +7849,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -7862,11 +7891,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -7904,11 +7933,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -7996,11 +8025,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -8038,11 +8067,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -8080,11 +8109,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -8122,11 +8151,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -8164,11 +8193,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -8252,11 +8281,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -8294,11 +8323,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -8336,11 +8365,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -8378,11 +8407,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -8420,11 +8449,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -8476,7 +8505,7 @@ export interface Routes {
           reason: string | null;
           dangerous: string[];
           /** what the change does */
-          summary: Record<string, unknown>;
+          summary: JsonObject;
           revision: number;
         }[];
         next?: string;
@@ -8515,11 +8544,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -8557,11 +8586,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -8599,11 +8628,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -8641,11 +8670,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -8689,7 +8718,7 @@ export interface Routes {
         reason: string | null;
         dangerous: string[];
         /** what the change does */
-        summary: Record<string, unknown>;
+        summary: JsonObject;
         revision: number;
       };
       400: {
@@ -8725,11 +8754,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -8767,11 +8796,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -8809,11 +8838,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -8851,11 +8880,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -8893,11 +8922,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -8950,11 +8979,11 @@ export interface Routes {
           reason: string | null;
           dangerous: string[];
           /** what the change does */
-          summary: Record<string, unknown>;
+          summary: JsonObject;
           revision: number;
         };
         /** what carrying it out answered */
-        result?: unknown;
+        result?: JsonValue;
       };
       400: {
         type: string;
@@ -8989,11 +9018,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -9031,11 +9060,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -9073,11 +9102,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -9115,11 +9144,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -9157,11 +9186,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -9199,11 +9228,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -9227,9 +9256,9 @@ export interface Routes {
         changes: {
           path: string;
           /** the value before */
-          before?: unknown;
+          before?: JsonValue;
           /** the value after */
-          after?: unknown;
+          after?: JsonValue;
         }[];
       };
       400: {
@@ -9265,11 +9294,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -9307,11 +9336,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -9349,11 +9378,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -9391,11 +9420,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -9433,11 +9462,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -9536,11 +9565,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -9578,11 +9607,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -9620,11 +9649,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -9662,11 +9691,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -9704,11 +9733,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -9746,11 +9775,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -9803,11 +9832,11 @@ export interface Routes {
           reason: string | null;
           dangerous: string[];
           /** what the change does */
-          summary: Record<string, unknown>;
+          summary: JsonObject;
           revision: number;
         };
         /** what carrying it out answered */
-        result?: unknown;
+        result?: JsonValue;
       };
       400: {
         type: string;
@@ -9842,11 +9871,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -9884,11 +9913,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -9926,11 +9955,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -9968,11 +9997,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -10010,11 +10039,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -10052,11 +10081,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -10070,7 +10099,7 @@ export interface Routes {
     headers: Record<never, never>;
     body: undefined;
     responses: {
-      200: unknown;
+      200: JsonValue | undefined;
     };
   };
   /** The audit log, a page at a time, filtered; each intent with its status */
@@ -10112,7 +10141,7 @@ export interface Routes {
           phase: "intent" | "done" | "event";
           status?: "done" | "completed-unconfirmed" | "not-applied";
           /** the hashed entry: who, from where, what, before and after */
-          entry: Record<string, unknown>;
+          entry: JsonObject;
         }[];
         next?: string;
         totalEstimate?: number;
@@ -10150,11 +10179,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -10192,11 +10221,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -10234,11 +10263,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -10276,11 +10305,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -10309,7 +10338,7 @@ export interface Routes {
         phase: "intent" | "done" | "event";
         status?: "done" | "completed-unconfirmed" | "not-applied";
         /** the hashed entry: who, from where, what, before and after */
-        entry: Record<string, unknown>;
+        entry: JsonObject;
       };
       400: {
         type: string;
@@ -10344,11 +10373,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -10386,11 +10415,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -10428,11 +10457,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -10470,11 +10499,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -10512,11 +10541,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -10580,11 +10609,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -10622,11 +10651,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -10664,11 +10693,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -10706,11 +10735,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -10730,7 +10759,7 @@ export interface Routes {
     headers: Record<never, never>;
     body: undefined;
     responses: {
-      200: AsyncIterable<unknown>;
+      200: AsyncIterable<JsonValue>;
       400: {
         type: string;
         title: string;
@@ -10764,11 +10793,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -10806,11 +10835,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -10848,11 +10877,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -10890,11 +10919,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -10972,11 +11001,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -11014,11 +11043,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -11056,11 +11085,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -11098,11 +11127,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -11203,11 +11232,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -11245,11 +11274,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -11287,11 +11316,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -11329,11 +11358,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -11426,11 +11455,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -11468,11 +11497,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -11510,11 +11539,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -11552,11 +11581,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -11594,11 +11623,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -11629,7 +11658,7 @@ export interface Routes {
           phase: "intent" | "done" | "event";
           status?: "done" | "completed-unconfirmed" | "not-applied";
           /** the hashed entry: who, from where, what, before and after */
-          entry: Record<string, unknown>;
+          entry: JsonObject;
         }[];
         historyTruncated: boolean;
         events?: {
@@ -11656,7 +11685,7 @@ export interface Routes {
           /** on a sampled allow: the share of allows kept */
           sampleRate?: number;
           /** the redacted request (events:read) */
-          sample?: unknown;
+          sample?: JsonValue;
         }[];
         hitsSince?: number;
         hitsSinceCapped?: boolean;
@@ -11697,11 +11726,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -11739,11 +11768,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -11781,11 +11810,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -11823,11 +11852,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -11865,11 +11894,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -11953,11 +11982,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -11995,11 +12024,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -12037,11 +12066,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -12079,11 +12108,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -12121,11 +12150,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -12163,11 +12192,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -12249,11 +12278,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -12291,11 +12320,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -12333,11 +12362,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -12375,11 +12404,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -12417,11 +12446,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -12459,11 +12488,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -12545,11 +12574,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -12587,11 +12616,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -12629,11 +12658,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -12671,11 +12700,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -12713,11 +12742,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -12755,11 +12784,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -12818,7 +12847,7 @@ export interface Routes {
         reason: string | null;
         dangerous: string[];
         /** what the change does */
-        summary: Record<string, unknown>;
+        summary: JsonObject;
         revision: number;
       };
       400: {
@@ -12854,11 +12883,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -12896,11 +12925,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -12938,11 +12967,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -12980,11 +13009,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -13022,11 +13051,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -13085,11 +13114,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -13127,11 +13156,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -13169,11 +13198,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -13211,11 +13240,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -13253,11 +13282,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -13312,11 +13341,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -13354,11 +13383,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -13396,11 +13425,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -13438,11 +13467,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -13480,11 +13509,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -13549,11 +13578,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -13591,11 +13620,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -13633,11 +13662,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -13675,11 +13704,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -13741,11 +13770,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -13783,11 +13812,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -13825,11 +13854,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -13867,11 +13896,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -13909,11 +13938,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -13951,11 +13980,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -13993,11 +14022,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -14056,11 +14085,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -14098,11 +14127,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -14140,11 +14169,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -14182,11 +14211,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -14224,11 +14253,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -14293,11 +14322,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -14335,11 +14364,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -14377,11 +14406,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -14419,11 +14448,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -14461,11 +14490,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -14503,11 +14532,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -14545,11 +14574,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -14604,11 +14633,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -14646,11 +14675,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -14688,11 +14717,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -14730,11 +14759,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -14772,11 +14801,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -14814,11 +14843,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -14881,11 +14910,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -14923,11 +14952,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -14965,11 +14994,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -15007,11 +15036,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -15049,11 +15078,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -15091,11 +15120,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -15148,11 +15177,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -15190,11 +15219,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -15232,11 +15261,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -15274,11 +15303,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -15316,11 +15345,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -15339,7 +15368,7 @@ export interface Routes {
           | "ban.changed";
         scope: string;
         /** what happened */
-        data: Record<string, unknown>;
+        data: JsonObject;
         at: number;
         topic?: string;
         epoch: string;
@@ -15356,7 +15385,7 @@ export interface Routes {
           | "ban.changed";
         scope: string;
         /** what happened */
-        data: Record<string, unknown>;
+        data: JsonObject;
         at: number;
         topic?: string;
         epoch: string;
@@ -15409,7 +15438,7 @@ export interface Routes {
           | "ban.changed";
         scope: string;
         /** what happened */
-        data: Record<string, unknown>;
+        data: JsonObject;
         at: number;
         topic?: string;
         epoch: string;
@@ -15426,7 +15455,7 @@ export interface Routes {
           | "ban.changed";
         scope: string;
         /** what happened */
-        data: Record<string, unknown>;
+        data: JsonObject;
         at: number;
         topic?: string;
         epoch: string;
@@ -15443,7 +15472,7 @@ export interface Routes {
           | "ban.changed";
         scope: string;
         /** what happened */
-        data: Record<string, unknown>;
+        data: JsonObject;
         at: number;
         topic?: string;
         epoch: string;
@@ -15477,7 +15506,7 @@ export interface Routes {
           /** on a sampled allow: the share of allows kept */
           sampleRate?: number;
           /** the redacted request (events:read) */
-          sample?: unknown;
+          sample?: JsonValue;
         };
       };
       gap: {
@@ -15507,7 +15536,7 @@ export interface Routes {
           | "ban.changed";
         scope: string;
         /** what happened */
-        data: Record<string, unknown>;
+        data: JsonObject;
         at: number;
         topic?: string;
         epoch: string;
@@ -15584,11 +15613,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -15626,11 +15655,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -15668,11 +15697,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -15710,11 +15739,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -15800,11 +15829,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -15842,11 +15871,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -15884,11 +15913,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -15926,11 +15955,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -15968,11 +15997,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -15986,7 +16015,7 @@ export interface Routes {
     headers: Record<never, never>;
     body: undefined;
     responses: {
-      200: unknown;
+      200: JsonValue | undefined;
     };
   };
   /** Operators' display names by id, for showing who did something (the caller's always; others' when the host gives operatorNames) */
@@ -16040,11 +16069,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -16082,11 +16111,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -16124,11 +16153,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -16166,11 +16195,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -16208,11 +16237,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -16275,11 +16304,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -16317,11 +16346,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -16359,11 +16388,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -16401,11 +16430,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -16463,11 +16492,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -16505,11 +16534,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -16547,11 +16576,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -16589,11 +16618,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -16716,11 +16745,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -16758,11 +16787,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -16800,11 +16829,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -16842,11 +16871,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -16965,11 +16994,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -17007,11 +17036,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -17049,11 +17078,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -17091,11 +17120,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -17133,11 +17162,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -17385,11 +17414,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -17427,11 +17456,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -17469,11 +17498,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -17511,11 +17540,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -17553,11 +17582,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -17595,11 +17624,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -17637,11 +17666,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -17696,11 +17725,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -17738,11 +17767,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -17780,11 +17809,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -17822,11 +17851,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -17864,11 +17893,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -17906,11 +17935,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -18038,11 +18067,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -18080,11 +18109,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -18122,11 +18151,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -18164,11 +18193,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -18206,11 +18235,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -18248,11 +18277,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -18290,11 +18319,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -18428,11 +18457,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -18470,11 +18499,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -18512,11 +18541,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -18554,11 +18583,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -18596,11 +18625,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -18638,11 +18667,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -18680,11 +18709,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -18815,11 +18844,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -18857,11 +18886,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -18899,11 +18928,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -18941,11 +18970,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -18983,11 +19012,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -19025,11 +19054,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -19067,11 +19096,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -19195,11 +19224,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -19237,11 +19266,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -19279,11 +19308,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -19321,11 +19350,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -19363,11 +19392,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -19405,11 +19434,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -19447,11 +19476,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -19523,11 +19552,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -19565,11 +19594,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -19607,11 +19636,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -19649,11 +19678,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -19743,7 +19772,7 @@ export interface Routes {
         reason: string | null;
         dangerous: string[];
         /** what the change does */
-        summary: Record<string, unknown>;
+        summary: JsonObject;
         revision: number;
       };
       400: {
@@ -19779,11 +19808,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -19821,11 +19850,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -19863,11 +19892,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -19905,11 +19934,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -19947,11 +19976,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -19989,11 +20018,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -20054,11 +20083,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -20096,11 +20125,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -20138,11 +20167,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -20180,11 +20209,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -20243,11 +20272,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -20285,11 +20314,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -20327,11 +20356,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -20369,11 +20398,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -20446,11 +20475,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -20488,11 +20517,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -20530,11 +20559,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -20572,11 +20601,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -20614,11 +20643,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -20647,9 +20676,9 @@ export interface Routes {
         changes: {
           path: string;
           /** the value before */
-          before?: unknown;
+          before?: JsonValue;
           /** the value after */
-          after?: unknown;
+          after?: JsonValue;
         }[];
       };
       400: {
@@ -20685,11 +20714,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -20727,11 +20756,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -20769,11 +20798,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -20811,11 +20840,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -20853,11 +20882,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -20925,11 +20954,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -20967,11 +20996,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -21009,11 +21038,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -21051,11 +21080,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -21093,11 +21122,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -21135,11 +21164,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -21177,11 +21206,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -21236,11 +21265,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -21278,11 +21307,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -21320,11 +21349,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -21362,11 +21391,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -21404,11 +21433,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -21446,11 +21475,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -21475,9 +21504,9 @@ export interface Routes {
           changes: {
             path: string;
             /** the value as published */
-            before?: unknown;
+            before?: JsonValue;
             /** the value with the draft */
-            after?: unknown;
+            after?: JsonValue;
           }[];
           /** the differences past those listed */
           more: number;
@@ -21524,11 +21553,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -21566,11 +21595,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -21608,11 +21637,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -21650,11 +21679,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -21692,11 +21721,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -21734,11 +21763,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -21837,11 +21866,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -21879,11 +21908,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -21921,11 +21950,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -21963,11 +21992,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -22005,11 +22034,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -22047,11 +22076,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -22120,7 +22149,7 @@ export interface Routes {
           reason: string | null;
           dangerous: string[];
           /** what the change does */
-          summary: Record<string, unknown>;
+          summary: JsonObject;
           revision: number;
         };
       };
@@ -22150,7 +22179,7 @@ export interface Routes {
         reason: string | null;
         dangerous: string[];
         /** what the change does */
-        summary: Record<string, unknown>;
+        summary: JsonObject;
         revision: number;
       };
       400: {
@@ -22186,11 +22215,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -22228,11 +22257,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -22270,11 +22299,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -22312,11 +22341,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -22354,11 +22383,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -22396,11 +22425,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -22438,11 +22467,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -22480,11 +22509,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -22554,7 +22583,7 @@ export interface Routes {
           reason: string | null;
           dangerous: string[];
           /** what the change does */
-          summary: Record<string, unknown>;
+          summary: JsonObject;
           revision: number;
         };
       };
@@ -22584,7 +22613,7 @@ export interface Routes {
         reason: string | null;
         dangerous: string[];
         /** what the change does */
-        summary: Record<string, unknown>;
+        summary: JsonObject;
         revision: number;
       };
       400: {
@@ -22620,11 +22649,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -22662,11 +22691,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -22704,11 +22733,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -22746,11 +22775,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -22788,11 +22817,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -22830,11 +22859,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -22872,11 +22901,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -22914,11 +22943,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -22989,11 +23018,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -23031,11 +23060,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -23073,11 +23102,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -23115,11 +23144,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -23157,11 +23186,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -23224,11 +23253,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -23266,11 +23295,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -23308,11 +23337,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -23350,11 +23379,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -23392,11 +23421,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -23463,11 +23492,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -23505,11 +23534,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -23547,11 +23576,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -23589,11 +23618,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -23649,7 +23678,7 @@ export interface Routes {
         reason: string | null;
         dangerous: string[];
         /** what the change does */
-        summary: Record<string, unknown>;
+        summary: JsonObject;
         revision: number;
       };
       400: {
@@ -23685,11 +23714,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -23727,11 +23756,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -23769,11 +23798,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -23811,11 +23840,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -23853,11 +23882,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -23904,7 +23933,7 @@ export interface Routes {
         reason: string | null;
         dangerous: string[];
         /** what the change does */
-        summary: Record<string, unknown>;
+        summary: JsonObject;
         revision: number;
       };
       204: undefined;
@@ -23941,11 +23970,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -23983,11 +24012,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -24025,11 +24054,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -24067,11 +24096,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -24109,11 +24138,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -24151,11 +24180,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -24180,7 +24209,7 @@ export interface Routes {
       /** the socket peer's address */
       peer: string;
       /** true, a hop count (0 to 32), or the trusted ranges (at most 100); default off */
-      trustProxy?: unknown;
+      trustProxy?: JsonValue;
       clientIpHeader?: string;
       identity?: {
         user?: Schema110;
@@ -24293,11 +24322,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -24335,11 +24364,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -24377,11 +24406,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -24419,11 +24448,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -24461,11 +24490,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -24503,11 +24532,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -24545,11 +24574,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -24573,7 +24602,7 @@ export interface Routes {
         items: {
           id: Schema12;
           /** sha256:<hex of the token>, or a list of them during a rotation */
-          verifier?: unknown;
+          verifier?: JsonValue;
           certificate?: string[];
           forwardsClientIp: boolean;
           exempt: string[];
@@ -24617,11 +24646,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -24659,11 +24688,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -24701,11 +24730,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -24743,11 +24772,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -24763,7 +24792,7 @@ export interface Routes {
     body: {
       id?: Schema12;
       /** sha256:<hex of the token>, or a list of them during a rotation */
-      verifier?: unknown;
+      verifier?: JsonValue;
       certificate?: string[];
       forwardsClientIp?: boolean;
       exempt?: string[];
@@ -24774,7 +24803,7 @@ export interface Routes {
       201: {
         id: Schema12;
         /** sha256:<hex of the token>, or a list of them during a rotation */
-        verifier?: unknown;
+        verifier?: JsonValue;
         certificate?: string[];
         forwardsClientIp: boolean;
         exempt: string[];
@@ -24808,7 +24837,7 @@ export interface Routes {
         reason: string | null;
         dangerous: string[];
         /** what the change does */
-        summary: Record<string, unknown>;
+        summary: JsonObject;
         revision: number;
       };
       400: {
@@ -24844,11 +24873,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -24886,11 +24915,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -24928,11 +24957,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -24970,11 +24999,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -25012,11 +25041,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -25054,11 +25083,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -25079,7 +25108,7 @@ export interface Routes {
       200: {
         id: Schema12;
         /** sha256:<hex of the token>, or a list of them during a rotation */
-        verifier?: unknown;
+        verifier?: JsonValue;
         certificate?: string[];
         forwardsClientIp: boolean;
         exempt: string[];
@@ -25120,11 +25149,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -25162,11 +25191,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -25204,11 +25233,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -25246,11 +25275,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -25288,11 +25317,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -25311,7 +25340,7 @@ export interface Routes {
     body: {
       id?: Schema12;
       /** sha256:<hex of the token>, or a list of them during a rotation */
-      verifier?: unknown;
+      verifier?: JsonValue;
       certificate?: string[];
       forwardsClientIp?: boolean;
       exempt?: string[];
@@ -25322,7 +25351,7 @@ export interface Routes {
       200: {
         id: Schema12;
         /** sha256:<hex of the token>, or a list of them during a rotation */
-        verifier?: unknown;
+        verifier?: JsonValue;
         certificate?: string[];
         forwardsClientIp: boolean;
         exempt: string[];
@@ -25356,7 +25385,7 @@ export interface Routes {
         reason: string | null;
         dangerous: string[];
         /** what the change does */
-        summary: Record<string, unknown>;
+        summary: JsonObject;
         revision: number;
       };
       400: {
@@ -25392,11 +25421,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -25434,11 +25463,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -25476,11 +25505,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -25518,11 +25547,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -25560,11 +25589,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -25602,11 +25631,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -25644,11 +25673,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -25695,7 +25724,7 @@ export interface Routes {
         reason: string | null;
         dangerous: string[];
         /** what the change does */
-        summary: Record<string, unknown>;
+        summary: JsonObject;
         revision: number;
       };
       204: undefined;
@@ -25732,11 +25761,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -25774,11 +25803,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -25816,11 +25845,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -25858,11 +25887,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -25900,11 +25929,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -25942,11 +25971,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -26015,11 +26044,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -26057,11 +26086,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -26099,11 +26128,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -26141,11 +26170,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -26215,11 +26244,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -26257,11 +26286,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -26299,11 +26328,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -26341,11 +26370,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -26383,11 +26412,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -26425,11 +26454,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -26467,11 +26496,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -26534,11 +26563,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -26576,11 +26605,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -26618,11 +26647,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -26660,11 +26689,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -26702,11 +26731,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -26779,11 +26808,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -26821,11 +26850,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -26863,11 +26892,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -26905,11 +26934,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -26947,11 +26976,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -26989,11 +27018,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -27031,11 +27060,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -27090,11 +27119,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -27132,11 +27161,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -27174,11 +27203,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -27216,11 +27245,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -27258,11 +27287,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -27300,11 +27329,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -27322,7 +27351,7 @@ export interface Routes {
     headers: Record<never, never>;
     body: undefined;
     responses: {
-      200: Record<string, unknown>;
+      200: JsonObject;
       304: undefined;
       400: {
         type: string;
@@ -27357,11 +27386,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -27399,11 +27428,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -27441,11 +27470,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -27483,11 +27512,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -27525,11 +27554,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -27592,11 +27621,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -27634,11 +27663,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -27676,11 +27705,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -27718,11 +27747,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -27760,11 +27789,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -27802,11 +27831,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -27868,11 +27897,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -27910,11 +27939,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -27952,11 +27981,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -27994,11 +28023,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -28061,11 +28090,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -28103,11 +28132,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -28145,11 +28174,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -28187,11 +28216,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -28259,7 +28288,7 @@ export interface Routes {
         reason: string | null;
         dangerous: string[];
         /** what the change does */
-        summary: Record<string, unknown>;
+        summary: JsonObject;
         revision: number;
       };
       400: {
@@ -28295,11 +28324,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -28337,11 +28366,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -28379,11 +28408,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -28421,11 +28450,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -28463,11 +28492,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -28505,11 +28534,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -28575,11 +28604,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -28617,11 +28646,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -28659,11 +28688,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -28701,11 +28730,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -28754,11 +28783,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -28796,11 +28825,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -28838,11 +28867,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -28880,11 +28909,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -28922,11 +28951,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -28993,11 +29022,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -29035,11 +29064,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -29077,11 +29106,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -29119,11 +29148,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];
@@ -29161,11 +29190,11 @@ export interface Routes {
         detail?: string;
         issues?: {
           message: string;
-          path: unknown[];
+          path: JsonValue[];
         }[];
         stepUpUrl?: string;
         /** the current state of what the request raced */
-        current?: unknown;
+        current?: JsonValue;
         dangerous?: string[];
         attemptsLeft?: number;
         clients?: string[];

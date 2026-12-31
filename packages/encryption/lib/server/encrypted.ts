@@ -1,4 +1,5 @@
 /** `encrypted()`: a schema that decrypts, then validates. */
+import type { JsonValue, Value } from "../json";
 import type { StandardJSONSchemaV1, StandardSchemaV1 } from "../standardSchema";
 import type { Encrypted, PurposeOptions } from "../types";
 import type { Decryptor } from "./decryptor";
@@ -56,7 +57,7 @@ export type WithEncrypted<T, F> = T extends object
 
 /** A schema whose input is encrypted and whose output is the inner schema's. */
 export interface EncryptedSchema<
-  Input = unknown,
+  Input = Value,
   Output = Input,
 > extends StandardSchemaV1<Input, Output> {
   /** The Standard Schema properties, with the inner schema's JSON Schema when it has one. */
@@ -64,8 +65,11 @@ export interface EncryptedSchema<
     Partial<StandardJSONSchemaV1.Props<Input, Output>>;
 }
 
-/** A JSON Schema, as a plain object. */
-type JsonObject = Record<string, unknown>;
+/** A plain object, such as a JSON Schema or a request's body, its members not yet checked. */
+type Members = Record<string, Value>;
+
+/** A list, its items not yet checked. */
+type List = Value[];
 
 /** What an encrypted value looks like in a JSON Schema. */
 const ENCRYPTED_STRING = {
@@ -75,26 +79,43 @@ const ENCRYPTED_STRING = {
 } as const;
 
 /** Whether `value` is an object with fields, not a list. */
-function isObject(value: unknown): value is JsonObject {
+function isObject(value: unknown): value is Members {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** Decrypts `value`, or says why not as a validation issue. */
-async function open(
+/** Whether `value` is a list. */
+function isList(value: unknown): value is List {
+  return Array.isArray(value);
+}
+
+/** Whether `value` is an object of any kind, whose members are read by key. */
+function isContainer(
+  value: unknown,
+): value is Readonly<Record<PropertyKey, Value>> {
+  return typeof value === "object" && value !== null;
+}
+
+/** Decrypts `value`, whatever was sent, or says why not as a validation issue. */
+async function decodeEncrypted(
   decryptor: Decryptor,
   value: unknown,
   purpose: string,
   path: readonly string[] | undefined,
 ): Promise<
-  | { readonly value: unknown; readonly issue?: undefined }
+  | {
+      readonly value: JsonValue | Uint8Array<ArrayBuffer>;
+      readonly issue?: undefined;
+    }
   | { readonly issue: StandardSchemaV1.Issue }
 > {
   try {
-    return { value: await decryptor.decrypt(value as string, { purpose }) };
+    // What the sender sent: a string is what encrypted values are.
+    if (typeof value !== "string") throw new DecryptionError("MALFORMED");
+    return { value: await decryptor.decrypt(value, { purpose }) };
   } catch (error) {
     // A key source that is down is the server's failure, not a bad field.
     if (!(error instanceof DecryptionError)) throw error;
-    if ("cause" in error) throw error.cause as Error;
+    if ("cause" in error) throw error.cause;
     return { issue: { message: error.message, ...(path ? { path } : {}) } };
   }
 }
@@ -113,30 +134,32 @@ function notAnObject(path: readonly string[]): StandardSchemaV1.Issue {
  * classes are left as they are. A loop, not recursion: the sender chooses how
  * deep the value goes.
  */
-function copyOf(value: JsonObject): JsonObject {
-  const copies = new Map<unknown, unknown>();
-  const left: JsonObject[] = [];
-  const copy = (from: unknown): unknown => {
+function copyOf(value: Members): Members {
+  const copies = new Map<Value, Value>();
+  const left: (Members | List)[] = [];
+  const copy = (from: Value): Value => {
     if (copies.has(from)) return copies.get(from);
-    const prototype: unknown =
+    const prototype =
       typeof from === "object" && from !== null
-        ? Object.getPrototypeOf(from)
+        ? Reflect.getPrototypeOf(from)
         : undefined;
-    const to = Array.isArray(from)
-      ? [...(from as unknown[])]
-      : prototype === Object.prototype || prototype === null
-        ? { ...(from as JsonObject) }
+    const to = isList(from)
+      ? [...from]
+      : isObject(from) && (prototype === Object.prototype || prototype === null)
+        ? { ...from }
         : undefined;
     if (to === undefined) return from;
     copies.set(from, to);
-    left.push(to as JsonObject);
+    left.push(to);
     return to;
   };
   const root = { ...value };
   copies.set(value, root);
   left.push(root);
   for (const at of left)
-    for (const key of Object.keys(at)) at[key] = copy(at[key]);
+    if (isList(at))
+      for (const [index, item] of at.entries()) at[index] = copy(item);
+    else for (const key of Object.keys(at)) at[key] = copy(at[key]);
   return root;
 }
 
@@ -146,9 +169,9 @@ function copyOf(value: JsonObject): JsonObject {
  * else, such as a list: the field could be in it, in plain text.
  */
 function parentOf(
-  root: JsonObject,
+  root: Members,
   path: readonly string[],
-): { readonly parent?: JsonObject; readonly issue?: StandardSchemaV1.Issue } {
+): { readonly parent?: Members; readonly issue?: StandardSchemaV1.Issue } {
   let at = root;
   for (const [index, key] of path.slice(0, -1).entries()) {
     const next = Object.hasOwn(at, key) ? at[key] : undefined;
@@ -194,7 +217,7 @@ function touches(
 function withoutValues(
   issues: readonly StandardSchemaV1.Issue[],
   received: readonly StandardSchemaV1.Issue[],
-  sent: unknown,
+  sent: Value,
   fields: readonly (readonly string[])[],
 ): StandardSchemaV1.Issue[] {
   const textOf = (issue: StandardSchemaV1.Issue): string =>
@@ -207,17 +230,16 @@ function withoutValues(
     const path: PropertyKey[] = [];
     let at = sent;
     for (const key of keys) {
-      if (typeof at !== "object" || at === null || !Object.hasOwn(at, key))
-        break;
+      if (!isContainer(at) || !Object.hasOwn(at, key)) break;
       path.push(key);
-      at = (at as Record<PropertyKey, unknown>)[key];
+      at = at[key];
     }
     return { message: WITHHELD, ...(path.length > 0 ? { path } : {}) };
   });
 }
 
 /** What the schema threw over a decrypted value, without its message or fields, which may hold it. */
-function withoutMessage(thrown: unknown): Error {
+function withoutMessage<T>(thrown: T): Error {
   const error = new Error(
     "The schema threw while checking a decrypted value (its message is left out: it may hold the value)",
   );
@@ -238,21 +260,21 @@ function withoutMessage(thrown: unknown): Error {
  * Validates `plain`, which holds decrypted values, with `schema`; `sent` is
  * the same value as it was received. Nothing decrypted leaves but the output.
  */
-async function validatePlain(
-  schema: StandardSchemaV1["~standard"],
-  plain: unknown,
-  sent: unknown,
+async function validatePlain<Input, Output>(
+  schema: StandardSchemaV1.Props<Input, Output>,
+  plain: Value,
+  sent: Value,
   fields: readonly (readonly string[])[],
   given: StandardSchemaV1.Options | undefined,
-): Promise<StandardSchemaV1.Result<unknown>> {
-  let result: StandardSchemaV1.Result<unknown>;
+): Promise<StandardSchemaV1.Result<Output>> {
+  let result: StandardSchemaV1.Result<Output>;
   try {
     result = await schema.validate(plain, given);
   } catch (error) {
     throw withoutMessage(error);
   }
   if (result.issues === undefined) return result;
-  let received: StandardSchemaV1.Result<unknown> | undefined;
+  let received: StandardSchemaV1.Result<Output> | undefined;
   // Only for an issue it could keep: running a schema may have effects.
   if (
     isObject(sent) &&
@@ -269,13 +291,13 @@ async function validatePlain(
 }
 
 /** An encrypted string in place of `schema`, which may also have been `null`. */
-function encryptedIn(schema: unknown): JsonObject {
-  const nullable = (node: unknown): boolean =>
+function encryptedIn(schema: Value): Members {
+  const nullable = (node: Value): boolean =>
     isObject(node) &&
     (node.type === "null" ||
-      (Array.isArray(node.type) && node.type.includes("null")) ||
+      (isList(node.type) && node.type.includes("null")) ||
       [node.anyOf, node.oneOf].some(
-        (list) => Array.isArray(list) && list.some(nullable),
+        (list) => isList(list) && list.some(nullable),
       ));
   // OpenAPI 3.0's own way to allow null.
   if (isObject(schema) && schema.nullable === true)
@@ -292,9 +314,9 @@ function encryptedIn(schema: unknown): JsonObject {
  * back to itself is left as it is.
  */
 function describeField(
-  node: unknown,
+  node: Value,
   path: readonly string[],
-  original: JsonObject,
+  original: Members,
   followed: readonly string[] = [],
 ): void {
   if (!isObject(node)) return;
@@ -307,7 +329,7 @@ function describeField(
     const target = $ref
       .split("/")
       .slice(1)
-      .reduce<unknown>(
+      .reduce<Value>(
         (at, key) => (isObject(at) ? at[key] : undefined),
         original,
       );
@@ -318,20 +340,46 @@ function describeField(
     }
   }
   for (const list of [node.anyOf, node.oneOf, node.allOf])
-    if (Array.isArray(list))
+    if (isList(list))
       for (const branch of list) describeField(branch, path, original, trail);
-  const [key, ...rest] = path as [string, ...string[]];
+  // A path has a key at least: each is checked when `encrypted()` is called.
+  const key = path[0]!;
+  const rest = path.slice(1);
   const { properties } = node;
   if (!isObject(properties) || !Object.hasOwn(properties, key)) return;
   if (rest.length > 0) describeField(properties[key], rest, original);
   else properties[key] = encryptedIn(properties[key]);
 }
 
+/**
+ * Whether a schema's properties hold a JSON Schema converter, as a schema
+ * that implements Standard JSON Schema has.
+ */
+function hasConverter<Input, Output>(
+  props: StandardSchemaV1.Props<Input, Output>,
+): props is StandardSchemaV1.Props<Input, Output> &
+  StandardJSONSchemaV1.Props<Input, Output> {
+  return "jsonSchema" in props && props.jsonSchema !== undefined;
+}
+
+/**
+ * The JSON Schema a converter gave, with the fields at `paths` described as
+ * encrypted strings; a copy of one that is not an object.
+ */
+function describeFieldsOf<D extends object>(
+  document: D,
+  paths: readonly (readonly string[])[],
+): Members | D {
+  return isObject(document)
+    ? describeFields(document, paths)
+    : structuredClone(document);
+}
+
 /** `schema` with the fields at `paths` described as encrypted strings. */
 function describeFields(
-  schema: JsonObject,
+  schema: Members,
   paths: readonly (readonly string[])[],
-): JsonObject {
+): Members {
   const out = structuredClone(schema);
   for (const path of paths) describeField(out, path, schema);
   return out;
@@ -389,11 +437,11 @@ export function encrypted<
   WithEncrypted<StandardSchemaV1.InferInput<S>, F>,
   StandardSchemaV1.InferOutput<S>
 >;
-export function encrypted(
+export function encrypted<Input, Output>(
   decryptor: Decryptor,
-  schema: StandardSchemaV1,
+  schema: StandardSchemaV1<Input, Output>,
   options: Partial<PurposeOptions> & { fields?: EncryptedFields },
-): EncryptedSchema<unknown, unknown> {
+): EncryptedSchema<Value, Output> {
   if ((options.purpose === undefined) === (options.fields === undefined))
     throw new TypeError("encrypted() takes either purpose or fields");
   const fields =
@@ -420,15 +468,20 @@ export function encrypted(
       throw new TypeError(
         `"${path.join(".")}" is encrypted whole, so no field inside it can be`,
       );
-  const purpose = fields ? "" : checkPurpose(options as PurposeOptions);
+  const purpose = fields ? "" : checkPurpose(options);
 
   const validate = async (
     value: unknown,
     given?: StandardSchemaV1.Options,
-  ): Promise<StandardSchemaV1.Result<unknown>> => {
+  ): Promise<StandardSchemaV1.Result<Output>> => {
     const inner = schema["~standard"];
     if (fields === undefined) {
-      const opened = await open(decryptor, value, purpose, undefined);
+      const opened = await decodeEncrypted(
+        decryptor,
+        value,
+        purpose,
+        undefined,
+      );
       if (opened.issue) return { issues: [opened.issue] };
       return validatePlain(inner, opened.value, undefined, [[]], given);
     }
@@ -445,7 +498,7 @@ export function encrypted(
         const key = path.at(-1)!;
         if (parent === undefined || !Object.hasOwn(parent, key)) return [];
         if (parent[key] === undefined || parent[key] === null) return [];
-        const opened = await open(decryptor, parent[key], use, path);
+        const opened = await decodeEncrypted(decryptor, parent[key], use, path);
         if (opened.issue) return [opened.issue];
         parent[key] = opened.value;
         decrypted = true;
@@ -459,9 +512,8 @@ export function encrypted(
     return validatePlain(inner, plain, value, paths, given);
   };
 
-  const { jsonSchema: converter } = schema["~standard"] as Partial<
-    StandardJSONSchemaV1["~standard"]
-  >;
+  const props = schema["~standard"];
+  const converter = hasConverter(props) ? props.jsonSchema : undefined;
   return {
     "~standard": {
       version: 1,
@@ -474,7 +526,7 @@ export function encrypted(
               input: (target: StandardJSONSchemaV1.Options) =>
                 fields === undefined
                   ? { ...ENCRYPTED_STRING }
-                  : describeFields(
+                  : describeFieldsOf(
                       converter.input(target),
                       fields.map(({ path }) => path),
                     ),

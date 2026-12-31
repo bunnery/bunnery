@@ -10,6 +10,7 @@ import type {
   TranslateRequest,
 } from "../machine";
 import { describe, expect, it } from "bun:test";
+import { readError } from "../core/read";
 import { arrivalProblem } from "../machine";
 
 /**
@@ -24,7 +25,7 @@ export function fakeTranslator(
   ) => `${request.lang}: ${request.enValue}`,
 ): MachineTranslator {
   const one = async (request: TranslateRequest): Promise<string> => {
-    if (request.signal.aborted) throw request.signal.reason as Error;
+    if (request.signal.aborted) throw readError(request.signal.reason);
     return translate(request);
   };
   return {
@@ -36,7 +37,11 @@ export function fakeTranslator(
 
 /** A store in memory, with each value's time to live: for tests, and for an app with one process. */
 export function memoryStore(): I18nStore {
-  const values = new Map<string, { value: unknown; expires: number }>();
+  // Each value as a store's `get` gives it back: whatever was set.
+  const values = new Map<
+    string,
+    { value: Awaited<ReturnType<I18nStore["get"]>>; expires: number }
+  >();
   return {
     get: (key) => {
       const found = values.get(key);

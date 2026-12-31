@@ -57,7 +57,7 @@ import type {
   QueryObserverOptions,
   QueryObserverResult,
 } from "@tanstack/query-core";
-import type { StandardSchemaV1 } from "@bunnery/contract";
+import type { JsonValue, StandardSchemaV1 } from "@bunnery/contract";
 import type { ClientError, GraphQLResponseError, HttpError } from "./errors";
 import type {
   GraphQLCallOptions,
@@ -65,15 +65,21 @@ import type {
   ResultOf,
   VariablesOf,
 } from "./graphql";
+import type { LiveApi } from "./live";
+import type { PathParamValue } from "./path";
 import type {
   CallArgs,
   CallParts,
+  Carried,
   Client,
   ClientFlags,
   ClientMiddleware,
   EntryAt,
   PathsOf,
   RouteConfig,
+  OptimisticData,
+  QueryObject,
+  QueryValue,
   RouteManifest,
   RouteMap,
   SuccessData,
@@ -88,6 +94,9 @@ import {
 /* ------------------------------------------------------------------ */
 /* Types                                                                */
 /* ------------------------------------------------------------------ */
+
+/** The symbol the client keeps its configuration under (`client.ts`). */
+const CONFIG = Symbol.for("@bunnery/client");
 
 /** What a query or mutation of route entry `E` rejects with: the client's errors. */
 type ErrorOf<E> = HttpError<E> | ClientError;
@@ -138,7 +147,7 @@ interface KeyParts {
   /** The path params, each written as a string. */
   readonly params: Readonly<Record<string, string>>;
   /** The query object, as given. */
-  readonly query: Readonly<Record<string, unknown>>;
+  readonly query: QueryObject;
 }
 
 /** A query's key: `[routeKey, { params, query }]`. */
@@ -268,6 +277,7 @@ export interface ApiMutationOptions<
   TError,
   TVariables,
   K extends string,
+  TWritten = JsonValue,
 > {
   /** `[routeKey]`. */
   mutationKey: readonly [K];
@@ -277,19 +287,19 @@ export interface ApiMutationOptions<
   onMutate: (
     variables: TVariables,
     context: MutationFunctionContext,
-  ) => Promise<OptimisticSnapshot>;
+  ) => Promise<OptimisticSnapshot<TWritten>>;
   /** Puts the optimistic queries back. */
   onError: (
     error: TError,
     variables: TVariables,
-    snapshot: OptimisticSnapshot | undefined,
+    snapshot: OptimisticSnapshot<TWritten> | undefined,
     context: MutationFunctionContext,
   ) => void;
   /** Invalidates the route's `invalidates` tags, filled from the variables' params; resolves after their refetches. */
   onSuccess: (
     data: TData,
     variables: TVariables,
-    snapshot: OptimisticSnapshot | undefined,
+    snapshot: OptimisticSnapshot<TWritten> | undefined,
     context: MutationFunctionContext,
   ) => Promise<void>;
   /** Invalidates the queries `optimistic` wrote. */
@@ -297,7 +307,7 @@ export interface ApiMutationOptions<
     data: TData | undefined,
     error: TError | null,
     variables: TVariables,
-    snapshot: OptimisticSnapshot | undefined,
+    snapshot: OptimisticSnapshot<TWritten> | undefined,
     context: MutationFunctionContext,
   ) => Promise<void>;
   /** `invalidates`: the route's templates, as the manifest gives them. */
@@ -305,13 +315,13 @@ export interface ApiMutationOptions<
 }
 
 /** What an optimistic write saved: each written query as it was before. */
-export interface OptimisticSnapshot {
+export interface OptimisticSnapshot<TData = JsonValue> {
   /** The written queries, in the order they were written. */
   readonly written: readonly {
     /** The query's key. */
     readonly queryKey: QueryKey;
     /** Its data before the write: the same object is put back. */
-    readonly data: unknown;
+    readonly data: TData;
     /** When that data arrived. */
     readonly dataUpdatedAt: number;
     /** The ETag that data came with, if any: put back with it. */
@@ -401,7 +411,8 @@ export interface Queries<R> {
     SuccessData<R[K], undefined, S>,
     ErrorOf<R[K]>,
     MutationVariables<R[K]>,
-    K
+    K,
+    OptimisticData<R>
   >;
   /**
    * Query options for a GraphQL query, over a client
@@ -432,7 +443,7 @@ export interface Queries<R> {
 /** A GraphQL client (`createGraphQLClient`), as `q.graphql()` takes it. */
 interface GraphQLQueryClient {
   /** Its query call. */
-  readonly query: (...args: never[]) => Promise<unknown>;
+  readonly query: (...args: never[]) => object;
 }
 
 /**
@@ -454,7 +465,7 @@ type GraphQLQueryArgs<V, S> = [RequiredKeysOf<V>] extends [never]
   : [variables: V, options?: GraphQLQueryCallOptions<S>];
 
 /** A GraphQL query's key: `[url, operationName (or the text), variables]`. */
-type GraphQLQueryKey = readonly [string, string, unknown];
+type GraphQLQueryKey = readonly [string, string, object];
 
 /** What `q.graphql()` returns: options any query-core method takes. */
 export interface GraphQLQueryOptions<TData> {
@@ -691,12 +702,7 @@ let liveModule: Promise<typeof import("./live")> | undefined;
  * @param options See {@link LiveOptions}.
  */
 export function live(
-  api: {
-    /** The client's URL builder. */
-    readonly url: (...args: never[]) => string;
-    /** The client's request. */
-    readonly request: (...args: never[]) => Promise<unknown>;
-  },
+  api: LiveApi,
   queryClient: QueryClient,
   options: LiveOptions = {},
 ): () => void {
@@ -708,13 +714,10 @@ export function live(
         stop = module.startLive(api, queryClient, options, tagsOfQuery);
     },
     (error: unknown) => {
-      const logger =
-        (
-          (api as unknown as Record<symbol, unknown>)[
-            Symbol.for("@bunnery/client")
-          ] as { logger?: Pick<Console, "error"> } | undefined
-        )?.logger ?? console;
-      logger.error("live(): could not load", error);
+      readLogger(Reflect.get(api, CONFIG)).error(
+        "live(): could not load",
+        error,
+      );
     },
   );
   return () => {
@@ -727,29 +730,158 @@ export function live(
 /* The factories                                                       */
 /* ------------------------------------------------------------------ */
 
+/** The logger `live()` reports to. */
+type LiveLogger = Pick<Console, "warn" | "error">;
+
+/**
+ * The client configuration's logger, as `live()` reports to it: its `warn`
+ * and `error`, called on the logger; `console` when it has neither.
+ */
+function readLogger(config: unknown): LiveLogger {
+  const logger =
+    typeof config === "object" && config !== null && "logger" in config
+      ? config.logger
+      : undefined;
+  if (typeof logger !== "object" || logger === null) return console;
+  const warn = readMember(logger, "warn");
+  const error = readMember(logger, "error");
+  if (typeof warn !== "function" && typeof error !== "function") return console;
+  return {
+    warn: (...data) =>
+      typeof warn === "function"
+        ? void Reflect.apply(warn, logger, data)
+        : console.warn(...data),
+    error: (...data) =>
+      typeof error === "function"
+        ? void Reflect.apply(error, logger, data)
+        : console.error(...data),
+  };
+}
+
+/** A member of an object, as the factories carry it (a getter runs once). */
+function readMember(target: object, name: string): Carried {
+  return readCarried(Reflect.get(target, name));
+}
+
+/** A settled call's value, as the factories carry it. */
+function readCarried(value: unknown): Carried {
+  return isCarried(value) ? value : undefined;
+}
+
+/** What a client's `request` returned, settled, as the factories carry it. */
+function readSettled(value: unknown): Promise<Carried> {
+  return value instanceof Promise
+    ? value.then(readCarried)
+    : Promise.resolve(readCarried(value));
+}
+
+/**
+ * The client `queries()` was given, as its factories call it: its `request`
+ * and `url` called on it, and its configuration's logger for `live()`.
+ * Throws a `TypeError` for anything else.
+ */
+function readClient(api: object): RuntimeClient {
+  const request = readMember(api, "request");
+  const url = readMember(api, "url");
+  if (typeof request !== "function" || typeof url !== "function")
+    throw new TypeError(
+      "queries() takes a client made by createClient() (with `request` and `url`)",
+    );
+  return {
+    request: (key, options) =>
+      readSettled(Reflect.apply(request, api, [key, options])),
+    url: (...args) => String(Reflect.apply(url, api, args)),
+    [CONFIG]: { logger: readLogger(Reflect.get(api, CONFIG)) },
+  };
+}
+
 /** The symbol a GraphQL client keeps what `q.graphql()` reads under (`./graphql`). */
 const GRAPHQL = Symbol.for("@bunnery/client/graphql");
 
 /** The client as the factories call it, untyped. */
 interface RuntimeClient {
+  /** `Client.url`. */
+  readonly url: (...args: never[]) => string;
   /** `Client.request`, its options untyped. */
-  request: (key: string, options?: object) => Promise<unknown>;
+  readonly request: (key: string, options?: object) => Promise<Carried>;
+  /** What `live()` reads of the client's configuration. */
+  readonly [CONFIG]: {
+    /** Its logger. */
+    readonly logger: LiveLogger;
+  };
 }
+
+/** What the factories read of the route map's manifest: each route's cache tags. */
+type RuntimeManifest = Readonly<
+  Record<
+    string,
+    | {
+        /** The route's cache tags. */
+        readonly cache?: {
+          /** Tags its responses carry (templates). */
+          readonly tags?: readonly string[];
+          /** Tags a success invalidates (templates). */
+          readonly invalidates?: readonly string[];
+        };
+      }
+    | undefined
+  >
+>;
+
+/** An optimistic writer, untyped: a cached query's data and the variables to its new data. */
+type Writer = (old: Carried, variables: object | undefined) => Carried;
+
+/** What the response of one call left: its headers, for the tags and the ETag. */
+interface Seen {
+  /** The response, once one arrived. */
+  response?: Response;
+}
+
+/** A GraphQL client as `q.graphql()` calls it, untyped. */
+interface RuntimeGraphQL {
+  /** `query`, untyped. */
+  readonly query: (
+    document: GraphQLDocument,
+    variables: object | undefined,
+    options: object,
+  ) => Promise<{
+    /** The operation's data. */
+    readonly data?: Carried;
+  }>;
+  /** What the query layer reads of it (`./graphql`). */
+  readonly [GRAPHQL]?: {
+    /** The endpoint, as given. */
+    readonly url: string;
+    /** The operation a document holds. */
+    readonly describe: (document: GraphQLDocument) => {
+      /** Its text. */
+      readonly source: string;
+      /** Its name, when it has one. */
+      readonly name?: string;
+    };
+  };
+}
+
+/** A path params object as the factories read it. */
+type RuntimeParams = Readonly<Record<string, Carried>>;
 
 /** Call options as the factories read them. */
 interface RuntimeCall {
   /** Path params. */
-  params?: Readonly<Record<string, unknown>>;
+  params?: Readonly<Record<string, PathParamValue | null | undefined>>;
   /** The query object. */
-  query?: Readonly<Record<string, unknown>>;
+  query?: QueryObject;
   /** The call's middleware. */
   middleware?: readonly ClientMiddleware[];
 }
 
+/** Whether a property's value is one the factories carry: anything but a `symbol`. */
+function isCarried(value: unknown): value is Carried {
+  return typeof value !== "symbol";
+}
+
 /** The params as a key writes them: every value a string. */
-function keyParams(
-  params: Readonly<Record<string, unknown>> | undefined,
-): Record<string, string> {
+function keyParams(params: RuntimeParams | undefined): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [name, value] of Object.entries(params ?? {})) {
     if (value !== undefined && value !== null) out[name] = String(value);
@@ -766,7 +898,7 @@ const PLACEHOLDER = /\{([^{}]+)\}/g;
  */
 function fillTags(
   templates: readonly string[] | undefined,
-  params: Readonly<Record<string, unknown>> | undefined,
+  params: RuntimeParams | undefined,
 ): string[] {
   const out: string[] = [];
   for (const template of templates ?? []) {
@@ -784,11 +916,13 @@ function fillTags(
   return out;
 }
 
-/** The value as a plain object, or `{}`. */
-function asRecord(value: unknown): Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null
-    ? (value as Record<string, unknown>)
-    : {};
+/** The value's own members, or `{}` for anything but an object. */
+function readRecord(value: unknown): RuntimeParams {
+  const out: Record<string, Carried> = {};
+  if (typeof value !== "object" || value === null) return out;
+  for (const [name, member] of Object.entries(value))
+    if (isCarried(member)) out[name] = member;
+  return out;
 }
 
 /**
@@ -815,19 +949,8 @@ export function queries<R extends RouteMap<R>, F extends ClientFlags>(
   api: Client<R, F>,
   options: QueriesOptions<R> = {},
 ): Queries<R> {
-  const client = api as unknown as RuntimeClient;
-  const manifest = (options.manifest ?? {}) as Readonly<
-    Record<
-      string,
-      | {
-          cache?: {
-            tags?: readonly string[];
-            invalidates?: readonly string[];
-          };
-        }
-      | undefined
-    >
-  >;
+  const client = readClient(api);
+  const manifest: RuntimeManifest = options.manifest ?? {};
 
   const keyOf = (call: RuntimeCall): KeyParts => ({
     params: keyParams(call.params),
@@ -839,30 +962,26 @@ export function queries<R extends RouteMap<R>, F extends ClientFlags>(
    * rejects with the client's error; an innermost middleware sends
    * `If-None-Match` when asked and keeps the response for its headers.
    */
-  const send = async (
+  const send = (
     routeKey: string,
     call: RuntimeCall,
     signal: AbortSignal,
     ifNoneMatch: string | undefined,
-  ): Promise<{ data?: unknown; error?: unknown; response?: Response }> => {
-    let response: Response | undefined;
+    seen: Seen,
+  ): Promise<Carried> => {
     const capture: ClientMiddleware = async (ctx, next) => {
       if (ifNoneMatch !== undefined)
         ctx.request.headers.set("if-none-match", ifNoneMatch);
-      response = await next();
+      const response = await next();
+      seen.response = response;
       return response;
     };
-    try {
-      const data = await client.request(routeKey, {
-        ...call,
-        signal,
-        throwOnError: true,
-        middleware: [...(call.middleware ?? []), capture],
-      });
-      return { data, response };
-    } catch (error) {
-      return { error, response };
-    }
+    return client.request(routeKey, {
+      ...call,
+      signal,
+      throwOnError: true,
+      middleware: [...(call.middleware ?? []), capture],
+    });
   };
 
   const query = (path: string, given?: RuntimeCall) => {
@@ -870,25 +989,29 @@ export function queries<R extends RouteMap<R>, F extends ClientFlags>(
     const call = given ?? {};
     return {
       queryKey: [routeKey, keyOf(call)] as const,
-      queryFn: async (context: QueryFunctionContext): Promise<unknown> => {
+      queryFn: async (context: QueryFunctionContext): Promise<Carried> => {
         const store = storeFor(context.client);
         const cached = queryAt(context.client, context.queryKey);
         const hash = cached?.queryHash;
-        const previous = cached?.state.data;
+        const held = cached?.state.data;
+        const previous = isCarried(held) ? held : undefined;
         const etag =
           hash !== undefined && previous !== undefined
             ? store.etags.get(hash)
             : undefined;
-        const outcome = await send(routeKey, call, context.signal, etag);
-        const { response } = outcome;
-        const notModified = etag !== undefined && response?.status === 304;
-        if (outcome.error !== undefined && !notModified)
-          throw outcome.error as Error;
-        if (notModified && outcome.error !== undefined) {
+        const seen: Seen = {};
+        let data: Carried;
+        try {
+          data = await send(routeKey, call, context.signal, etag, seen);
+        } catch (error) {
+          if (etag === undefined || seen.response?.status !== 304) throw error;
           // The client read a 304 as an error (undeclared, or not 2xx):
           // it is the server confirming the data we hold.
-          await response?.body?.cancel().catch(() => undefined);
+          await seen.response.body?.cancel().catch(() => undefined);
+          data = undefined;
         }
+        const response = seen.response;
+        const notModified = etag !== undefined && response?.status === 304;
         if (hash !== undefined) {
           const tags = response && headerTagsOf(response);
           if (tags !== undefined) store.headerTags.set(hash, tags);
@@ -900,7 +1023,7 @@ export function queries<R extends RouteMap<R>, F extends ClientFlags>(
               : (response.headers.get("etag") ?? (notModified ? etag : null)),
           );
         }
-        return notModified ? previous : outcome.data;
+        return notModified ? previous : data;
       },
       meta: { tags: fillTags(manifest[routeKey]?.cache?.tags, call.params) },
     };
@@ -911,9 +1034,9 @@ export function queries<R extends RouteMap<R>, F extends ClientFlags>(
     given: RuntimeCall,
     page: {
       pageParam: string;
-      initialPageParam?: unknown;
-      next: PageFunction<unknown, unknown>;
-      previous?: PageFunction<unknown, unknown>;
+      initialPageParam?: QueryValue;
+      next: PageFunction<Carried, QueryValue>;
+      previous?: PageFunction<Carried, QueryValue>;
     },
   ) => {
     const routeKey = `GET ${path}`;
@@ -922,30 +1045,33 @@ export function queries<R extends RouteMap<R>, F extends ClientFlags>(
     return {
       queryKey: [routeKey, keyOf(call), "infinite"] as const,
       queryFn: async (
-        context: QueryFunctionContext<QueryKey, unknown>,
-      ): Promise<unknown> => {
-        const query =
+        context: QueryFunctionContext<QueryKey, QueryValue>,
+      ): Promise<Carried> => {
+        const query: QueryObject =
           context.pageParam === undefined || context.pageParam === null
             ? rest
             : { ...rest, [page.pageParam]: context.pageParam };
-        const outcome = await send(
-          routeKey,
-          { ...call, query },
-          context.signal,
-          undefined,
-        );
-        const tags = outcome.response && headerTagsOf(outcome.response);
-        if (tags !== undefined) {
-          // An infinite query carries the tags of every page it holds.
-          const hash = queryAt(context.client, context.queryKey)?.queryHash;
-          if (hash !== undefined) {
-            const store = storeFor(context.client);
-            const known = store.headerTags.get(hash) ?? [];
-            store.headerTags.set(hash, [...new Set([...known, ...tags])]);
+        const seen: Seen = {};
+        try {
+          return await send(
+            routeKey,
+            { ...call, query },
+            context.signal,
+            undefined,
+            seen,
+          );
+        } finally {
+          const tags = seen.response && headerTagsOf(seen.response);
+          if (tags !== undefined) {
+            // An infinite query carries the tags of every page it holds.
+            const hash = queryAt(context.client, context.queryKey)?.queryHash;
+            if (hash !== undefined) {
+              const store = storeFor(context.client);
+              const known = store.headerTags.get(hash) ?? [];
+              store.headerTags.set(hash, [...new Set([...known, ...tags])]);
+            }
           }
         }
-        if (outcome.error !== undefined) throw outcome.error as Error;
-        return outcome.data;
       },
       initialPageParam:
         "initialPageParam" in page ? page.initialPageParam : initial,
@@ -960,21 +1086,13 @@ export function queries<R extends RouteMap<R>, F extends ClientFlags>(
   const mutation = (
     routeKey: string,
     config: {
-      optimistic?: Readonly<
-        Record<
-          string,
-          ((old: unknown, variables: unknown) => unknown) | undefined
-        >
-      >;
-      validate?: unknown;
+      optimistic?: Readonly<Record<string, Writer | undefined>>;
+      validate?: ValidationConfig | false;
     } = {},
   ) => {
     const invalidates = manifest[routeKey]?.cache?.invalidates ?? [];
     const writers = Object.entries(config.optimistic ?? {}).filter(
-      (
-        entry,
-      ): entry is [string, (old: unknown, variables: unknown) => unknown] =>
-        typeof entry[1] === "function",
+      (entry): entry is [string, Writer] => typeof entry[1] === "function",
     );
 
     /** The cached, non-infinite queries of `target` whose params agree with the variables'. */
@@ -989,7 +1107,7 @@ export function queries<R extends RouteMap<R>, F extends ClientFlags>(
         .filter((cached) => {
           const key = cached.queryKey;
           if (key.length !== 2) return false;
-          const own = asRecord(asRecord(key[1]).params);
+          const own = readRecord(readRecord(key[1]).params);
           return Object.entries(own).every(
             ([name, value]) => !(name in params) || params[name] === value,
           );
@@ -997,30 +1115,28 @@ export function queries<R extends RouteMap<R>, F extends ClientFlags>(
 
     return {
       mutationKey: [routeKey] as const,
-      mutationFn: (variables: unknown) =>
+      mutationFn: (variables?: object) =>
         client.request(routeKey, {
           ...(config.validate === undefined
             ? {}
             : { validate: config.validate }),
-          ...asRecord(variables),
+          ...variables,
           throwOnError: true,
         }),
       onMutate: async (
-        variables: unknown,
+        variables: object | undefined,
         context: MutationFunctionContext,
-      ): Promise<OptimisticSnapshot> => {
-        const written: OptimisticSnapshot["written"][number][] = [];
+      ): Promise<OptimisticSnapshot<Carried>> => {
+        const written: OptimisticSnapshot<Carried>["written"][number][] = [];
         const store = storeFor(context.client);
         if (writers.length === 0) return { written };
-        const params = keyParams(
-          asRecord(asRecord(variables).params) as Record<string, unknown>,
-        );
+        const params = keyParams(readRecord(readRecord(variables).params));
         for (const [target] of writers)
           await context.client.cancelQueries({ queryKey: [target] });
         for (const [target, write] of writers) {
           for (const cached of targets(context.client, target, params)) {
             const old = cached.state.data;
-            if (old === undefined) continue;
+            if (old === undefined || !isCarried(old)) continue;
             const next = write(old, variables);
             if (next === undefined) continue;
             written.push({
@@ -1035,9 +1151,9 @@ export function queries<R extends RouteMap<R>, F extends ClientFlags>(
         return { written };
       },
       onError: (
-        _error: unknown,
-        _variables: unknown,
-        snapshot: OptimisticSnapshot | undefined,
+        _error: Error,
+        _variables: object | undefined,
+        snapshot: OptimisticSnapshot<Carried> | undefined,
         context: MutationFunctionContext,
       ): void => {
         // Put back in reverse, so a query written twice ends as it began:
@@ -1054,24 +1170,21 @@ export function queries<R extends RouteMap<R>, F extends ClientFlags>(
         }
       },
       onSuccess: async (
-        _data: unknown,
-        variables: unknown,
-        _snapshot: OptimisticSnapshot | undefined,
+        _data: Carried,
+        variables: object | undefined,
+        _snapshot: OptimisticSnapshot<Carried> | undefined,
         context: MutationFunctionContext,
       ): Promise<void> => {
         await invalidateTags(
           context.client,
-          fillTags(
-            invalidates,
-            asRecord(asRecord(variables).params) as Record<string, unknown>,
-          ),
+          fillTags(invalidates, readRecord(readRecord(variables).params)),
         );
       },
       onSettled: async (
-        _data: unknown,
-        _error: unknown,
-        _variables: unknown,
-        snapshot: OptimisticSnapshot | undefined,
+        _data: Carried,
+        _error: Error | null,
+        _variables: object | undefined,
+        snapshot: OptimisticSnapshot<Carried> | undefined,
         context: MutationFunctionContext,
       ): Promise<void> => {
         await Promise.all(
@@ -1085,17 +1198,12 @@ export function queries<R extends RouteMap<R>, F extends ClientFlags>(
   };
 
   const graphql = (
-    gh: object,
-    document: unknown,
-    variables?: unknown,
+    gh: RuntimeGraphQL,
+    document: GraphQLDocument,
+    variables?: object,
     given: { tags?: readonly string[] } & RuntimeCall = {},
   ) => {
-    const internals = (gh as Record<symbol, unknown>)[GRAPHQL] as
-      | {
-          url: string;
-          describe: (document: unknown) => { source: string; name?: string };
-        }
-      | undefined;
+    const internals = gh[GRAPHQL];
     if (internals === undefined)
       throw new TypeError(
         "q.graphql() takes a client from createGraphQLClient (./graphql)",
@@ -1108,20 +1216,12 @@ export function queries<R extends RouteMap<R>, F extends ClientFlags>(
         operation.name ?? operation.source,
         variables ?? {},
       ] as const,
-      queryFn: async (context: QueryFunctionContext): Promise<unknown> => {
+      queryFn: async (context: QueryFunctionContext): Promise<Carried> => {
         let response: Response | undefined;
         const capture: ClientMiddleware = async (_ctx, next) =>
           (response = await next());
         try {
-          const result = await (
-            gh as {
-              query: (
-                document: unknown,
-                variables: unknown,
-                options: object,
-              ) => Promise<{ data?: unknown }>;
-            }
-          ).query(document, variables, {
+          const result = await gh.query(document, variables, {
             ...call,
             signal: context.signal,
             throwOnError: true,
@@ -1155,12 +1255,9 @@ export function queries<R extends RouteMap<R>, F extends ClientFlags>(
     // `./react`'s `useLive`: `live()` over this layer's client, so the
     // React entry starts it without importing this module.
     [LIVE]: (queryClient: QueryClient, liveOptions?: LiveOptions) =>
-      live(
-        client as unknown as Parameters<typeof live>[0],
-        queryClient,
-        liveOptions,
-      ),
+      live(client, queryClient, liveOptions),
   };
+  // eslint-disable-next-line no-restricted-syntax, @typescript-eslint/consistent-type-assertions -- queries()' facade: the untyped factories under the route map's types, which TypeScript cannot check against a parsed response; the optional `validate:` checks it at run time
   return factories as unknown as Queries<R>;
 }
 
@@ -1239,7 +1336,7 @@ export interface ObservedInfiniteQuery<TData, TError> extends ObservedQuery<
 /** Infinite query options: what tells `observe()` to use an `InfiniteQueryObserver`. */
 type AnyInfiniteOptions<TData, TError, TPage, TKey extends QueryKey> = {
   /** query-core's next-page function, present in every infinite query's options. */
-  getNextPageParam: unknown;
+  getNextPageParam: object;
 } & InfiniteQueryObserverOptions<
   TData,
   TError,
@@ -1248,12 +1345,62 @@ type AnyInfiniteOptions<TData, TError, TPage, TKey extends QueryKey> = {
   TPage
 >;
 
-/** The snapshot of an observer's result: the fields a hook reads. */
-function snapshotOf(
-  result: QueryObserverResult<unknown, unknown>,
-  infinite: boolean,
-): Record<string, unknown> {
-  const base: Record<string, unknown> = {
+/** Query options as `observe()` hands them to query-core, untyped. */
+type PlainOptions = QueryObserverOptions<
+  Carried,
+  Error,
+  Carried,
+  Carried,
+  QueryKey
+>;
+
+/** Infinite query options as `observe()` hands them to query-core, untyped. */
+type PagedOptions = InfiniteQueryObserverOptions<
+  Carried,
+  Error,
+  InfiniteData<Carried, Carried>,
+  QueryKey,
+  Carried
+>;
+
+/** A query observer's result, untyped. */
+type PlainResult = QueryObserverResult<Carried, Error>;
+
+/** An infinite query observer's result, untyped. */
+type PagedResult = InfiniteQueryObserverResult<
+  InfiniteData<Carried, Carried>,
+  Error
+>;
+
+/** Whether options are a query's: an object with a `queryKey` list. */
+function isQueryOptions(options: object): options is PlainOptions {
+  return "queryKey" in options && Array.isArray(options.queryKey);
+}
+
+/** Whether a query's options are an infinite query's: they have a `getNextPageParam` function. */
+function isPagedOptions(options: object): options is PagedOptions {
+  return (
+    isQueryOptions(options) &&
+    "getNextPageParam" in options &&
+    typeof options.getNextPageParam === "function"
+  );
+}
+
+/** What {@link storeOf} reads of an observer. */
+interface Watched<TResult, TOptions> {
+  /** The observer's current result. */
+  readonly getCurrentResult: () => TResult;
+  /** Calls `listener` with each new result; returns the unsubscribe. */
+  readonly subscribe: (listener: (result: TResult) => void) => () => void;
+  /** Fetches again; resolves the result after. */
+  readonly refetch: () => Promise<TResult>;
+  /** Replaces the options. */
+  readonly setOptions: (options: TOptions) => void;
+}
+
+/** The snapshot of a query observer's result: the fields a hook reads. */
+function plainSnapshot(result: PlainResult): QuerySnapshot<Carried, Error> {
+  return {
     status: result.status,
     data: result.data,
     error: result.error,
@@ -1261,24 +1408,108 @@ function snapshotOf(
     isStale: result.isStale,
     dataUpdatedAt: result.dataUpdatedAt,
   };
-  if (!infinite) return base;
-  const paged = result as InfiniteQueryObserverResult<unknown, unknown>;
-  base.hasNextPage = paged.hasNextPage;
-  base.hasPreviousPage = paged.hasPreviousPage;
-  base.isFetchingNextPage = paged.isFetchingNextPage;
-  base.isFetchingPreviousPage = paged.isFetchingPreviousPage;
-  return base;
+}
+
+/** The snapshot of an infinite query observer's result, with its paging. */
+function pagedSnapshot(
+  result: PagedResult,
+): InfiniteQuerySnapshot<InfiniteData<Carried, Carried>, Error> {
+  return {
+    status: result.status,
+    data: result.data,
+    error: result.error,
+    isFetching: result.isFetching,
+    isStale: result.isStale,
+    dataUpdatedAt: result.dataUpdatedAt,
+    hasNextPage: result.hasNextPage,
+    hasPreviousPage: result.hasPreviousPage,
+    isFetchingNextPage: result.isFetchingNextPage,
+    isFetchingPreviousPage: result.isFetchingPreviousPage,
+  };
 }
 
 /** Whether two snapshots hold the same values, field by field. */
-function sameSnapshot(
-  a: Readonly<Record<string, unknown>>,
-  b: Readonly<Record<string, unknown>>,
+function samePlain<TData>(
+  a: QuerySnapshot<TData, Error>,
+  b: QuerySnapshot<TData, Error>,
 ): boolean {
-  for (const name of Object.keys(a)) {
-    if (!Object.is(a[name], b[name])) return false;
-  }
-  return true;
+  return (
+    a.status === b.status &&
+    Object.is(a.data, b.data) &&
+    Object.is(a.error, b.error) &&
+    a.isFetching === b.isFetching &&
+    a.isStale === b.isStale &&
+    a.dataUpdatedAt === b.dataUpdatedAt
+  );
+}
+
+/** Whether two infinite snapshots hold the same values, field by field. */
+function samePaged<TData>(
+  a: InfiniteQuerySnapshot<TData, Error>,
+  b: InfiniteQuerySnapshot<TData, Error>,
+): boolean {
+  return (
+    samePlain(a, b) &&
+    a.hasNextPage === b.hasNextPage &&
+    a.hasPreviousPage === b.hasPreviousPage &&
+    a.isFetchingNextPage === b.isFetchingNextPage &&
+    a.isFetchingPreviousPage === b.isFetchingPreviousPage
+  );
+}
+
+/**
+ * The store over an observer: listeners that start it and stop it, the
+ * snapshot (a new one only when a field changed), and `take`, which reads a
+ * result into it.
+ */
+function storeOf<TResult, TSnapshot, TOptions extends object>(
+  observer: Watched<TResult, TOptions>,
+  read: (result: TResult) => TSnapshot,
+  same: (a: TSnapshot, b: TSnapshot) => boolean,
+  accepts: (options: object) => options is TOptions,
+) {
+  const listeners = new Set<() => void>();
+  let snapshot = read(observer.getCurrentResult());
+  let detach: (() => void) | undefined;
+
+  /** Takes the observer's result; a new snapshot only when a field changed. */
+  const take = (result: TResult): TSnapshot => {
+    const next = read(result);
+    if (!same(snapshot, next)) snapshot = next;
+    return snapshot;
+  };
+
+  const store: ObservedQuery<Carried, Error, TSnapshot> = {
+    subscribe: (listener: () => void): (() => void) => {
+      const own = () => listener();
+      listeners.add(own);
+      if (detach === undefined) {
+        detach = observer.subscribe((result) => {
+          const before = snapshot;
+          if (take(result) === before) return;
+          for (const notify of [...listeners]) notify();
+        });
+      }
+      return () => {
+        if (!listeners.delete(own)) return;
+        if (listeners.size === 0 && detach !== undefined) {
+          detach();
+          detach = undefined;
+        }
+      };
+    },
+    getSnapshot: () => snapshot,
+    refetch: async () => take(await observer.refetch()),
+    setOptions: (next: object) => {
+      if (!accepts(next))
+        throw new TypeError(
+          "observe(): setOptions() takes query options (an object with a `queryKey` list)",
+        );
+      observer.setOptions(next);
+      take(observer.getCurrentResult());
+    },
+  };
+  return { store, take };
 }
 
 /**
@@ -1316,7 +1547,7 @@ export function observe<TData, TError, K extends string>(
 export function observe<
   TData,
   TError = DefaultError,
-  TPage = unknown,
+  TPage = JsonValue,
   TKey extends QueryKey = QueryKey,
 >(
   client: QueryClient,
@@ -1333,73 +1564,45 @@ export function observe<
 export function observe(
   client: QueryClient,
   options: object,
-): ObservedInfiniteQuery<unknown, unknown> {
-  const infinite =
-    typeof (options as { getNextPageParam?: unknown }).getNextPageParam ===
-    "function";
-  const observer: QueryObserver = infinite
-    ? (new InfiniteQueryObserver(
-        client,
-        options as InfiniteQueryObserverOptions,
-      ) as unknown as QueryObserver)
-    : new QueryObserver(client, options as QueryObserverOptions);
-  const listeners = new Set<() => void>();
-  let snapshot = snapshotOf(observer.getCurrentResult(), infinite);
-  let detach: (() => void) | undefined;
-
-  /** Takes the observer's result; a new snapshot only when a field changed. */
-  const take = (result: QueryObserverResult<unknown, unknown>): boolean => {
-    const next = snapshotOf(result, infinite);
-    if (sameSnapshot(snapshot, next)) return false;
-    snapshot = next;
-    return true;
-  };
-
-  const store = {
-    subscribe: (listener: () => void): (() => void) => {
-      const own = () => listener();
-      listeners.add(own);
-      if (detach === undefined) {
-        detach = observer.subscribe((result) => {
-          if (!take(result)) return;
-          for (const notify of [...listeners]) notify();
-        });
-      }
-      return () => {
-        if (!listeners.delete(own)) return;
-        if (listeners.size === 0 && detach !== undefined) {
-          detach();
-          detach = undefined;
-        }
-      };
-    },
-    getSnapshot: () => snapshot,
-    refetch: async () => {
-      take(await observer.refetch());
-      return snapshot;
-    },
-    setOptions: (next: object) => {
-      observer.setOptions(next as QueryObserverOptions);
-      take(observer.getCurrentResult());
-    },
-    fetchNextPage: async () => {
-      take(
-        await (observer as unknown as InfiniteQueryObserver).fetchNextPage(),
-      );
-      return snapshot;
-    },
-    fetchPreviousPage: async () => {
-      take(
-        await (
-          observer as unknown as InfiniteQueryObserver
-        ).fetchPreviousPage(),
-      );
-      return snapshot;
-    },
-  };
-  if (!infinite) {
-    delete (store as Partial<typeof store>).fetchNextPage;
-    delete (store as Partial<typeof store>).fetchPreviousPage;
+):
+  | ObservedQuery<Carried, Error>
+  | ObservedInfiniteQuery<InfiniteData<Carried, Carried>, Error> {
+  if (isPagedOptions(options)) {
+    const pages = new InfiniteQueryObserver(client, options);
+    const { store, take } = storeOf<
+      PagedResult,
+      InfiniteQuerySnapshot<InfiniteData<Carried, Carried>, Error>,
+      PagedOptions
+    >(
+      {
+        getCurrentResult: () => pages.getCurrentResult(),
+        subscribe: (listener) => pages.subscribe(listener),
+        // The result a refetch settles is the observer's current one.
+        refetch: async () => {
+          await pages.refetch();
+          return pages.getCurrentResult();
+        },
+        setOptions: (next) => pages.setOptions(next),
+      },
+      pagedSnapshot,
+      samePaged,
+      isPagedOptions,
+    );
+    return {
+      ...store,
+      fetchNextPage: async () => take(await pages.fetchNextPage()),
+      fetchPreviousPage: async () => take(await pages.fetchPreviousPage()),
+    };
   }
-  return store as unknown as ObservedInfiniteQuery<unknown, unknown>;
+  if (!isQueryOptions(options))
+    throw new TypeError(
+      "observe() takes query options (an object with a `queryKey` list)",
+    );
+  const observer = new QueryObserver(client, options);
+  return storeOf<PlainResult, QuerySnapshot<Carried, Error>, PlainOptions>(
+    observer,
+    plainSnapshot,
+    samePlain,
+    isQueryOptions,
+  ).store;
 }

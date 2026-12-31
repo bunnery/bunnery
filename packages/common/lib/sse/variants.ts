@@ -19,6 +19,7 @@
  *
  * Browser-safe: it imports only the contract core and the declaration.
  */
+import { readError } from "@bunnery/contract/lib/readError";
 import type {
   AnyContract,
   MaybePromise,
@@ -488,7 +489,7 @@ export class SseVariantChecker {
     if (this.#policy === "error") throw error;
     this.#context.log().error("an event's variant check failed; sending it", {
       event: name,
-      error,
+      error: readError(error),
     });
     return undefined;
   }

@@ -53,8 +53,17 @@ export interface CollationGuard {
   readonly reset: () => void;
 }
 
-/** `globalThis`, with the slots guards keep their sets in. */
-type GuardHost = typeof globalThis & Record<symbol, Set<string> | undefined>;
+/**
+ * Whether `value` is a guard's set: a `Set` holding only strings. Every copy
+ * of a package that shares a slot writes one there, so anything else in it is
+ * not a guard's and is replaced.
+ */
+function isKeySet(value: unknown): value is Set<string> {
+  return (
+    value instanceof Set &&
+    Array.from(value).every((key) => typeof key === "string")
+  );
+}
 
 /**
  * A collation guard whose set lives on `globalThis` under
@@ -62,12 +71,16 @@ type GuardHost = typeof globalThis & Record<symbol, Set<string> | undefined>;
  * names it shares it.
  */
 export function createCollationGuard(name: string): CollationGuard {
-  const slot = Symbol.for(name);
+  const slot: unique symbol = Symbol.for(name);
   const checked = (): Set<string> => {
-    const host = globalThis as GuardHost;
-    const found = host[slot] ?? new Set<string>();
-    host[slot] = found;
-    return found;
+    const host: object = globalThis;
+    const found = slot in host ? host[slot] : undefined;
+    if (isKeySet(found)) {
+      return found;
+    }
+    const created = new Set<string>();
+    Reflect.set(globalThis, slot, created);
+    return created;
   };
   return Object.freeze({
     claim: (key: string): boolean => {

@@ -16,7 +16,9 @@ import type {
   RegistryQueue,
   RegistryWorker,
   RetryAllOptions,
+  RuntimeJobDefinition,
   TypedJob,
+  TypedJobDefinition,
   TypedJobProcessor,
   UpdateDataOf,
 } from "../lib/index";
@@ -530,15 +532,35 @@ export async function readChecks(): Promise<void> {
   /* --- definitions() -------------------------------------------------- */
 
   for (const definition of jobs.definitions()) {
+    // A name `defineByName()` added (or replaced) is a visitor entry.
+    if ("visit" in definition) {
+      type Runtime = Equal<typeof definition, RuntimeJobDefinition>;
+      type _Runtime = Expect<Runtime>;
+      const _runtimeName: string = definition.name;
+      // The visitor works for any data type: it gets the definition generic.
+      const _arity: number = definition.visit((entry) => entry.handler.length);
+      const generic = <TData, TResult>(
+        entry: JobDefinition<TData, TResult>,
+      ): string => entry.name;
+      const _visited: string = definition.visit(generic);
+      const assumes = (entry: JobDefinition<{ month: string }, string>) =>
+        entry.name;
+      // @ts-expect-error a visitor cannot assume the data's type
+      definition.visit(assumes);
+      continue;
+    }
     if (definition.name === "send-report") {
       type Handler = typeof definition.handler;
       type DefHandler = Equal<Handler, TypedJobProcessor<Jobs, "send-report">>;
       type _DefHandler = Expect<DefHandler>;
     }
 
-    // @ts-expect-error a name the map does not declare is never _listed
+    // @ts-expect-error a declared entry never has a name the map lacks
     if (definition.name === "nope") void definition;
   }
+  // Control: the list is not the declared entries alone.
+  // @ts-expect-error a runtime definition is not a declared one
+  const _declaredOnly: TypedJobDefinition<Jobs>[] = jobs.definitions();
 
   /* --- JobMapResult ----------------------------------------------------- */
 

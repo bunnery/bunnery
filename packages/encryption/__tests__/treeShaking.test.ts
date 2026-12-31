@@ -40,9 +40,13 @@ const BOUND = 512;
  * difference; 147 are what `encryptedFetch()` builds on in the encryptor
  * itself, 102 what loads a channel, and 77 what loads `encryptedFetch()` for
  * a UI. SHA-3 on 32-bit words and the platform's base64 added 193 (7,734
- * before them), written small to stay under it: 9 bytes are left.
+ * before them), written small to stay under it: 9 bytes were left.
+ *
+ * Raised 2026-12-29 for the strict-types readers (a WebCrypto error told by
+ * `instanceof Error` instead of a cast, the key loader kept apart): 7,927 →
+ * 7,949 bytes, so 7.75 → 7.8 KiB (the maintainer's decision).
  */
-const ENCRYPTOR_BUDGET = 7.75 * 1024;
+const ENCRYPTOR_BUDGET = 7.8 * 1024;
 
 /** Text from `lib/errors.ts`'s codes, which `EncryptionUnsupportedError` does not need. */
 const UNRELATED = "UNKNOWN_KEY";
@@ -61,8 +65,13 @@ const UNRELATED = "UNKNOWN_KEY";
  * from 13.25 KiB. SHA-3 on 32-bit words and the platform's base64 then added
  * 192 (13,928; 13,924 on 1.4.2) for a 2.7 times faster encrypt, which raised it
  * from 13.5 KiB.
+ *
+ * Raised 2026-12-29 for the strict-types readers (JSON heads read as objects,
+ * the encryptor and the problem's code checked, a `Request` built per kind of
+ * input, a WebCrypto error told by `instanceof Error`): 13,928 → 14,168 bytes,
+ * so 13.75 → 13.9 KiB (the maintainer's decision).
  */
-const FETCH_BUDGET = 13.75 * 1024;
+const FETCH_BUDGET = 13.9 * 1024;
 
 /**
  * The most the part an encrypted channel loads may weigh (measured: 4,067

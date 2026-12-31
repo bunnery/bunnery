@@ -27,7 +27,7 @@ export const udp = defineTransport({
 });
 
 /** A contract for the UDP transport. */
-export type UdpContract = Contract<typeof udp.spec, unknown>;
+export type UdpContract = Contract<typeof udp.spec, object>;
 
 /** The adapter's own error frame; not part of any contract. */
 export interface UdpErrorFrame {

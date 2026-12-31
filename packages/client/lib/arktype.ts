@@ -11,24 +11,40 @@
  * imports this one, so a bundle with validation off carries neither.
  */
 import type { StandardSchemaV1 } from "@bunnery/contract";
-import type { SchemaSource } from "./types";
+import type { Carried, SchemaSource } from "./types";
 
 /** The request parts a route's schemas may name. */
 const PARTS = ["params", "query", "headers", "body", "files"] as const;
 
 /** Whether `value` is an arktype schema: a Standard Schema whose vendor is arktype. */
-function isArktypeSchema(value: unknown): boolean {
+function isArktypeSchema(value: Carried): boolean {
   if (
     (typeof value !== "object" && typeof value !== "function") ||
-    value === null
+    value === null ||
+    !("~standard" in value)
   )
     return false;
-  const props = (value as { "~standard"?: { vendor?: unknown } })["~standard"];
+  const props = value["~standard"];
   return (
     typeof props === "object" &&
     props !== null &&
+    "vendor" in props &&
     props.vendor === "arktype" &&
-    typeof (props as { validate?: unknown }).validate === "function"
+    "validate" in props &&
+    typeof props.validate === "function"
+  );
+}
+
+/** Whether a member is one a check reads: anything but a `symbol`. */
+function isCarried(value: unknown): value is Carried {
+  return typeof value !== "symbol";
+}
+
+/** An object's own members by name (anything else, none), as a check reads them. */
+function readMembers(value: Carried): (readonly [string, Carried])[] {
+  if (typeof value !== "object" || value === null) return [];
+  return Object.entries(value).map(
+    ([name, member]) => [name, isCarried(member) ? member : undefined] as const,
   );
 }
 
@@ -82,49 +98,47 @@ export function schemasFromArktype<R>(schemas: {
     readonly events?: { readonly [name: string]: StandardSchemaV1 | null };
   };
 }): SchemaSource<R>["schemas"] {
-  for (const [key, route] of Object.entries(
-    schemas as Readonly<Record<string, Record<string, unknown> | undefined>>,
-  )) {
+  for (const [key, route] of readMembers(schemas)) {
     if (!/^[A-Z]+ \//.test(key))
       throw new TypeError(
         `schemasFromArktype(): "${key}" is not a route key ("VERB /path")`,
       );
-    if (route === undefined) continue;
+    if (typeof route !== "object" || route === null) continue;
+    const members = new Map(readMembers(route));
     for (const part of PARTS) {
-      if (route[part] !== undefined && !isArktypeSchema(route[part]))
+      const schema = members.get(part);
+      if (schema !== undefined && !isArktypeSchema(schema))
         throw new TypeError(
           `schemasFromArktype(): ${key} ${part} is not an arktype schema`,
         );
     }
-    const responses = (route.responses ?? {}) as Record<string, unknown>;
-    for (const [status, schema] of Object.entries(responses)) {
+    for (const [status, schema] of readMembers(members.get("responses"))) {
       if (schema !== null && !isArktypeSchema(schema))
         throw new TypeError(
           `schemasFromArktype(): ${key} response ${status} is not an arktype schema (or null)`,
         );
     }
-    const media = (route.responseMedia ?? {}) as Record<string, unknown>;
-    for (const [status, byType] of Object.entries(media)) {
+    for (const [status, byType] of readMembers(members.get("responseMedia"))) {
       if (typeof byType !== "object" || byType === null)
         throw new TypeError(
           `schemasFromArktype(): ${key} response ${status} media is not an object of schemas by media type`,
         );
-      for (const [type, schema] of Object.entries(byType)) {
+      for (const [type, schema] of readMembers(byType)) {
         if (schema !== null && !isArktypeSchema(schema))
           throw new TypeError(
             `schemasFromArktype(): ${key} response ${status} "${type}" is not an arktype schema (or null)`,
           );
       }
     }
-    const headers = (route.responseHeaders ?? {}) as Record<string, unknown>;
-    for (const [status, schema] of Object.entries(headers)) {
+    for (const [status, schema] of readMembers(
+      members.get("responseHeaders"),
+    )) {
       if (!isArktypeSchema(schema))
         throw new TypeError(
           `schemasFromArktype(): ${key} response ${status} headers is not an arktype schema`,
         );
     }
-    const events = (route.events ?? {}) as Record<string, unknown>;
-    for (const [name, schema] of Object.entries(events)) {
+    for (const [name, schema] of readMembers(members.get("events"))) {
       if (schema !== null && !isArktypeSchema(schema))
         throw new TypeError(
           `schemasFromArktype(): ${key} event "${name}" is not an arktype schema (or null)`,

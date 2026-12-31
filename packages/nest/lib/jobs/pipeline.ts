@@ -11,6 +11,16 @@ import {
   NEST_PARAMTYPES_METADATA,
   NEST_ROUTE_ARGS_METADATA,
 } from "./metadata";
+import {
+  fieldOf,
+  isList,
+  isObjectLike,
+  isRouteArg,
+  methodOf,
+  readMetadata,
+  readMetadataRecord,
+  requireMethod,
+} from "./reflection";
 
 /**
  * The one module that calls Nest's `ExternalContextCreator` (ECC), the seam
@@ -38,8 +48,45 @@ export interface FailurePolicy {
   readonly onInvalid?: OnInvalid;
 }
 
+/**
+ * What the pipeline reads of a job: a queue's `Job` and a remote handler's
+ * `RemoteJob` both have it.
+ */
+export interface PipelineJob {
+  /** The job's id. */
+  readonly id: string;
+  /** The job's name. */
+  readonly name: string;
+  /** The job's data; `unknown`, as an untyped job's is. */
+  readonly data: unknown;
+  /** Reports progress. */
+  updateProgress: (
+    value: Parameters<Job["updateProgress"]>[0],
+  ) => Promise<void>;
+}
+
+/** What the pipeline reads of an attempt's context: a queue's and a remote handler's both have it. */
+export interface PipelineContext {
+  /** Aborted when the attempt should stop. */
+  readonly signal: AbortSignal;
+  /** The attempt, from 1. */
+  readonly attempt: number;
+  /** The attempt's logger. */
+  readonly logger: ProcessorContext["logger"];
+}
+
 /** The arguments a handler is called with, which every enhancer sees too. */
-type JobArgs = [job: Job<any, any, any>, ctx: ProcessorContext];
+type JobArgs = [job: PipelineJob, ctx: PipelineContext];
+
+/**
+ * One field of a job's data, for `@JobData("field")`: `undefined` when the
+ * data is not an object.
+ */
+function fieldOfData(data: unknown, field: unknown): unknown {
+  return isObjectLike(data)
+    ? fieldOf(data, String(field), (field) => field)
+    : undefined;
+}
 
 /** How `(job, ctx)` becomes each decorated parameter. */
 const jobsParamsFactory: ParamsFactory = {
@@ -49,9 +96,7 @@ const jobsParamsFactory: ParamsFactory = {
       case NEST_BODY_PARAMTYPE:
         return data === undefined || data === null
           ? job.data
-          : (job.data as Record<string, unknown> | null | undefined)?.[
-              data as string
-            ];
+          : fieldOfData(job.data, data);
       case JobParamType.Id:
         return job.id;
       case JobParamType.Name:
@@ -84,7 +129,10 @@ const jobsParamsFactory: ParamsFactory = {
  * are read from the very function given. Global enhancers are copied here, so
  * this runs at bootstrap, after `app.useGlobalGuards()`.
  */
-export function buildPipeline(
+export function buildPipeline<
+  TJob extends PipelineJob = Job<unknown, unknown>,
+  TContext extends PipelineContext = ProcessorContext,
+>(
   /** Nest's creator. */
   ecc: ExternalContextCreator,
   /** The processor, or a per-job instance. */
@@ -93,10 +141,10 @@ export function buildPipeline(
   method: string,
   /** The job's context id, for a per-job instance. */
   contextId?: Parameters<ExternalContextCreator["create"]>[5],
-): (job: Job<any, any, any>, ctx: ProcessorContext) => Promise<unknown> {
+): (job: TJob, ctx: TContext) => Promise<unknown> {
   return ecc.create(
-    instance as Record<string, (...args: unknown[]) => unknown>,
-    (instance as Record<string, (...args: unknown[]) => unknown>)[method]!,
+    instance,
+    requireMethod(instance, method, method),
     method,
     NEST_ROUTE_ARGS_METADATA,
     jobsParamsFactory,
@@ -104,7 +152,7 @@ export function buildPipeline(
     undefined,
     { guards: true, interceptors: true, filters: true },
     BUN_JOBS_CONTEXT_TYPE,
-  ) as (job: Job<any, any, any>, ctx: ProcessorContext) => Promise<unknown>;
+  );
 }
 
 /**
@@ -116,7 +164,7 @@ export function mapPipelineFailure(
   /** What the pipeline threw, after the filters. */
   error: unknown,
   /** The job. */
-  job: Job<any, any, any>,
+  job: Pick<PipelineJob, "id" | "name">,
   /** How this handler reads failures. */
   policy: FailurePolicy,
 ): unknown {
@@ -160,15 +208,14 @@ export function undecoratedParams(
   if (decorated.size === 0) {
     return [];
   }
-  const handler = (target.prototype as Record<string, unknown>)[method] as {
-    length: number;
-  };
-  const declared = Reflect.getMetadata(
+  const declared = readMetadata(
+    isList,
     NEST_PARAMTYPES_METADATA,
     target.prototype,
-    method,
-  ) as readonly unknown[] | undefined;
-  const count = declared?.length ?? handler.length;
+    { property: method, mismatch: "ignore" },
+  );
+  const count =
+    declared?.length ?? methodOf(target.prototype, method)?.length ?? 0;
   return Array.from({ length: count }, (_, index) => index).filter(
     (index) => !decorated.has(index),
   );
@@ -181,10 +228,9 @@ export function decoratedParams(
   /** The method's name. */
   method: string,
 ): Set<number> {
-  const metadata = (Reflect.getMetadata(
-    NEST_ROUTE_ARGS_METADATA,
-    target,
-    method,
-  ) ?? {}) as Record<string, { index: number }>;
-  return new Set(Object.values(metadata).map(({ index }) => index));
+  return new Set(
+    readMetadataRecord(isRouteArg, NEST_ROUTE_ARGS_METADATA, target, {
+      property: method,
+    }).map(({ index }) => index),
+  );
 }

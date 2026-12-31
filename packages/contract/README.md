@@ -118,7 +118,7 @@ which would be plain text.
 |---|---|---|
 | `policy` | `"error"` | `"error"` resolves a mismatch to a `ContractError`; `"warn"` logs one line per failing message (no values) and hands the raw message on; `"off"` checks nothing. A receiver under `"warn"` or `"off"` is typed to hand on `unknown`. |
 | `logger` | the console | Where `"warn"`'s lines and an `onIssues` failure go: a `ContractLoggerLike` ([Logging](#logging)). |
-| `onIssues` | unset | `(issues, context) => void`, called once per failing message under `"warn"` and `"error"` (a telemetry hook). If it throws, the error is logged and the guard answers as if it had not. |
+| `onIssues` | unset | `(issues, context) => void`, called once per failing message under `"warn"` and `"error"` (a telemetry hook). If it throws, the error is logged and the guard answers as if it had not; a thrown value that is not an `Error` is logged wrapped in one (`readError`), the value as its `cause`. |
 | `undeclaredKey` | `"report"` | On a keyed side, a key the contract does not declare is an issue (`"report"`) or passed through unchecked (`"allow"`). |
 | `redactPaths` | `false` | Replace every issue's `path` with `""`, for schemas keyed by user data. |
 | `messages` | unset | `"generic"` replaces every issue message with `Invalid value` (plus the vendor's issue code when it has one). By default only messages that quote a received value are withheld. |
@@ -126,6 +126,13 @@ which would be plain text.
 
 A side declaring a key with variants (@bunnery/common's HTTP `variants()`) is
 not checked by these guards yet: building one throws a `TypeError`.
+
+Building a guard, and `describeContract`, read the contract's declaration
+the way `contract()` checks it, so a contract assembled by hand whose
+declaration is not one (a part that is neither a Standard Schema, a media
+map nor `null`, a keyed side that is not an object of message shapes)
+throws a `TypeError` naming the side and the part, rather than failing
+later on a message.
 
 ## Logging
 
@@ -139,6 +146,12 @@ A guard under the `"warn"` policy writes one warning per failing message
 - a **`ContractLogSink`**: a function taking each record
   (`{ level, message, error?, fields, bindings, time }`, a subset of
   @bunnery/common's `LogEvent`).
+
+A record's fields are always the `transport` and the `side`, plus what one
+kind of record adds: a guard warning's `issues` (target, path and message,
+never a value) and, on a keyed side, its `key`; a failing `onIssues` hook's
+`error`, always an `Error`; a merge warning's `key`, `part` and layers
+(`wire` and `refinedBy`, or `validator` and `documented`).
 
 With no logger the records go to the console. Objects are called message
 first, so a logger that takes its fields first (pino, bunyan) needs an
@@ -158,11 +171,12 @@ From `@bunnery/contract` (and `/lib`):
 
 | Kind | Names |
 |---|---|
-| Transports and contracts | `defineTransport`, `attachContract`, `getContract`, `forwardContract`, `CONTRACT` |
+| Transports and contracts | `defineTransport`, `attachContract`, `getContract`, `forwardContract`, `CONTRACT`. `getContract` checks what it reads: a value under `CONTRACT` (or its metadata) that is not a contract reads as `undefined`, and `forwardContract` forwards nothing for it |
 | Guards | `createReceiver`, `createSender`, `ContractError`, `validateStandard` |
 | Reading contracts | `describeContract`, `mergeContracts`, `documented`, `recordOf` |
 | Channels | `channelContract`, `channelErrorFrame`, `wsTransport` |
-| Errors | `ConfigError`: an option is missing, malformed or contradictory (`message`, and `details`, the offending values). @bunnery/common re-exports the same class from its root and `lib/errors`, so `instanceof` holds across both; @bunnery/ui's browser helpers throw it without loading @bunnery/common |
+| Errors | `ConfigError`: an option is missing, malformed or contradictory (`message`, and `details`, the offending values). @bunnery/common re-exports the same class from its root and `lib/errors`, so `instanceof` holds across both; @bunnery/ui's browser helpers throw it without loading @bunnery/common. `readError(value)`: whatever a `catch` caught, as an `Error`: an `Error` as it is, anything else wrapped in a new one whose `cause` is the value |
+| JSON types | `JsonValue`, `JsonObject`, `JsonPrimitive`: what `JSON.parse` can produce, types only. @bunnery/common re-exports the same types |
 | Types | `Contract`, `ContractDef`, `GuardOptions`, `Guard`, `Policy`, `Received`, `Sent`, `WireInput`, `ValidationIssue`, `IssueContext`, `ContractEntry`, `ContractDescription`, the `Channel*` types and the rest of the model |
 | Logging types | `ContractLogger`, `ContractLoggerLike`, `ContractLogSink`, `ContractLogEvent` |
 | Standard Schema | `StandardSchemaV1`, `StandardTypedV1`, `StandardJSONSchemaV1` (vendored, types only) |

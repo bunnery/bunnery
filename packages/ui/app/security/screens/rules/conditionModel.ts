@@ -6,6 +6,7 @@
  * as text, and written back as it is. A `regex` is checked as it is typed
  * with the control plane's own check (`regexRefusal`, from the contract).
  */
+import type { JsonObject, JsonValue } from "@bunnery/contract";
 import { regexRefusal } from "@bunnery/security/control/contract";
 import { getText } from "../../../kit/i18n/context";
 import { CONDITIONS_TEXT } from "./matcherText";
@@ -129,6 +130,39 @@ export function newMatch(): MatchNode {
 /** Whether `value` is a plain object. */
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** `value` as JSON, or `undefined` when any part of it is not JSON. */
+function readJsonValue(value: unknown): JsonValue | undefined {
+  if (
+    value === null ||
+    typeof value === "string" ||
+    typeof value === "boolean" ||
+    (typeof value === "number" && Number.isFinite(value))
+  )
+    return value;
+  if (Array.isArray(value)) {
+    const out: JsonValue[] = [];
+    for (const item of value) {
+      const json = readJsonValue(item);
+      if (json === undefined) return undefined;
+      out.push(json);
+    }
+    return out;
+  }
+  return isObject(value) ? readJsonObject(value) : undefined;
+}
+
+/** `value` as a JSON object, or `undefined` when it is not one. */
+function readJsonObject(value: unknown): JsonObject | undefined {
+  if (!isObject(value)) return undefined;
+  const out: JsonObject = {};
+  for (const [key, item] of Object.entries(value)) {
+    const json = readJsonValue(item);
+    if (json === undefined) return undefined;
+    out[key] = json;
+  }
+  return out;
 }
 
 /** Kept as written. */
@@ -296,7 +330,7 @@ export function regexVerdict(node: MatchNode): string | undefined {
 }
 
 /** One test as JSON, or the reason it cannot be. */
-function matchJson(node: MatchNode): Record<string, unknown> | string {
+function matchJson(node: MatchNode): JsonObject | string {
   const t = getText(CONDITIONS_TEXT);
   const target = targetOf(node.target);
   const label = t(target.label);
@@ -315,7 +349,7 @@ function matchJson(node: MatchNode): Record<string, unknown> | string {
     if (ranges.length === 0) return t("giveRange", { target: label });
     return { client: { cidr: ranges.length === 1 ? ranges[0] : ranges } };
   }
-  let matcher: Record<string, unknown>;
+  let matcher: JsonObject;
   if (target.kind === "number") {
     const n = numberOf(node.value, label);
     if (typeof n === "string") return n;
@@ -370,7 +404,7 @@ function matchJson(node: MatchNode): Record<string, unknown> | string {
 /** The condition as the policy's JSON, or the first reason it cannot be. */
 export function conditionJson(
   node: ConditionNode,
-): { json: unknown } | { error: string } {
+): { json: JsonObject } | { error: string } {
   switch (node.kind) {
     case "match": {
       const json = matchJson(node);
@@ -388,7 +422,7 @@ export function conditionJson(
             kind: node.kind,
           }),
         };
-      const out: unknown[] = [];
+      const out: JsonObject[] = [];
       for (const child of node.children) {
         const json = conditionJson(child);
         if ("error" in json) return json;
@@ -398,7 +432,11 @@ export function conditionJson(
     }
     case "raw":
       try {
-        return { json: JSON.parse(node.json) as unknown };
+        const parsed: unknown = JSON.parse(node.json);
+        const json = readJsonObject(parsed);
+        return json === undefined
+          ? { error: getText(CONDITIONS_TEXT)("rawNotAnObject") }
+          : { json };
       } catch {
         return { error: getText(CONDITIONS_TEXT)("rawDoesNotParse") };
       }

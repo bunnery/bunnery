@@ -56,7 +56,6 @@ import type {
 } from "./BunWebSocketAdapter";
 import { EventEmitter } from "node:events";
 import { STATUS_CODES } from "node:http";
-import { promisify } from "node:util";
 import {
   applyErrorTransforms,
   assertExpressPath,
@@ -4150,8 +4149,15 @@ export class BunHttpAdapter<
       let corsHandler: RouterHandler | undefined;
       if (isFunction(options)) {
         try {
-          const promisedFn = promisify(options);
-          const corsOpts = await promisedFn(req);
+          const corsOpts = await new Promise<CorsOptions>((resolve, reject) => {
+            options(req, (error, value) => {
+              if (error) {
+                reject(error);
+              } else {
+                resolve(value);
+              }
+            });
+          });
 
           corsHandler = cors(corsOpts);
         } catch (e) {

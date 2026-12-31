@@ -155,7 +155,7 @@ export interface SqlDialect {
    * Whether an error is "an index by that name already exists", which a
    * repeated `CREATE INDEX` without `IF NOT EXISTS` raises.
    */
-  isDuplicateIndex: (error: unknown) => boolean;
+  isDuplicateIndex: <TError>(error: TError) => boolean;
   /**
    * Whether an error is another connection creating the same object at the
    * same moment, which a repeated `CREATE … IF NOT EXISTS` then finds made.
@@ -165,7 +165,7 @@ export interface SqlDialect {
    * `42710` (duplicate object). The other engines serialise DDL, so for them
    * this is always `false`.
    */
-  isConcurrentCreate: (error: unknown) => boolean;
+  isConcurrentCreate: <TError>(error: TError) => boolean;
   /**
    * Drops an index. MySQL needs the table; the others do not. `schema` is
    * the Postgres schema the index is in (its table's), written quoted before
@@ -320,9 +320,13 @@ export interface SqlDialect {
    * an index range, and the nested expansion on MySQL and MariaDB, which do
    * not bound a range scan with a row comparison — with every comparison
    * mirrored for `desc`.
+   *
+   * `bind` appends a value to the statement's parameters and returns its
+   * placeholder; it is called with the cursor's values and its id, in the
+   * order they appear in the predicate.
    */
   keysetAfter: (
-    bind: (value: unknown) => string,
+    bind: (value: number | string) => string,
     cursor: KeysetCursor,
   ) => string;
   /**
@@ -347,7 +351,7 @@ export interface SqlDialect {
    * then, so a caller retries unhinted rather than failing its work over a
    * missing index. Always `false` where there is no hint.
    */
-  isMissingHintedIndex: (error: unknown) => boolean;
+  isMissingHintedIndex: <TError>(error: TError) => boolean;
   /** Whether `UPDATE … RETURNING` is available. MariaDB's is not. */
   readonly supportsReturning: boolean;
   /** Whether `FOR UPDATE SKIP LOCKED` is available. */
@@ -421,7 +425,7 @@ export interface SqlDialect {
    * The one error the insert path expects and recovers from, rather than
    * failing the call.
    */
-  isUniqueViolation: (error: unknown) => boolean;
+  isUniqueViolation: <TError>(error: TError) => boolean;
   /** An upsert that overwrites the named columns when the row exists. */
   upsert: (
     table: string,
@@ -471,7 +475,7 @@ export interface SqlDialect {
    * answer `ROW_COUNT()` gives, which is what this used to ask for, in a
    * transaction of its own around every write.
    */
-  affectedRows: (result: unknown, connection: SQL) => Promise<number>;
+  affectedRows: <TResult>(result: TResult, connection: SQL) => Promise<number>;
   /**
    * Whether {@link affectedRows} counts rows *changed* rather than matched.
    *
@@ -553,14 +557,14 @@ export interface SqlDialect {
    * Encodes a value for a JSON column bound as its own parameter: its JSON
    * text, `undefined` as `null`.
    */
-  jsonIn: (value: unknown) => string;
+  jsonIn: <TValue>(value: TValue) => string;
   /**
    * Encodes a value for a JSON column that travels *inside* a JSON document —
    * a field of the `json_to_recordset` payload the bulk insert and the batched
    * completion expand — so that it is stored exactly as {@link SqlDialect.jsonIn}
    * would have stored it. See "JSON columns" above `parseJson`.
    */
-  jsonEmbed: (value: unknown) => unknown;
+  jsonEmbed: <TValue>(value: TValue) => TValue | string | null;
   /** Statements run once when the connection opens. */
   readonly pragmas: string[];
 }

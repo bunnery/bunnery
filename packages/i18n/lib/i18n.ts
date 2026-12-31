@@ -8,7 +8,11 @@
  * behind it, under limits, checked, and cached. Browser-safe: nothing runs
  * at load.
  */
-import type { MessageLayer, Translator } from "./core/formatter";
+import type {
+  MessageLayer,
+  Translator,
+  TranslatorOptions,
+} from "./core/formatter";
 import type { EnglishEntry } from "./core/define";
 import type { AnyCatalogue, CatalogueKeys, ReadCatalogues } from "./catalogues";
 import type { I18nLimits } from "./limits";
@@ -30,11 +34,13 @@ import {
   parseAcceptLanguage,
   truncations,
 } from "./core/locale";
-import { parseJsonMessages, readCatalogues } from "./catalogues";
+import { readCatalogues, readMessages } from "./catalogues";
+import { readError, readErrorMessage } from "./core/read";
 import { registerInternals } from "./internals";
 import { createLimiter, resolveLimits } from "./limits";
-import { arrivalProblem, createMachine } from "./machine";
+import { arrivalProblem, createMachine, isTranslator } from "./machine";
 import { createLocaleText } from "./text";
+import { unrefTimer } from "./timers";
 
 /** A locale's messages by full key. */
 type Messages<K extends string> = { readonly [P in K]?: string };
@@ -72,18 +78,32 @@ export interface SourceHelpers<K extends string = string> {
  * copy it has.
  */
 export type MessagesSource<K extends string = string> =
-  | Messages<K>
-  | string
-  | ((
-      lang: string,
-      helpers: SourceHelpers<K>,
-    ) => Promise<
-      Messages<K> | string | Response | { readonly notModified: true }
-    >);
+  Messages<K> | string | SourceLoader<K>;
 
-/** The options of {@link createI18n}. Every field is optional. */
+/** A {@link MessagesSource} that is a function: it loads a locale's messages. */
+type SourceLoader<K extends string> = (
+  lang: string,
+  helpers: SourceHelpers<K>,
+) => Promise<Messages<K> | string | Response | { readonly notModified: true }>;
+
+/** Whether a locale's source is a function that loads its messages. */
+function isLoader<K extends string>(
+  source: MessagesSource<K>,
+): source is SourceLoader<K> {
+  return typeof source === "function";
+}
+
+/**
+ * The options of {@link createI18n}. Every field is optional. `TGet` and
+ * `TSet` are what `cache.store`'s `get` and `set` resolve with, taken from
+ * the store given (see {@link I18nStore}).
+ */
 export interface I18nOptions<
   C extends readonly AnyCatalogue[] = readonly AnyCatalogue[],
+  /* eslint-disable no-restricted-syntax -- the defaults of a bare `I18nOptions`: any store's results, as `I18nStore`'s defaults; `createI18n()` takes them from the store it is given */
+  TGet = unknown,
+  TSet = unknown,
+  /* eslint-enable no-restricted-syntax */
 > {
   /**
    * The app's catalogues, each made by `defineMessages()`: they make the
@@ -130,7 +150,7 @@ export interface I18nOptions<
     /** How long one load of a source function may take, and how long `ready()` waits by default, in milliseconds. Default: 10,000. */
     timeoutMs?: number;
     /** Where loaded messages and machine translations persist and are shared between instances: anything with `get(key)` and `set(key, value, { ttl })`, such as a `@bunnery/cache` cache. Default: memory only. */
-    store?: I18nStore;
+    store?: I18nStore<TGet, TSet>;
   };
   /** Limits on the calls made to `translate`. Every field is optional. */
   limits?: I18nLimits;
@@ -190,11 +210,140 @@ const MAX_REMEMBERED = 256;
 /** Who the errors and warnings are from. */
 const FN = "createI18n";
 
-/** A source function, as the instance calls it. */
-type SourceFunction = (
-  lang: string,
-  helpers: SourceHelpers,
-) => Promise<unknown>;
+/** A source function, as the instance calls it: what it answers is read before it is used. */
+type SourceFunction = SourceLoader<string>;
+
+/** What a load of a source function answered, read. */
+type SourceAnswer =
+  | {
+      /** The copy kept is still current. */
+      readonly notModified: true;
+    }
+  | {
+      /** New messages. */
+      readonly notModified: false;
+      /** The messages, by full key: each checked before it is used. */
+      readonly messages: object;
+      /** The response's ETag. */
+      readonly etag: string | undefined;
+    };
+
+/** A "not modified" answer. */
+const NOT_MODIFIED: SourceAnswer = { notModified: true };
+
+/**
+ * The messages a source answered (an object, or its JSON parsed): checked
+ * for being an object.
+ *
+ * @throws An `Error` for anything else.
+ */
+function readSourceMessages(
+  messages: unknown,
+  etag: string | undefined,
+): SourceAnswer {
+  if (!isRecord(messages)) {
+    throw new Error("the source did not answer an object of messages");
+  }
+  return { notModified: false, messages, etag };
+}
+
+/**
+ * What a source function answered: an object of messages, its JSON text, a
+ * `fetch` `Response` (its ETag kept, a `304` not modified) or
+ * `{ notModified: true }`.
+ *
+ * @throws An `Error` for a response that failed, JSON that does not parse,
+ * or messages that are not an object.
+ */
+async function readSourceAnswer(
+  result: unknown,
+  signal: AbortSignal,
+): Promise<SourceAnswer> {
+  if (result instanceof Response) {
+    if (result.status === 304) return NOT_MODIFIED;
+    if (!result.ok) throw new Error(`the source answered ${result.status}`);
+    const etag = result.headers.get("etag") ?? undefined;
+    return readSourceMessages(
+      JSON.parse(await untilAborted(result.text(), signal)),
+      etag,
+    );
+  }
+  if (typeof result === "string") {
+    return readSourceMessages(JSON.parse(result), undefined);
+  }
+  if (
+    isRecord(result) &&
+    "notModified" in result &&
+    result.notModified === true
+  ) {
+    return NOT_MODIFIED;
+  }
+  return readSourceMessages(result, undefined);
+}
+
+/** A loaded locale's messages as the store keeps them. */
+interface StoredSource {
+  /** The messages, by full key: each checked before it is used. */
+  readonly messages: object;
+  /** The ETag of the load. */
+  readonly etag: string | undefined;
+  /** When it loaded, in milliseconds since the epoch. */
+  readonly at: number;
+}
+
+/** What the store gave back for a locale's messages, when it is a usable copy. */
+function readStoredSource(value: unknown): StoredSource | undefined {
+  if (
+    !isRecord(value) ||
+    !("messages" in value) ||
+    !isRecord(value.messages) ||
+    !("at" in value) ||
+    typeof value.at !== "number"
+  ) {
+    return undefined;
+  }
+  return {
+    messages: value.messages,
+    etag:
+      "etag" in value && typeof value.etag === "string"
+        ? value.etag
+        : undefined,
+    at: value.at,
+  };
+}
+
+/** `value` when it has `get` and `set` functions (their signatures are not checked), `undefined` when it is `undefined`. @throws A `TypeError` for anything else. */
+function readStore(value: unknown): I18nStore | undefined {
+  if (value === undefined) return undefined;
+  if (!isStore(value)) {
+    throw new TypeError(
+      `${FN}: cache.store must have get(key) and set(key, value, { ttl }) functions`,
+    );
+  }
+  return value;
+}
+
+/** Whether `value` has `get` and `set` functions. */
+function isStore(value: unknown): value is I18nStore {
+  return (
+    isRecord(value) &&
+    "get" in value &&
+    typeof value.get === "function" &&
+    "set" in value &&
+    typeof value.set === "function"
+  );
+}
+
+/** `value` when it is a translator (a function, or an object with a `translate` function; their signatures are not checked). @throws A `TypeError` for anything else. */
+function readTranslator(value: unknown): MachineTranslator | undefined {
+  if (value === undefined) return undefined;
+  if (!isTranslator(value)) {
+    throw new TypeError(
+      `${FN}: translate must be a function, or an object with a translate function`,
+    );
+  }
+  return value;
+}
 
 /** One locale's source function and what it loaded. */
 interface SourceState {
@@ -210,21 +359,21 @@ interface SourceState {
   failedAt: number;
   /** The load in flight. */
   loading: Promise<void> | undefined;
-  /** What the last load gave for keys the instance did not know, kept aside in case a package's keys are adopted later. */
-  strays: Record<string, unknown> | undefined;
+  /** What the last load gave for keys the instance did not know, kept aside in case a package's keys are adopted later: `null` for a value that is not a string. */
+  strays: Record<string, string | null> | undefined;
 }
 
 /** Reads `globalThis.console.warn`, at the call: a page may replace its console. */
-function consoleWarn(message: string, details: Record<string, unknown>): void {
-  (
-    globalThis as {
-      console?: { warn: (message: string, details: unknown) => void };
-    }
-  ).console?.warn(message, details);
-}
+const consoleWarn: NonNullable<TranslatorOptions["warn"]> = (
+  message,
+  details,
+) => {
+  // Optional, as before: a host may run without a console.
+  globalThis.console?.warn(message, details);
+};
 
 /** A non-negative number option, or its default. @throws A `TypeError` naming it. */
-function numberOption(
+function readNumberOption(
   value: unknown,
   name: string,
   fallback: number,
@@ -245,9 +394,9 @@ function numberOption(
 
 /** `promise`, or a rejection as soon as `signal` aborts. */
 function untilAborted<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
-  if (signal.aborted) return Promise.reject(signal.reason as Error);
+  if (signal.aborted) return Promise.reject(readError(signal.reason));
   return new Promise<T>((resolve, reject) => {
-    const onAbort = (): void => reject(signal.reason as Error);
+    const onAbort = (): void => reject(readError(signal.reason));
     signal.addEventListener("abort", onAbort, { once: true });
     promise.then(
       (value) => {
@@ -256,7 +405,7 @@ function untilAborted<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
       },
       (error: unknown) => {
         signal.removeEventListener("abort", onAbort);
-        reject(error as Error);
+        reject(readError(error));
       },
     );
   });
@@ -271,9 +420,11 @@ function untilAborted<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
  * tag its English does not have, a plural without a category its locale
  * uses.
  */
-export function createI18n<const C extends readonly AnyCatalogue[] = []>(
-  options: I18nOptions<C> = {},
-): I18n {
+export function createI18n<
+  const C extends readonly AnyCatalogue[] = [],
+  TGet = undefined,
+  TSet = undefined,
+>(options: I18nOptions<C, TGet, TSet> = {}): I18n {
   if (!isRecord(options)) {
     throw new TypeError(`${FN}: options must be an object`);
   }
@@ -304,9 +455,9 @@ export function createI18n<const C extends readonly AnyCatalogue[] = []>(
         `${FN}: messages must be an object of locales, each an object of keys, its JSON text or a function`,
       );
     }
-    const given: Record<string, unknown> = {};
+    const given: Record<string, Messages<string> | string> = {};
     for (const [tag, value] of Object.entries(options.messages)) {
-      if (typeof value !== "function") {
+      if (!isLoader(value)) {
         given[tag] = value;
         continue;
       }
@@ -317,7 +468,7 @@ export function createI18n<const C extends readonly AnyCatalogue[] = []>(
         );
       }
       sources.set(canonical, {
-        fn: value as SourceFunction,
+        fn: value,
         layer: undefined,
         etag: undefined,
         loadedAt: 0,
@@ -326,19 +477,11 @@ export function createI18n<const C extends readonly AnyCatalogue[] = []>(
         strays: undefined,
       });
     }
-    const parsedMessages = parseJsonMessages(given);
-    const problems = [
-      ...parsedMessages.problems,
-      ...messagesProblems(parsedMessages.messages, read?.table, {
-        english: read?.englishRecord,
-      }),
-    ];
-    if (problems.length > 0) {
-      throw new TypeError(`${FN}: ${problems.join("; ")}`);
+    const givenMessages = readMessages(given, read?.table, read?.englishRecord);
+    if (givenMessages.problems.length > 0) {
+      throw new TypeError(`${FN}: ${givenMessages.problems.join("; ")}`);
     }
-    for (const [tag, entries] of Object.entries(
-      parsedMessages.messages as Record<string, Record<string, string>>,
-    )) {
+    for (const [tag, entries] of givenMessages.messages) {
       const canonical = canonicalLocale(tag)!;
       statics.set(canonical, { ...statics.get(canonical), ...entries });
     }
@@ -355,7 +498,7 @@ export function createI18n<const C extends readonly AnyCatalogue[] = []>(
         `${FN}: locales must be a non-empty array of language tags`,
       );
     }
-    const given = (options.locales as readonly unknown[]).map((each) => {
+    const given = options.locales.map((each) => {
       const tag = canonicalLocale(each);
       if (tag === undefined) {
         throw new TypeError(
@@ -373,14 +516,14 @@ export function createI18n<const C extends readonly AnyCatalogue[] = []>(
   if (!isRecord(cacheOptions)) {
     throw new TypeError(`${FN}: cache must be an object`);
   }
-  const ttl = numberOption(cacheOptions.ttl, "cache.ttl", 600_000, 0);
-  const machineTtl = numberOption(
+  const ttl = readNumberOption(cacheOptions.ttl, "cache.ttl", 600_000, 0);
+  const machineTtl = readNumberOption(
     cacheOptions.machineTtl,
     "cache.machineTtl",
     2_592_000_000,
     0,
   );
-  const timeoutMs = numberOption(
+  const timeoutMs = readNumberOption(
     cacheOptions.timeoutMs,
     "cache.timeoutMs",
     10_000,
@@ -389,24 +532,13 @@ export function createI18n<const C extends readonly AnyCatalogue[] = []>(
   const refreshInterval =
     cacheOptions.refreshInterval === undefined
       ? undefined
-      : numberOption(
+      : readNumberOption(
           cacheOptions.refreshInterval,
           "cache.refreshInterval",
           0,
           1,
         );
-  const store = cacheOptions.store as I18nStore | undefined;
-  const storeGiven: unknown = store;
-  if (
-    storeGiven !== undefined &&
-    (!isRecord(storeGiven) ||
-      typeof storeGiven.get !== "function" ||
-      typeof storeGiven.set !== "function")
-  ) {
-    throw new TypeError(
-      `${FN}: cache.store must have get(key) and set(key, value, { ttl }) functions`,
-    );
-  }
+  const store = readStore(cacheOptions.store);
   const limits = resolveLimits(options.limits, FN);
 
   const closing = new AbortController();
@@ -416,20 +548,7 @@ export function createI18n<const C extends readonly AnyCatalogue[] = []>(
   const told = new Set<string>();
 
   // Machine translation.
-  const translator = options.translate as MachineTranslator | undefined;
-  const translatorGiven: unknown = translator;
-  if (
-    translatorGiven !== undefined &&
-    typeof translatorGiven !== "function" &&
-    !(
-      isRecord(translatorGiven) &&
-      typeof translatorGiven.translate === "function"
-    )
-  ) {
-    throw new TypeError(
-      `${FN}: translate must be a function, or an object with a translate function`,
-    );
-  }
+  const translator = readTranslator(options.translate);
   const machine: Machine | undefined =
     translator === undefined
       ? undefined
@@ -528,42 +647,61 @@ export function createI18n<const C extends readonly AnyCatalogue[] = []>(
     };
   };
 
+  /**
+   * Why the loaded message `value` of `key` in `tag` cannot be used, or
+   * `undefined` when it can. A key the instance does not know is kept in
+   * `strays` (`null` for a value that is not a string).
+   */
+  const checkLoaded = (
+    tag: string,
+    key: string,
+    value: unknown,
+    strays: Record<string, string | null> | undefined,
+  ): string | undefined => {
+    const englishText = english.get(key);
+    if (englishText === undefined && Object.hasOwn(adoptedTable, key)) {
+      const found = messagesProblems(
+        { [tag]: { [key]: value } },
+        { [key]: adoptedTable[key]! },
+      )[0];
+      // Its first words name the place, which the warning says itself.
+      const place = `messages[${JSON.stringify(tag)}][${JSON.stringify(key)}]`;
+      return found?.startsWith(place)
+        ? found.slice(place.length).replace(/^:? /, "")
+        : found;
+    }
+    if (read !== undefined && englishText === undefined) {
+      if (strays !== undefined) {
+        strays[key] = typeof value === "string" ? value : null;
+      }
+      return "there is no message with this key";
+    }
+    if (englishText !== undefined) {
+      return arrivalProblem(tag, englishText, value);
+    }
+    if (typeof value !== "string" || value === "") {
+      return "it is not a non-empty string";
+    }
+    try {
+      parsed(value);
+    } catch (error) {
+      return readErrorMessage(error);
+    }
+    return undefined;
+  };
+
   /** Drops what a loaded locale's messages cannot use, telling each problem once. */
   const checked = (
     tag: string,
-    messages: Record<string, unknown>,
-    strays?: Record<string, unknown>,
+    messages: object,
+    strays?: Record<string, string | null>,
   ): Record<string, string> => {
     const out: Record<string, string> = {};
     for (const [key, value] of Object.entries(messages)) {
-      let problem: string | undefined;
-      const englishText = english.get(key);
-      if (englishText === undefined && Object.hasOwn(adoptedTable, key)) {
-        const found = messagesProblems(
-          { [tag]: { [key]: value } },
-          { [key]: adoptedTable[key]! },
-        )[0];
-        // Its first words name the place, which the warning says itself.
-        const place = `messages[${JSON.stringify(tag)}][${JSON.stringify(key)}]`;
-        problem = found?.startsWith(place)
-          ? found.slice(place.length).replace(/^:? /, "")
-          : found;
-      } else if (read !== undefined && englishText === undefined) {
-        problem = "there is no message with this key";
-        if (strays !== undefined) strays[key] = value;
-      } else if (englishText !== undefined) {
-        problem = arrivalProblem(tag, englishText, value);
-      } else if (typeof value !== "string" || value === "") {
-        problem = "it is not a non-empty string";
-      } else {
-        try {
-          parsed(value);
-        } catch (error) {
-          problem = (error as Error).message;
-        }
-      }
+      const problem = checkLoaded(tag, key, value, strays);
       if (problem === undefined) {
-        out[key] = value as string;
+        // Every check refuses a value that is not a string.
+        if (typeof value === "string") out[key] = value;
         continue;
       }
       const id = `${tag}\u0000${key}`;
@@ -583,7 +721,7 @@ export function createI18n<const C extends readonly AnyCatalogue[] = []>(
   }
 
   /** The translations `translate()` resolved with: already checked. */
-  const translatedLayers = new WeakSet<object>();
+  const translatedLayers = new WeakMap<object, Record<string, string>>();
 
   const helpersFor = (
     tag: string,
@@ -612,7 +750,7 @@ export function createI18n<const C extends readonly AnyCatalogue[] = []>(
         },
         signal,
       );
-      translatedLayers.add(result);
+      translatedLayers.set(result, result);
       return result;
     },
     signal,
@@ -650,35 +788,13 @@ export function createI18n<const C extends readonly AnyCatalogue[] = []>(
   };
 
   /** What the store keeps for `tag`, when it is a usable copy. */
-  const fromStore = async (
-    tag: string,
-  ): Promise<
-    | {
-        messages: Record<string, unknown>;
-        etag: string | undefined;
-        at: number;
-      }
-    | undefined
-  > => {
+  const fromStore = async (tag: string): Promise<StoredSource | undefined> => {
     if (store === undefined) return undefined;
-    let value: unknown;
     try {
-      value = await store.get(`i18n:src:${tag}`);
+      return readStoredSource(await store.get(`i18n:src:${tag}`));
     } catch {
       return undefined;
     }
-    if (
-      !isRecord(value) ||
-      !isRecord(value.messages) ||
-      typeof value.at !== "number"
-    ) {
-      return undefined;
-    }
-    return {
-      messages: value.messages,
-      etag: typeof value.etag === "string" ? value.etag : undefined,
-      at: value.at,
-    };
   };
 
   /** Loads `tag`'s source function, one load at a time. */
@@ -694,7 +810,7 @@ export function createI18n<const C extends readonly AnyCatalogue[] = []>(
       if (state.layer === undefined) {
         const kept = await fromStore(tag);
         if (kept !== undefined) {
-          const strays: Record<string, unknown> = {};
+          const strays: Record<string, string | null> = {};
           accept(
             tag,
             state,
@@ -707,47 +823,26 @@ export function createI18n<const C extends readonly AnyCatalogue[] = []>(
           if (Date.now() - kept.at < ttl) return;
         }
       }
-      const result = await untilAborted(
-        state.fn(tag, helpersFor(tag, state, signal)),
+      const answer = await readSourceAnswer(
+        await untilAborted(
+          state.fn(tag, helpersFor(tag, state, signal)),
+          signal,
+        ),
         signal,
       );
-      let messages: unknown;
-      let etag: string | undefined;
-      let notModified = false;
-      if (result instanceof Response) {
-        if (result.status === 304) {
-          notModified = true;
-        } else if (!result.ok) {
-          throw new Error(`the source answered ${result.status}`);
-        } else {
-          etag = result.headers.get("etag") ?? undefined;
-          messages = JSON.parse(
-            await untilAborted(result.text(), signal),
-          ) as unknown;
-        }
-      } else if (typeof result === "string") {
-        messages = JSON.parse(result) as unknown;
-      } else if (isRecord(result) && result.notModified === true) {
-        notModified = true;
-      } else {
-        messages = result;
-      }
-      if (notModified) {
+      if (answer.notModified) {
         if (state.layer === undefined) {
           throw new Error("the source answered not modified with nothing kept");
         }
         accept(tag, state, state.layer, state.etag, Date.now(), true);
         return;
       }
-      if (!isRecord(messages)) {
-        throw new Error("the source did not answer an object of messages");
-      }
-      const strays: Record<string, unknown> = {};
-      const layer = translatedLayers.has(messages)
-        ? (messages as Record<string, string>)
-        : checked(tag, messages, strays);
+      const strays: Record<string, string | null> = {};
+      const layer =
+        translatedLayers.get(answer.messages) ??
+        checked(tag, answer.messages, strays);
       state.strays = strays;
-      accept(tag, state, layer, etag, Date.now(), true);
+      accept(tag, state, layer, answer.etag, Date.now(), true);
     };
     state.loading = run()
       .catch((error: unknown) => {
@@ -838,7 +933,7 @@ export function createI18n<const C extends readonly AnyCatalogue[] = []>(
 
   const ready: I18n["ready"] = (locale, readyOptions = {}) => {
     const resolved = resolve(locale);
-    const limit = numberOption(
+    const limit = readNumberOption(
       readyOptions.timeoutMs,
       "ready: timeoutMs",
       timeoutMs,
@@ -882,7 +977,7 @@ export function createI18n<const C extends readonly AnyCatalogue[] = []>(
         },
         (error: unknown) => {
           clearTimeout(timer);
-          fail(error as Error);
+          fail(readError(error));
         },
       );
     });
@@ -899,7 +994,7 @@ export function createI18n<const C extends readonly AnyCatalogue[] = []>(
   let interval: ReturnType<typeof setInterval> | undefined;
   if (refreshInterval !== undefined && sources.size > 0) {
     interval = setInterval(() => void refresh(), refreshInterval);
-    (interval as { unref?: () => void }).unref?.();
+    unrefTimer(interval);
   }
 
   const i18n: I18n = {
@@ -951,7 +1046,7 @@ export function createI18n<const C extends readonly AnyCatalogue[] = []>(
       for (const [tag, state] of sources) {
         const strays = state.strays;
         if (strays === undefined || state.layer === undefined) continue;
-        const known: Record<string, unknown> = {};
+        const known: Record<string, string | null> = {};
         let count = 0;
         for (const key of Object.keys(strays)) {
           if (english.has(key) || Object.hasOwn(adoptedTable, key)) {

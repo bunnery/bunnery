@@ -43,9 +43,13 @@ declare const logger: Logger;
 /* --- the signature is fixed, not variadic ------------------------- */
 
 type _message = Expect<Equal<Parameters<Logger["info"]>[0], string | Error>>;
-type _fields = Expect<
-  Equal<Parameters<Logger["info"]>[1], LogFields | undefined>
->;
+// The fields are typed per call: each a LogValue, and `error` any value.
+declare const caught: unknown;
+declare const bound: LogFields;
+logger.error("failed", { error: caught, attempt: 2 });
+logger.info("bound fields", bound);
+// @ts-expect-error a value of unknown type goes under `error`, or through readError()
+logger.info("failed", { detail: caught });
 type _arity = Expect<Equal<Parameters<Logger["info"]>["length"], 1 | 2>>;
 type _levels = Expect<
   Equal<LogLevel, "trace" | "debug" | "info" | "warn" | "error" | "fatal">
@@ -120,14 +124,20 @@ const sink: LogSink = (_event: LogEvent) => {
 
 /* --- adapters accept the real libraries' shapes -------------------- */
 
-// pino: object-first log methods, a string level, a child factory.
+// pino: object-first log methods, a string level, a child factory. Its
+// `LogFn` as pino declares it: an object first, or a message first.
+interface PinoLogFn {
+  <T extends object>(obj: T, msg?: string, ...args: any[]): void;
+  (obj: unknown, msg?: string, ...args: any[]): void;
+  (msg: string, ...args: any[]): void;
+}
 declare const pinoLogger: {
-  trace: (obj: unknown, msg?: string, ...args: unknown[]) => void;
-  debug: (obj: unknown, msg?: string, ...args: unknown[]) => void;
-  info: (obj: unknown, msg?: string, ...args: unknown[]) => void;
-  warn: (obj: unknown, msg?: string, ...args: unknown[]) => void;
-  error: (obj: unknown, msg?: string, ...args: unknown[]) => void;
-  fatal: (obj: unknown, msg?: string, ...args: unknown[]) => void;
+  trace: PinoLogFn;
+  debug: PinoLogFn;
+  info: PinoLogFn;
+  warn: PinoLogFn;
+  error: PinoLogFn;
+  fatal: PinoLogFn;
   child: (bindings: Record<string, unknown>) => typeof pinoLogger;
   level: string;
   isLevelEnabled: (level: string) => boolean;
@@ -162,7 +172,7 @@ declare const winstonLogger: {
   verbose: (message: string, ...meta: any[]) => typeof winstonLogger;
   debug: (message: string, ...meta: any[]) => typeof winstonLogger;
   silly: (message: string, ...meta: any[]) => typeof winstonLogger;
-  transports: unknown[];
+  transports: { level?: string }[];
   level: string;
   isLevelEnabled: (level: string) => boolean;
   child: (meta: Record<string, unknown>) => typeof winstonLogger;

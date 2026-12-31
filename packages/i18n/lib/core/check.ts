@@ -6,9 +6,13 @@
 import type { MessagePart } from "./parse";
 import { canonicalLocale } from "./locale";
 import { PART, messageShape, parseMessage } from "./parse";
+import { readErrorMessage } from "./read";
 
-/** Whether a value is a plain object (not `null`, not an array). */
-export function isRecord(value: unknown): value is Record<string, unknown> {
+/**
+ * Whether a value is a plain object (not `null`, not an array). What it
+ * holds is read member by member, with `in` and the readers.
+ */
+export function isRecord(value: unknown): value is object {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
@@ -145,8 +149,8 @@ export type MessageTable = Readonly<Record<string, MessageEntry>>;
  * does not have; and with `options.english`, each plural that the English
  * varies has a branch for every category of its locale.
  */
-export function messagesProblems(
-  messages: unknown,
+export function messagesProblems<TMessages>(
+  messages: TMessages,
   table?: MessageTable,
   options: MessagesCheckOptions = {},
 ): string[] {
@@ -187,7 +191,7 @@ export function messagesProblems(
         parts = parseMessage(value);
         shape = messageShape(parts);
       } catch (error) {
-        problems.push(`${at}: ${(error as Error).message}`);
+        problems.push(`${at}: ${readErrorMessage(error)}`);
         continue;
       }
       const english = options.english?.[key];

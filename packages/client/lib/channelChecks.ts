@@ -14,25 +14,31 @@
  */
 import type {
   AnyContract,
-  StandardOutcome,
   StandardSchemaV1,
   ValidationIssue,
 } from "@bunnery/contract";
 import type { ChannelSchemas, ChannelValidationConfig } from "./channel";
 import type { ValidationError, ValidationErrorIssue } from "./errors";
-import type { FailureMode, PartValidation, ValidationConfig } from "./types";
+import type {
+  Carried,
+  FailureMode,
+  PartValidation,
+  ValidationConfig,
+} from "./types";
 import {
   channelContract,
   ContractError,
   createReceiver,
   createSender,
+  isSchema,
+  readCarried,
   validateStandard,
 } from "./validation";
 
 /** A check's outcome: what to send or deliver, and the failure, when there was one. */
 export interface Verdict {
   /** The data as given, or a passing BYO schema's output. */
-  readonly value: unknown;
+  readonly value: Carried;
   /** Every issue found, the built-in ones first; `undefined` when it passed. */
   readonly error?: ValidationError;
 }
@@ -42,11 +48,11 @@ export interface ChannelChecks {
   /** Checks a message about to be sent; synchronous when every schema it runs is. */
   readonly send: (
     type: string,
-    data: unknown,
+    data: Carried,
     call?: PartValidation,
   ) => Verdict | Promise<Verdict>;
   /** Checks a frame that arrived (a push or a reply); synchronous when every schema it runs is. */
-  readonly receive: (type: string, data: unknown) => Verdict | Promise<Verdict>;
+  readonly receive: (type: string, data: Carried) => Verdict | Promise<Verdict>;
   /** What a send's failure does. */
   readonly onSend: FailureMode;
   /** What a received frame's failure does. */
@@ -72,8 +78,8 @@ export interface ChannelChecksContext {
     readonly idField: string;
     readonly replies: Readonly<Record<string, string>>;
   };
-  /** The generated schemas (the client's `schemas` source's `channelSchemas` entry), when there is no contract. */
-  readonly schemas: (() => Promise<ChannelSchemas | undefined>) | undefined;
+  /** Loads the client's `schemas` source (the generated module), whose `channelSchemas` entry for the path the checks read, when there is no contract. */
+  readonly schemas: (() => Promise<Carried>) | undefined;
   /** The error class, handed over so `./errors` stays in `./channel`'s chunk. */
   readonly ValidationError: typeof ValidationError;
 }
@@ -129,6 +135,22 @@ function applyDirection(
   }
 }
 
+/** The targets a client's issue names. */
+const TARGETS = [
+  "params",
+  "query",
+  "body",
+  "headers",
+  "files",
+  "response",
+  "data",
+] as const satisfies readonly ValidationErrorIssue["target"][];
+
+/** An issue's target as a client's issue names it: a channel's are its data's. */
+function targetOf(target: string): ValidationErrorIssue["target"] {
+  return TARGETS.find((known) => known === target) ?? "data";
+}
+
 /** `issues`, marked as `source`'s. */
 function mark(
   issues: readonly ValidationIssue[],
@@ -136,9 +158,78 @@ function mark(
 ): ValidationErrorIssue[] {
   return issues.map((issue) => ({
     ...issue,
-    target: issue.target as ValidationErrorIssue["target"],
+    target: targetOf(issue.target),
     source,
   }));
+}
+
+/** A guard's outcome, as the checks read it: its error, or the message it gave back. */
+type Outcome = ContractError | Carried;
+
+/** A guard's outcome, settled or not, as the checks read it. */
+function readOutcome(value: unknown): Outcome {
+  return value instanceof ContractError ? value : readCarried(value);
+}
+
+/** One direction's guard over `{ type, data }`, as the checks call it. */
+type Guard = (message: {
+  readonly type: string;
+  readonly data: Carried;
+}) => Outcome | Promise<Outcome>;
+
+/** A guard's call, its outcome read whether it settled now or later. */
+function readSettled(outcome: unknown): Outcome | Promise<Outcome> {
+  return outcome instanceof Promise
+    ? outcome.then(readOutcome)
+    : readOutcome(outcome);
+}
+
+/** A member of an object (a module, a function), as the checks read it; `undefined` for anything else. */
+function readMember(target: Carried, name: string): Carried {
+  return (typeof target === "object" && target !== null) ||
+    typeof target === "function"
+    ? readCarried(Reflect.get(target, name))
+    : undefined;
+}
+
+/** One side's message schemas, by type; a value that is neither a schema nor `null` throws, naming it. */
+function readMessages(
+  value: Carried,
+  where: string,
+): Record<string, StandardSchemaV1 | null> | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const out: Record<string, StandardSchemaV1 | null> = {};
+  for (const type of Object.keys(value)) {
+    const schema = readMember(value, type);
+    if (schema !== null && !isSchema(schema))
+      throw new TypeError(
+        `${where}: the schemas module's "${type}" is not a Standard Schema or null`,
+      );
+    out[type] = schema;
+  }
+  return out;
+}
+
+/** The schemas module's `channelSchemas` entry for `path`, each side's checked; `undefined` when it has none. */
+function readChannelSchemas(
+  module: Carried,
+  path: string,
+): ChannelSchemas | undefined {
+  const entry = readMember(readMember(module, "channelSchemas"), path);
+  if (typeof entry !== "object" || entry === null) return undefined;
+  const receives = readMessages(readMember(entry, "receives"), path);
+  const sends = readMessages(readMember(entry, "sends"), path);
+  return {
+    ...(receives === undefined ? {} : { receives }),
+    ...(sends === undefined ? {} : { sends }),
+  };
+}
+
+/** A received message's data, once a receiver parsed it: `undefined` for none. */
+function dataOf(message: Carried): Carried {
+  return typeof message === "object" && message !== null && "data" in message
+    ? readCarried(message.data)
+    : undefined;
 }
 
 /** `f(value)`, after `value` settles when it is a promise. */
@@ -147,6 +238,19 @@ function then<T, R>(
   f: (settled: T) => R | Promise<R>,
 ): R | Promise<R> {
   return value instanceof Promise ? value.then(f) : f(value);
+}
+
+/** A sender over the contract's `inbound` side, as a {@link Guard}. */
+function senderOf(contract: AnyContract): Guard {
+  // eslint-disable-next-line no-restricted-syntax, @typescript-eslint/consistent-type-assertions -- channel()'s facade: a channel contract is erased to AnyContract once its keys leave the type; the client and its sender are typed by the contract the caller names, and its schemas check them at run time
+  const guard = createSender(contract, "inbound") as unknown as Guard;
+  return (message) => readSettled(guard(message));
+}
+
+/** A receiver over the contract's `outbound` side, as a {@link Guard}. */
+function receiverOf(contract: AnyContract): Guard {
+  const guard = createReceiver(contract, "outbound");
+  return (message) => readSettled(guard(message));
 }
 
 /**
@@ -161,7 +265,7 @@ export async function createChannelChecks(
   const { development, key, meta } = context;
   let contract = context.contract;
   if (contract === undefined && context.schemas !== undefined) {
-    const schemas = await context.schemas();
+    const schemas = readChannelSchemas(await context.schemas(), meta.path);
     if (schemas !== undefined)
       contract = channelContract({
         path: meta.path,
@@ -171,15 +275,8 @@ export async function createChannelChecks(
         envelope: { idField: meta.idField },
       }).contract;
   }
-  type Guard = (message: object) => unknown;
-  const sender =
-    contract === undefined
-      ? undefined
-      : (createSender(contract, "inbound") as unknown as Guard);
-  const receiver =
-    contract === undefined
-      ? undefined
-      : (createReceiver(contract, "outbound") as unknown as Guard);
+  const sender: Guard | undefined = contract && senderOf(contract);
+  const receiver: Guard | undefined = contract && receiverOf(contract);
 
   const fresh = (): Direction => ({
     base: { enabled: development, custom: undefined, replace: false },
@@ -249,7 +346,7 @@ export async function createChannelChecks(
     state: State,
     direction: "send" | "receive",
     type: string,
-    data: unknown,
+    data: Carried,
   ): Verdict | Promise<Verdict> => {
     const builtin =
       state.enabled && !state.replace && guard !== undefined
@@ -263,8 +360,8 @@ export async function createChannelChecks(
       if (outcome instanceof ContractError)
         issues.push(...mark(outcome.issues, "builtin"));
       else if (outcome !== undefined && direction === "receive")
-        checked = (outcome as { data?: unknown }).data;
-      const verdict = (value: unknown): Verdict =>
+        checked = dataOf(outcome);
+      const verdict = (value: Carried): Verdict =>
         issues.length === 0
           ? { value }
           : {
@@ -280,10 +377,10 @@ export async function createChannelChecks(
           type,
           undefined,
           direction === "receive" ? { stripProtoKeys: "nest" } : undefined,
-        ) as StandardOutcome<unknown> | Promise<StandardOutcome<unknown>>,
+        ),
         (result) => {
           if (!result.ok) issues.push(...mark(result.issues, "custom"));
-          return verdict(result.ok ? result.value : data);
+          return verdict(result.ok ? readCarried(result.value) : data);
         },
       );
     });

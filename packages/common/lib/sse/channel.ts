@@ -31,6 +31,7 @@
  * Browser-safe: the writer, the format and the contract core only. Nothing
  * runs at load: a channel's timer and transport start with the channel.
  */
+import { readError } from "@bunnery/contract/lib/readError";
 import type { Policy } from "../contract/model";
 import type { Logger, LoggerLike } from "../logging";
 import type { SseDataFormat, SseEvents } from "./declaration";
@@ -701,13 +702,17 @@ export class SseChannel<C extends SseEvents | undefined = undefined> {
   #error(error: unknown, what: string): void {
     const hook = this.#options.onError;
     if (hook === undefined) {
-      this.#log().error(`an event channel's ${what} failed`, { error });
+      this.#log().error(`an event channel's ${what} failed`, {
+        error: readError(error),
+      });
       return;
     }
     try {
       hook(error);
     } catch (thrown) {
-      this.#log().error("an event channel's onError threw", { error: thrown });
+      this.#log().error("an event channel's onError threw", {
+        error: readError(thrown),
+      });
     }
   }
 

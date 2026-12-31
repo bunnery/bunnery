@@ -102,7 +102,7 @@ type TakeName<S extends string> = S extends `"${infer Rest}`
   : TakeIdentifier<S>;
 
 /** One `{` deeper. */
-type Deeper<Depth extends readonly unknown[]> = [...Depth, unknown];
+type Deeper<Depth extends readonly unknown[]> = [...Depth, 0];
 /** One `}` shallower. */
 type Shallower<Depth extends readonly unknown[]> = Depth extends [
   unknown,

@@ -49,8 +49,9 @@
  * The module is laid out as Prettier lays it out (`./doc`), so `bun fmt`
  * leaves it unchanged (`__tests__/codegen/format.test.ts`).
  */
+import type { DocObject, DocValue } from "./json";
+import type { FoundOperation, Parameter } from "./openapi";
 import type { Doc } from "./doc";
-import type { FoundOperation } from "./openapi";
 import type { SchemaContext } from "./schema";
 import type { ParsedChannel } from "./asyncapi";
 import type { FileField } from "./form";
@@ -260,7 +261,7 @@ export function regexLiteral(pattern: string): Expr | undefined {
 }
 
 /** Whether a bound is worth checking: zod's own `z.int()` already holds the safe-integer range. */
-export function isBound(value: unknown): value is number {
+export function isBound(value: DocValue | undefined): value is number {
   return (
     typeof value === "number" &&
     Number.isFinite(value) &&
@@ -283,7 +284,7 @@ interface Walk {
 }
 
 /** A JSON Schema as a zod expression. */
-function convert(schema: unknown, walk: Walk, at: string): Expr {
+function convert(schema: DocValue | undefined, walk: Walk, at: string): Expr {
   if (schema === true || schema === undefined) return UNKNOWN_SCHEMA;
   if (schema === false) return z("never");
   if (!isRecord(schema)) {
@@ -357,8 +358,8 @@ const OBJECT_CALLEES = new Set(["z.looseObject", "z.object", "z.strictObject"]);
  * the union is a plain `z.union`, which accepts the same values.
  */
 function discriminatorOf(
-  schema: Record<string, unknown>,
-  members: readonly unknown[],
+  schema: DocObject,
+  members: readonly DocValue[],
   converted: readonly Expr[],
   walk: Walk,
 ): string | undefined {
@@ -452,7 +453,7 @@ function convertRef(ref: string, walk: Walk, at: string): Expr {
 
 /** What the schema's own keywords say; `undefined` when they say nothing. */
 function convertBase(
-  schema: Record<string, unknown>,
+  schema: DocObject,
   walk: Walk,
   at: string,
 ): Expr | undefined {
@@ -516,7 +517,11 @@ function convertBase(
 }
 
 /** A `const` or `enum` member: a literal for a primitive; anything else is not checked. */
-function valueSchema(value: unknown, walk: Walk, at: string): Expr {
+function valueSchema(
+  value: DocValue | undefined,
+  walk: Walk,
+  at: string,
+): Expr {
   if (value === null) return z("null");
   if (
     typeof value === "string" ||
@@ -546,7 +551,7 @@ const FORMATS: Readonly<Record<string, () => Expr>> = {
 };
 
 /** A string schema: its format, lengths and pattern. */
-function convertString(schema: Record<string, unknown>): Expr {
+function convertString(schema: DocObject): Expr {
   const format =
     typeof schema.format === "string" ? FORMATS[schema.format] : undefined;
   const checks: Expr[] = [];
@@ -563,10 +568,7 @@ function convertString(schema: Record<string, unknown>): Expr {
 }
 
 /** A number schema: integer or not, its range and `multipleOf`. */
-function convertNumber(
-  schema: Record<string, unknown>,
-  type: "number" | "integer",
-): Expr {
+function convertNumber(schema: DocObject, type: "number" | "integer"): Expr {
   const checks: Expr[] = [];
   const { minimum, maximum, exclusiveMinimum, exclusiveMaximum } = schema;
   // OpenAPI 3.0 writes an exclusive bound as a boolean beside the bound.
@@ -582,11 +584,7 @@ function convertNumber(
 }
 
 /** An object schema, loose: its properties (optional unless required), or a record of `additionalProperties`. */
-function convertObject(
-  schema: Record<string, unknown>,
-  walk: Walk,
-  at: string,
-): Expr {
+function convertObject(schema: DocObject, walk: Walk, at: string): Expr {
   const required = new Set(
     Array.isArray(schema.required)
       ? schema.required.filter(
@@ -635,11 +633,7 @@ function convertObject(
 }
 
 /** An array schema: `z.array`, or `z.tuple` from `prefixItems` (or 3.0's array-form `items`), with its lengths. */
-function convertArray(
-  schema: Record<string, unknown>,
-  walk: Walk,
-  at: string,
-): Expr {
+function convertArray(schema: DocObject, walk: Walk, at: string): Expr {
   const prefix = Array.isArray(schema.prefixItems)
     ? schema.prefixItems
     : Array.isArray(schema.items)
@@ -876,7 +870,7 @@ function zodReserved(): ReadonlySet<string> {
 /** What {@link emitZodModule} needs of the document, already read by `generateRoutes`. */
 export interface ZodModuleInput {
   /** The whole OpenAPI document. */
-  readonly document: Record<string, unknown>;
+  readonly document: DocObject;
   /** Its `components.schemas` names, sorted. */
   readonly componentNames: readonly string[];
   /** The route keys, in the map's order. */
@@ -911,7 +905,7 @@ export interface Warning {
 
 /** A request part's loose object of documented parameters; `undefined` when there are none. */
 function parametersObject(
-  parameters: readonly Record<string, unknown>[],
+  parameters: readonly Parameter[],
   location: "query" | "header",
   walk: Walk,
   key: string,
@@ -940,7 +934,7 @@ function parametersObject(
 }
 
 /** A parameter's JSON Schema: its `schema`, or its first `content` entry's; `undefined` when neither is given. */
-export function parameterSchemaOf(param: Record<string, unknown>): unknown {
+export function parameterSchemaOf(param: DocObject): DocValue | undefined {
   if ("schema" in param) return param.schema;
   if (isRecord(param.content)) {
     const first = Object.values(param.content)[0];
@@ -956,18 +950,18 @@ export function parameterSchemaOf(param: Record<string, unknown>): unknown {
  * stricter (`./headers`). A text event's data (`x-sse-data: "text"`) is
  * checked the same way.
  */
-function headerSchema(schema: unknown, walk: Walk, at: string): Expr {
+function headerSchema(
+  schema: DocValue | undefined,
+  walk: Walk,
+  at: string,
+): Expr {
   return isStringSchema(walk.context.document, schema)
     ? convert(schema, walk, at)
     : z("string");
 }
 
 /** A parameter's schema: its `schema`, or its `content`'s; a string when neither is given. */
-function parameterSchema(
-  param: Record<string, unknown>,
-  walk: Walk,
-  at: string,
-): Expr {
+function parameterSchema(param: DocObject, walk: Walk, at: string): Expr {
   if ("schema" in param) return convert(param.schema, walk, at);
   if (isRecord(param.content)) {
     const first = Object.values(param.content)[0];
@@ -983,19 +977,19 @@ function parameterSchema(
  * but not into the components themselves.
  */
 export function referencedComponents(
-  schema: unknown,
-  document: unknown,
+  schema: DocValue | undefined,
+  document: DocValue | undefined,
 ): string[] {
   const found: string[] = [];
-  const seen = new Set<unknown>();
-  const walk = (value: unknown): void => {
+  const seen = new Set<DocValue | undefined>();
+  const walk = (value: DocValue | undefined): void => {
     if (typeof value !== "object" || value === null || seen.has(value)) return;
     seen.add(value);
     if (Array.isArray(value)) {
       for (const item of value) walk(item);
       return;
     }
-    const record = value as Record<string, unknown>;
+    const record = value;
     if (typeof record.$ref === "string") {
       const component = componentOf(record.$ref);
       if (component !== undefined) {
@@ -1019,7 +1013,7 @@ function routeSchemas(
   const members: (readonly [string, Expr])[] = [];
 
   /* params: the key's own, typed from the documented path parameters. */
-  const documented = new Map<string, Record<string, unknown>>();
+  const documented = new Map<string, DocObject>();
   for (const variant of found)
     for (const param of variant.parameters)
       if (param.in === "path" && !documented.has(String(param.name)))
@@ -1049,7 +1043,7 @@ function routeSchemas(
   if (headers !== undefined) members.push(["headers", headers]);
 
   /* body: a JSON body or a form's fields; files: a multipart body's. */
-  let body: unknown = operation.requestBody;
+  let body: DocValue | undefined = operation.requestBody;
   if (isRecord(body) && typeof body.$ref === "string")
     body = resolvePointer(walk.context.document, body.$ref);
   if (isRecord(body) && isRecord(body.content)) {
@@ -1146,12 +1140,13 @@ function routeSchemas(
     if (sse) {
       // An event stream's events (`sse.md` §3.3): each event's data schema
       // by name, `null` for one that carries none; the first 2xx stream's.
-      const declared = media
+      const eventsSchema = media
         .map(([, entry]) => (isRecord(entry) ? entry.schema : undefined))
         .find(
-          (schema): schema is Record<string, unknown> =>
+          (schema): schema is DocObject =>
             isRecord(schema) && isRecord(schema["x-sse-events"]),
-        )?.["x-sse-events"] as Record<string, unknown> | undefined;
+        )?.["x-sse-events"];
+      const declared = isRecord(eventsSchema) ? eventsSchema : undefined;
       // Under `x-sse-data: "text"` an event's data arrives as text, so it
       // is checked as a header is: by a schema that describes strings, else
       // as `z.string()` (looser than the document, never stricter).

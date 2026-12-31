@@ -41,36 +41,67 @@ export interface I18nProviderProps {
   children?: ReactNode;
 }
 
+/** What the reader's choice is kept in: the page's `localStorage`. */
+interface ChoiceStorage {
+  /** The value at `key`, or `null`. */
+  getItem: (key: string) => string | null;
+  /** Keeps `value` at `key`. */
+  setItem: (key: string, value: string) => void;
+  /** Forgets `key`. */
+  removeItem: (key: string) => void;
+}
+
+/**
+ * Whether `value` is a storage: an object with the three functions. Their
+ * signatures cannot be checked at run time; the Web Storage API's are
+ * these.
+ */
+function isChoiceStorage(value: unknown): value is ChoiceStorage {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "getItem" in value &&
+    typeof value.getItem === "function" &&
+    "setItem" in value &&
+    typeof value.setItem === "function" &&
+    "removeItem" in value &&
+    typeof value.removeItem === "function"
+  );
+}
+
+/** `value` when it is a storage, else `undefined`. */
+function readStorage(value: unknown): ChoiceStorage | undefined {
+  return isChoiceStorage(value) ? value : undefined;
+}
+
 /** The storage the reader's choice is kept in, when the page has one. */
-function storage():
-  | {
-      getItem: (key: string) => string | null;
-      setItem: (key: string, value: string) => void;
-      removeItem: (key: string) => void;
-    }
-  | undefined {
+function storage(): ChoiceStorage | undefined {
   try {
-    return (
-      globalThis as {
-        localStorage?: {
-          getItem: (key: string) => string | null;
-          setItem: (key: string, value: string) => void;
-          removeItem: (key: string) => void;
-        };
-      }
-    ).localStorage;
+    return readStorage(Reflect.get(globalThis, "localStorage"));
   } catch {
     // A page whose storage is refused (a sandboxed frame).
     return undefined;
   }
 }
 
+/** The browser's languages (`navigator.languages`), the strings among them: none outside a browser. */
+function readLanguages(navigator: unknown): string[] {
+  if (
+    typeof navigator !== "object" ||
+    navigator === null ||
+    !("languages" in navigator) ||
+    !Array.isArray(navigator.languages)
+  ) {
+    return [];
+  }
+  return navigator.languages.filter(
+    (each): each is string => typeof each === "string",
+  );
+}
+
 /** The browser's languages, as an `Accept-Language` header would list them. */
 function browserLanguages(): string {
-  const languages =
-    (globalThis as { navigator?: { languages?: readonly string[] } }).navigator
-      ?.languages ?? [];
-  return languages.join(",");
+  return readLanguages(Reflect.get(globalThis, "navigator")).join(",");
 }
 
 /**

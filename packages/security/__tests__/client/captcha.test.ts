@@ -216,7 +216,9 @@ describe("captchaRetry", () => {
     );
 
   /** A call's context, as the client builds it. */
-  const contextOf = (body: unknown): RequestContext => ({
+  const contextOf = (
+    body: RequestContext["options"]["body"],
+  ): RequestContext => ({
     key: "POST /form",
     method: "POST",
     path: "/form",
@@ -248,7 +250,7 @@ describe("captchaRetry", () => {
         controller.close();
       },
     });
-    const cases: [unknown, Response][] = [
+    const cases: [RequestContext["options"]["body"], Response][] = [
       [stream, refusal(offer)],
       [{ name: "a" }, refusal({ providers: offer.providers })],
       [{ name: "a" }, refusal(offer, "captcha_unavailable", 503)],

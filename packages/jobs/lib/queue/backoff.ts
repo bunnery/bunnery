@@ -1,4 +1,5 @@
-import type { BackoffOptions, BackoffType } from "@bunnery/common";
+import type { BackoffOptions, BackoffType, LogValue } from "@bunnery/common";
+import { readError } from "@bunnery/common/contract";
 import type { JobRecord } from "../drivers/index";
 import { computeBackoff } from "@bunnery/common";
 import { DEFAULT_JOB_BACKOFF } from "../shared/constants";
@@ -140,8 +141,8 @@ export type BackoffWarningFields =
       jobId: string;
       /** The strategy name the job asked for. */
       strategy: string;
-      /** What the strategy threw, as caught. */
-      error: unknown;
+      /** What the strategy threw: an `Error` as it is, anything else wrapped in one, the value as its `cause`. */
+      error: Error;
     }
   | {
       /** The job whose retry delay was being computed. */
@@ -153,7 +154,7 @@ export type BackoffWarningFields =
        * `number | false`, but a strategy may be plain JavaScript, and this is
        * the value that failed that check.
        */
-      result: unknown;
+      result: LogValue;
     };
 
 /** Where {@link nextBackoff} reports a strategy it could not use. */
@@ -208,7 +209,7 @@ export function nextBackoff(
   } catch (thrown) {
     warn(
       `The backoff strategy "${name}" threw for job ${job.id}; using the default`,
-      { jobId: job.id, strategy: name, error: thrown },
+      { jobId: job.id, strategy: name, error: readError(thrown) },
     );
     return fallback();
   }

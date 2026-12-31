@@ -1515,6 +1515,8 @@ export default {
   "security.conditions.notNumber": "{target}‮ must be a number‬",
   "security.conditions.rawDoesNotParse":
     "‮A condition written as JSON does not parse‬",
+  "security.conditions.rawNotAnObject":
+    "‮A condition written as JSON must be an object‬",
   "security.conditions.regexRefused": "{target}‮: ‬{reason}",
   "security.conditions.sayWhetherSent": "{target}‮: say whether it is sent‬",
   "security.conditions.targetAnyHeader": "‮Any header''s value‬",

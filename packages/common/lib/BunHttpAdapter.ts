@@ -1,3 +1,4 @@
+import { readError } from "@bunnery/contract/lib/readError";
 import type { WebSocketHandler } from "bun";
 import type { Server as NodeServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -1075,7 +1076,7 @@ export class BunHttpAdapter<
   #refusedQuietly(check: WriteCheck, error: unknown): Response {
     this.logger.error(
       `A before-write hook refused a response in phase "${check.phase}"; it is sent as it stood`,
-      { error, status: check.response.status },
+      { error: readError(error), status: check.response.status },
     );
     return check.response;
   }
@@ -1330,7 +1331,7 @@ export class BunHttpAdapter<
     error: (options, error) => pipelineError(error, options.request),
     lateError: (_options, error) => {
       this.logger.error("Error after a streamed response started", {
-        error,
+        error: readError(error),
       });
     },
   };
@@ -1640,7 +1641,7 @@ export class BunHttpAdapter<
           : (message, err, context) => {
               // A client error (4xx) is the client's doing: a warning, not
               // an error, as pino-http and friends log it.
-              const fields = { error: err, ...context };
+              const fields = { error: readError(err), ...context };
               if (context.status < 500) {
                 this.logger.warn(message, fields);
               } else {
@@ -2464,7 +2465,7 @@ export class BunHttpAdapter<
       // needing privileges: surfaced, as `node:http` does, rather than bound
       // somewhere else.
       this.logger.error("Error while binding to listener", {
-        error,
+        error: readError(error),
         hostname,
         port,
       });
@@ -2772,7 +2773,7 @@ export class BunHttpAdapter<
       }
     } catch (err) {
       this.logger.error("An error occurred while closing bun http adapter", {
-        error: err,
+        error: readError(err),
       });
     }
     this.#eventEmitter?.emit("close");

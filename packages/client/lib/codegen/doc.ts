@@ -17,6 +17,11 @@
 /** A printable document. */
 export type Doc = string | readonly Doc[] | DocCommand;
 
+/** Whether a document is a concatenation (`Array.isArray` leaves a `readonly` array in its `false` branch). */
+function isList(doc: Doc): doc is readonly Doc[] {
+  return Array.isArray(doc);
+}
+
 /** The commands beside plain text and concatenation. */
 type DocCommand =
   | {
@@ -137,8 +142,8 @@ export function join(separator: Doc, docs: readonly Doc[]): Doc[] {
  */
 export function hasHardline(doc: Doc): boolean {
   if (typeof doc === "string") return false;
-  if (Array.isArray(doc)) return doc.some(hasHardline);
-  const command = doc as DocCommand;
+  if (isList(doc)) return doc.some(hasHardline);
+  const command = doc;
   switch (command.kind) {
     case "line":
       return command.hard;
@@ -159,14 +164,14 @@ export function hasHardline(doc: Doc): boolean {
 /** Marks every group that holds a hard line as broken (Prettier's `propagateBreaks`). */
 function propagateBreaks(doc: Doc): boolean {
   if (typeof doc === "string") return false;
-  if (Array.isArray(doc)) {
+  if (isList(doc)) {
     let any = false;
-    for (const child of doc as readonly Doc[]) {
+    for (const child of doc) {
       if (propagateBreaks(child)) any = true;
     }
     return any;
   }
-  const command = doc as DocCommand;
+  const command = doc;
   switch (command.kind) {
     case "line":
       return command.hard;
@@ -223,12 +228,12 @@ function fits(next: Frame, rest: readonly Frame[], width: number): boolean {
       remaining -= Bun.stringWidth(doc);
       continue;
     }
-    if (Array.isArray(doc)) {
+    if (isList(doc)) {
       for (let index = doc.length - 1; index >= 0; index--)
-        stack.push({ mode, doc: (doc as readonly Doc[])[index] });
+        stack.push({ mode, doc: doc[index] });
       continue;
     }
-    const command = doc as DocCommand;
+    const command = doc;
     switch (command.kind) {
       case "group":
         stack.push({
@@ -291,16 +296,16 @@ export function printDoc(doc: Doc): string {
       column += Bun.stringWidth(current);
       continue;
     }
-    if (Array.isArray(current)) {
+    if (isList(current)) {
       for (let index = current.length - 1; index >= 0; index--)
         stack.push({
           indentation,
           mode,
-          doc: (current as readonly Doc[])[index],
+          doc: current[index],
         });
       continue;
     }
-    const command = current as DocCommand;
+    const command = current;
     switch (command.kind) {
       case "group": {
         if (mode === "flat" && !command.shouldBreak && !remeasure) {

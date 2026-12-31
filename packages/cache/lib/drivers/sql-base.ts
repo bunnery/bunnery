@@ -386,10 +386,11 @@ export abstract class SqlCacheDriverBase implements CacheDriver {
           await withLockRetry(
             async () => await sql.unsafe<T[]>(text, params as never),
           ),
-        run: async (text: string) =>
-          await withLockRetry(
-            async (): Promise<unknown> => await sql.unsafe<unknown>(text),
-          ),
+        run: async (text: string) => {
+          await withLockRetry(async () => {
+            await sql.unsafe(text);
+          });
+        },
       },
       this.name,
       sqlCacheSchema(

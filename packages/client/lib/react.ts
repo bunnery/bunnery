@@ -35,6 +35,7 @@
  * `react` and `@tanstack/react-query` are optional peers: only this entry
  * imports react-query, and nothing else of the package imports this entry.
  */
+import type { JsonValue } from "@bunnery/contract";
 import type { ClientError, HttpError } from "./errors";
 import type {
   ApiInfiniteOptions,
@@ -49,14 +50,20 @@ import type {
 } from "./query";
 import type {
   CallArgs,
+  Carried,
   EntryAt,
+  OptimisticData,
   PathsOf,
   SuccessData,
   ValidationConfig,
 } from "./types";
 import type {
+  GetNextPageParamFunction,
   InfiniteData,
+  MutationFunctionContext,
   QueryClient,
+  QueryFunction,
+  QueryKey,
   UseInfiniteQueryOptions,
   UseInfiniteQueryResult,
   UseMutationOptions,
@@ -169,8 +176,13 @@ export type UseApiInfiniteOptions<
  * the cache as those left it; `meta` is merged under the route's
  * `invalidates`.
  */
-export type UseApiMutationOptions<TData, TError, TVariables> = Omit<
-  UseMutationOptions<TData, TError, TVariables, OptimisticSnapshot>,
+export type UseApiMutationOptions<
+  TData,
+  TError,
+  TVariables,
+  TWritten = JsonValue,
+> = Omit<
+  UseMutationOptions<TData, TError, TVariables, OptimisticSnapshot<TWritten>>,
   "mutationKey" | "mutationFn" | "onMutate"
 >;
 
@@ -295,13 +307,14 @@ export interface ApiHooks<R> {
     options?: UseApiMutationOptions<
       SuccessData<R[K], undefined, S>,
       ErrorOf<R[K]>,
-      MutationVariables<R[K]>
+      MutationVariables<R[K]>,
+      OptimisticData<R>
     >,
   ) => UseMutationResult<
     SuccessData<R[K], undefined, S>,
     ErrorOf<R[K]>,
     MutationVariables<R[K]>,
-    OptimisticSnapshot
+    OptimisticSnapshot<OptimisticData<R>>
   >;
   /**
    * Keeps the provider's queries fresh over @bunnery/common's live channel while
@@ -327,64 +340,235 @@ export interface ApiHooks<R> {
 /** The symbol `queries()` keeps `live()` over its client under (`./query`). */
 const LIVE = Symbol.for("@bunnery/client/query#live");
 
+/** A mutation's variables, untyped. */
+type Variables = object | undefined;
+
+/** What a mutation's optimistic writes leave, untyped. */
+type Snapshot = OptimisticSnapshot<Carried>;
+
+/** What `q.query()` returns, as the hooks spread it. */
+interface RuntimeQuery {
+  /** The query's key. */
+  readonly queryKey: QueryKey;
+  /** Calls the route. */
+  readonly queryFn: QueryFunction<Carried, QueryKey>;
+  /** The route's tags (`meta.tags`). */
+  readonly meta: object;
+}
+
+/** What `q.infinite()` returns, as the hook spreads it. */
+interface RuntimeInfinite {
+  /** The query's key. */
+  readonly queryKey: QueryKey;
+  /** Calls the route with a page. */
+  readonly queryFn: QueryFunction<Carried, QueryKey, Carried>;
+  /** The first page's value. */
+  readonly initialPageParam: Carried;
+  /** The next page's value. */
+  readonly getNextPageParam: GetNextPageParamFunction<Carried, Carried>;
+  /** The route's tags (`meta.tags`). */
+  readonly meta: object;
+}
+
+/** What `q.mutation()` returns, as the hook composes it. */
+interface RuntimeMutation {
+  /** `[routeKey]`. */
+  readonly mutationKey: readonly [string];
+  /** Calls the route. */
+  readonly mutationFn: (variables: Variables) => Promise<Carried>;
+  /** The optimistic writes. */
+  readonly onMutate: (
+    variables: Variables,
+    context: MutationFunctionContext,
+  ) => Promise<Snapshot>;
+  /** The rollback. */
+  readonly onError: (
+    error: Error,
+    variables: Variables,
+    snapshot: Snapshot | undefined,
+    context: MutationFunctionContext,
+  ) => void;
+  /** The `invalidates` tags. */
+  readonly onSuccess: (
+    data: Carried,
+    variables: Variables,
+    snapshot: Snapshot | undefined,
+    context: MutationFunctionContext,
+  ) => Promise<void>;
+  /** The written queries' invalidation. */
+  readonly onSettled: (
+    data: Carried,
+    error: Error | null,
+    variables: Variables,
+    snapshot: Snapshot | undefined,
+    context: MutationFunctionContext,
+  ) => Promise<void>;
+  /** `invalidates`, as the manifest gives it. */
+  readonly meta: object;
+}
+
 /** A query layer's factories, called untyped. */
 interface RuntimeQueries {
   /** `live()` over the layer's client. */
-  [LIVE]: (queryClient: QueryClient, options?: LiveOptions) => () => void;
+  readonly live: (
+    queryClient: QueryClient,
+    options?: LiveOptions,
+  ) => () => void;
   /** `Queries.query`. */
-  query: (path: string, options?: object) => QueryShape;
+  readonly query: (path: string, options?: object) => RuntimeQuery;
   /** `Queries.infinite`. */
-  infinite: (path: string, options: object, page: object) => QueryShape;
+  readonly infinite: (
+    path: string,
+    options: object,
+    page: object,
+  ) => RuntimeInfinite;
   /** `Queries.mutation`. */
-  mutation: (key: string, config?: object) => MutationShape;
+  readonly mutation: (key: string, config?: object) => RuntimeMutation;
 }
 
-/** What `q.query()` and `q.infinite()` return, as the hooks spread it. */
-interface QueryShape {
-  /** The route's tags (`meta.tags`). */
-  meta: { tags: string[] };
+/** Whether a value is one the hooks carry: anything but a `symbol`. */
+function isCarried(value: unknown): value is Carried {
+  return typeof value !== "symbol";
 }
 
-/** A callback of a mutation's options, untyped. */
-type Callback = (...args: never[]) => unknown;
-
-/** What `q.mutation()` returns, as the hook composes it. */
-interface MutationShape {
-  /** `[routeKey]`. */
-  mutationKey: readonly [string];
-  /** Calls the route. */
-  mutationFn: (variables: unknown) => Promise<unknown>;
-  /** The optimistic writes. */
-  onMutate: Callback;
-  /** The rollback. */
-  onError: Callback;
-  /** The `invalidates` tags. */
-  onSuccess: Callback;
-  /** The written queries' invalidation. */
-  onSettled: Callback;
-  /** `invalidates`, as the manifest gives it. */
-  meta: { invalidates: string[] };
+/** A member of an object, as the hooks carry it (a getter runs once). */
+function readMember(target: object | undefined, name: PropertyKey): Carried {
+  return target === undefined
+    ? undefined
+    : readCarried(Reflect.get(target, name));
 }
 
-/** The `meta` a hook's own options carry, if any. */
-function metaOf(options: object | undefined): Record<string, unknown> {
-  const meta = (options as { meta?: unknown } | undefined)?.meta;
-  return typeof meta === "object" && meta !== null
-    ? (meta as Record<string, unknown>)
-    : {};
+/** A value as the hooks carry it: anything but a `symbol`. */
+function readCarried(value: unknown): Carried {
+  return isCarried(value) ? value : undefined;
+}
+
+/** Whether a value is a list (`Array.isArray` leaves a `readonly` one in its `false` branch). */
+function isList(value: Carried): value is readonly Carried[] {
+  return Array.isArray(value);
+}
+
+/** Whether every one of `names` is a function member of `value`. */
+function hasFunctions(value: object, names: readonly string[]): boolean {
+  return names.every((name) => typeof readMember(value, name) === "function");
+}
+
+/** Whether a value is query options as `q.query()` makes them: a key list, a query function and `meta`. */
+function isRuntimeQuery(value: Carried): value is RuntimeQuery {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    isList(readMember(value, "queryKey")) &&
+    hasFunctions(value, ["queryFn"]) &&
+    typeof readMember(value, "meta") === "object"
+  );
+}
+
+/** Whether a value is infinite query options as `q.infinite()` makes them: a query's, with a next-page function. */
+function isRuntimeInfinite(value: Carried): value is RuntimeInfinite {
+  return (
+    isRuntimeQuery(value) &&
+    "initialPageParam" in value &&
+    hasFunctions(value, ["getNextPageParam"])
+  );
+}
+
+/** Whether a value is mutation options as `q.mutation()` makes them: a key list, `meta` and its five functions. */
+function isRuntimeMutation(value: Carried): value is RuntimeMutation {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    isList(readMember(value, "mutationKey")) &&
+    typeof readMember(value, "meta") === "object" &&
+    hasFunctions(value, [
+      "mutationFn",
+      "onMutate",
+      "onError",
+      "onSuccess",
+      "onSettled",
+    ])
+  );
+}
+
+/** The refusal of a value that is not `queries()`' factories, or of what they made. */
+const NOT_QUERIES =
+  "createApiHooks() takes the factories queries() made (`query`, `infinite` and `mutation`)";
+
+/**
+ * What a factory made, checked by `is`; a `TypeError` for anything else (a
+ * factories object `queries()` did not make).
+ */
+function readMade<T extends Carried>(
+  value: unknown,
+  is: (made: Carried) => made is T,
+): T {
+  const made = isCarried(value) ? value : undefined;
+  if (!is(made)) throw new TypeError(NOT_QUERIES);
+  return made;
+}
+
+/** The stop function `live()` returned: called as it is; a no-op for anything else. */
+function readStop(value: unknown): () => void {
+  return typeof value === "function"
+    ? () => void Reflect.apply(value, undefined, [])
+    : () => {};
 }
 
 /**
- * Runs the query layer's callback, then the caller's (when given), with the
- * same arguments; resolves after both.
+ * The factories `createApiHooks()` was given, as the hooks call them: each
+ * called on the object, its result checked. Throws a `TypeError` for an
+ * object without them.
  */
-function compose(
-  own: Callback,
-  theirs: Callback | undefined,
-): (...args: never[]) => Promise<void> {
+function readQueries(q: object): RuntimeQueries {
+  const query = readMember(q, "query");
+  const infinite = readMember(q, "infinite");
+  const mutation = readMember(q, "mutation");
+  const live = readMember(q, LIVE);
+  if (
+    typeof query !== "function" ||
+    typeof infinite !== "function" ||
+    typeof mutation !== "function" ||
+    typeof live !== "function"
+  )
+    throw new TypeError(NOT_QUERIES);
+  return {
+    live: (queryClient, options) =>
+      readStop(Reflect.apply(live, q, [queryClient, options])),
+    query: (path, options) =>
+      readMade(Reflect.apply(query, q, [path, options]), isRuntimeQuery),
+    infinite: (path, options, page) =>
+      readMade(
+        Reflect.apply(infinite, q, [path, options, page]),
+        isRuntimeInfinite,
+      ),
+    mutation: (key, config) =>
+      readMade(Reflect.apply(mutation, q, [key, config]), isRuntimeMutation),
+  };
+}
+
+/** The `meta` a hook's own options carry, if any. */
+function metaOf(options: object | undefined): object {
+  const meta = readMember(options, "meta");
+  return typeof meta === "object" && meta !== null ? meta : {};
+}
+
+/** What a caller's callback returned, settled: resolves once a promise it returned does. */
+async function readSettled(value: unknown): Promise<Carried> {
+  return readCarried(await Promise.resolve(value));
+}
+
+/**
+ * Runs the query layer's callback, then the caller's (when it is a
+ * function), with the same arguments; resolves after both.
+ */
+function compose<A extends unknown[]>(
+  own: (...args: A) => Promise<void> | void,
+  theirs: Carried,
+): (...args: A) => Promise<void> {
   return async (...args) => {
     await own(...args);
-    await theirs?.(...args);
+    if (typeof theirs === "function")
+      await readSettled(Reflect.apply(theirs, undefined, args));
   };
 }
 
@@ -414,24 +598,24 @@ function compose(
  *   outside components.
  */
 export function createApiHooks<R>(q: Queries<R>): ApiHooks<R> {
-  const factories = q as unknown as RuntimeQueries;
+  const factories = readQueries(q);
 
   const useApi = (path: string, options?: object, query?: object) => {
     const base = factories.query(path, options);
-    return useQuery({
+    return useQuery<Carried, Error, Carried, QueryKey>({
       ...query,
       ...base,
       meta: { ...metaOf(query), ...base.meta },
-    } as unknown as UseQueryOptions);
+    });
   };
 
   const useApiSuspense = (path: string, options?: object, query?: object) => {
     const base = factories.query(path, options);
-    return useSuspenseQuery({
+    return useSuspenseQuery<Carried, Error, Carried, QueryKey>({
       ...query,
       ...base,
       meta: { ...metaOf(query), ...base.meta },
-    } as unknown as UseSuspenseQueryOptions);
+    });
   };
 
   const useApiInfinite = (
@@ -441,30 +625,31 @@ export function createApiHooks<R>(q: Queries<R>): ApiHooks<R> {
     query?: object,
   ) => {
     const base = factories.infinite(path, options, page);
-    return useInfiniteQuery({
+    return useInfiniteQuery<
+      Carried,
+      Error,
+      InfiniteData<Carried, Carried>,
+      QueryKey,
+      Carried
+    >({
       ...query,
       ...base,
       meta: { ...metaOf(query), ...base.meta },
-    } as unknown as UseInfiniteQueryOptions);
+    });
   };
 
   const useApiMutation = (key: string, config?: object, options?: object) => {
     const base = factories.mutation(key, config);
-    const theirs = (options ?? {}) as {
-      onSuccess?: Callback;
-      onError?: Callback;
-      onSettled?: Callback;
-    };
-    return useMutation({
+    return useMutation<Carried, Error, Variables, Snapshot>({
       ...options,
       mutationKey: base.mutationKey,
       mutationFn: base.mutationFn,
       onMutate: base.onMutate,
-      onSuccess: compose(base.onSuccess, theirs.onSuccess),
-      onError: compose(base.onError, theirs.onError),
-      onSettled: compose(base.onSettled, theirs.onSettled),
+      onSuccess: compose(base.onSuccess, readMember(options, "onSuccess")),
+      onError: compose(base.onError, readMember(options, "onError")),
+      onSettled: compose(base.onSettled, readMember(options, "onSettled")),
       meta: { ...metaOf(options), ...base.meta },
-    } as unknown as UseMutationOptions);
+    });
   };
 
   const useLive = (options?: LiveOptions) => {
@@ -478,7 +663,7 @@ export function createApiHooks<R>(q: Queries<R>): ApiHooks<R> {
     const reports = options?.onDenied !== undefined;
     useEffect(
       () =>
-        factories[LIVE](queryClient, {
+        factories.live(queryClient, {
           ...(transport === undefined ? {} : { transport }),
           ...(reports
             ? { onDenied: (tags: string[]) => onDenied.current?.(tags) }
@@ -495,5 +680,6 @@ export function createApiHooks<R>(q: Queries<R>): ApiHooks<R> {
     useApiMutation,
     useLive,
   };
+  // eslint-disable-next-line no-restricted-syntax, @typescript-eslint/consistent-type-assertions -- createApiHooks()' facade: the untyped hooks under the route map's types, which TypeScript cannot check against a parsed response; the optional `validate:` checks it at run time
   return hooks as unknown as ApiHooks<R>;
 }

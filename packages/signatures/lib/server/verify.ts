@@ -12,11 +12,11 @@ import { utf8 } from "../bytes";
 import {
   MAX_FIELD_LENGTH,
   MAX_SIGNATURES,
-  parseSignatureInput,
+  parseSignatureInputs,
 } from "../input";
 import { isInnerList, parseDictionary } from "../structured";
 import { verifyContentDigest } from "./digest";
-import { MAX_ID_LENGTH, nowOption, secondsOption } from "./jose";
+import { MAX_ID_LENGTH, readNow, readSeconds } from "./jose";
 
 /** The least time a nonce is kept: ten minutes. */
 const MIN_NONCE_TTL_MS = 600_000;
@@ -54,8 +54,9 @@ function verifies(
       signature,
     );
   }
-  if (signature.length !== 64) return false;
-  return verify(null, data, key as KeyObject, signature);
+  // suits() has refused bytes for any algorithm but hmac-sha256.
+  if (signature.length !== 64 || key instanceof Uint8Array) return false;
+  return verify(null, data, key, signature);
 }
 
 /** Whether `key` is of the kind `alg` needs. */
@@ -115,9 +116,9 @@ export function verifyRequestSignature(
     );
   if (typeof keys !== "function")
     throw new TypeError("keys must be a function from a key id to its key");
-  const now = nowOption(options.now) / 1000;
-  const maxLifetime = secondsOption(options.maxLifetime, "maxLifetime", 300);
-  const skew = secondsOption(options.skew, "skew", 30);
+  const now = readNow(options.now) / 1000;
+  const maxLifetime = readSeconds(options.maxLifetime, "maxLifetime", 300);
+  const skew = readSeconds(options.skew, "skew", 30);
   const body = message.body ?? new Uint8Array(0);
 
   const inputField = message.headers.get("signature-input");
@@ -135,7 +136,7 @@ export function verifyRequestSignature(
       "signature-malformed",
       `Signature-Input and Signature may have at most ${MAX_FIELD_LENGTH} characters`,
     );
-  const inputs = parseSignatureInput(inputField);
+  const inputs = parseSignatureInputs(inputField);
   const signatures = parseDictionary(signatureField, MAX_SIGNATURES);
   if (inputs === undefined || signatures === undefined)
     return refuse(
@@ -167,8 +168,8 @@ export function verifyRequestSignature(
         `no signature has the tag ${JSON.stringify(tag)}`,
       );
   }
-  const input = inputs.get(label as string);
-  const member = signatures.get(label as string);
+  const input = label === undefined ? undefined : inputs.get(label);
+  const member = label === undefined ? undefined : signatures.get(label);
   if (input === undefined || member === undefined)
     return refuse(
       "signature-malformed",
@@ -232,7 +233,7 @@ export function verifyRequestSignature(
     );
 
   // A parsed input always carries the member as received.
-  const base = buildBase(message, input.components, input.value as string);
+  const base = buildBase(message, input.components, input.value);
   if (typeof base !== "string")
     return base.missing
       ? refuse("signature-components", base.problem)

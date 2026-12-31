@@ -3,7 +3,7 @@ import type { ThumbprintJwk } from "./types";
 import { toBase64Url, utf8 } from "./bytes";
 
 /** The members a key's thumbprint covers, by key type, in lexicographic order (RFC 7638 §3.2; OKP from RFC 8037 §2). */
-const REQUIRED: Readonly<Record<string, readonly string[]>> = {
+const REQUIRED: Readonly<Record<string, readonly (keyof ThumbprintJwk)[]>> = {
   EC: ["crv", "kty", "x", "y"],
   OKP: ["crv", "kty", "x"],
   RSA: ["e", "kty", "n"],
@@ -21,10 +21,10 @@ export function thumbprintInput(jwk: ThumbprintJwk): string {
     throw new TypeError(
       `a JWK thumbprint needs a key of type OKP, EC or RSA, not ${JSON.stringify(kty)}`,
     );
-  const record = jwk as Readonly<Record<string, unknown>>;
   let json = "{";
   for (const name of members) {
-    const value = record[name];
+    // Read from JavaScript or JSON, a member may be of any type: checked here.
+    const value = jwk[name];
     if (typeof value !== "string")
       throw new TypeError(
         `a ${kty} JWK needs the member "${name}" as a string`,

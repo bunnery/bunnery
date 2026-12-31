@@ -1,4 +1,4 @@
-import type { LogFields, Logger, LoggerLike } from "@bunnery/common";
+import type { LogFields, Logger, LoggerLike, LogValue } from "@bunnery/common";
 import { resolveLogger } from "@bunnery/common";
 
 /**
@@ -23,5 +23,5 @@ export function createJobsLogger(
   return resolveLogger(input).child(bindings, name ? { name } : undefined);
 }
 
-export type { LogFields, Logger, LoggerLike };
+export type { LogFields, Logger, LoggerLike, LogValue };
 export { resolveLogger };

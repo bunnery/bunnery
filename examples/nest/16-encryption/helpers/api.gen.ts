@@ -7,7 +7,7 @@
  * typesHash: 324bf44d410db811
  *
  * Warnings:
- * - GET /encryption-keys: no response is declared; typed `{ 200: unknown }`
+ * - GET /encryption-keys: no response is declared; typed `{ 200: JsonValue | undefined }`
  */
 import type { RouteManifest } from "@bunnery/client";
 import type { ChannelDescriptors } from "@bunnery/client/channel";
@@ -17,6 +17,17 @@ import type { ChannelDescriptors } from "@bunnery/client/channel";
  * persisted query cache (`@bunnery/client/persist`).
  */
 export const typesHash = "324bf44d410db811";
+
+/** Any JSON value: what a schema that says nothing of its value describes. */
+type JsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | JsonValue[]
+  | {
+      [key: string]: JsonValue;
+    };
 
 export interface Routes {
   "GET /documents": {
@@ -56,7 +67,7 @@ export interface Routes {
     headers: Record<never, never>;
     body: undefined;
     responses: {
-      200: unknown;
+      200: JsonValue | undefined;
     };
   };
   "POST /payments": {
@@ -185,7 +196,7 @@ export interface Channels {
       exception: {
         status: "error";
         message: string;
-        cause?: unknown;
+        cause?: JsonValue;
         /** The id of the event whose handler failed, when it asked for an ack; that ack is never sent. */
         ackId?: string | number;
       };
@@ -211,7 +222,7 @@ export interface Channels {
       exception: {
         status: "error";
         message: string;
-        cause?: unknown;
+        cause?: JsonValue;
         /** The id of the event whose handler failed, when it asked for an ack; that ack is never sent. */
         ackId?: string | number;
       };

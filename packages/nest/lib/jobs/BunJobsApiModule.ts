@@ -1,4 +1,4 @@
-import type { BunJobs, JobsApi, JobsApiConfig } from "@bunnery/jobs";
+import type { JobsApi, JobsApiConfig, JobsApiContext } from "@bunnery/jobs";
 import type {
   BeforeApplicationShutdown,
   DynamicModule,
@@ -14,6 +14,7 @@ import { Inject, Module } from "@nestjs/common";
 import { HttpAdapterHost } from "@nestjs/core";
 import { BunHttpAdapter } from "../BunHttpAdapter";
 import { BUN_JOBS_API, BUN_JOBS_API_OPTIONS, getBunJobsToken } from "./tokens";
+import { fieldOf, isMethod, isObjectLike } from "./reflection";
 
 /**
  * The @bunnery/jobs management API as a NestJS module.
@@ -68,7 +69,7 @@ export interface BunJobsApiModuleAsyncOptions extends Pick<
   inject?: (InjectionToken | OptionalFactoryDependency)[];
   /** Builds the options, with whatever {@link inject} resolved. */
   useFactory: (
-    ...args: any[]
+    ...args: never[]
   ) =>
     | Omit<BunJobsApiModuleOptions, "context">
     | Promise<Omit<BunJobsApiModuleOptions, "context">>;
@@ -84,13 +85,13 @@ export const InjectJobsApi = () => Inject(BUN_JOBS_API);
 
 /** Whether a value looks like an HTTP adapter this module can mount on. */
 function looksLikeBunAdapter(value: unknown): value is BunHttpAdapter {
-  const candidate = value as Partial<BunHttpAdapter> | undefined;
   return (
-    typeof candidate?.use === "function" &&
-    typeof candidate.getInstance === "function" &&
+    isObjectLike(value) &&
+    fieldOf(value, "use", isMethod) &&
+    fieldOf(value, "getInstance", isMethod) &&
     // The mark of *this* package's adapter: the `BunWebSocket` the socket
     // attaches to. An Express or Fastify adapter has nothing of the sort.
-    candidate.webSocketAdapter !== undefined
+    fieldOf(value, "webSocketAdapter", (field) => field) !== undefined
   );
 }
 
@@ -104,7 +105,7 @@ function looksLikeBunAdapter(value: unknown): value is BunHttpAdapter {
 function requireBunAdapter(host: HttpAdapterHost | undefined): BunHttpAdapter {
   const adapter: unknown = host?.httpAdapter;
   if (adapter instanceof BunHttpAdapter || looksLikeBunAdapter(adapter)) {
-    return adapter as BunHttpAdapter;
+    return adapter;
   }
   const got =
     adapter === undefined || adapter === null
@@ -124,7 +125,7 @@ function apiProvider(context: string | undefined) {
     provide: BUN_JOBS_API,
     useFactory: (
       { context: _context, ...config }: BunJobsApiModuleOptions,
-      jobs?: BunJobs<any, any>,
+      jobs?: JobsApiContext,
     ): JobsApi =>
       createJobsApi(
         jobs !== undefined &&

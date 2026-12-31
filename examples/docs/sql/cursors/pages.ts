@@ -36,8 +36,8 @@ interface Note {
 
 /** One page of notes, oldest first, and the cursor for the next one. */
 async function listNotes(cursor?: string) {
-  const params: unknown[] = [];
-  const bind = (value: unknown) => {
+  const params: (number | string)[] = [];
+  const bind = (value: number | string) => {
     params.push(value);
     return dialect.placeholder(params.length);
   };

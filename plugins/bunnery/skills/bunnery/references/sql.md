@@ -81,6 +81,7 @@ import type { SqlDialect } from "@bunnery/sql/dialect";
 import { detectAdapter, dialectFor } from "@bunnery/sql/dialect";
 import type { SchemaDefinition } from "@bunnery/sql/schema";
 import { createSchema } from "@bunnery/sql/schema";
+import type { SyncBackend } from "@bunnery/sql/sync";
 import { resolveSyncOptions, syncSqlSchema } from "@bunnery/sql/sync";
 
 function notesSchema(dialect: SqlDialect): SchemaDefinition {
@@ -116,9 +117,11 @@ test("a fresh database matches the schema", async () => {
   const save = dialect.upsert("notes", ["id", "title", "updated_at"], ["id"], ["title", "updated_at"]);
   await sql.unsafe(save, ["n1", "Buy bread", Date.now()]);
 
-  const backend = {
-    all: <T>(text: string, params: unknown[]): Promise<T[]> => sql.unsafe(text, params),
-    run: (text: string) => sql.unsafe(text),
+  const backend: SyncBackend = {
+    all: <TRow>(text: string, params: string[]) => sql.unsafe<TRow[]>(text, params),
+    run: async (text: string) => {
+      await sql.unsafe(text);
+    },
   };
   const plan = await syncSqlSchema(
     backend,
@@ -169,6 +172,13 @@ The silent ones come first, then the loud ones.
     missing on every run. Set the definition's `schema: "app"` and keep the
     names bare; use `qualifiedTable(dialect, schema, table)` in your own
     statements. (`lib/schema/schema.ts`)
+12. **A `SyncBackend` whose `run` resolves the statement's result.** `run`
+    is typed `(text) => Promise<void>`, so `run: (text) => sql.unsafe(text)`
+    still compiles (Bun's result is untyped) but a wrapper that resolves
+    `unknown` or a typed result does not: await the statement in a block
+    body instead. `all` takes its bind values as `string[]` and types its
+    rows with `sql.unsafe<TRow[]>(text, params)`, never a cast.
+    (`lib/sync/types.ts`)
 
 ## Testing
 

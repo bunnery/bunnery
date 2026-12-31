@@ -33,6 +33,8 @@
  * document's order. It is formatted as Prettier formats it (`./doc`).
  */
 import type { Doc } from "./doc";
+import type { DocObject, DocValue } from "./json";
+import { readDocument } from "./json";
 import type { SchemaContext } from "./schema";
 import type { TsMember, TsType } from "./print";
 import { pathParams } from "../path";
@@ -56,7 +58,10 @@ import { emitArktypeModule } from "./arktype";
 import { emitZodModule } from "./zod";
 import {
   intersection,
+  isJsonValue,
   jsDoc,
+  jsonDeclarations,
+  JSON_VALUE,
   keyword,
   NO_KEYS,
   printType,
@@ -64,7 +69,6 @@ import {
   propertyKey,
   quote,
   union,
-  UNKNOWN,
 } from "./print";
 import {
   componentOf,
@@ -138,7 +142,7 @@ export interface GenerateRoutesOptions {
 export interface GenerateRoutesResult {
   /** The generated module's source, formatted, ending in a newline. */
   readonly code: string;
-  /** Everything typed `unknown` or left out, in the order found; also listed in the file's header. */
+  /** Everything typed `JsonValue` or left out, in the order found; also listed in the file's header. */
   readonly warnings: readonly CodegenWarning[];
   /** The documents' hash (@bunnery/common's `typesHash`), recorded in the header. */
   readonly hash: string;
@@ -235,6 +239,9 @@ export const RESERVED: ReadonlySet<string> = new Set([
   "await",
   // What the generated module refers to.
   "Routes",
+  "JsonValue",
+  "JsonObject",
+  "JsonMember",
   "manifest",
   "typesHash",
   "RouteManifest",
@@ -305,9 +312,9 @@ export interface FoundOperation {
   /** The OpenAPI path template, `/users/{id}`. */
   readonly template: string;
   /** The operation object. */
-  readonly operation: Record<string, unknown>;
+  readonly operation: DocObject;
   /** Its parameters, the path item's merged under the operation's, `$ref`s resolved. */
-  readonly parameters: readonly Record<string, unknown>[];
+  readonly parameters: readonly Parameter[];
 }
 
 /** An OpenAPI path template (or an AsyncAPI address) as a route key's path: `{id}` → `:id`. */
@@ -340,7 +347,8 @@ function compareKeys(a: string, b: string): number {
   const pb = pathB.join(" ");
   if (pa !== pb) return pa < pb ? -1 : 1;
   const order = (method: string) => {
-    const index = (METHODS as readonly string[]).indexOf(method.toLowerCase());
+    const lower = method.toLowerCase();
+    const index = METHODS.findIndex((known) => known === lower);
     return index === -1 ? METHODS.length : index;
   };
   const diff = order(methodA) - order(methodB);
@@ -374,7 +382,7 @@ export function generateRoutes(
       "generateRoutes(): expected an OpenAPI document, an AsyncAPI one (options.asyncapi), or both",
     );
   }
-  const document = (openapi ?? NO_ROUTES) as Record<string, unknown>;
+  const document = readDocument(openapi ?? NO_ROUTES);
   if (
     !isRecord(document) ||
     typeof document.openapi !== "string" ||
@@ -403,6 +411,8 @@ export function generateRoutes(
   };
 
   /* Components. */
+  // Every type the module prints, for the JSON aliases it must declare.
+  const printed: TsType[] = [];
   const declarations: Doc[] = [];
   for (const name of componentNames) {
     const id = identifiers.get(name)!;
@@ -410,6 +420,7 @@ export function generateRoutes(
     const type = schemaToType(schema, context, `components.schemas.${name}`);
     const doc = schemaDoc(schema);
     const head: Doc = doc === undefined ? [] : [jsDoc(doc), hardline];
+    printed.push(type);
     if (type.kind === "object") {
       declarations.push([head, `export interface ${id} `, printType(type)]);
     } else {
@@ -438,7 +449,7 @@ export function generateRoutes(
       );
       // An operation's parameter replaces the path item's of the same name
       // and location; header names are case-insensitive.
-      const same = (a: Record<string, unknown>, b: Record<string, unknown>) =>
+      const same = (a: DocObject, b: DocObject) =>
         a.in === b.in &&
         (a.in === "header"
           ? String(a.name).toLowerCase() === String(b.name).toLowerCase()
@@ -466,6 +477,7 @@ export function generateRoutes(
   for (const key of keys) {
     const found = byKey.get(key)!;
     const built = buildEntry(key, found, context, warn, operationIds);
+    printed.push(built.type);
     entries.push([
       built.doc === undefined ? [] : [jsDoc(built.doc), hardline],
       quote(key),
@@ -565,7 +577,12 @@ export function generateRoutes(
     options.asyncapi === undefined
       ? []
       : readChannels(options.asyncapi, expressPath, warn);
-  const channelDocs = channelsDoc(channelList, options.asyncapi ?? {}, warn);
+  const channelDocs = channelsDoc(
+    channelList,
+    readDocument(options.asyncapi ?? {}),
+    warn,
+    printed,
+  );
 
   const hash = documentsHash({
     ...(openapi === undefined ? {} : { openapi }),
@@ -660,6 +677,7 @@ export function generateRoutes(
         hardline,
         `export const typesHash = ${quote(hash)};`,
       ],
+      ...jsonDeclarations(printed),
       ...declarations,
       routesDoc,
       manifestDoc,
@@ -704,25 +722,36 @@ export function generateRoutes(
   };
 }
 
+/** A parameter object: its `name` and `in` are strings. */
+export type Parameter = DocObject & {
+  readonly name: string;
+  readonly in: string;
+};
+
+/** Whether a document value is a parameter object. */
+function isParameter(value: DocValue | undefined): value is Parameter {
+  return (
+    isRecord(value) &&
+    typeof value.name === "string" &&
+    typeof value.in === "string"
+  );
+}
+
 /** A parameter list with `$ref`s resolved; anything that is not a parameter dropped with a warning. */
 function resolveParameters(
-  list: unknown,
-  document: unknown,
+  list: DocValue | undefined,
+  document: DocValue | undefined,
   warn: (at: string, message: string) => void,
   at: string,
-): Record<string, unknown>[] {
+): Parameter[] {
   if (!Array.isArray(list)) return [];
-  const out: Record<string, unknown>[] = [];
+  const out: Parameter[] = [];
   for (const raw of list) {
-    let param: unknown = raw;
+    let param: DocValue | undefined = raw;
     if (isRecord(param) && typeof param.$ref === "string") {
       param = resolvePointer(document, param.$ref);
     }
-    if (
-      isRecord(param) &&
-      typeof param.name === "string" &&
-      typeof param.in === "string"
-    ) {
+    if (isParameter(param)) {
       out.push(param);
     } else {
       warn(
@@ -738,7 +767,7 @@ function resolveParameters(
 function routeKey(
   method: string,
   template: string,
-  operation: Record<string, unknown>,
+  operation: DocObject,
   warn: (at: string, message: string) => void,
 ): string {
   const derived = `${method.toUpperCase()} ${expressPath(template)}`;
@@ -758,7 +787,7 @@ function routeKey(
 
 /** A parameter's type: its `schema`, or its `content`'s schema. */
 function parameterType(
-  param: Record<string, unknown>,
+  param: DocObject,
   context: SchemaContext,
   at: string,
 ): TsType {
@@ -837,11 +866,11 @@ function buildEntry(
 
   /* params: the key's own, typed from the documented path parameters. */
   const keyPath = key.slice(key.indexOf(" ") + 1);
-  const documented = new Map<string, Record<string, unknown>>();
+  const documented = new Map<string, DocObject>();
   for (const variant of found) {
     for (const param of variant.parameters) {
-      if (param.in === "path" && !documented.has(param.name as string))
-        documented.set(param.name as string, param);
+      if (param.in === "path" && !documented.has(param.name))
+        documented.set(param.name, param);
     }
   }
   const paramMembers: TsMember[] = [];
@@ -882,9 +911,7 @@ function buildEntry(
     for (const param of first.parameters) {
       if (param.in !== location) continue;
       const name =
-        location === "header"
-          ? (param.name as string).toLowerCase()
-          : (param.name as string);
+        location === "header" ? param.name.toLowerCase() : param.name;
       if (seen.has(name)) continue;
       seen.add(name);
       const doc = schemaDoc(param);
@@ -1078,21 +1105,21 @@ const BLOB: TsType = { kind: "ref", name: "Blob" };
  * takes no JSON.
  */
 function requestBodyParts(
-  raw: unknown,
+  raw: DocValue | undefined,
   context: SchemaContext,
   key: string,
   warn: (at: string, message: string) => void,
 ): RequestBodyParts {
   if (raw === undefined) return { type: keyword("undefined") };
-  let body: unknown = raw;
+  let body: DocValue | undefined = raw;
   if (isRecord(body) && typeof body.$ref === "string")
     body = resolvePointer(context.document, body.$ref);
   if (!isRecord(body)) {
     warn(
       key,
-      "`requestBody` is not an object (or does not resolve); typed `unknown`",
+      "`requestBody` is not an object (or does not resolve); typed `JsonValue`",
     );
-    return { type: UNKNOWN };
+    return { type: JSON_VALUE };
   }
   const content = isRecord(body.content) ? body.content : {};
   const types: TsType[] = [];
@@ -1107,12 +1134,12 @@ function requestBodyParts(
     if (kind === "json") {
       types.push(
         schema === undefined
-          ? UNKNOWN
+          ? JSON_VALUE
           : schemaToType(schema, context, `${key} body`),
       );
     } else if (kind === "multipart") {
       if (schema === undefined) {
-        types.push(UNKNOWN);
+        types.push(JSON_VALUE);
         continue;
       }
       const split = splitMultipart(
@@ -1137,7 +1164,7 @@ function requestBodyParts(
     } else if (kind === "form") {
       types.push(
         schema === undefined
-          ? UNKNOWN
+          ? JSON_VALUE
           : schemaToType(schema, context, `${key} body`),
         { kind: "ref", name: "URLSearchParams" },
       );
@@ -1145,7 +1172,7 @@ function requestBodyParts(
       types.push(RAW_BODY);
     }
   }
-  const type = types.length === 0 ? UNKNOWN : union(types);
+  const type = types.length === 0 ? JSON_VALUE : union(types);
   const bodyType = kinds.has("json")
     ? undefined
     : kinds.has("multipart")
@@ -1189,7 +1216,7 @@ interface BuiltResponses {
 
 /** The operation's responses, by status, with `x-bun-errors` applied to the error bodies. */
 function buildResponses(
-  operation: Record<string, unknown>,
+  operation: DocObject,
   context: SchemaContext,
   key: string,
   warn: (at: string, message: string) => void,
@@ -1215,7 +1242,7 @@ function buildResponses(
   let events: TsType | undefined;
   let sseData: "text" | undefined;
   let narrowed = false;
-  let unnumbered: unknown;
+  let unnumbered: DocValue | undefined;
 
   const numeric = Object.keys(raw)
     .filter((status) => /^[1-5]\d\d$/.test(status))
@@ -1285,14 +1312,21 @@ function buildResponses(
   if (statuses.length === 0) {
     let read: ReadResponse =
       unnumbered === undefined
-        ? { type: UNKNOWN, stream: false }
+        ? { type: JSON_VALUE, stream: false }
         : responseType(unnumbered, context, `${key} response default`, warn);
     // A `default` with no content (@bunnery/common's placeholder for a route
     // that declares nothing) says nothing of the body.
     if (read.type.kind === "keyword" && read.type.name === "undefined")
-      read = { type: UNKNOWN, stream: false };
-    if (read.type === UNKNOWN)
-      warn(key, "no response is declared; typed `{ 200: unknown }`");
+      read = { type: JSON_VALUE, stream: false };
+    // Nothing declared: the body is what the client reads, JSON (text is a
+    // string, which is JSON too) or nothing at all.
+    if (isJsonValue(read.type)) {
+      warn(
+        key,
+        "no response is declared; typed `{ 200: JsonValue | undefined }`",
+      );
+      read = { type: union([JSON_VALUE, keyword("undefined")]), stream: false };
+    }
     return {
       type: {
         kind: "object",
@@ -1322,7 +1356,7 @@ function buildResponses(
  * no status declares one.
  */
 function buildResponseHeaders(
-  operation: Record<string, unknown>,
+  operation: DocObject,
   context: SchemaContext,
   key: string,
 ): TsType | undefined {
@@ -1368,7 +1402,7 @@ interface MediaBody {
   /** Its body's type as the client returns it. */
   readonly type: TsType;
   /** The JSON body's schema, for `x-bun-errors`; absent for any other. */
-  readonly schema?: unknown;
+  readonly schema?: DocValue | undefined;
 }
 
 /** What one response's body reads as. */
@@ -1378,7 +1412,7 @@ interface ReadResponse {
   /** Each media type's body, in the document's order; absent with no content. */
   readonly media?: readonly MediaBody[];
   /** The JSON body's schema, for `x-bun-errors`. */
-  readonly schema?: unknown;
+  readonly schema?: DocValue | undefined;
   /** Whether it is an event stream. */
   readonly stream: boolean;
   /** Its events, from `x-sse-events`. */
@@ -1391,24 +1425,24 @@ interface ReadResponse {
 
 /** One response object (or its `$ref`) as the body type the client returns for it. */
 function responseType(
-  raw: unknown,
+  raw: DocValue | undefined,
   context: SchemaContext,
   at: string,
   warn: (at: string, message: string) => void,
 ): ReadResponse {
-  let response: unknown = raw;
+  let response: DocValue | undefined = raw;
   if (isRecord(response) && typeof response.$ref === "string")
     response = resolvePointer(context.document, response.$ref);
   if (!isRecord(response)) {
-    warn(at, "not a response object (or does not resolve); typed `unknown`");
-    return { type: UNKNOWN, stream: false };
+    warn(at, "not a response object (or does not resolve); typed `JsonValue`");
+    return { type: JSON_VALUE, stream: false };
   }
   if (!isRecord(response.content) || Object.keys(response.content).length === 0)
     return { type: keyword("undefined"), stream: false };
 
   const types: TsType[] = [];
   const bodies: MediaBody[] = [];
-  let schema: unknown;
+  let schema: DocValue | undefined;
   let stream = false;
   let events: TsType | undefined;
   let sseData: "text" | undefined;
@@ -1429,7 +1463,7 @@ function responseType(
           cut === "raw"
             ? { kind: "ref", name: "Uint8Array" }
             : mediaSchema === undefined
-              ? UNKNOWN
+              ? JSON_VALUE
               : schemaToType(mediaSchema, context, at),
         ],
       });
@@ -1482,7 +1516,7 @@ function responseType(
       schema = mediaSchema;
       const type =
         mediaSchema === undefined
-          ? UNKNOWN
+          ? JSON_VALUE
           : schemaToType(mediaSchema, context, at);
       types.push(type);
       bodies.push({ mediaType, type, schema: mediaSchema });
@@ -1507,7 +1541,7 @@ function responseType(
 
 /** Follows `$ref`s and `allOf` to say whether a schema's objects declare a `code` property, and whether it is required. */
 function codeProperty(
-  schema: unknown,
+  schema: DocValue | undefined,
   context: SchemaContext,
   depth = 0,
 ): "required" | "optional" | undefined {
@@ -1542,7 +1576,7 @@ function codeProperty(
  */
 function withCodes(
   type: TsType,
-  schema: unknown,
+  schema: DocValue | undefined,
   codes: readonly string[],
   context: SchemaContext,
 ): TsType | undefined {
@@ -1611,8 +1645,9 @@ function objectOf(members: readonly TsMember[]): TsType {
  */
 function channelsDoc(
   channels: readonly ParsedChannel[],
-  asyncapi: object,
+  asyncapi: DocValue | undefined,
   warn: (at: string, message: string) => void,
+  printed: TsType[],
 ): Doc[] {
   if (channels.length === 0) return [];
   // The messages' `$ref`s are inlined already (`./asyncapi`), so the
@@ -1622,6 +1657,11 @@ function channelsDoc(
     componentType: () => undefined,
     warn,
   };
+  // A message whose schema says nothing of its data may come with none.
+  const dataOf = (data: DocValue | undefined, at: string): TsType => {
+    const type = schemaToType(data, context, at);
+    return isJsonValue(type) ? union([type, keyword("undefined")]) : type;
+  };
   const messages = (list: ParsedChannel["sends"], at: string): TsType =>
     objectOf(
       list.map(([type, data]) => ({
@@ -1630,7 +1670,7 @@ function channelsDoc(
         type:
           data === null
             ? keyword("undefined")
-            : schemaToType(data, context, `${at} message "${type}"`),
+            : dataOf(data, `${at} message "${type}"`),
       })),
     );
   const entries: Doc[] = [];
@@ -1679,11 +1719,13 @@ function channelsDoc(
         ),
       },
     ];
+    const type: TsType = { kind: "object", members };
+    printed.push(type);
     entries.push([
       channel.doc === undefined ? [] : [jsDoc(channel.doc), hardline],
       quote(channel.key),
       ": ",
-      printType({ kind: "object", members }),
+      printType(type),
       ";",
     ]);
     const facts: Doc[] = [`path: ${quote(channel.key)}`];

@@ -59,6 +59,7 @@
  * `listen()` again, like a bare `Bun.serve()` on the same address, reloads
  * the running server, which Bun finds by its address-derived `id`.)
  */
+import { readError } from "@bunnery/contract/lib/readError";
 import type { ServerWebSocket, WebSocketHandler } from "bun";
 import { Buffer } from "node:buffer";
 import {
@@ -895,7 +896,7 @@ export function devTypes(
       hub.greeted.add(ws);
     },
     fail(message, error) {
-      logger.error(message, { error });
+      logger.error(message, { error: readError(error) });
     },
   };
   // The latest devTypes() on a path answers for it: what a `bun --hot`

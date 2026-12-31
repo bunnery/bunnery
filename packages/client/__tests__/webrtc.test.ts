@@ -483,6 +483,33 @@ describe("connectPeer, scripted", () => {
     expect(fake.calls).toContain("addIceCandidate:good");
   });
 
+  it("hands onCandidateError an Error: a refusal that is not one arrives wrapped, as its cause", async () => {
+    const { sig, deliver } = stubChannel();
+    const refused: Error[] = [];
+    connectPeer(sig, {
+      to: "alice",
+      offer: { type: "offer", sdp: "o" },
+      rtc: class extends FakePeer {
+        constructor(c: Record<string, unknown>) {
+          super(c);
+          this.remote.resolve();
+        }
+        override addIceCandidate(): Promise<void> {
+          // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- a stack that rejects with a string, which the client must wrap
+          return Promise.reject("no such candidate");
+        }
+      },
+      onCandidateError: (error) => refused.push(error),
+    });
+    await flush();
+    deliver("candidate", { from: "alice", candidate: { candidate: "c" } });
+    await flush();
+    expect(refused).toHaveLength(1);
+    expect(refused[0]).toBeInstanceOf(Error);
+    expect(refused[0].message).toBe("no such candidate");
+    expect(refused[0].cause).toBe("no such candidate");
+  });
+
   it("reports glare: an offer while its own waits for the answer is ignored", async () => {
     const { sig, sent, deliver } = stubChannel();
     const errors: unknown[] = [];

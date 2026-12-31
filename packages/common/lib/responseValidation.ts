@@ -19,6 +19,7 @@
  * the package, with the body helpers of
  * `lib/responseBodies.ts`.
  */
+import { readError } from "@bunnery/contract/lib/readError";
 import type { BunRequest } from "./BunRequest";
 import type { DtoClass } from "./classDto";
 import type {
@@ -1699,7 +1700,7 @@ class StreamChecker implements ResponseStreamCheck {
     reporter.logger().error("response contract check failed", {
       ...reporter.where,
       status: this.#status,
-      error,
+      error: readError(error),
     });
   }
 }
@@ -1843,7 +1844,7 @@ class SurvivorsCheck implements ResponseStreamCheck {
     reporter.logger().error("response contract check failed", {
       ...reporter.where,
       status: this.#status,
-      error,
+      error: readError(error),
     });
   }
 }
@@ -2106,7 +2107,12 @@ export class ResponseContractGate implements ResponseGate {
   }
 
   /** Where a log line is about: the method and the route's pattern (never the received path). */
-  #where(res: ResponseGateRequest): Record<string, unknown> {
+  #where(res: ResponseGateRequest): {
+    transport: "http";
+    side: "outbound";
+    method: string;
+    route?: string;
+  } {
     const req = res.req;
     const route = (req.route as { path?: unknown } | undefined)?.path;
     return {
@@ -2137,7 +2143,7 @@ export class ResponseContractGate implements ResponseGate {
     this.#logger().error("response contract check failed", {
       ...this.#where(res),
       status,
-      error,
+      error: readError(error),
     });
   }
 
@@ -3388,7 +3394,12 @@ export class ResponseContractGate implements ResponseGate {
     } catch (error) {
       this.#logger().error(
         "res.variant() could not adjust the response; it is sent as the handler made it",
-        { ...this.#where(res), status, variant: variant.name, error },
+        {
+          ...this.#where(res),
+          status,
+          variant: variant.name,
+          error: readError(error),
+        },
       );
       return undefined;
     }

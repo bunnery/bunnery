@@ -43,9 +43,11 @@ export interface Engine {
 /** The backend `syncSqlSchema` takes, over a client. */
 export function backendOf(sql: SQL): SyncBackend {
   return {
-    all: async <T>(text: string, params: unknown[]) =>
-      await sql.unsafe<T[]>(text, params),
-    run: (text: string) => sql.unsafe(text),
+    all: async <TRow>(text: string, params: string[]) =>
+      await sql.unsafe<TRow[]>(text, params),
+    run: async (text: string) => {
+      await sql.unsafe(text);
+    },
   };
 }
 

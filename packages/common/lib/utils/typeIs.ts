@@ -51,7 +51,7 @@ function cutMediaType(value: string): string | null {
 }
 
 /** The media type of a `Content-Type` value, lower case without parameters; `null` for none or an invalid one. */
-export function mediaTypeOf(value: unknown): string | null {
+export function mediaTypeOf<T>(value: T): string | null {
   if (!value || typeof value !== "string") {
     return null;
   }
@@ -74,7 +74,7 @@ export function mediaTypeOf(value: unknown): string | null {
  * types, `+json` to `*\/*+json`, an extension (`json`) to its media type,
  * a media type as it is; `false` for an unknown name or a non-string.
  */
-export function normalizeType(type: unknown): string | false {
+export function normalizeType<T>(type: T): string | false {
   if (typeof type !== "string") {
     return false;
   }
@@ -144,9 +144,9 @@ export function matchMediaType(
  * wildcard or `+suffix` — else `false`. With no types, the value's media
  * type; `false` for no value or an invalid one.
  */
-export function typeIsValue(
-  value: unknown,
-  types: readonly unknown[],
+export function typeIsValue<V, T>(
+  value: V,
+  types: readonly T[],
 ): string | false {
   const actual = mediaTypeOf(value);
   if (actual === null) {
@@ -172,18 +172,27 @@ export function typeIsValue(
  * them: a second argument that is an array is the list, otherwise each
  * argument is a type; a falsy second argument means none.
  */
-export function typesOf(args: readonly unknown[]): readonly unknown[] {
+export function typesOf<T>(
+  args: readonly (T | readonly T[])[],
+): readonly (T | readonly T[])[] {
   const first = args[0];
   if (!first) {
     return [];
   }
-  return Array.isArray(first) ? (first as unknown[]) : args;
+  return isList(first) ? first : args;
+}
+
+/** Whether a type-is argument is a list of types rather than one. */
+function isList<T>(value: T | readonly T[]): value is readonly T[] {
+  return Array.isArray(value);
 }
 
 /**
  * The types of type-is's request form, `typeIs(request, ...)`: two or more
  * arguments are the list as they are; one is read as {@link typesOf} reads it.
  */
-export function requestTypesOf(args: readonly unknown[]): readonly unknown[] {
+export function requestTypesOf<T>(
+  args: readonly (T | readonly T[])[],
+): readonly (T | readonly T[])[] {
   return args.length > 1 ? args : typesOf(args);
 }

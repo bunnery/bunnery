@@ -4,12 +4,13 @@
  * prints it, and the warnings for what TypeScript cannot say.
  */
 import { describe, expect, it } from "bun:test";
+import type { DocValue } from "../../lib/codegen/json";
 import { printDoc } from "../../lib/codegen/doc";
 import { printType } from "../../lib/codegen/print";
 import { schemaToType } from "../../lib/codegen/schema";
 
 /** Converts `schema` in a document with components `User` and `Node`, printed, plus the warnings. */
-function convert(schema: unknown): { type: string; warnings: string[] } {
+function convert(schema: DocValue): { type: string; warnings: string[] } {
   const warnings: string[] = [];
   const document = {
     components: {
@@ -37,7 +38,7 @@ function convert(schema: unknown): { type: string; warnings: string[] } {
 }
 
 /** The printed type alone, asserting no warning. */
-function typeOf(schema: unknown): string {
+function typeOf(schema: DocValue): string {
   const { type, warnings } = convert(schema);
   expect(warnings).toEqual([]);
   return type;
@@ -63,7 +64,7 @@ describe("keywords that make a type", () => {
     [{ $ref: "#/components/schemas/User" }, "User"],
     [{ $ref: "#/defs/name" }, "string"],
     [{ type: "array", items: { type: "string" } }, "string[]"],
-    [{ type: "array" }, "unknown[]"],
+    [{ type: "array" }, "JsonValue[]"],
     [
       { type: "array", items: { type: ["string", "number"] } },
       "(string | number)[]",
@@ -78,19 +79,19 @@ describe("keywords that make a type", () => {
     ],
     [
       { type: "array", prefixItems: [{ type: "string" }] },
-      "[string, ...unknown[]]",
+      "[string, ...JsonValue[]]",
     ],
     [
       { type: "array", items: [{ type: "string" }], additionalItems: false },
       "[string]",
     ],
-    [{ type: "object" }, "Record<string, unknown>"],
+    [{ type: "object" }, "JsonObject"],
     [{ type: "object", additionalProperties: false }, "Record<string, never>"],
     [
       { type: "object", additionalProperties: { type: "number" } },
       "Record<string, number>",
     ],
-    [{ type: "object", additionalProperties: true }, "Record<string, unknown>"],
+    [{ type: "object", additionalProperties: true }, "JsonObject"],
     [
       { type: "object", patternProperties: { "^x": { type: "boolean" } } },
       "Record<string, boolean>",
@@ -152,7 +153,7 @@ describe("keywords that make a type", () => {
       },
       "{\n  a: string;\n  [key: string]: number | string;\n}",
     ],
-    [{ type: "object", required: ["a"] }, "{\n  a: unknown;\n}"],
+    [{ type: "object", required: ["a"] }, "{\n  a: JsonValue;\n}"],
     // A key outside `properties` takes `additionalProperties`, or the
     // `patternProperties` it matches (#780), and `propertyNames` listing the
     // names makes them the keys, with no index signature.
@@ -243,8 +244,8 @@ describe("keywords that make a type", () => {
     ],
     [{ $ref: "#/components/schemas/User", description: "annotated" }, "User"],
     [{ $ref: "#/components/schemas/User", nullable: true }, "User | null"],
-    [{}, "unknown"],
-    [true, "unknown"],
+    [{}, "JsonValue"],
+    [true, "JsonValue"],
     [false, "never"],
     [{ not: {} }, "never"],
     [
@@ -266,7 +267,7 @@ describe("keywords that make a type", () => {
   });
 });
 
-describe("what TypeScript cannot say: unknown, with a warning", () => {
+describe("what TypeScript cannot say: JsonValue, with a warning", () => {
   it.each([
     [{ not: { type: "string" } }, "`not`"],
     [{ if: { type: "string" }, then: { minLength: 1 } }, "`if`, `then`"],
@@ -279,38 +280,38 @@ describe("what TypeScript cannot say: unknown, with a warning", () => {
     [{ $dynamicRef: "#node" }, "`$dynamicRef`"],
   ])("%j", (schema, names) => {
     expect(convert(schema)).toEqual({
-      type: "unknown",
+      type: "JsonValue",
       warnings: [
-        `here: ${names} cannot be expressed in TypeScript; typed \`unknown\``,
+        `here: ${names} cannot be expressed in TypeScript; typed \`JsonValue\``,
       ],
     });
   });
 
   it("an inline recursive pointer, which has no name to recurse through", () => {
     expect(convert({ $ref: "#/defs/loop" })).toEqual({
-      type: "unknown",
+      type: "JsonValue",
       warnings: [
-        'here → #/defs/loop: `$ref` "#/defs/loop" is recursive and not a component, so it has no name to recurse through; typed `unknown`',
+        'here → #/defs/loop: `$ref` "#/defs/loop" is recursive and not a component, so it has no name to recurse through; typed `JsonValue`',
       ],
     });
   });
 
   it("a reference outside the document, or that does not resolve", () => {
     expect(convert({ $ref: "other.json#/X" }).warnings).toEqual([
-      'here: `$ref` "other.json#/X" points outside the document; typed `unknown`',
+      'here: `$ref` "other.json#/X" points outside the document; typed `JsonValue`',
     ]);
     expect(convert({ $ref: "#/nowhere" }).warnings).toEqual([
-      'here: `$ref` "#/nowhere" does not resolve; typed `unknown`',
+      'here: `$ref` "#/nowhere" does not resolve; typed `JsonValue`',
     ]);
     expect(convert({ $ref: "#/components/schemas/Gone" }).warnings).toEqual([
-      'here: `$ref` "#/components/schemas/Gone" names no component; typed `unknown`',
+      'here: `$ref` "#/components/schemas/Gone" names no component; typed `JsonValue`',
     ]);
   });
 
   it("an unknown type name, member by member", () => {
     expect(convert({ type: ["string", "date"] })).toEqual({
-      type: "unknown",
-      warnings: ['here: unknown `type` "date"; that member typed `unknown`'],
+      type: "JsonValue",
+      warnings: ['here: unknown `type` "date"; that member typed `JsonValue`'],
     });
   });
 
@@ -321,9 +322,9 @@ describe("what TypeScript cannot say: unknown, with a warning", () => {
         properties: { a: { type: "string" }, b: { not: { type: "null" } } },
       }),
     ).toEqual({
-      type: "{\n  a?: string;\n  b?: unknown;\n}",
+      type: "{\n  a?: string;\n  b?: JsonValue;\n}",
       warnings: [
-        "here.b: `not` cannot be expressed in TypeScript; typed `unknown`",
+        "here.b: `not` cannot be expressed in TypeScript; typed `JsonValue`",
       ],
     });
   });

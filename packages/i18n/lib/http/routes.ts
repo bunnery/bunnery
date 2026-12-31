@@ -50,6 +50,24 @@ function refuse(
   res.send(JSON.stringify({ type: "about:blank", title, status, code }));
 }
 
+/** The `authorize` option, checked as far as can be at run time: a function. @throws A `TypeError` for anything else. */
+function readAuthorize(
+  value: unknown,
+): ((req: BunRequest) => boolean | Promise<boolean>) | undefined {
+  if (value === undefined) return undefined;
+  if (!isAuthorize(value)) {
+    throw new TypeError(`${FN}: authorize must be a function`);
+  }
+  return value;
+}
+
+/** Whether `value` is a function: what it answers is awaited and read as a yes only when it is `true`-ish, as before. */
+function isAuthorize(
+  value: unknown,
+): value is (req: BunRequest) => boolean | Promise<boolean> {
+  return typeof value === "function";
+}
+
 /**
  * Serves `<mount>/<locale>.json` for each offered locale: its whole table,
  * the messages of the locale and its less specific tags and fallback
@@ -82,10 +100,7 @@ export function i18nRoutes(
   } = {},
 ): RouterMiddlewareHandler {
   const internals = internalsFor(i18n, FN);
-  const authorize: unknown = options.authorize;
-  if (authorize !== undefined && typeof authorize !== "function") {
-    throw new TypeError(`${FN}: authorize must be a function`);
-  }
+  const authorize = readAuthorize(options.authorize);
   const offered = new Set(internals.locales);
   const files = new Map<string, MessagesFile>();
   // A changed locale's answer is made again on its next request.
@@ -130,12 +145,7 @@ export function i18nRoutes(
       next();
       return;
     }
-    if (
-      authorize !== undefined &&
-      !(await (authorize as (req: BunRequest) => boolean | Promise<boolean>)(
-        req,
-      ))
-    ) {
+    if (authorize !== undefined && !(await authorize(req))) {
       refuse(res, 403, "FORBIDDEN", "Forbidden");
       return;
     }

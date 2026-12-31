@@ -84,6 +84,7 @@
  *   declaration shape for it is still open.
  * - The handler carries the contract (`getContract`), so documents find it.
  */
+import { readError } from "@bunnery/contract/lib/readError";
 import type { Server, ServerWebSocket, WebSocketHandler } from "bun";
 import type { BunRequest } from "./BunRequest";
 import type { BunResponse } from "./BunResponse";
@@ -428,7 +429,7 @@ export function defineChannel(
     failed: (error) =>
       resolveLogger(undefined).error(
         `channel "${declared.path}": a client's hello could not be opened`,
-        { error },
+        { error: readError(error) },
       ),
   });
 
@@ -488,7 +489,7 @@ export function defineChannel(
     const tail = task.then(
       () => undefined,
       (error: unknown) => {
-        logger.error("a channel task failed", { error });
+        logger.error("a channel task failed", { error: readError(error) });
       },
     );
     if (inner === undefined) state.chain = tail;
@@ -609,7 +610,10 @@ export function defineChannel(
       const parsed = verdict as Record<string, unknown>;
       result = await handler(ws, parsed[DATA], { type, id });
     } catch (error) {
-      logger.error("a channel handler threw", { type, error });
+      logger.error("a channel handler threw", {
+        type,
+        error: readError(error),
+      });
       return;
     }
     // A replied type's return is its reply, echoing the request's id;
@@ -635,7 +639,7 @@ export function defineChannel(
       // handler's bug, not the client's, so it is logged and not sent.
       logger.error("a channel reply failed its contract", {
         type: reply,
-        error,
+        error: readError(error),
       });
     }
   };

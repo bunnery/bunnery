@@ -203,6 +203,10 @@ The sign-up answered before the email was sent. The worker sent it in the backgr
 
 `@Cron("0 3 * * *")` on a method runs it at three every morning, once across all copies of your app, as a job. `@Every("5 minutes")` runs it every five minutes. Both come from `@bunnery/nest/jobs`, and are stored by the same driver as your jobs. [Run a task every night in Bun](/jobs/how-to/run-a-task-every-night/) explains the timetable.
 
+## Check job names and payloads when you compile
+
+Declare your jobs once as a map, `interface AppJobs { welcome: { data: { to: string }; result: string } }`, and build the context as `class AppJobsContext extends BunJobs<AppJobs> {}`. Hand both to the module with `BunJobsModule.forRoot({ jobs: new AppJobsContext({ namespace, driver }), token: AppJobsContext })`. Neither needs a cast. A class that asks for `AppJobsContext` in its constructor gets the same context, and `now("welcome", { to })` then refuses a name or a payload the map does not declare. A `@DefineJob` method whose name is not in the map still runs. Give it a `schema` so its data is checked when a job is added.
+
 ## Next
 
 [Cache NestJS service results on Bun](/nest/cache/) remembers slow answers, so the next caller gets them at once.

@@ -7,7 +7,7 @@
  */
 import type { EnglishEntry } from "./core/define";
 import type { Formats } from "./core/formats";
-import type { Translator } from "./core/formatter";
+import type { RichRenderer, Translator } from "./core/formatter";
 import type {
   MessageArgs,
   MessageArgsParam,
@@ -43,7 +43,7 @@ export interface TextFunction {
    * The message at `key` (`"checkout.items"`), untyped, for a template. A
    * key no catalogue has is shown as itself.
    */
-  (key: string, args?: Readonly<Record<string, unknown>>): string;
+  <TValue>(key: string, args?: Readonly<Record<string, TValue>>): string;
 }
 
 /** One locale's text and formatters. */
@@ -76,6 +76,17 @@ export interface LocaleText {
 /** The isolation marks a value of a right-to-left sentence is wrapped in, in text. */
 const ISOLATE = (value: string): string => `\u2068${value}\u2069`;
 
+/**
+ * Whether a rich call's argument is a tag's renderer: a function, given
+ * the tag's content. Its signature cannot be checked at run time; the
+ * call's types ask for it.
+ */
+function isRenderer<Node>(
+  value: unknown,
+): value is (children: readonly (string | Node)[]) => Node {
+  return typeof value === "function";
+}
+
 /** A {@link LocaleText} and the hold to swap its formatter. */
 export interface LocaleTextHandle {
   /** The text. */
@@ -100,10 +111,18 @@ export function createLocaleText(
   onUse?: UseHook,
 ): LocaleTextHandle {
   let current = formatter;
-  const t = ((
+  function t<S extends string>(
+    message: EnglishEntry<string, S>,
+    ...args: MessageArgsParam<S>
+  ): string;
+  function t<TValue>(
+    key: string,
+    args?: Readonly<Record<string, TValue>>,
+  ): string;
+  function t<TValue>(
     message: EnglishEntry | string,
-    args?: Readonly<Record<string, unknown>>,
-  ): string => {
+    args?: Readonly<Record<string, TValue>>,
+  ): string {
     if (typeof message === "string") {
       const source = english.get(message);
       if (source === undefined) return message;
@@ -112,22 +131,30 @@ export function createLocaleText(
     }
     onUse?.(message.key, message.message);
     return current.text(message.key, message.message, args);
-  }) as TextFunction;
-  const rich = <Node>(
+  }
+  function rich<S extends string, Node>(
+    message: EnglishEntry<string, S>,
+    args: RichValues<S, Node>,
+  ): (string | Node)[] {
+    return richOf(message, args);
+  }
+  /** {@link rich}, over its arguments as a record: each tag's renderer is read by its name. */
+  function richOf<Node, TValue>(
     message: EnglishEntry,
-    args: Readonly<Record<string, unknown>>,
-  ): (string | Node)[] => {
+    args: Readonly<Record<string, TValue>>,
+  ): (string | Node)[] {
     onUse?.(message.key, message.message);
-    return current.rich<string | Node>(message.key, message.message, args, {
+    const render: RichRenderer<string | Node> = {
       tag: (name, children) => {
-        const render = args[name];
-        return typeof render === "function"
-          ? (render as (children: readonly (string | Node)[]) => Node)(children)
+        const renderer = args[name];
+        return isRenderer<Node>(renderer)
+          ? renderer(children)
           : children.join("");
       },
       isolate: ISOLATE,
-    }) as (string | Node)[];
-  };
+    };
+    return current.rich(message.key, message.message, args, render);
+  }
   const text: LocaleText = {
     get locale() {
       return current.locale;
@@ -139,7 +166,7 @@ export function createLocaleText(
       return current.formats;
     },
     t,
-    rich: rich as LocaleText["rich"],
+    rich,
   };
   const translator: Translator = {
     get locale() {

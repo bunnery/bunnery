@@ -5889,6 +5889,14 @@ on `PATH`.
 
 An `Error` passed as the message, or as `fields.error`, is lifted onto
 `LogEvent.error`. Call sites use `logger.error("message", { error })`.
+Each method takes its fields' type from the call. A field holds a
+`LogValue`: a string, number, boolean, bigint, symbol, `null`, `undefined`
+or any object (an `Error`, a `Date`, an array, a class instance). The `error`
+field takes any value, so `logger.error("failed", { error: caught })` compiles
+with what a `catch` caught; any other field refuses a value of type
+`unknown`. Pass that through `readError(value)` (from
+`@bunnery/common/contract`) first, which keeps an `Error` as it is and wraps
+anything else in one, the value as its `cause`.
 
 `createLogger(options)`:
 
@@ -6003,6 +6011,10 @@ and are all exported from the package root.
 
 `getPort()` locks each port it hands out for about a second, so two callers
 cannot receive the same one.
+
+`retry(fn, options)` hands its `shouldRetry` and `onRetry` hooks an `Error`:
+a thrown value that is not one arrives wrapped, the value as its `cause`.
+`retry` itself rejects with what was thrown, as it was.
 
 Examples:
 [`objects-and-collections.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/11-utilities/objects-and-collections.ts),

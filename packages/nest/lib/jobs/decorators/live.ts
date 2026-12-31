@@ -1,6 +1,13 @@
 import type { EventName, EventWire } from "@bunnery/jobs/api/contract";
 import type { TypedListenerDecorator } from "./events";
 import { JOBS_LIVE_LISTENERS_METADATA } from "../metadata";
+import {
+  decoratedHolder,
+  fieldOf,
+  isObjectLike,
+  isStringList,
+  readMetadataList,
+} from "../reflection";
 
 /** What {@link OnJobsLiveEvent} takes beside the channels. */
 export interface OnJobsLiveEventOptions<E extends EventName = EventName> {
@@ -53,11 +60,13 @@ export function OnJobsLiveEvent<const E extends EventName = EventName>(
     _key: string | symbol,
     descriptor?: PropertyDescriptor,
   ) => {
-    const method = (descriptor?.value ?? target) as object;
-    const existing = (Reflect.getOwnMetadata(
+    const method = decoratedHolder(target, descriptor);
+    const existing = readMetadataList(
+      isJobsLiveListenerMetadata,
       JOBS_LIVE_LISTENERS_METADATA,
       method,
-    ) ?? []) as JobsLiveListenerMetadata[];
+      { own: true },
+    );
     Reflect.defineMetadata(
       JOBS_LIVE_LISTENERS_METADATA,
       [...existing, listener],
@@ -66,10 +75,25 @@ export function OnJobsLiveEvent<const E extends EventName = EventName>(
   };
 }
 
+/** Whether `value` is what `@OnJobsLiveEvent()` stores. */
+function isJobsLiveListenerMetadata(
+  value: unknown,
+): value is JobsLiveListenerMetadata {
+  if (!isObjectLike(value)) return false;
+  const events = fieldOf(value, "events", (field) => field);
+  return (
+    fieldOf(value, "channels", isStringList) &&
+    (events === undefined || isStringList(events))
+  );
+}
+
 /** What `@OnJobsLiveEvent()` recorded on a method. */
 export function liveListenersOf(
   method: object,
 ): readonly JobsLiveListenerMetadata[] {
-  return (Reflect.getMetadata(JOBS_LIVE_LISTENERS_METADATA, method) ??
-    []) as JobsLiveListenerMetadata[];
+  return readMetadataList(
+    isJobsLiveListenerMetadata,
+    JOBS_LIVE_LISTENERS_METADATA,
+    method,
+  );
 }

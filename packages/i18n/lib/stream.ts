@@ -24,21 +24,28 @@ const MAX_LINE = 1_000_000;
 const FN = "translate";
 
 /** The entry a line or an item holds, or a `TypeError` saying where it went wrong. */
-function entryOf(value: unknown, where: string): EnglishEntry {
+function readEntry(value: unknown, where: string): EnglishEntry {
   if (
     !isRecord(value) ||
+    !("key" in value) ||
     typeof value.key !== "string" ||
     value.key === "" ||
-    typeof value.message !== "string" ||
-    (value.note !== undefined && typeof value.note !== "string")
+    !("message" in value) ||
+    typeof value.message !== "string"
   ) {
     throw new TypeError(
       `${FN}: ${where} of the English is not an entry like {"key": "checkout.items", "message": "…"}`,
     );
   }
-  return value.note === undefined
+  const note = "note" in value ? value.note : undefined;
+  if (note !== undefined && typeof note !== "string") {
+    throw new TypeError(
+      `${FN}: ${where} of the English is not an entry like {"key": "checkout.items", "message": "…"}`,
+    );
+  }
+  return note === undefined
     ? { key: value.key, message: value.message }
-    : { key: value.key, message: value.message, note: value.note };
+    : { key: value.key, message: value.message, note };
 }
 
 /** Reads the lines of NDJSON bytes, one entry each; blank lines are skipped. */
@@ -53,13 +60,17 @@ async function* readNdjson(
     line++;
     const trimmed = text.endsWith("\r") ? text.slice(0, -1) : text;
     if (trimmed.trim() === "") return undefined;
-    let value: unknown;
     try {
-      value = JSON.parse(trimmed) as unknown;
-    } catch {
-      throw new TypeError(`${FN}: line ${line} of the English is not JSON`);
+      return readEntry(JSON.parse(trimmed), `line ${line}`);
+    } catch (error) {
+      // `JSON.parse` throws a `SyntaxError`; the entry's check a `TypeError`.
+      if (error instanceof SyntaxError) {
+        throw new TypeError(`${FN}: line ${line} of the English is not JSON`, {
+          cause: error,
+        });
+      }
+      throw error;
     }
-    return entryOf(value, `line ${line}`);
   };
   try {
     for (;;) {
@@ -103,7 +114,8 @@ export async function* readEnglish(
     return;
   }
   let index = 0;
-  for await (const value of stream as AsyncIterable<unknown>) {
-    yield entryOf(value, `entry ${++index}`);
+  // Each item is checked: a stream typed as entries may hold anything.
+  for await (const value of stream) {
+    yield readEntry(value, `entry ${++index}`);
   }
 }

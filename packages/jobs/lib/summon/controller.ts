@@ -9,7 +9,7 @@ import type {
 import type { FacetReadiness } from "../provider/configure";
 import type { ProviderErrorKind } from "../provider/errors";
 import type { LocalAddedJob } from "../queue/BunQueue";
-import type { Logger } from "../shared/logger";
+import type { LogFields, Logger } from "../shared/logger";
 import type { SummonClaim } from "./claim";
 import type {
   GroupCircuitNote,
@@ -44,6 +44,7 @@ import type {
   UnitStatus,
   WatchedSummon,
 } from "./types";
+import { readError } from "@bunnery/common/contract";
 import { Buffer } from "node:buffer";
 import process from "node:process";
 import { SUMMON_POLICY_KEYS } from "../api/contract/constants";
@@ -2726,7 +2727,7 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
             {
               id,
               count,
-              error: outcome.reason,
+              error: readError(outcome.reason),
               ...(this.#shared ? { queue: this.#queues[index].queue } : {}),
             },
           );
@@ -2990,7 +2991,7 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
    * thrown error (and its cause), a result's reason, a unit's detail — goes
    * through it, never through `#logger` directly.
    */
-  #providerLogger(bindings?: Record<string, unknown>): Logger {
+  #providerLogger(bindings?: LogFields): Logger {
     return redactingLogger(
       bindings === undefined ? this.#logger : this.#logger.child(bindings),
       providerSecrets(this.#summoner),

@@ -74,8 +74,12 @@ type Balanced<
       : Balanced<R, Depth, `${Acc}${C}`>
   : [Acc, ""];
 
-/** The branches of a plural or select (`one {…} other {…}`): their selectors and nested arguments. */
-type Branches<S extends string, Keys extends string = never, Acc = unknown> =
+/**
+ * The branches of a plural or select (`one {…} other {…}`): their selectors
+ * and nested arguments. Read from `Branches<S, never, unknown>`: `Keys`
+ * and `Acc` gather the selectors and the arguments as it goes.
+ */
+type Branches<S extends string, Keys extends string, Acc> =
   TrimStart<S> extends `${infer Key}{${infer Rest}`
     ? Balanced<Rest> extends [
         infer Inside extends string,
@@ -92,7 +96,9 @@ type ValueOf<Kind extends string, Inside extends string> = Kind extends
   : Kind extends "date" | "time"
     ? Date | number
     : Kind extends "select"
-      ? Branches<Inside> extends { keys: infer K extends string }
+      ? Branches<Inside, never, unknown> extends {
+          keys: infer K extends string;
+        }
         ? "other" extends K
           ? Exclude<K, "other"> | (string & {})
           : K
@@ -109,7 +115,9 @@ type ArgOf<Body extends string> =
           ? Trim<Kind> extends "plural" | "selectordinal" | "select"
             ? {
                 [K in Trim<Name>]: ValueOf<Trim<Kind>, Inside>;
-              } & (Branches<Inside> extends { args: infer A } ? A : unknown)
+              } & (Branches<Inside, never, unknown> extends { args: infer A }
+                ? A
+                : unknown)
             : { [K in Trim<Name>]: ValueOf<Trim<Kind>, Inside> }
           : { [K in Trim<Name>]: ValueOf<Trim<Rest>, ""> }
         : unknown
