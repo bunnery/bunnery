@@ -12,7 +12,7 @@
 
 import type { RemoteDialer } from "../../lib/remote/serve";
 import type { LossProfile } from "../helpers/lossyDatagrams";
-import { getPort, noopLogger } from "@bunnery/common";
+import { createTestLogger, getPort, noopLogger } from "@bunnery/common";
 import { afterEach, describe, expect, it } from "bun:test";
 import { Buffer } from "node:buffer";
 import { BunJobs, MemoryDriver } from "../../lib/index";
@@ -43,11 +43,11 @@ afterEach(async () => {
 /** A marker in the job's data and result: never on the wire. */
 const MARKER = "marker-udp-reverse-plaintext-must-not-cross";
 
-function context(): BunJobs {
+function context(logger = noopLogger): BunJobs {
   const jobs = new BunJobs({
     namespace: testNamespace("rudpl"),
     driver: new MemoryDriver(),
-    logger: noopLogger,
+    logger,
   });
   cleanup.push(() => jobs.close({ timeout: 100 }));
   return jobs;
@@ -207,6 +207,22 @@ describe("the udp-reverse binding", () => {
       0,
     );
   }, 40_000);
+
+  it("warns of no limit with both ends' defaults", async () => {
+    const port = await freePort();
+    const { logger, events } = createTestLogger();
+    const jobs = context(logger);
+    listening(jobs, { listen: `udp://127.0.0.1:${port}` });
+    const { executor: remote } = executor();
+    const dialer = await dialing(remote, { url: `udp://127.0.0.1:${port}` });
+    await waitFor(() => dialer.connected, { timeout: 5_000 });
+    await runs(jobs, { defaults: true });
+    expect(
+      events
+        .filter((event) => event.message.includes("advertises limits"))
+        .map((event) => event.message),
+    ).toEqual([]);
+  });
 
   it("carries jobs on several sessions of one executor, each its own connection id", async () => {
     const port = await freePort();

@@ -129,7 +129,7 @@ bunx bunnery-i18n check messages.ts
 1 locale(s), 2 messages: no problem
 ```
 
-The check is stricter than the server, which shows any message it can. Had the French left `{name}` out, the server would still start, and the check would print `fr shop.hello: {name} of the English is missing` and exit with status 1. Run it in your tests or your CI, so an incomplete translation never reaches a deploy.
+The check is stricter than the server, which shows any message it can. Had the French left `{name}` out, the server would still start, and the check would print `fr shop.hello: {name} of the English is missing` and exit with status 1. Run it in your tests or your CI, so an incomplete translation never reaches a deploy: [Check translations in CI with bunnery-i18n](/i18n/how-to/check-translations-in-ci/) shows both.
 
 ## Not working?
 

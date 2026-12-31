@@ -1,0 +1,236 @@
+---
+title: Send remote jobs over UDP
+navTitle: Over UDP
+description: Connect a @bunnery/jobs worker to its executors over UDP, one sealed datagram session that survives an address change, in either direction. Experimental.
+related:
+  - /jobs/how-to/send-remote-jobs-over-tcp/
+  - /jobs/how-to/let-executors-dial-in-to-a-worker/
+  - /jobs/how-to/send-remote-jobs-over-http2-or-http3/
+---
+
+A remote worker can carry its attempts over UDP: one session in datagrams, each a sealed binary frame. The session makes them reliable and ordered itself. It acknowledges what arrives, sends again what is lost, and cuts a large message into fragments. It is told apart by a connection id rather than an address, so it survives a NAT that moves it to a new port. The worker can send to the executor, or listen for executors that dial in.
+
+**It is experimental.** It is tested on loopback only, and its encryption is this package's own rather than DTLS: every frame after the handshake is sealed with AES-256-GCM, with no forward secrecy. Prefer `tcp+tls://`, from [Send remote jobs over TCP](/jobs/how-to/send-remote-jobs-over-tcp/), for anything that matters.
+
+## Try it
+
+In an empty folder:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `executor.ts`. `serveUdp()` serves every session on one UDP socket, and `/healthz` over HTTP on `healthPort`, since a platform's health check cannot reach UDP:
+
+```ts title="executor.ts" from="examples/docs/jobs/how-to/send-remote-jobs-over-udp/executor.ts"
+import process from "node:process";
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
+import type { RemoteJob } from "@bunnery/jobs/remote";
+import { serveUdp } from "@bunnery/jobs/remote/serve";
+
+const secret =
+  process.env.EXECUTOR_SECRET ?? "replace-me-with-32-random-characters";
+
+// The data each resize job carries.
+type Photo = RemoteJob<{ file: string }>;
+
+const executor = createRemoteExecutor({
+  secret,
+  handlers: {
+    resize: (job: Photo) => `${job.data.file} resized`,
+  },
+});
+
+// One UDP socket for every session; /healthz over HTTP.
+const server = await serveUdp(executor, {
+  hostname: "127.0.0.1",
+  port: 4000,
+  healthPort: 0,
+});
+console.log(`Executor on udp://127.0.0.1:${server.port}`);
+
+process.on("SIGTERM", () => void server.stop());
+```
+
+Start it, and leave it running:
+
+```sh title="Terminal"
+bun executor.ts
+```
+
+```text title="You should see"
+Executor on udp://127.0.0.1:4000
+```
+
+In a second terminal, in the same folder, create `worker.ts`. A `udp:` url is all it needs:
+
+```ts title="worker.ts" from="examples/docs/jobs/how-to/send-remote-jobs-over-udp/worker.ts"
+import process from "node:process";
+import { BunJobs } from "@bunnery/jobs";
+
+const secret =
+  process.env.EXECUTOR_SECRET ?? "replace-me-with-32-random-characters";
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "memory" },
+});
+const media = jobs.queue("media");
+
+// A udp: url is a session in datagrams, each one sealed.
+const worker = jobs.remoteWorker("media", {
+  url: "udp://127.0.0.1:4000",
+  secret,
+});
+
+const results: string[] = [];
+const done = Promise.withResolvers<void>();
+worker.on("completed", (_job, result) => {
+  results.push(String(result));
+  if (results.length === 3) done.resolve();
+});
+
+for (const file of ["a.jpg", "b.jpg", "c.jpg"]) {
+  await media.add("resize", { file });
+}
+void worker.run();
+await done.promise;
+console.log(results.sort().join("\n"));
+
+console.log(`binding: ${worker.target.remote?.binding}`);
+await worker.close();
+await jobs.close();
+```
+
+```sh title="Terminal"
+bun worker.ts
+```
+
+```text title="You should see"
+a.jpg resized
+b.jpg resized
+c.jpg resized
+binding: udp
+```
+
+The three jobs went to the executor in datagrams, in one session.
+
+## What it takes
+
+- **One message is at most 64 KiB** by default (`maxMessageBytes`, up to 256 KiB). A job whose data is larger is refused before it is sent.
+- **A datagram is at most 1,200 bytes** by default (`maxDatagramBytes`, up to 1,452).
+- **Those two, and `window`** (how many fragments are in flight before an acknowledgement, 32 by default), are options of `udpExecute({ url })` from `@bunnery/jobs/providers/udp`, given to the worker as `provider` in place of `url`.
+- **`heartbeat.keepaliveMs` is at most 25 seconds**, and more is a `ConfigError`: NATs forget a UDP flow after about 30.
+- **An executor that restarted** answers with a reset that only a holder of the secret can make, and the worker opens a new session at once.
+- **The port** is 7443 when the address leaves it out. A `udp:` url takes no credentials, path or query, and `binding`, `headers` and `tls` do not apply.
+
+## Let the executors dial in
+
+An executor with no way in can open the session itself. The worker listens with `listen`, and the executor dials with `dialUdp()`. Create `dialling-executor.ts`:
+
+```ts title="dialling-executor.ts" from="examples/docs/jobs/how-to/send-remote-jobs-over-udp/dialling-executor.ts"
+import process from "node:process";
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
+import type { RemoteJob } from "@bunnery/jobs/remote";
+import { dialUdp } from "@bunnery/jobs/remote/serve";
+
+const secret =
+  process.env.EXECUTOR_SECRET ?? "replace-me-with-32-random-characters";
+const local = "udp://127.0.0.1:3000";
+const url = process.env.WORKER_URL ?? local;
+
+// The data each resize job carries.
+type Photo = RemoteJob<{ file: string }>;
+
+const executor = createRemoteExecutor({
+  secret,
+  name: "media-executor",
+  // What one UDP session message carries: 64 KiB.
+  maxBodyBytes: 65_536,
+  handlers: {
+    resize: (job: Photo) => `${job.data.file} resized`,
+  },
+});
+
+// Dials the worker, and again whenever the session is lost.
+const dialer = await dialUdp(executor, { url });
+console.log(`Dialling ${url}`);
+
+process.on("SIGTERM", () => void dialer.stop());
+```
+
+Stop the first executor with Ctrl+C, then start this one, and leave it running:
+
+```sh title="Terminal"
+bun dialling-executor.ts
+```
+
+```text title="You should see"
+Dialling udp://127.0.0.1:3000
+```
+
+In the second terminal, create `listening-worker.ts`:
+
+```ts title="listening-worker.ts" from="examples/docs/jobs/how-to/send-remote-jobs-over-udp/listening-worker.ts"
+import process from "node:process";
+import { BunJobs } from "@bunnery/jobs";
+
+const secret =
+  process.env.EXECUTOR_SECRET ?? "replace-me-with-32-random-characters";
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "memory" },
+});
+const media = jobs.queue("media");
+
+// The worker listens on UDP; the named executors dial in.
+const worker = jobs.remoteWorker("media", {
+  listen: {
+    url: "udp://127.0.0.1:3000",
+    executors: ["media-executor"],
+  },
+  secret,
+});
+
+const results: string[] = [];
+const done = Promise.withResolvers<void>();
+worker.on("completed", (_job, result) => {
+  results.push(String(result));
+  if (results.length === 3) done.resolve();
+});
+
+for (const file of ["a.jpg", "b.jpg", "c.jpg"]) {
+  await media.add("resize", { file });
+}
+void worker.run();
+await done.promise;
+console.log(results.sort().join("\n"));
+
+console.log(`binding: ${worker.target.remote?.binding}`);
+await worker.close();
+await jobs.close();
+```
+
+```sh title="Terminal"
+bun listening-worker.ts
+```
+
+```text title="You should see"
+a.jpg resized
+b.jpg resized
+c.jpg resized
+binding: udp-reverse
+```
+
+The executor sends its first message again at 1, 2 and 4 seconds until the worker answers, so the jobs may take a moment to start. One that the worker refuses (a name its `executors` does not list, the wrong secret) tries again only after 30 seconds, and logs why. [Let remote executors connect to your worker](/jobs/how-to/let-executors-dial-in-to-a-worker/) explains the names a worker accepts.
+
+## Go live
+
+- **Open the UDP port** in every firewall on the way, and the `healthPort` over TCP for the platform's health check.
+- **Keep the secret in the environment** on both sides, as `EXECUTOR_SECRET` here: `openssl rand -base64 32` makes one.
+- **Stopping drains.** `server.stop()` and `dialer.stop()` tell each session to drain before closing, and `stop(true)` drops them at once.
+
+## Next
+
+[Drain a remote executor before a deploy](/jobs/how-to/drain-a-remote-executor/) stops one without cutting a job.

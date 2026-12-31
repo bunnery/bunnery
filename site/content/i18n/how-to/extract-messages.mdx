@@ -1,0 +1,122 @@
+---
+title: Export messages for translators as JSON
+navTitle: Export for translators
+description: Write your app's English to en.json, with translator notes from JSDoc, or to NDJSON for large apps, with bunnery-i18n extract, and hand it to translators.
+related:
+  - /i18n/quick-start/
+  - /i18n/how-to/load-translation-files/
+  - /i18n/how-to/machine-translate-a-locale-file/
+---
+
+Your app's English lives in its code, in `defineMessages()` calls, and a translator works in files. `bunnery-i18n extract` reads the catalogues from your source and writes the English as JSON, one message per full key, with each message's JSDoc comment as a note for the translator. It needs no TypeScript installed and runs nothing: it reads the files, starting at the entry you name and following its imports.
+
+## Try it
+
+```sh title="Terminal"
+mkdir shop-cart
+cd shop-cart
+bun init -y
+bun add @bunnery/i18n
+```
+
+Create `messages.ts`. The comment above each message is what a translator should know:
+
+```ts title="messages.ts" from="examples/docs/i18n/how-to/extract-messages/messages.ts"
+import { defineMessages } from "@bunnery/i18n";
+
+export const CART = defineMessages("cart", {
+  /** The cart page's heading. */
+  title: "Your cart",
+  /** count is how many items are in the cart. */
+  items: "{count, plural, one {# item} other {# items}}",
+  /** A button. Keep it short: it sits beside the total. */
+  checkout: "Check out",
+});
+```
+
+Create `main.ts`, the app's entry, which imports them:
+
+```ts title="main.ts" from="examples/docs/i18n/how-to/extract-messages/main.ts"
+import { createI18n } from "@bunnery/i18n";
+import { CART } from "./messages";
+
+export const i18n = createI18n({ catalogues: [CART] });
+console.log(i18n.forLocale("en").t(CART.title));
+```
+
+Extract the English:
+
+```sh title="Terminal"
+bunx bunnery-i18n extract main.ts
+```
+
+It prints:
+
+```text
+3 messages written to <your folder>/locales
+```
+
+The English, by full key:
+
+```sh title="Terminal"
+cat locales/en.json
+```
+
+```text title="You should see"
+{
+  "cart.checkout": "Check out",
+  "cart.items": "{count, plural, one {# item} other {# items}}",
+  "cart.title": "Your cart"
+}
+```
+
+The notes are beside it, by the same keys:
+
+```sh title="Terminal"
+cat locales/en.notes.json
+```
+
+```text title="You should see"
+{
+  "cart.checkout": "A button. Keep it short: it sits beside the total.",
+  "cart.items": "count is how many items are in the cart.",
+  "cart.title": "The cart page's heading."
+}
+```
+
+- **`en.json`** is what a translator copies to `fr.json` and translates, keeping the keys. Your app then loads it as in [Load translation JSON files in Bun](/i18n/how-to/load-translation-files/).
+- **`en.notes.json`** holds the notes. Most translation tools take a second file of comments; give them this one.
+- **The keys are sorted**, so a change shows as a small diff in review.
+- **`--out <folder>`** writes elsewhere than `locales`.
+
+## NDJSON for large apps
+
+With many thousands of messages, write one message a line, with its note on the same line:
+
+```sh title="Terminal"
+bunx bunnery-i18n extract main.ts --format ndjson --out translators
+```
+
+```sh title="Terminal"
+cat translators/en.ndjson
+```
+
+```text title="You should see"
+{"key":"cart.checkout","message":"Check out","note":"A button. Keep it short: it sits beside the total."}
+{"key":"cart.items","message":"{count, plural, one {# item} other {# items}}","note":"count is how many items are in the cart."}
+{"key":"cart.title","message":"Your cart","note":"The cart page's heading."}
+```
+
+A source function can machine-translate this file a line at a time, so a large catalogue is never held whole: `translate(Bun.file("translators/en.ndjson").stream(), lang)`, as in [Fill missing translations automatically](/i18n/machine-translation/).
+
+## What it cannot read
+
+The command reads the source as text, so each `defineMessages()` call needs a namespace written as a string and an object of messages written in place. A namespace held in a variable, a spread, or messages in parentheses or with `as const` stop it, naming the file:
+
+```text
+bunnery-i18n: main.ts: defineMessages() needs a namespace string and an object of messages
+```
+
+## Next
+
+[Machine-translate a locale file before deploy](/i18n/how-to/machine-translate-a-locale-file/) fills a translation's missing messages with the same command. [Translate a Bun server into several languages](/i18n/quick-start/) checks the translations with `bunnery-i18n check`.

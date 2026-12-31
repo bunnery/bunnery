@@ -1,0 +1,344 @@
+---
+title: Verify a partner's signed calls in NestJS
+navTitle: Verify partner calls
+description: Accept calls from a partner company only when they are signed with its registered key, in a NestJS app on Bun, with @bunnery/security's PartnerGuard.
+related:
+  - /nest/how-to/verify-a-webhook/
+  - /signatures/quick-start/
+  - /nest/security/
+---
+
+A partner API is called by other companies' servers, not by people. A bearer token alone is not enough there: anyone who copies it can call as the partner, and change the body on the way. @bunnery/security checks each call against the partner it claims to be: its token, and an HTTP message signature (RFC 9421) made with the partner's registered key, accepted once. On NestJS, `SecurityModule` takes the check as `partners`, `PartnerGuard` runs it on a route and `@Partner()` reads who called.
+
+## Try it
+
+```sh title="Terminal"
+mkdir partner-api
+cd partner-api
+bun init -y
+bun add @bunnery/nest @bunnery/common @bunnery/security @bunnery/signatures
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs zod
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+## Register a partner
+
+When a partner signs up, it gets a key pair and a client secret. Create `register-partner.ts`. It writes what the server keeps, the public key and a hash of the secret, and what the partner keeps:
+
+```ts title="register-partner.ts" from="examples/docs/nest/how-to/verify-partner-calls/register-partner.ts"
+// Run once, when a partner signs up. The partner keeps partner-key.json
+// and its secret; the server keeps only the public key and a hash.
+import { issueClientSecret } from "@bunnery/security/partners";
+
+const pair = await crypto.subtle.generateKey({ name: "Ed25519" }, true, [
+  "sign",
+  "verify",
+]);
+if (!("privateKey" in pair)) throw new TypeError("expected a key pair");
+const publicJwk = await crypto.subtle.exportKey("jwk", pair.publicKey);
+const privateJwk = await crypto.subtle.exportKey("jwk", pair.privateKey);
+const { secret, credential } = issueClientSecret({ keyId: "acme-secret-1" });
+
+// What the server stores about the partner.
+await Bun.write(
+  "partner.json",
+  JSON.stringify({ x: publicJwk.x, credential }, null, 2),
+);
+// What the partner is handed, once.
+await Bun.write(
+  "partner-key.json",
+  JSON.stringify({ jwk: privateJwk, secret }, null, 2),
+);
+console.log("partner acme registered");
+```
+
+```sh title="Terminal"
+bun register-partner.ts
+```
+
+```text title="You should see"
+partner acme registered
+```
+
+## The app
+
+Create `partners.interface.ts`, the shape of what was stored:
+
+```ts title="partners.interface.ts" from="examples/docs/nest/how-to/verify-partner-calls/partners.interface.ts"
+import { z } from "zod";
+
+/** What the server stored when the partner signed up. */
+export const StoredPartner = z.object({
+  x: z.string(),
+  credential: z.object({ keyId: z.string(), sha256: z.string() }),
+});
+```
+
+Create `partners.service.ts`, which says who the partners are and how their calls are checked:
+
+```ts title="partners.service.ts" from="examples/docs/nest/how-to/verify-partner-calls/partners.service.ts"
+import type { BunRequest } from "@bunnery/nest";
+import type { PartnerToken } from "@bunnery/security/partners";
+import { partnerVerification } from "@bunnery/security/partners";
+import { memoryReplayStore } from "@bunnery/signatures/server";
+import { StoredPartner } from "./partners.interface";
+
+/** The address partners call, in front of the app: a proxy ends TLS there. */
+export const PUBLIC_ORIGIN = "https://api.example.com";
+
+const stored = StoredPartner.parse(await Bun.file("partner.json").json());
+
+/** The tokens the token endpoint issued, by value. Use a store in production. */
+export const TOKENS = new Map<string, PartnerToken>();
+
+/** How partners and their calls are checked. */
+export const PARTNERS = partnerVerification({
+  // The registered partners, looked up by id: from a database in a real app.
+  clients: (id) =>
+    id === "acme"
+      ? {
+          id,
+          active: true,
+          revision: 1,
+          clientAuth: { method: "client_secret", secrets: [stored.credential] },
+          requestSigning: {
+            alg: "ed25519",
+            keys: [
+              {
+                keyId: "acme-key-1",
+                jwk: { kty: "OKP", crv: "Ed25519", x: stored.x },
+              },
+            ],
+          },
+          tokenBinding: { mode: "none" },
+          ipAllowlist: [],
+        }
+      : undefined,
+  // The token a call carries, as the token endpoint recorded it.
+  token: (req: BunRequest) => {
+    const header = req.getHeader("authorization") ?? "";
+    return header.startsWith("Bearer ")
+      ? TOKENS.get(header.slice(7))
+      : undefined;
+  },
+  publicOrigin: PUBLIC_ORIGIN,
+  tokenEndpoint: `${PUBLIC_ORIGIN}/oauth/token`,
+  // Each signature is accepted once.
+  replay: memoryReplayStore(),
+  // Refuse a partner that would call with a bearer token alone.
+  floor: "always",
+});
+```
+
+Create `token.controller.ts`, the endpoint where a partner trades its id and secret for a token:
+
+```ts title="token.controller.ts" from="examples/docs/nest/how-to/verify-partner-calls/token.controller.ts"
+import type { BunRequest, BunResponse } from "@bunnery/nest";
+import type { PartnerVerification } from "@bunnery/security/partners";
+import { InjectPartners } from "@bunnery/nest/security";
+import { Controller, HttpCode, Post, Req, Res } from "@nestjs/common";
+import { TOKENS } from "./partners.service";
+
+/** The token endpoint: a partner trades its id and secret for a token. */
+@Controller("oauth")
+export class TokenController {
+  constructor(
+    @InjectPartners() private readonly partners: PartnerVerification,
+  ) {}
+
+  @Post("token")
+  @HttpCode(200)
+  async token(@Req() req: BunRequest, @Res() res: BunResponse): Promise<void> {
+    const outcome = await this.partners.authenticateClient(req);
+    res.set("cache-control", "no-store");
+    if (!outcome.ok) {
+      res
+        .status(outcome.status)
+        .json({ error: outcome.error, error_description: outcome.description });
+      return;
+    }
+    const token = crypto.randomUUID();
+    TOKENS.set(token, { clientId: outcome.client.id, issuedAt: Date.now() });
+    res.json({
+      access_token: token,
+      token_type: outcome.tokenType,
+      expires_in: 600,
+    });
+  }
+}
+```
+
+Create `orders.controller.ts`, the partner API, behind `PartnerGuard`:
+
+```ts title="orders.controller.ts" from="examples/docs/nest/how-to/verify-partner-calls/orders.controller.ts"
+import type { VerifiedPartner } from "@bunnery/security/partners";
+import { Partner, PartnerGuard } from "@bunnery/nest/security";
+import { Controller, Get, UseGuards } from "@nestjs/common";
+
+/** The partner API: every call is checked before the handler runs. */
+@Controller("partner")
+@UseGuards(PartnerGuard)
+export class OrdersController {
+  @Get("orders")
+  orders(@Partner() partner: VerifiedPartner) {
+    return {
+      for: partner.client.id,
+      signedWith: partner.keyId ?? null,
+      orders: [],
+    };
+  }
+}
+```
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/verify-partner-calls/app.module.ts"
+import { SecurityModule } from "@bunnery/nest/security";
+import { Module } from "@nestjs/common";
+import { OrdersController } from "./orders.controller";
+import { PARTNERS } from "./partners.service";
+import { TokenController } from "./token.controller";
+
+@Module({
+  imports: [SecurityModule.forRoot({ policy: {}, partners: PARTNERS })],
+  controllers: [OrdersController, TokenController],
+})
+export class AppModule {}
+```
+
+Create `main.ts`. The app must be created with `rawBody: true`:
+
+```ts title="main.ts" from="examples/docs/nest/how-to/verify-partner-calls/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+  // Required: a signed body is checked over its exact bytes.
+  rawBody: true,
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+## Call it as the partner
+
+In a second terminal, create `partner.ts`, the partner's own code. It gets a token, signs a call with its key, sends it twice, then sends it unsigned:
+
+```ts title="partner.ts" from="examples/docs/nest/how-to/verify-partner-calls/partner.ts"
+// The partner's side: get a token, then sign each call with its key.
+import { signRequest } from "@bunnery/signatures";
+import { z } from "zod";
+
+const PUBLIC = "https://api.example.com"; // the address the partner signs
+const APP = "http://localhost:3000"; // where this demo actually sends it
+
+const Kept = z.object({
+  jwk: z.object({
+    kty: z.string(),
+    crv: z.string(),
+    x: z.string(),
+    d: z.string(),
+  }),
+  secret: z.string(),
+});
+const kept = Kept.parse(await Bun.file("partner-key.json").json());
+const key = await crypto.subtle.importKey(
+  "jwk",
+  kept.jwk,
+  { name: "Ed25519" },
+  false,
+  ["sign"],
+);
+
+const Issued = z.object({ access_token: z.string(), token_type: z.string() });
+const issued = await fetch(`${APP}/oauth/token`, {
+  method: "POST",
+  headers: { "content-type": "application/x-www-form-urlencoded" },
+  body: new URLSearchParams({
+    grant_type: "client_credentials",
+    client_id: "acme",
+    client_secret: kept.secret,
+  }),
+});
+const { access_token } = Issued.parse(await issued.json());
+console.log("token:", issued.status);
+
+/** Sends a call built for the public address to the app, as the proxy would. */
+async function send(request: Request) {
+  const answer = await fetch(APP + new URL(request.url).pathname, {
+    method: request.method,
+    headers: request.headers,
+  });
+  console.log(answer.status, await answer.text());
+}
+
+const call = new Request(`${PUBLIC}/partner/orders`, {
+  headers: { authorization: `Bearer ${access_token}` },
+});
+const signed = await signRequest(call, {
+  alg: "ed25519",
+  key,
+  keyId: "acme-key-1",
+});
+await send(signed);
+// The same signed call again: a replay.
+await send(signed);
+// No signature at all.
+await send(call);
+```
+
+```sh title="Terminal"
+bun partner.ts
+```
+
+```text title="You should see"
+token: 200
+200 {"for":"acme","signedWith":"acme-key-1","orders":[]}
+401 {"type":"about:blank","title":"Unauthorized","status":401,"code":"signature-replay","detail":"The request signature is not valid (replay): its nonce was already used."}
+401 {"type":"about:blank","title":"Unauthorized","status":401,"code":"signature-missing","detail":"The request signature is not valid (missing): the request has no Signature-Input or no Signature field."}
+```
+
+- **The signed call** passed: `@Partner()` gives the partner and the key that signed.
+- **The same call again** was refused as a replay: each signature carries a nonce, and the replay store accepts it once. Use a shared store, @bunnery/signatures' `replayStore(cache)` over @bunnery/cache, when several servers answer.
+- **The unsigned call** was refused, though its token was good: the partner is registered with a signing key, so every call must be signed. `floor: "always"` goes further, and refuses a partner registered with nothing but a secret.
+- **A refusal** is a `problem+json` answer with a `code` the partner's code can act on. It is written by @bunnery/security itself: your exception filters do not reshape it, and the handler never runs.
+- **The signature covers the public address**, `https://api.example.com/partner/orders`, which `publicOrigin` names, though the call reaches the app on `localhost` behind the proxy.
+
+## What to know
+
+- **`rawBody: true` is required.** A signed call with a body carries a `Content-Digest`, checked over the body's exact bytes, which NestJS keeps only with it. Without it, the app refuses to start.
+- **`@PartnerRoute({ components: ["idempotency-key"] })`** on a handler asks for more in the signature there, such as an idempotency key on a payment.
+- **Partners sign with `ed25519`** keys, as here, or with a shared `hmac-sha256` secret, and may bind their tokens to a client certificate or DPoP instead.
+
+## Next
+
+[Verify a webhook signature in NestJS on Bun](/nest/how-to/verify-a-webhook/) checks calls that one sending service signs with a shared secret.

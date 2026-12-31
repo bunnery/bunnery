@@ -1,0 +1,4 @@
+{
+  "shop.title": "Ihr Warenkorb, {name}",
+  "shop.basket": "{count, plural, one {# Artikel} other {# Artikel}} im Warenkorb"
+}

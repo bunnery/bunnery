@@ -1,0 +1,184 @@
+---
+title: Mix Express-style routes into a NestJS app
+navTitle: Express-style routes
+description: Add plain Express-style routes and whole routers beside NestJS controllers on Bun, typed from their paths, and know which NestJS features skip them.
+related:
+  - /nest/adapter/
+  - /nest/how-to/apply-middleware/
+  - /nest/how-to/move-from-express/
+---
+
+Some routes do not need a controller: a health check, a webhook copied from an Express app, a router another package hands you. @bunnery/nest's adapter takes them as Express does, `adapter.get(path, handler)` and `adapter.use(prefix, router)`, beside your controllers. They are typed from their paths, but they run below NestJS: guards, interceptors, pipes and the global prefix do not apply to them.
+
+## Try it
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest @bunnery/common
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs zod
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+A controller, and a guard that every controller route goes through:
+
+```ts title="orders.controller.ts" from="examples/docs/nest/how-to/add-express-style-routes/orders.controller.ts"
+import { Controller, Get, Param } from "@nestjs/common";
+
+@Controller("orders")
+export class OrdersController {
+  @Get(":id")
+  find(@Param("id") id: string) {
+    return { id, from: "the controller" };
+  }
+}
+```
+
+```ts title="key.guard.ts" from="examples/docs/nest/how-to/add-express-style-routes/key.guard.ts"
+import type { BunRequest } from "@bunnery/nest";
+import type { CanActivate, ExecutionContext } from "@nestjs/common";
+import { Injectable } from "@nestjs/common";
+
+/** Lets a request through only with the x-api-key header. */
+@Injectable()
+export class KeyGuard implements CanActivate {
+  canActivate(context: ExecutionContext): boolean {
+    const req = context.switchToHttp().getRequest<BunRequest>();
+    return req.get("x-api-key") === "demo-key-not-a-real-one";
+  }
+}
+```
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/add-express-style-routes/app.module.ts"
+import { Module } from "@nestjs/common";
+import { APP_GUARD } from "@nestjs/core";
+import { KeyGuard } from "./key.guard";
+import { OrdersController } from "./orders.controller";
+
+@Module({
+  controllers: [OrdersController],
+  // A guard for every controller route.
+  providers: [{ provide: APP_GUARD, useClass: KeyGuard }],
+})
+export class AppModule {}
+```
+
+Create `main.ts`. It sets a global prefix, then adds two raw routes and a router:
+
+```ts title="main.ts" from="examples/docs/nest/how-to/add-express-style-routes/main.ts"
+import "reflect-metadata";
+import { BunRouter, validate } from "@bunnery/common";
+import { BunHttpAdapter, ValidationExceptionFilter } from "@bunnery/nest";
+import { HttpAdapterHost, NestFactory } from "@nestjs/core";
+import { z } from "zod";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+app.setGlobalPrefix("api");
+// A refused validate() answers 400 with its issues, not Nest's 500.
+app.useGlobalFilters(new ValidationExceptionFilter(app.get(HttpAdapterHost)));
+
+// A raw route: req.params is typed from the path, { id: string }.
+adapter.get("/raw/orders/:id", (req, res) => {
+  res.json({ id: req.params.id, from: "a raw route" });
+});
+
+// A validator just before the handler types req.query: { page: number }.
+const Page = z.object({ page: z.coerce.number().int().min(1) });
+adapter.get("/raw/orders", validate({ query: Page }), (req, res) => {
+  res.json({ page: req.query.page });
+});
+
+// A whole router, mounted under a prefix.
+const health = new BunRouter();
+health.get("/live", (_req, res) => res.json({ live: true }));
+adapter.use("/health", health);
+
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+In a second terminal, create `try.ts`:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/add-express-style-routes/try.ts"
+const site = "http://localhost:3000";
+const key = { "x-api-key": "demo-key-not-a-real-one" };
+
+async function show(path: string, headers: Record<string, string> = {}) {
+  const answer = await fetch(`${site}${path}`, { headers });
+  console.log(`GET ${path} → ${answer.status} ${await answer.text()}`);
+}
+
+await show("/api/orders/7", key);
+await show("/api/orders/7");
+await show("/raw/orders/7");
+await show("/raw/orders?page=2");
+await show("/raw/orders?page=zero");
+await show("/health/live");
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+GET /api/orders/7 → 200 {"id":"7","from":"the controller"}
+GET /api/orders/7 → 403 {"message":"Forbidden resource","error":"Forbidden","statusCode":403}
+GET /raw/orders/7 → 200 {"id":"7","from":"a raw route"}
+GET /raw/orders?page=2 → 200 {"page":2}
+GET /raw/orders?page=zero → 400 {"error":"Validation failed","issues":[{"target":"query","message":"Invalid input: expected number, received NaN","path":"page"}]}
+GET /health/live → 200 {"live":true}
+```
+
+- **The controller** is under `/api` and needs the key.
+- **The raw routes** are not under `/api`, and answer without the key: the global prefix and the `APP_GUARD` are NestJS's, and a raw route is not.
+- **`req.params`** is typed from the path: `{ id: string }` here, `{ id: string; tab?: string }` for `/raw/:id/:tab?`.
+- **A `validate()` just before the handler** types `req.query` from its schema, `{ page: number }`, and refuses a query that does not match.
+- **`ValidationExceptionFilter`** answers that refusal with `400` and its issues. Without it, the error reaches NestJS's own exception layer, which answers `500`.
+- **`adapter.use("/health", router)`** mounts a whole @bunnery/common `BunRouter` under a prefix.
+
+## What a raw route skips
+
+| NestJS feature                             | On a controller | On a raw route                     |
+| ------------------------------------------ | --------------- | ---------------------------------- |
+| Guards, interceptors, pipes                | yes             | no                                 |
+| `setGlobalPrefix()`                        | yes             | no                                 |
+| Exception filters                          | yes             | yes, for an error the route throws |
+| Swagger, the typed client from controllers | yes             | no                                 |
+
+So a raw route that must be protected checks for itself, in a handler before it: `adapter.get("/raw/orders/:id", checkKey, handler)`.
+
+## Next
+
+[Apply middleware to NestJS routes](/nest/how-to/apply-middleware/) covers middleware for controllers. [Move a NestJS app from Express to Bun](/nest/how-to/move-from-express/) moves an app's Express routes.

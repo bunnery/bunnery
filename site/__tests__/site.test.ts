@@ -333,6 +333,41 @@ describe("audit", () => {
     expect(await problems(false)).toContain("its link to ?:node|bun");
   }, 30_000);
 
+  test("an entity shown in a code block is read once", async () => {
+    // An HTML escaper's code: the HTML writer spells its "&" as "&#x26;".
+    const code = 'text.replaceAll("&", "&amp;").replaceAll("<", "&lt;");';
+    const written = code.replaceAll("&", "&#x26;").replaceAll("<", "&#x3C;");
+    /** A built file's text. */
+    const textOf = (name: string): string => {
+      const content = built.get(name);
+      if (typeof content !== "string") throw new Error(`${name} is not text`);
+      return content;
+    };
+    const problems = async (shown: string) =>
+      (
+        await audit(
+          new Map(built)
+            .set(
+              GUIDE,
+              textOf(GUIDE).replace(
+                "</main>",
+                `<pre><code>${shown}</code></pre></main>`,
+              ),
+            )
+            .set(
+              "security/rate-limits.md",
+              `${textOf("security/rate-limits.md")}\n\`\`\`ts\n${code}\n\`\`\`\n`,
+            ),
+          { production: true },
+        )
+      ).join("\n");
+    expect(await problems(written)).not.toContain("lacks the text");
+    // The negative control: code that shows "&" where "&amp;" is written.
+    expect(
+      await problems(written.replaceAll("&#x26;amp;", "&#x26;")),
+    ).toContain("lacks the text");
+  }, 30_000);
+
   test("a page without a link to it, and a lost address", async () => {
     const files = new Map(built);
     for (const [name, content] of built)

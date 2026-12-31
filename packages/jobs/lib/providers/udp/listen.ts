@@ -26,6 +26,7 @@ import {
 import {
   DatagramInbox,
   parseUdpUrl,
+  sendDatagram,
   UDP_LIMITS,
   UDP_MAX_DURATION_MS,
 } from "./socket";
@@ -377,9 +378,8 @@ async function* accept(
       },
     });
     socket = {
-      send: (data, toPort, toAddress) => {
-        bound.send(data, toPort, toAddress);
-      },
+      send: (data, toPort, toAddress) =>
+        sendDatagram(bound, data, toPort, toAddress, () => {}),
       close: () => bound.close(),
     };
   } catch (error) {

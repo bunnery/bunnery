@@ -1,0 +1,193 @@
+---
+title: Cache NestJS answers for signed-in visitors
+navTitle: Cache with cookies
+description: Cache NestJS answers on Bun per session cookie, ignore analytics cookies, and keep a private answer out of the shared cache, so nobody sees another's page.
+related:
+  - /nest/how-to/cache-get-responses/
+  - /nest/how-to/cache-with-redis/
+  - /cache/http-caching/
+---
+
+A request that carries a cookie may get an answer meant for that visitor alone, so a shared cache must not hand it to anybody else. @bunnery/nest's `BunCacheInterceptor` follows that rule: an answer to a request with a cookie is not stored. Two options make it useful anyway: `ignoreCookies` names the cookies that say nothing about the visitor, such as consent and analytics, and `varyBy: ["cookie"]` stores a page once per session.
+
+## Try it
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest @bunnery/cache
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+Create `cookies.service.ts`, the cookies the cache may ignore:
+
+```ts title="cookies.service.ts" from="examples/docs/nest/how-to/cache-for-signed-in-visitors/cookies.service.ts"
+/** Cookies that say nothing about who the visitor is: they never split the cache. */
+export const IGNORED_COOKIES = ["cookie_consent", /^_ga/];
+```
+
+A page that is the same for everybody:
+
+```ts title="pages.controller.ts" from="examples/docs/nest/how-to/cache-for-signed-in-visitors/pages.controller.ts"
+import { BunCacheInterceptor, CacheTTL } from "@bunnery/nest/cache";
+import { Controller, Get, UseInterceptors } from "@nestjs/common";
+import { IGNORED_COOKIES } from "./cookies.service";
+
+let runs = 0;
+
+/** A page that is the same for everybody. */
+@Controller("home")
+@UseInterceptors(BunCacheInterceptor.with({ ignoreCookies: IGNORED_COOKIES }))
+@CacheTTL(60_000)
+export class HomeController {
+  @Get()
+  home() {
+    runs++;
+    return { page: "home", run: runs };
+  }
+}
+```
+
+And a page for each visitor, stored per session:
+
+```ts title="account.controller.ts" from="examples/docs/nest/how-to/cache-for-signed-in-visitors/account.controller.ts"
+import type { BunRequest } from "@bunnery/nest";
+import { BunCacheInterceptor, CacheTTL } from "@bunnery/nest/cache";
+import { Controller, Get, Req, UseInterceptors } from "@nestjs/common";
+import { IGNORED_COOKIES } from "./cookies.service";
+
+let runs = 0;
+
+/** A page for each visitor: stored once per session cookie. */
+@Controller("account")
+@UseInterceptors(
+  BunCacheInterceptor.with({
+    varyBy: ["cookie"],
+    ignoreCookies: IGNORED_COOKIES,
+  }),
+)
+@CacheTTL(60_000)
+export class AccountController {
+  @Get()
+  account(@Req() req: BunRequest) {
+    runs++;
+    const session = req.cookies?.session;
+    return { for: typeof session === "string" ? session : "nobody", run: runs };
+  }
+}
+```
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/cache-for-signed-in-visitors/app.module.ts"
+import { memoryDriver } from "@bunnery/cache";
+import { BunCacheModule } from "@bunnery/nest/cache";
+import { Module } from "@nestjs/common";
+import { AccountController } from "./account.controller";
+import { HomeController } from "./pages.controller";
+
+@Module({
+  imports: [BunCacheModule.forRoot({ driver: memoryDriver() })],
+  controllers: [HomeController, AccountController],
+})
+export class AppModule {}
+```
+
+```ts title="main.ts" from="examples/docs/nest/how-to/cache-for-signed-in-visitors/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+In a second terminal, create `try.ts`. Each line shows the cookies sent, the `X-Cache` header and the answer, whose `run` counts the handler's runs:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/cache-for-signed-in-visitors/try.ts"
+const site = "http://localhost:3000";
+
+async function visit(path: string, cookie: string) {
+  const answer = await fetch(`${site}${path}`, { headers: { cookie } });
+  console.log(
+    `${path} [${cookie}] ${answer.headers.get("x-cache")} ${await answer.text()}`,
+  );
+  // A miss answers first and stores just after: give it a moment.
+  await Bun.sleep(250);
+}
+
+// The home page. A session cookie first: its answer is not stored, since
+// it may be Ada's own.
+await visit("/home", "session=ada");
+// Analytics cookies only: stored once, shared by everybody.
+await visit("/home", "cookie_consent=yes");
+await visit("/home", "_ga=GA1.2.3");
+// A signed-in visitor reads the shared entry too.
+await visit("/home", "session=grace");
+
+// The account page: one entry per session.
+await visit("/account", "session=ada");
+await visit("/account", "session=ada; _ga=GA1.2.3");
+await visit("/account", "session=grace");
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+/home [session=ada] UNCACHEABLE {"page":"home","run":1}
+/home [cookie_consent=yes] MISS {"page":"home","run":2}
+/home [_ga=GA1.2.3] HIT {"page":"home","run":2}
+/home [session=grace] HIT {"page":"home","run":2}
+/account [session=ada] MISS {"for":"ada","run":1}
+/account [session=ada; _ga=GA1.2.3] HIT {"for":"ada","run":1}
+/account [session=grace] MISS {"for":"grace","run":2}
+```
+
+- **`UNCACHEABLE`**: Ada's request carried a session cookie, so its answer was not stored. It may have held her name.
+- **The consent and analytics cookies** did not count, so that answer was stored, and shared by every later visitor, Grace included.
+- **On `/account`**, `varyBy: ["cookie"]` keys each entry by the cookies, read without the ignored ones: Ada's second visit, with an analytics cookie added, was her own entry, and Grace got hers.
+- **`ignoreCookies`** takes names and regular expressions: `/^_ga/` covers `_ga` and `_ga_ABC123`, not `_gid`.
+
+## Other ways to the same rule
+
+- **`@Header("Vary", "Cookie")`** on a handler stores its answer once per cookie value, as `varyBy` does, from the answer itself.
+- **`@CacheKey((context) => …)`** with the user's id in the key stores a page per user rather than per cookie. A key is taken to cover the visitor, so put them in it.
+- **`Cache-Control: private`** or `no-store` on an answer keeps it out of the cache whatever the cookies say.
+
+## Next
+
+[Keep the NestJS cache in Redis on Bun](/nest/how-to/cache-with-redis/) shares the entries between servers.

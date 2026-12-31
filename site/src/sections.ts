@@ -383,6 +383,8 @@ export const sections: Section[] = [
           "how-to/send-remote-jobs-over-sse",
           "how-to/send-remote-jobs-over-tcp",
           "how-to/run-an-executor-over-tcp",
+          "how-to/send-remote-jobs-over-udp",
+          "how-to/send-remote-jobs-over-http2-or-http3",
           "how-to/let-executors-dial-in-to-a-worker",
           "how-to/let-executors-dial-in",
           "how-to/let-executors-dial-in-to-bun-serve",
@@ -894,6 +896,10 @@ export const sections: Section[] = [
           "how-to/log-every-request",
           "how-to/serve-static-files",
           "how-to/version-an-api",
+          "how-to/add-express-style-routes",
+          "how-to/check-every-response",
+          "how-to/use-the-query-method",
+          "how-to/answer-304-with-etags",
         ],
       },
       {
@@ -904,6 +910,7 @@ export const sections: Section[] = [
           "how-to/run-in-docker",
           "how-to/serve-over-https",
           "how-to/shut-down-gracefully",
+          "how-to/listen-on-a-unix-socket",
         ],
       },
       {
@@ -915,6 +922,11 @@ export const sections: Section[] = [
           "how-to/protect-forms-from-csrf",
           "how-to/require-a-role",
           "how-to/verify-a-webhook",
+          "how-to/verify-partner-calls",
+          "how-to/verify-signed-requests",
+          "how-to/encrypt-file-uploads",
+          "how-to/change-the-client-ca-without-a-restart",
+          "how-to/trust-certificates-by-spiffe-id",
         ],
       },
       {
@@ -927,6 +939,9 @@ export const sections: Section[] = [
           "how-to/send-websocket-errors",
           "how-to/validate-websocket-messages",
           "how-to/encrypt-a-gateway",
+          "how-to/gateway-on-its-own-port",
+          "how-to/limit-websocket-load",
+          "how-to/custom-websocket-adapter",
         ],
       },
       {
@@ -939,11 +954,17 @@ export const sections: Section[] = [
           "how-to/validate-params-query-and-headers",
           "how-to/validate-responses",
           "how-to/validate-with-valibot-or-arktype",
+          "how-to/sync-client-types-while-coding",
+          "how-to/refetch-when-data-changes",
         ],
       },
       {
         title: "With other packages",
-        pages: ["how-to/add-a-jobs-dashboard", "how-to/translate-responses"],
+        pages: [
+          "how-to/add-a-jobs-dashboard",
+          "how-to/translate-responses",
+          "how-to/watch-another-apps-jobs",
+        ],
       },
       {
         title: "Background jobs",
@@ -959,6 +980,8 @@ export const sections: Section[] = [
           "how-to/run-job-handlers-elsewhere",
           "how-to/start-workers-on-demand",
           "how-to/type-your-jobs",
+          "how-to/run-a-script-on-a-schedule",
+          "how-to/request-scoped-job-providers",
         ],
       },
       {
@@ -975,6 +998,8 @@ export const sections: Section[] = [
         pages: [
           "how-to/cache-get-responses",
           "how-to/cache-with-redis",
+          "how-to/cache-for-signed-in-visitors",
+          "how-to/rate-limit-before-routing",
           "how-to/count-only-failed-requests",
           "how-to/safe-retries-with-idempotency-keys",
         ],
@@ -1302,6 +1327,9 @@ export const sections: Section[] = [
           "formatting",
           "choosing-a-language",
           "machine-translation",
+          "typed-messages",
+          "fallbacks",
+          "right-to-left",
         ],
       },
       {
@@ -1311,13 +1339,50 @@ export const sections: Section[] = [
           "how-to/load-translations-from-a-database",
           "how-to/reload-translations-from-a-service",
           "how-to/type-rich-text",
+          "how-to/send-translated-emails",
+          "how-to/plural-forms",
+          "how-to/extract-messages",
         ],
       },
       {
         title: "Machine translation",
-        pages: ["how-to/translate-with-deepl", "how-to/translate-with-an-llm"],
+        pages: [
+          "how-to/translate-with-deepl",
+          "how-to/translate-with-an-llm",
+          "how-to/translate-with-google",
+          "how-to/limit-translation-costs",
+          "how-to/machine-translate-a-locale-file",
+        ],
       },
-      { title: "In the browser", pages: ["how-to/translate-a-react-app"] },
+      {
+        title: "On a server",
+        pages: [
+          "how-to/translate-error-responses",
+          "how-to/remember-the-language",
+          "how-to/translate-bun-serve",
+          "how-to/translate-templates",
+        ],
+      },
+      {
+        title: "In the browser",
+        pages: [
+          "how-to/translate-a-react-app",
+          "how-to/serve-translations-to-the-browser",
+          "how-to/links-inside-translations",
+        ],
+      },
+      {
+        title: "With other packages",
+        pages: ["how-to/share-machine-translations"],
+      },
+      {
+        title: "Test",
+        pages: [
+          "how-to/check-translations-in-ci",
+          "how-to/test-with-pseudo-locales",
+          "how-to/fake-the-translator",
+        ],
+      },
       { title: "When it goes wrong", pages: ["mistakes"] },
       {
         title: "Reference",
@@ -1493,6 +1558,7 @@ export const sections: Section[] = [
           "how-to/use-valibot",
           "how-to/use-arktype",
           "how-to/use-yup",
+          "how-to/parse-json",
         ],
       },
       {

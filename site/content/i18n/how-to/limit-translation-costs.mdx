@@ -1,0 +1,164 @@
+---
+title: Cap machine translation spend per day
+navTitle: Limit the cost
+description: "Keep a machine translator within budget with @bunnery/i18n's limits: characters a day, requests a minute, batches, retries and a pause after repeated failures."
+related:
+  - /i18n/machine-translation/
+  - /i18n/how-to/translate-with-deepl/
+  - /i18n/how-to/translate-with-an-llm/
+---
+
+A machine translation service bills by the character or by the request, and an app that translates on demand sends text whenever a reader meets a message with no translation. @bunnery/i18n puts every call to the translator through `limits`: a budget of characters a day, a rate, batches, retries and a pause once the service keeps failing. In this page a budget stops what does not fit, and a refused key stops the calls at once.
+
+## Try it
+
+```sh title="Terminal"
+mkdir shop-budget
+cd shop-budget
+bun init -y
+bun add @bunnery/i18n
+```
+
+Create `messages.ts`, three messages of English:
+
+```ts title="messages.ts" from="examples/docs/i18n/how-to/limit-translation-costs/messages.ts"
+import { defineMessages } from "@bunnery/i18n";
+
+export const SHOP = defineMessages("shop", {
+  /** The page's heading. */
+  heading: "Your basket",
+  /** The checkout button. */
+  pay: "Pay now",
+  /** Greets the reader; name is a first name. */
+  hello: "Hello {name}",
+});
+```
+
+## A budget of characters a day
+
+Create `budget.ts`. Its stand-in service counts what it is sent, and the budget is 20 characters:
+
+```ts title="budget.ts" from="examples/docs/i18n/how-to/limit-translation-costs/budget.ts"
+import type { TranslateRequest } from "@bunnery/i18n";
+import { createI18n } from "@bunnery/i18n";
+import { SHOP } from "./messages";
+
+const sent: string[] = [];
+
+/** A stand-in service that counts what it is sent. */
+async function service({ enValue }: TranslateRequest): Promise<string> {
+  sent.push(enValue);
+  return `[it] ${enValue}`;
+}
+
+const i18n = createI18n({
+  catalogues: [SHOP],
+  locales: ["en", "it"],
+  translate: service,
+  limits: {
+    // At most 20 characters of English a day: "Your basket" (11) and
+    // "Pay now" (7) fit, "Hello {name}" (12) does not.
+    charactersPerDay: 20,
+    // One message a request, one request at a time, so the order is plain.
+    batchSize: 1,
+    concurrency: 1,
+  },
+});
+
+await i18n.ready("it");
+console.log("sent:", sent.join(", "));
+const { t } = i18n.forLocale("it");
+console.log(
+  t(SHOP.heading),
+  "|",
+  t(SHOP.pay),
+  "|",
+  t(SHOP.hello, { name: "Ada" }),
+);
+i18n.close();
+```
+
+```sh title="Terminal"
+bun budget.ts
+```
+
+```text title="You should see"
+createI18n: today's 20 characters for the translator are spent; nothing more is sent until tomorrow (UTC), and the text falls back meanwhile {
+  charactersPerDay: 20,
+}
+sent: Your basket, Pay now
+[it] Your basket | [it] Pay now | Hello Ada
+```
+
+- **`charactersPerDay`** counts the English sent, by the UTC day. Past it nothing more is sent until the next day, and a message with no translation shows the English, with one warning.
+- **A translation is made once.** It is kept for 30 days, by its English: the next reader of "Your basket" costs nothing, and a restart costs nothing either when the translations are kept in a store, as in [Fill missing translations automatically](/i18n/machine-translation/).
+
+## A refusal stops the calls
+
+Create `refused.ts`. Its service refuses every request, as one with a wrong key would:
+
+```ts title="refused.ts" from="examples/docs/i18n/how-to/limit-translation-costs/refused.ts"
+import { createI18n } from "@bunnery/i18n";
+import { SHOP } from "./messages";
+
+let calls = 0;
+
+const i18n = createI18n({
+  catalogues: [SHOP],
+  locales: ["en", "es"],
+  // A service that refuses the key. retryable: false says another try
+  // would be refused too, so it is not retried.
+  translate: async () => {
+    calls++;
+    throw Object.assign(new Error("the service answered 403"), {
+      retryable: false,
+    });
+  },
+  limits: { retries: 3, cooldownMs: 60_000, batchSize: 1, concurrency: 1 },
+});
+
+await i18n.ready("es");
+console.log(`calls: ${calls}`);
+console.log(i18n.forLocale("es").t(SHOP.pay));
+i18n.close();
+```
+
+The warning goes to `warnings.log`, so the script's own lines are apart:
+
+```sh title="Terminal"
+bun refused.ts 2> warnings.log
+```
+
+```text title="You should see"
+calls: 1
+Pay now
+```
+
+```sh title="Terminal"
+head -1 warnings.log
+```
+
+```text title="You should see"
+createI18n: the translator failed 1 times in a row; no call for 60000 ms, and the text falls back meanwhile {
+```
+
+- **`retryable: false`** on the error says another try would be refused too, so it was not tried again, and no other message was sent: the service is not called for `cooldownMs`, a minute here.
+- **Any other error is tried again**, up to `retries` times, after a growing wait. An error with a `retryAfterMs` number waits that long instead, as a service that answers `429` asks. Once the retries are spent, the pause starts.
+- @bunnery/i18n's DeepL adapter marks a wrong key or a used-up quota `retryable: false` by itself. For a model, throw the same from your completion function when its API answers `401` or `403`.
+
+## Every limit
+
+| Option                         | Default    | What it limits                                                                             |
+| ------------------------------ | ---------- | ------------------------------------------------------------------------------------------ |
+| `charactersPerDay`             | none       | characters of English sent a day (UTC)                                                     |
+| `perMinute`                    | none       | requests a minute                                                                          |
+| `concurrency`                  | 4          | requests at once                                                                           |
+| `batchSize`, `batchCharacters` | 50, 10,000 | messages in one request, cut at whichever comes first, for a translator that takes a batch |
+| `retries`                      | 3          | tries after a failed request                                                               |
+| `timeoutMs`                    | 10,000     | one request; past it, it is stopped and counts as a failure                                |
+| `cooldownMs`                   | 60,000     | the pause once retries are spent or a request is refused                                   |
+| `collectMs`                    | 50         | how long the messages met on a page are gathered before they are sent together             |
+
+## Next
+
+[Fill missing translations automatically](/i18n/machine-translation/) explains when a message is sent for translation and how the answer is checked. [Translate an app with DeepL in Bun](/i18n/how-to/translate-with-deepl/) sets up a real service.

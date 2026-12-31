@@ -415,6 +415,14 @@ The silent ones come first, then the loud ones.
     SIGTERM drains the jobs in flight before the server stops. Inject it
     with `@InjectWorkerGateway()` (`BUN_JOBS_GATEWAY`). It needs @bunnery/nest's
     `BunHttpAdapter`, and refuses to start with another adapter.
+35. **Reading a tenant off `REQUEST` in a durable job tree.** A
+    `ContextIdStrategy` receives the job (`isBunJob(request)`), and its
+    `{ resolve, payload }` sets `REQUEST` as on HTTP: a durable tree's is the
+    payload; any other tree's is the job, with the payload's keys laid over it.
+    Give the payload keys the job lacks (`tenant`, not `data` or `id`), never
+    read `request.data` in a durable provider, and never call
+    `ContextIdFactory.getByRequest(this.request)` inside a job's tree (the job
+    carries no context id, so that is a fresh context).
 
 ## Testing
 

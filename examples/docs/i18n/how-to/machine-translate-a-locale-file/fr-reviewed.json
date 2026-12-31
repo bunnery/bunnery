@@ -1,0 +1,5 @@
+{
+  "cart.checkout": "Passer la commande",
+  "cart.items": "{count, plural, one {# article} other {# articles}}",
+  "cart.title": "Votre panier"
+}

@@ -1,0 +1,217 @@
+---
+title: Write a custom WebSocket adapter for NestJS
+navTitle: A custom WebSocket adapter
+description: Extend @bunnery/nest's WebSocket adapter for NestJS on Bun, change how it connects clients or reads messages, and install it on its own port or the HTTP one.
+related:
+  - /nest/websockets/
+  - /nest/how-to/gateway-on-its-own-port/
+  - /nest/how-to/limit-websocket-load/
+---
+
+NestJS talks to WebSockets through an adapter: it asks it to create a server per gateway, to bind each connection, and to hand each message to its handler. @bunnery/nest's `BunNestWebsocketAdapter` is that adapter on Bun's own server, and a subclass can change any of those steps: greet a client, count or time messages, check every message against a rule of your own.
+
+## Try it
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest @bunnery/common
+bun add @nestjs/common @nestjs/core @nestjs/websockets
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+Create `audited.adapter.ts`. It greets each connection, and logs every message before its handler runs:
+
+```ts title="audited.adapter.ts" from="examples/docs/nest/how-to/custom-websocket-adapter/audited.adapter.ts"
+import type { BunWebSocketServerType, WebSocketClient } from "@bunnery/nest";
+import type { WsMessageHandler } from "@nestjs/common";
+import { BunNestWebsocketAdapter, MessageEventTypes } from "@bunnery/nest";
+
+/** The transform NestJS passes to bindMessageHandlers. */
+type Transform = Parameters<BunNestWebsocketAdapter["bindMessageHandlers"]>[2];
+
+/** Greets every connection, and logs every message a handler takes. */
+export class AuditedAdapter extends BunNestWebsocketAdapter {
+  /** How many messages reached a handler. */
+  handled = 0;
+
+  // Once per gateway; the callback runs for each connection.
+  override bindClientConnect(
+    server: BunWebSocketServerType | undefined,
+    callback: (
+      client: WebSocketClient,
+      server: BunWebSocketServerType | undefined,
+    ) => void,
+  ): void {
+    super.bindClientConnect(server, (client, liveServer) => {
+      client.send(
+        JSON.stringify({
+          type: MessageEventTypes.EVENT,
+          namespace: "/",
+          data: ["hello", "welcome"],
+        }),
+      );
+      callback(client, liveServer);
+    });
+  }
+
+  // Once per connection: wrap each handler to log, time or authorise it.
+  override bindMessageHandlers(
+    client: WebSocketClient,
+    handlers: WsMessageHandler<string>[],
+    transform?: Transform,
+  ): void {
+    const audited = handlers.map((handler) => ({
+      ...handler,
+      callback: (...args: Parameters<typeof handler.callback>) => {
+        this.handled++;
+        console.log(
+          `message "${handler.message}" on ${client.data.path} (${this.handled} so far)`,
+        );
+        return handler.callback(...args);
+      },
+    }));
+    super.bindMessageHandlers(client, audited, transform);
+  }
+}
+```
+
+A gateway to try it on, and its module:
+
+```ts title="echo.gateway.ts" from="examples/docs/nest/how-to/custom-websocket-adapter/echo.gateway.ts"
+import type { WsResponse } from "@nestjs/websockets";
+import {
+  MessageBody,
+  SubscribeMessage,
+  WebSocketGateway,
+} from "@nestjs/websockets";
+
+@WebSocketGateway()
+export class EchoGateway {
+  @SubscribeMessage("echo")
+  echo(@MessageBody() text: string): WsResponse<string> {
+    return { event: "echo", data: text };
+  }
+}
+```
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/custom-websocket-adapter/app.module.ts"
+import { Module } from "@nestjs/common";
+import { EchoGateway } from "./echo.gateway";
+
+@Module({ providers: [EchoGateway] })
+export class AppModule {}
+```
+
+Create `main.ts`, which installs the adapter:
+
+```ts title="main.ts" from="examples/docs/nest/how-to/custom-websocket-adapter/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+import { AuditedAdapter } from "./audited.adapter";
+
+const httpAdapter = new BunHttpAdapter();
+// The HTTP server hands WebSocket traffic to the adapter active on its
+// router, and NestJS drives the one useWebSocketAdapter() gets: keep them
+// the same instance, installed before listen().
+httpAdapter.webSocketAdapter = new AuditedAdapter({ httpAdapter });
+
+const app = await NestFactory.create(AppModule, httpAdapter, {
+  logger: ["error", "warn"],
+});
+app.useWebSocketAdapter(httpAdapter.webSocketAdapter);
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+In a second terminal, create `try.ts`:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/custom-websocket-adapter/try.ts"
+const socket = new WebSocket("ws://localhost:3000/");
+
+/** Waits for the next message on the connection. */
+function next(): Promise<string> {
+  return new Promise((resolve) => {
+    socket.addEventListener(
+      "message",
+      (message) => resolve(String(message.data)),
+      { once: true },
+    );
+  });
+}
+
+console.log(await next());
+socket.send(JSON.stringify({ type: 2, namespace: "/", data: ["echo", "one"] }));
+console.log(await next());
+socket.send(JSON.stringify({ type: 2, namespace: "/", data: ["echo", "two"] }));
+console.log(await next());
+socket.close();
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+{"type":2,"namespace":"/","data":["hello","welcome"]}
+{"type":2,"namespace":"/","data":["echo","one"]}
+{"type":2,"namespace":"/","data":["echo","two"]}
+```
+
+The first terminal shows the adapter's log:
+
+```text
+message "echo" on / (1 so far)
+message "echo" on / (2 so far)
+```
+
+## What to override
+
+| Method                                             | Called                                             | For                                                     |
+| -------------------------------------------------- | -------------------------------------------------- | ------------------------------------------------------- |
+| `create(port, options)`                            | once per gateway server and namespace              | see each gateway as it is set up                        |
+| `bindClientConnect(server, callback)`              | once per gateway; its callback once per connection | greet, count or refuse a connection                     |
+| `bindMessageHandlers(client, handlers, transform)` | once per connection                                | wrap each handler: log, time or authorise every message |
+| `dispose()`                                        | last, on `app.close()`                             | release what the subclass holds                         |
+
+Call `super` in each, as here: the base class does the work NestJS expects.
+
+## Install it
+
+- **On the HTTP server**, as here: build it with `{ httpAdapter }`, set it as `httpAdapter.webSocketAdapter`, and pass that same instance to `app.useWebSocketAdapter()`. The HTTP server hands WebSocket traffic to the adapter active on its router; two instances would split what NestJS drives from what the server feeds.
+- **On a server of its own**: build it with `{ newInstance: true, listen: { port: 4000 } }`, and it binds that port when it is made, rather than riding the HTTP server.
+- **Before `app.listen()`**: NestJS connects its gateways to the adapter installed then, and ignores one installed later, with a warning.
+
+## Next
+
+[Run a NestJS gateway on its own port on Bun](/nest/how-to/gateway-on-its-own-port/) puts one gateway on another port without a custom adapter.

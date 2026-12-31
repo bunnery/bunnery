@@ -1,0 +1,186 @@
+---
+title: Use the HTTP QUERY method in NestJS on Bun
+navTitle: The QUERY method
+description: Accept HTTP QUERY requests in a NestJS app on Bun, a safe read whose question travels in the body, with @QueryMethod() or the adapter's own query() route.
+related:
+  - /nest/how-to/validate-params-query-and-headers/
+  - /nest/how-to/add-express-style-routes/
+  - /nest/adapter/
+---
+
+A search with many filters does not fit in a URL, so apps send it as a `POST`, and lose what a `GET` promises: that it changes nothing, so a client may retry it and a cache may keep the answer. HTTP's `QUERY` method is a read whose question travels in the body. NestJS has `@QueryMethod()` from 11.2.0, and @bunnery/nest's adapter serves it, with its body parsed as a `POST`'s is.
+
+## Try it
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest @bunnery/common
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs zod
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+Create `search.dto.ts`, what a search asks, as a zod schema:
+
+```ts title="search.dto.ts" from="examples/docs/nest/how-to/use-the-query-method/search.dto.ts"
+import { z } from "zod";
+
+/** What a search asks: too much to fit in a URL. */
+export const search = z.object({
+  /** Words the product's name contains. */
+  words: z.array(z.string().min(1)).min(1),
+  /** The highest price, in cents. */
+  maxPrice: z.number().int().positive().optional(),
+});
+
+export type SearchDto = z.infer<typeof search>;
+```
+
+Create `products.controller.ts`, with a `QUERY` route:
+
+```ts title="products.controller.ts" from="examples/docs/nest/how-to/use-the-query-method/products.controller.ts"
+import type { SearchDto } from "./search.dto";
+import { ValidBody, Validate } from "@bunnery/nest";
+import { Controller, QueryMethod } from "@nestjs/common";
+import { search } from "./search.dto";
+
+const PRODUCTS = [
+  { name: "red umbrella", price: 1500 },
+  { name: "blue umbrella", price: 2500 },
+  { name: "red raincoat", price: 6000 },
+];
+
+@Controller("products")
+export class ProductsController {
+  // QUERY /products/search: a read, so it may be retried and cached, whose
+  // question travels in the body.
+  @QueryMethod("search")
+  @Validate({ body: search })
+  search(@ValidBody() asked: SearchDto) {
+    return PRODUCTS.filter(
+      (product) =>
+        asked.words.every((word) => product.name.includes(word)) &&
+        product.price <= (asked.maxPrice ?? Infinity),
+    );
+  }
+}
+```
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/use-the-query-method/app.module.ts"
+import { Module } from "@nestjs/common";
+import { ProductsController } from "./products.controller";
+
+@Module({ controllers: [ProductsController] })
+export class AppModule {}
+```
+
+Create `main.ts`. Beside the controller, it adds a raw `QUERY` route on the adapter:
+
+```ts title="main.ts" from="examples/docs/nest/how-to/use-the-query-method/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+
+// A raw QUERY route on the adapter, beside the controllers. It works on
+// every Nest version, Nest 11.1 included.
+adapter.query("/stock", (req, res) => {
+  res.json({ asked: req.body, inStock: true });
+});
+
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+In a second terminal, create `try.ts`:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/use-the-query-method/try.ts"
+const site = "http://localhost:3000";
+const search = { words: ["red"], maxPrice: 5000 };
+
+// Send the method upper-case: "QUERY".
+const found = await fetch(`${site}/products/search`, {
+  method: "QUERY",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify(search),
+});
+console.log("QUERY /products/search", found.status, await found.text());
+
+// A QUERY route answers QUERY only.
+const asGet = await fetch(`${site}/products/search`);
+console.log("GET /products/search", asGet.status);
+
+const stock = await fetch(`${site}/stock`, {
+  method: "QUERY",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ name: "red umbrella" }),
+});
+console.log("QUERY /stock", stock.status, await stock.text());
+
+// A body the schema refuses.
+const refused = await fetch(`${site}/products/search`, {
+  method: "QUERY",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ words: [] }),
+});
+console.log("QUERY /products/search with no words", refused.status);
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+QUERY /products/search 200 [{"name":"red umbrella","price":1500}]
+GET /products/search 404
+QUERY /stock 200 {"asked":{"name":"red umbrella"},"inStock":true}
+QUERY /products/search with no words 400
+```
+
+- **`@QueryMethod("search")`** is to `QUERY` what `@Get()` is to `GET`. Guards, interceptors, pipes and filters work as on any route.
+- **The body is parsed as a `POST`'s is**, so `@Validate({ body })` checks it and `@ValidBody()` hands the handler the schema's type; a body it refuses is `400`.
+- **A `QUERY` route answers `QUERY` only**: a `GET` there is `404`.
+- **`adapter.query(path, handler)`** registers a raw route, typed from its path as `adapter.get()` is. It also works on Nest 11.1, which has no `@QueryMethod()`.
+- **Middleware for `QUERY` alone** is `forRoutes({ path: "products/*path", method: RequestMethod.QUERY })`.
+
+## Not working?
+
+- **`QueryMethod` is not exported by `@nestjs/common`**: your Nest is older than 11.2.0. Upgrade it, or use `adapter.query()`.
+- **The route answers `404` to a `QUERY` you sent**: send the method upper-case, `"QUERY"`. Bun upper-cases a lower-case method it knows, but sends a mixed-case `"Query"` as `GET`.
+
+## Next
+
+[Validate params, query and headers in NestJS](/nest/how-to/validate-params-query-and-headers/) validates what a route takes. [Mix Express-style routes into a NestJS app](/nest/how-to/add-express-style-routes/) covers the adapter's raw routes.

@@ -1,0 +1,162 @@
+---
+title: Parse JSON into typed values with @bunnery/contract
+navTitle: Parse JSON
+description: Parse JSON text into a typed JsonValue with parseJson instead of JSON.parse's any, then narrow it with a guard or a reader, never a cast. Bun and browsers.
+related:
+  - /contract/quick-start/
+  - /contract/how-to/check-a-file-of-messages/
+---
+
+`JSON.parse` is declared to answer `any`, so whatever it parsed type-checks as anything: `settings.port.toFixed()` compiles, and fails at run time when `port` is a string. `parseJson(text)` calls `JSON.parse` and nothing else, at the same cost, but answers a `JsonValue`: a string, a number, a boolean, `null`, an array or an object of them. TypeScript then refuses any use of it until you have checked what it is. In this recipe you read a settings file that way, with a guard and a reader instead of a cast.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir parse-settings
+cd parse-settings
+bun init -y
+bun add @bunnery/contract
+```
+
+## 2. Read a file
+
+Create `settings.json`, with spaces left in some of its text on purpose:
+
+```json title="settings.json" from="examples/docs/contract/how-to/parse-json/settings.json"
+{ "name": "  shop  ", "port": 8080, "tags": [" web ", "eu"] }
+```
+
+Then `read.ts`. `isObject` is a guard: a function whose `value is JsonObject` answer narrows the type where it is true. `readSettings` is a reader: it checks each member it needs, and answers the app's own `Settings` type or throws a `TypeError` naming what is wrong:
+
+```ts title="read.ts" from="examples/docs/contract/how-to/parse-json/read.ts"
+import { parseJson } from "@bunnery/contract";
+import type { JsonObject, JsonValue } from "@bunnery/contract";
+
+/** The settings this app runs with. */
+interface Settings {
+  name: string;
+  port: number;
+  tags: string[];
+}
+
+/** A guard: is this JSON value an object? */
+function isObject(value: JsonValue): value is JsonObject {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** A reader: Settings, or a TypeError naming what is wrong. */
+export function readSettings(value: JsonValue): Settings {
+  if (!isObject(value)) {
+    throw new TypeError("settings must be an object");
+  }
+  const { name, port, tags = [] } = value;
+  if (typeof name !== "string") {
+    throw new TypeError("settings.name must be text");
+  }
+  if (typeof port !== "number" || !Number.isInteger(port)) {
+    throw new TypeError("settings.port must be a whole number");
+  }
+  if (!Array.isArray(tags)) {
+    throw new TypeError("settings.tags must be a list");
+  }
+  const texts = tags.filter((tag) => typeof tag === "string");
+  if (texts.length !== tags.length) {
+    throw new TypeError("settings.tags must be text");
+  }
+  return { name, port, tags: texts };
+}
+
+if (import.meta.main) {
+  const text = await Bun.file("settings.json").text();
+  // A JsonValue, not any: it must be narrowed before use.
+  const value = parseJson(text);
+  const settings = readSettings(value);
+  console.log(`${settings.name} on port ${settings.port}`);
+  console.log(`tags: ${settings.tags.join(", ")}`);
+}
+```
+
+```sh title="Terminal"
+bun read.ts
+```
+
+```text title="You should see"
+  shop   on port 8080
+tags:  web , eu
+```
+
+Without the checks, `value.port` does not compile: `value` may be `null`, a number or an array, none of which has a `port`. After them, every member has the type the app expects, and no `as` was needed to say so.
+
+## 3. Clean it up with a reviver
+
+A reviver is called for each member, innermost first, and its answer is kept in place of the member. A `JsonReviver` answers JSON, so what `parseJson` answers is still a `JsonValue`. Create `reviver.ts`, which trims every string:
+
+```ts title="reviver.ts" from="examples/docs/contract/how-to/parse-json/reviver.ts"
+import { parseJson } from "@bunnery/contract";
+import type { JsonReviver } from "@bunnery/contract";
+import { readSettings } from "./read";
+
+// Called for each member, innermost first. It answers
+// JSON, so the result is still a JsonValue.
+const trim: JsonReviver = (_key, value) =>
+  typeof value === "string" ? value.trim() : value;
+
+const text = await Bun.file("settings.json").text();
+const settings = readSettings(parseJson(text, trim));
+console.log(JSON.stringify(settings));
+```
+
+```sh title="Terminal"
+bun reviver.ts
+```
+
+```text title="You should see"
+{"name":"shop","port":8080,"tags":["web","eu"]}
+```
+
+A reviver that answers a `Date` or a class instance does not type-check as a `JsonReviver`. Turn the text into a `Date` in the reader instead, where the type says so.
+
+## 4. Text you did not write
+
+Create `untrusted.ts`:
+
+```ts title="untrusted.ts" from="examples/docs/contract/how-to/parse-json/untrusted.ts"
+import { parseJson } from "@bunnery/contract";
+
+// Text that is not JSON throws a SyntaxError.
+try {
+  parseJson("{ port: 8080 }");
+} catch (error) {
+  if (error instanceof SyntaxError) {
+    console.log("not JSON: refused");
+  }
+}
+
+// An own "__proto__" key stays a member, as JSON.parse
+// keeps it: it does not become the object's prototype.
+const value = parseJson('{ "__proto__": { "admin": true } }');
+if (typeof value === "object" && value !== null) {
+  console.log("own key:", Object.hasOwn(value, "__proto__"));
+  const proto = Object.getPrototypeOf(value) === Object.prototype;
+  console.log("prototype unchanged:", proto);
+  console.log("admin:", "admin" in value);
+}
+```
+
+```sh title="Terminal"
+bun untrusted.ts
+```
+
+```text title="You should see"
+not JSON: refused
+own key: true
+prototype unchanged: true
+admin: false
+```
+
+- **Text that is not JSON throws a `SyntaxError`**, as `JSON.parse` does. Its message differs from one JavaScript engine to another, so check the class, not the text.
+- **An own `__proto__` key stays data.** `JSON.parse` makes it a member like any other, so the parsed object's prototype is unchanged and nothing reaches `Object.prototype`. Copying such an object into another with a loop of assignments, or a deep merge, is where that key becomes a prototype: copy with `Object.defineProperty`, or skip the key.
+
+## Next
+
+[Check each line of a JSON Lines file in Bun](/contract/how-to/check-a-file-of-messages/) checks parsed JSON against a contract, which names each wrong field.

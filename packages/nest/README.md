@@ -3658,7 +3658,15 @@ export class TenantEmails {
   }
   ```
 
-- **Nothing is written on the job.** So a provider calling
+- **A strategy's `payload` is `REQUEST`, as for an HTTP request.** When `attach`
+  returns `{ resolve, payload }`, a durable tree (every request-scoped provider in
+  it is `durable: true`) gets the payload as its `REQUEST`, since it outlives the
+  job. Any other tree gets the job with the
+  payload's keys laid over it (`Object.assign`, Nest's own choice for a
+  request). So pick keys the job lacks (`tenant`, not `data` or `id`): one with a
+  job field's name hides that field from the handler, and `queue`, `isRepeat`
+  or `lockToken` throws. What is stored for the job is unchanged.
+- **The job carries no context id.** So a provider calling
   `ContextIdFactory.getByRequest(this.request)` itself inside a job's tree gets a
   fresh context, not the job's.
 - **Nest runs no lifecycle hook on a scoped instance**, so its worker has no drain

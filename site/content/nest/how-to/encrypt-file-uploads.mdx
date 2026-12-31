@@ -1,0 +1,212 @@
+---
+title: Encrypt file uploads to a NestJS app on Bun
+navTitle: Encrypt file uploads
+description: Hide a file's name, type and contents from every machine between the browser and your NestJS app on Bun, with @Encrypted() and the FileInterceptor you use.
+related:
+  - /nest/encryption/
+  - /nest/uploads/
+  - /encryption/quick-start/
+---
+
+HTTPS ends at the first machine that holds your certificate: a load balancer, a CDN, a proxy that logs bodies. Each of them can read an upload in full. With `@Encrypted()` on the controller, the page encrypts the whole form with your app's public key, so those machines see only ciphertext, and NestJS opens it before `FileInterceptor` runs. The interceptor sees an ordinary form, and its limits still hold.
+
+## Try it
+
+Make a project and a pair of keys:
+
+```sh title="Terminal"
+mkdir private-uploads
+cd private-uploads
+bun init -y
+bun add @bunnery/nest @bunnery/common @bunnery/encryption zod
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+bunx @bunnery/encryption keygen > .env
+```
+
+The last line saves both keys in `.env`. Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+What the form holds besides the file, and what the app answers:
+
+```ts title="documents.dto.ts" from="examples/docs/nest/how-to/encrypt-file-uploads/documents.dto.ts"
+import { z } from "zod";
+
+/** The form's other fields. */
+export const documentForm = z.object({ note: z.string().min(1) });
+
+export type DocumentFormDto = z.infer<typeof documentForm>;
+
+/** What a stored document looks like. */
+export const storedDocument = z.object({
+  name: z.string(),
+  type: z.string(),
+  size: z.number(),
+  note: z.string(),
+});
+
+export type StoredDocumentDto = z.infer<typeof storedDocument>;
+```
+
+The controller is an ordinary upload controller with `@Encrypted()` on it:
+
+```ts title="documents.controller.ts" from="examples/docs/nest/how-to/encrypt-file-uploads/documents.controller.ts"
+import type { MemoryStorageFile } from "@bunnery/nest";
+import type { DocumentFormDto, StoredDocumentDto } from "./documents.dto";
+import {
+  FileInterceptor,
+  UploadedFile,
+  ValidBody,
+  Validate,
+} from "@bunnery/nest";
+import { Encrypted } from "@bunnery/nest/encryption";
+import { Controller, Post, UseInterceptors } from "@nestjs/common";
+import { documentForm } from "./documents.dto";
+
+@Controller("documents")
+// On the controller, it covers every route; maxBytes counts the whole form.
+@Encrypted({ maxBytes: 64 * 1024 })
+export class DocumentsController {
+  @Post()
+  // Written above the interceptor, so it checks the fields the form held.
+  @Validate({ body: documentForm })
+  // The interceptor sees an ordinary form, and its own limits hold.
+  @UseInterceptors(FileInterceptor("scan", { limits: { fileSize: 16 * 1024 } }))
+  add(
+    @UploadedFile() file: MemoryStorageFile,
+    @ValidBody() form: DocumentFormDto,
+  ): StoredDocumentDto {
+    return {
+      name: file.originalFilename,
+      type: file.mimetype,
+      size: file.size,
+      note: form.note,
+    };
+  }
+}
+```
+
+The module gets the private key:
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/encrypt-file-uploads/app.module.ts"
+import { EncryptionModule } from "@bunnery/nest/encryption";
+import { Module } from "@nestjs/common";
+import { DocumentsController } from "./documents.controller";
+
+const keys = Bun.env.ENCRYPTION_PRIVATE_KEYS!;
+
+@Module({
+  imports: [EncryptionModule.forRoot({ keys })],
+  controllers: [DocumentsController],
+})
+export class AppModule {}
+```
+
+`main.ts` is the one from the quick start:
+
+```ts title="main.ts" from="examples/docs/nest/how-to/encrypt-file-uploads/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+`encryptedFetch` makes a function you use like `fetch`, in a browser too. Create `page.ts`, and run it in a second terminal, in the same folder:
+
+```ts title="page.ts" from="examples/docs/nest/how-to/encrypt-file-uploads/page.ts"
+import { createEncryptor, encryptedFetch } from "@bunnery/encryption";
+import { z } from "zod";
+
+const publicKeys = Bun.env.ENCRYPTION_PUBLIC_KEY!;
+const secureFetch = encryptedFetch(createEncryptor({ publicKeys }));
+const url = "http://localhost:3000/documents";
+
+/** A form with one file, as a page makes it. */
+function upload(contents: string | Uint8Array<ArrayBuffer>): RequestInit {
+  const body = new FormData();
+  body.append("note", "the March scan");
+  body.append(
+    "scan",
+    new File([contents], "lease.txt", { type: "text/plain" }),
+  );
+  return { method: "POST", body };
+}
+
+const sent = await secureFetch(url, upload("Flat 4, 12 High Street"));
+console.log(sent.status, await sent.text());
+
+// Over the interceptor's fileSize: the request was opened, so the 413 is encrypted.
+const file = await secureFetch(url, upload(new Uint8Array(20 * 1024)));
+console.log("file over 16 KB:", file.status, "encrypted:", file.encrypted);
+
+// Over maxBytes: never opened, a plain 413 with a code.
+const form = await secureFetch(url, upload(new Uint8Array(100 * 1024)));
+const { code } = z.object({ code: z.string() }).parse(await form.json());
+console.log(
+  "form over 64 KB:",
+  form.status,
+  "encrypted:",
+  form.encrypted,
+  code,
+);
+
+// A form nobody encrypted.
+const plain = await fetch(url, upload("Flat 4, 12 High Street"));
+console.log("plain form:", plain.status);
+```
+
+```sh title="Terminal"
+bun page.ts
+```
+
+```text title="You should see"
+201 {"name":"lease.txt","type":"text/plain","size":22,"note":"the March scan"}
+file over 16 KB: 413 encrypted: true
+form over 64 KB: 413 encrypted: false TOO_LARGE
+plain form: 415
+```
+
+- **The file arrived whole**, with its name and type, and the note beside it, though nothing on the way could read any of them.
+- **Two limits, two answers.** Over the interceptor's `fileSize`, the request had been opened, so its `413` is encrypted like any answer. Over `maxBytes`, which counts the whole encrypted form, it is never opened: a plain `413` with the code `TOO_LARGE`. Set `maxBytes` a little above the largest form you take.
+- **A form nobody encrypted** is refused with `415`, before the interceptor reads it.
+
+## Things to know
+
+- **`@Validate` above `@UseInterceptors`.** Written above it, `@Validate` checks the fields after `FileInterceptor` has read the form. Written below, it runs first, and finds no fields.
+- **Where it applies.** On the controller, `@Encrypted()` covers each of its routes; on a method, that method alone. An option is looked for on the method, then on the controller, then on the module.
+- **Memory or disk.** The file reaches your storage in plain bytes, after the app opened it. Encrypting it at rest is a separate step.
+
+## Next
+
+[Encrypt requests to a NestJS app on Bun](/nest/encryption/) covers the module's options and where it stands among your guards.

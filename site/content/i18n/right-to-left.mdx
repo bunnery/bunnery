@@ -1,0 +1,97 @@
+---
+title: Support right-to-left languages like Arabic
+navTitle: Right to left
+description: "Show Arabic, Hebrew and Persian the right way round with @bunnery/i18n: the text direction, names and numbers kept in order, and a mirrored layout."
+related:
+  - /i18n/formatting/
+  - /i18n/how-to/test-with-pseudo-locales/
+  - /i18n/how-to/translate-templates/
+---
+
+Arabic, Hebrew, Persian and Urdu are written from right to left. Three things change for them. The page is laid out the other way round, so the menu that sits on the left in English sits on the right. A sentence's direction is the language's, so the browser must be told it. And a name or a number placed in the sentence, written left to right, must keep its own order, or "A-1042" can come out as "1042-A". @bunnery/i18n gives you the direction, and keeps each value in order by itself.
+
+## See it
+
+```sh title="Terminal"
+mkdir shop-rtl
+cd shop-rtl
+bun init -y
+bun add @bunnery/i18n
+```
+
+Create `rtl.ts`:
+
+```ts title="rtl.ts" from="examples/docs/i18n/right-to-left/rtl.ts"
+import { createI18n, defineMessages, localeDirection } from "@bunnery/i18n";
+
+for (const tag of ["ar", "he", "fa", "ur", "en", "fr"]) {
+  console.log(`${tag}: ${localeDirection(tag)}`);
+}
+
+const ORDER = defineMessages("order", {
+  /** Says who ordered and the order's number. */
+  placed: "{name} placed order {id}",
+});
+
+const i18n = createI18n({
+  catalogues: [ORDER],
+  messages: { ar: { "order.placed": "قدّم {name} الطلب {id}" } },
+});
+
+const arabic = i18n.forLocale("ar");
+const line = arabic.t(ORDER.placed, { name: "Ada", id: "A-1042" });
+console.log(`dir: ${arabic.dir}`);
+// Each value is wrapped in the isolation marks U+2068 (FSI) and U+2069
+// (PDI), so "Ada" and "A-1042" keep their own order in the Arabic. They
+// are invisible: here they are written out by name.
+const marks = new Map([
+  ["\u2068", "<FSI>"],
+  ["\u2069", "<PDI>"],
+]);
+console.log(
+  line.replaceAll(/[\u2068\u2069]/g, (mark) => marks.get(mark) ?? mark),
+);
+```
+
+```sh title="Terminal"
+bun rtl.ts
+```
+
+```text title="You should see"
+ar: rtl
+he: rtl
+fa: rtl
+ur: rtl
+en: ltr
+fr: ltr
+dir: rtl
+قدّم <FSI>Ada<PDI> الطلب <FSI>A-1042<PDI>
+```
+
+- **`localeDirection(tag)`** is `"rtl"` for a language written right to left, else `"ltr"`. `text.dir` is the same for a locale's text.
+- **Each value in a right-to-left sentence** is wrapped in Unicode's isolation marks, so it is laid out on its own, in its own direction. The marks are invisible, and a left-to-right language gets none.
+
+## Tell the browser
+
+Put the direction on the page's root element, as `<html lang="ar" dir="rtl">`. In a server-rendered page that is `dir="<%= dir %>"`, as in [Use translations in server-rendered templates](/i18n/how-to/translate-templates/); in React, `I18nProvider`'s `root` option sets both attributes on the element you give it.
+
+## Mirror the layout
+
+With `dir="rtl"` on the root, a browser lays out text, flex rows and grids from the right by itself. What it cannot mirror is CSS written with physical sides. Write the logical ones instead:
+
+| Instead of                     | Write                                          |
+| ------------------------------ | ---------------------------------------------- |
+| `margin-left`, `padding-right` | `margin-inline-start`, `padding-inline-end`    |
+| `left: 0`, `right: 0`          | `inset-inline-start: 0`, `inset-inline-end: 0` |
+| `text-align: left`             | `text-align: start`                            |
+| `border-left`                  | `border-inline-start`                          |
+
+An icon that points, such as a "next" arrow, is flipped with `transform: scaleX(-1)` under `[dir="rtl"]`; one that does not point, such as a search glass, stays as it is.
+
+## Check it before you have a translation
+
+The `ar-XB` pseudo-locale is your English written right to left, so you can see a mirrored page without a single Arabic translation: [Find untranslated text with pseudo-locales](/i18n/how-to/test-with-pseudo-locales/).
+
+## Next
+
+[Format dates, numbers and currency per locale](/i18n/formatting/) writes numbers the way each language does. [Find untranslated text with pseudo-locales](/i18n/how-to/test-with-pseudo-locales/) previews a mirrored page.

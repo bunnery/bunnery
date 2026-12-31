@@ -1,0 +1,4 @@
+{
+  "mail.subject": "Votre commande {order} est expédiée",
+  "mail.body": "Bonjour {name}, {count, plural, one {# colis est} other {# colis sont}} en route."
+}

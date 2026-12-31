@@ -1,0 +1,230 @@
+---
+title: Change a NestJS app's client CA without restart
+navTitle: Change the client CA
+description: Make the NestJS listener on Bun refuse clients without a certificate from your CA, then move it to a new CA on the same port while it keeps serving requests.
+related:
+  - /nest/client-certificates/
+  - /nest/how-to/trust-certificates-by-spiffe-id/
+  - /nest/how-to/listen-on-a-unix-socket/
+---
+
+With mutual TLS, a client proves who it is with a certificate, and your app takes only certificates its client CA (certificate authority) signed. Bun can check that itself, during the handshake, so a client without one never reaches NestJS. CAs expire and get replaced, though, and a restart to change one drops every open connection. `rotateListener()` moves the listener to a new client CA on the same port while it keeps serving.
+
+## Try it
+
+You need `openssl` on your path to make the test certificates.
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest @bunnery/common
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs zod
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+Create `make-certs.ts`. It makes throwaway certificates: one for the server, and one for a client, `billing-api`, from each of two client CAs, this year's and next year's.
+
+```ts title="make-certs.ts" from="examples/docs/nest/how-to/change-the-client-ca-without-a-restart/make-certs.ts"
+// Throwaway certificates to try it with, made by openssl. Never use them live.
+import { mkdirSync } from "node:fs";
+import { testCa } from "@bunnery/common/mtls/testing";
+
+const serverCa = testCa({ name: "Server CA" });
+const clients2026 = testCa({ name: "Clients CA 2026" });
+const clients2027 = testCa({ name: "Clients CA 2027" });
+const serverIntermediate = serverCa.intermediate("Server Intermediate");
+const server = serverIntermediate.server();
+const billing = clients2026.client("billing-api");
+const renewed = clients2027.client("billing-api");
+
+mkdirSync("certs", { recursive: true });
+await Bun.write("certs/server-ca.pem", serverCa.cert);
+// The full chain: the server's own certificate, then its intermediate.
+await Bun.write("certs/server.pem", server.cert + serverIntermediate.cert);
+await Bun.write("certs/server-key.pem", server.key);
+await Bun.write("certs/billing-2026.pem", billing.cert);
+await Bun.write("certs/billing-2026-key.pem", billing.key);
+await Bun.write("certs/billing-2027.pem", renewed.cert);
+await Bun.write("certs/billing-2027-key.pem", renewed.key);
+await Bun.write("certs/clients-ca-2027.pem", clients2027.cert);
+// The client CA the app trusts now.
+await Bun.write("certs/clients-ca.pem", clients2026.cert);
+
+for (const ca of [serverCa, clients2026, clients2027]) ca.cleanup();
+console.log("certificates written to certs/");
+```
+
+```sh title="Terminal"
+bun make-certs.ts
+```
+
+```text title="You should see"
+certificates written to certs/
+```
+
+A route that only a client of the CA can reach:
+
+```ts title="hello.controller.ts" from="examples/docs/nest/how-to/change-the-client-ca-without-a-restart/hello.controller.ts"
+import { ClientCertificate, ClientCertificateGuard } from "@bunnery/nest/mtls";
+import { Controller, Get, UseGuards } from "@nestjs/common";
+
+@Controller("hello")
+export class HelloController {
+  @Get()
+  @UseGuards(ClientCertificateGuard)
+  hello(@ClientCertificate() certificate: ClientCertificate) {
+    // "listener": the listener checked the certificate against the client CA.
+    return { checkedBy: certificate.source };
+  }
+}
+```
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/change-the-client-ca-without-a-restart/app.module.ts"
+import { Module } from "@nestjs/common";
+import { HelloController } from "./hello.controller";
+
+@Module({ controllers: [HelloController] })
+export class AppModule {}
+```
+
+Create `main.ts`. `mtls()` makes the listener's TLS settings, and a `SIGHUP` moves the listener to whatever `certs/clients-ca.pem` holds then:
+
+```ts title="main.ts" from="examples/docs/nest/how-to/change-the-client-ca-without-a-restart/main.ts"
+import "reflect-metadata";
+import process from "node:process";
+import { mtls, rotateListener } from "@bunnery/common/mtls";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+/** The listener's TLS, with the client CA as certs/clients-ca.pem holds it now. */
+async function tls() {
+  return mtls({
+    cert: await Bun.file("certs/server.pem").text(),
+    key: await Bun.file("certs/server-key.pem").text(),
+    clientCa: await Bun.file("certs/clients-ca.pem").text(),
+  });
+}
+
+const adapter = new BunHttpAdapter(0, {
+  // reusePort lets a second listener bind the same port during a rotation.
+  server: { reusePort: true, tls: await tls() },
+});
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log(`Listening on https://localhost:${adapter.listeningPort}`);
+
+// On SIGHUP, read the client CA again and move the listener to it.
+await Bun.write("app.pid", String(process.pid));
+process.on("SIGHUP", () => {
+  void tls()
+    .then((next) => rotateListener(adapter, next))
+    .then(() =>
+      console.log(`client CA changed, still on port ${adapter.listeningPort}`),
+    );
+});
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on https://localhost:3000
+```
+
+In a second terminal, create `try.ts`. It calls the app with each certificate, then with none:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/change-the-client-ca-without-a-restart/try.ts"
+import { z } from "zod";
+
+const Hello = z.object({ checkedBy: z.string() });
+const ca = await Bun.file("certs/server-ca.pem").text();
+
+/** Calls the app as the holder of a certificate, or of none. */
+async function call(label: string, name?: string) {
+  const certificate =
+    name === undefined
+      ? {}
+      : {
+          cert: await Bun.file(`certs/${name}.pem`).text(),
+          key: await Bun.file(`certs/${name}-key.pem`).text(),
+        };
+  try {
+    const answer = await fetch("https://localhost:3000/hello", {
+      keepalive: false,
+      tls: { ca, ...certificate },
+    });
+    const hello = Hello.parse(await answer.json());
+    console.log(
+      `${label}: ${answer.status}, checked by the ${hello.checkedBy}`,
+    );
+  } catch {
+    console.log(`${label}: refused at the handshake`);
+  }
+}
+
+await call("2026 certificate", "billing-2026");
+await call("2027 certificate", "billing-2027");
+await call("no certificate");
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+2026 certificate: 200, checked by the listener
+2027 certificate: refused at the handshake
+no certificate: refused at the handshake
+```
+
+Now put next year's CA in place, and tell the app:
+
+```sh title="Terminal"
+cp certs/clients-ca-2027.pem certs/clients-ca.pem
+kill -HUP $(cat app.pid)
+sleep 1
+bun try.ts
+```
+
+```text title="You should see"
+2026 certificate: refused at the handshake
+2027 certificate: 200, checked by the listener
+no certificate: refused at the handshake
+```
+
+The first terminal says `client CA changed, still on port 3000`. The app never stopped: `rotateListener()` bound a second listener with the new settings on the same port, then stopped the old one.
+
+## Things to know
+
+- **`reusePort: true` is needed**, so two listeners can share the port for that moment. Bun honours it on Linux only; on macOS and Windows, change the CA with a restart.
+- **Overlap the two CAs** for a real change: put both in `clientCa` (one PEM after the other) until every client has its new certificate, then remove the old one and rotate again.
+- **The listener says only that the certificate is good.** Bun does not tell your code which certificate it was, so `@ClientCertificate()` has `source: "listener"` and no thumbprint, and a guard that names certificates (`uris`, `thumbprints`) refuses these requests. Use this when the CA itself is the identity.
+- **Serve the full chain**: the server's certificate, then its intermediates, as `make-certs.ts` does. Without the intermediate, `mtls()` warns, and many clients other than browsers fail to verify it.
+
+## Next
+
+[Trust client certificates by SPIFFE ID in NestJS](/nest/how-to/trust-certificates-by-spiffe-id/) tells clients of one CA apart.

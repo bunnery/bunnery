@@ -1,0 +1,124 @@
+---
+title: Find untranslated text with pseudo-locales
+navTitle: Pseudo-locales
+description: Preview your app in en-XA, accented and 40% longer, and in ar-XB, right to left, both made from the English by @bunnery/i18n, to find hard-coded text.
+related:
+  - /i18n/right-to-left/
+  - /i18n/how-to/extract-messages/
+  - /i18n/messages/
+---
+
+Before a translator starts, you can already find the text that will never be translated, the buttons too narrow for German, and the layout that will not mirror for Arabic. A pseudo-locale is a test language made from your English, with no translator: `en-XA` accents every letter, makes the text about 40% longer and puts it between `⟦ ⟧`; `ar-XB` writes the English right to left. Text on screen without the brackets is text your catalogues do not hold.
+
+## Try it
+
+```sh title="Terminal"
+mkdir shop-pseudo
+cd shop-pseudo
+bun init -y
+bun add @bunnery/i18n
+```
+
+Create `messages.ts`:
+
+```ts title="messages.ts" from="examples/docs/i18n/how-to/test-with-pseudo-locales/messages.ts"
+import { defineMessages } from "@bunnery/i18n";
+
+export const SHOP = defineMessages("shop", {
+  /** The basket page's heading. */
+  title: "Your basket",
+  /** How many items are in the basket. */
+  basket: "{count, plural, one {# item} other {# items}} in your basket",
+});
+```
+
+Create `pseudo.ts`. Its page has one piece of text written straight into the code, "Check out":
+
+```ts title="pseudo.ts" from="examples/docs/i18n/how-to/test-with-pseudo-locales/pseudo.ts"
+import { createI18n } from "@bunnery/i18n";
+import { pseudoMessages } from "@bunnery/i18n/pseudo";
+import { SHOP } from "./messages";
+
+// The English by full key, as bunnery-i18n extract writes it to en.json.
+const english = Object.fromEntries(
+  Object.entries(SHOP.messages).map(([key, message]) => [
+    `${SHOP.namespace}.${key}`,
+    message,
+  ]),
+);
+
+const i18n = createI18n({
+  catalogues: [SHOP],
+  locales: ["en", "en-XA", "ar-XB"],
+  messages: {
+    "en-XA": pseudoMessages(english, "en-XA"),
+    "ar-XB": pseudoMessages(english, "ar-XB"),
+  },
+});
+
+/** A page, with one piece of text someone wrote straight into the code. */
+function page(locale: string): string {
+  const { t, dir } = i18n.forLocale(locale);
+  return `[${dir}] ${t(SHOP.title)} · ${t(SHOP.basket, { count: 2 })} · Check out`;
+}
+
+// ar-XB writes the English right to left between the invisible marks
+// U+202E (RLO) and U+202C (PDF): here they are written out by name.
+const marks = new Map([
+  ["\u202E", "<RLO>"],
+  ["\u202C", "<PDF>"],
+]);
+for (const locale of ["en", "en-XA", "ar-XB"]) {
+  console.log(
+    page(locale).replaceAll(
+      /[\u202C\u202E]/g,
+      (mark) => marks.get(mark) ?? mark,
+    ),
+  );
+}
+```
+
+```sh title="Terminal"
+bun pseudo.ts
+```
+
+```text title="You should see"
+[ltr] Your basket · 2 items in your basket · Check out
+[ltr] ⟦Ýöûŕ ƀášķéţ ·····⟧ · ⟦2 îţéɱš îñ ýöûŕ ƀášķéţ ···········⟧ · Check out
+[rtl] <RLO>Your basket<PDF> · 2<RLO> items<PDF><RLO> in your basket<PDF> · Check out
+```
+
+- **"Check out" has no brackets** in `en-XA`: it is not in a catalogue, so no translation will ever reach it. Move it into `messages.ts`.
+- **The dots** make the text longer, as German or Finnish often is. A bracket cut off on screen is a box that does not grow with its text.
+- **`ar-XB`'s `dir` is `"rtl"`**, so a page that sets `dir` from it is laid out mirrored, as an Arabic one would be.
+- **Arguments, plurals and tags are kept**, so a pseudo-locale passes the same checks as a translation.
+
+## Offer them in development only
+
+Offer `en-XA` and `ar-XB` where your team can pick them, in development or behind a flag, never to readers. Pick one with the `lang` cookie, or `I18nProvider`'s language picker, and walk through the app.
+
+## As files, with the command
+
+`bunnery-i18n pseudo` writes a pseudo-locale's file from `locales/en.json`, for an app that loads its languages from files:
+
+```sh title="Terminal"
+bunx bunnery-i18n extract messages.ts
+bunx bunnery-i18n pseudo --locale en-XA
+```
+
+```sh title="Terminal"
+cat locales/en-XA.json
+```
+
+```text title="You should see"
+{
+  "shop.basket": "⟦{count, plural, one {# îţéɱ} other {# îţéɱš}} îñ ýöûŕ ƀášķéţ ···········⟧",
+  "shop.title": "⟦Ýöûŕ ƀášķéţ ·····⟧"
+}
+```
+
+Run it again after each `extract`, so the pseudo-locale holds every new message.
+
+## Next
+
+[Support right-to-left languages like Arabic](/i18n/right-to-left/) covers what a mirrored layout needs. [Export messages for translators as JSON](/i18n/how-to/extract-messages/) writes the `en.json` the command reads.

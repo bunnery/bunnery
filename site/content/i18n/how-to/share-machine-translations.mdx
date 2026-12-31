@@ -1,0 +1,107 @@
+---
+title: Share machine translations between servers
+navTitle: Share translations
+description: Keep @bunnery/i18n's machine translations in Redis, SQL or SQLite through @bunnery/cache, so no restart or second server pays to translate a text again.
+related:
+  - /i18n/machine-translation/
+  - /i18n/how-to/limit-translation-costs/
+  - /cache/storage/
+---
+
+@bunnery/i18n keeps each machine translation in memory, for 30 days, keyed by its English. That memory is one process's: a restart, a deploy or a second server asks the translator for every text again, and pays again. Give the instance a store and the translations are kept there instead, shared by every process that uses it. A @bunnery/cache cache is such a store, on SQLite, Redis, Postgres, MySQL or any other driver it has.
+
+## Try it
+
+```sh title="Terminal"
+mkdir shop-shared
+cd shop-shared
+bun init -y
+bun add @bunnery/i18n @bunnery/cache
+```
+
+Create `messages.ts`:
+
+```ts title="messages.ts" from="examples/docs/i18n/how-to/share-machine-translations/messages.ts"
+import { defineMessages } from "@bunnery/i18n";
+
+export const SHOP = defineMessages("shop", {
+  /** The page's heading. */
+  heading: "Your basket",
+  /** The checkout button. */
+  pay: "Pay now",
+  /** Greets the reader; name is a first name. */
+  hello: "Hello {name}",
+});
+```
+
+Create `server.ts`. Its translations are kept in a SQLite file, and it counts the translator's calls:
+
+```ts title="server.ts" from="examples/docs/i18n/how-to/share-machine-translations/server.ts"
+import type { TranslateRequest } from "@bunnery/i18n";
+import { createCache, sqliteDriver } from "@bunnery/cache";
+import { createI18n } from "@bunnery/i18n";
+import { SHOP } from "./messages";
+
+// One SQLite file, shared by every process on the host. Use the Redis,
+// Postgres or MySQL driver for servers on several hosts.
+const cache = createCache({
+  driver: sqliteDriver({ path: "translations.db" }),
+});
+
+let calls = 0;
+
+/** A stand-in for your translator, which counts what it is asked. */
+async function translate({ lang, enValue }: TranslateRequest): Promise<string> {
+  calls++;
+  return `${lang}: ${enValue}`;
+}
+
+const i18n = createI18n({
+  catalogues: [SHOP],
+  locales: ["en", "sv"],
+  translate,
+  cache: { store: cache },
+});
+
+await i18n.ready("sv");
+console.log(i18n.forLocale("sv").t(SHOP.heading));
+console.log(`translator calls: ${calls}`);
+i18n.close();
+await cache.close();
+```
+
+Run it as the first server:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+sv: Your basket
+translator calls: 3
+```
+
+Run it again, as a restart or a second server would:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+sv: Your basket
+translator calls: 0
+```
+
+The second run read all three translations from `translations.db`, and asked the translator for none.
+
+- **`cache: { store }`** takes anything with `get(key)` and `set(key, value, { ttl })`; a @bunnery/cache cache is one as it is.
+- **The keys** are `i18n:mt:<locale>:<a hash of the English>`. Editing an English message makes a new key, so it is translated again, and a deploy that leaves it alone reuses the old translation.
+- **A source's messages** are kept there too, under `i18n:src:<locale>`, so a language loaded from a slow service is read from the store after a restart.
+
+## On several hosts
+
+A SQLite file is shared by the processes of one host. For servers on several hosts, give the cache a driver they all reach: `redisDriver()`, `postgresDriver()`, `mysqlDriver()` and the others in [Pick a Bun cache store: memory, Redis or SQL](/cache/storage/). Nothing else changes.
+
+## Next
+
+[Cap machine translation spend per day](/i18n/how-to/limit-translation-costs/) limits what is sent in the first place. [Fill missing translations automatically](/i18n/machine-translation/) explains how long each translation is kept.

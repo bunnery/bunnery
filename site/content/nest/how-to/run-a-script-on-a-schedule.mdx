@@ -1,0 +1,202 @@
+---
+title: Run a script on a schedule from NestJS
+navTitle: Run a script on a schedule
+description: Run a TypeScript file every hour or on demand from a NestJS app on Bun with a runner, watch its runs, and stop one that takes too long or overlaps.
+related:
+  - /nest/how-to/schedule-cron-jobs/
+  - /jobs/runner/
+  - /nest/how-to/react-to-job-events/
+---
+
+Some work is a script rather than a method: a report, a backup, a clean-up that should run in a process of its own, so a crash or a leak cannot touch the app. @bunnery/jobs' runner runs one file on a schedule or on demand, keeps a history of its runs, and stops a run that outlives its timeout. On NestJS, `BunJobsModule.registerRunner()` registers it, `@InjectRunner()` injects it and `@OnRunnerEvent()` hears how each run ends.
+
+## Try it
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest @bunnery/jobs
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+mkdir runners
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+Create `report.interface.ts`, what a run is told:
+
+```ts title="report.interface.ts" from="examples/docs/nest/how-to/run-a-script-on-a-schedule/report.interface.ts"
+/** What one run of the report script is told. */
+export interface ReportArgs {
+  /** How long the run takes, in milliseconds: a stand-in for real work. */
+  workMs?: number;
+}
+```
+
+Create `runners/report.ts`, the script. It takes as long as it is told to:
+
+```ts title="runners/report.ts" from="examples/docs/nest/how-to/run-a-script-on-a-schedule/runners/report.ts"
+import type { ReportArgs } from "../report.interface";
+import { defineHandler } from "@bunnery/jobs";
+
+// The script a runner runs, in a process of its own. Its default export is
+// the handler; what it returns is the run's result.
+export default defineHandler<ReportArgs, string>(async (ctx) => {
+  const workMs = ctx.args?.workMs ?? 50;
+  await Bun.sleep(workMs);
+  return `report built in ${workMs} ms`;
+});
+```
+
+Create `reports.service.ts`, which injects the runner and listens to it:
+
+```ts title="reports.service.ts" from="examples/docs/nest/how-to/run-a-script-on-a-schedule/reports.service.ts"
+import type { BunRunner, RunRecord } from "@bunnery/jobs";
+import type { ReportArgs } from "./report.interface";
+import { InjectRunner, OnRunnerEvent } from "@bunnery/nest/jobs";
+import { Injectable } from "@nestjs/common";
+
+/** Runs the report on demand, and hears how each run ends. */
+@Injectable()
+export class ReportsService {
+  /** How each run ended, in order. */
+  readonly ended: string[] = [];
+
+  constructor(
+    @InjectRunner("report") readonly runner: BunRunner<ReportArgs, string>,
+  ) {}
+
+  @OnRunnerEvent("report", "finished")
+  finished(_run: RunRecord, result: unknown) {
+    // The listener is not typed by the runner's result: read it.
+    this.ended.push(`finished: ${typeof result === "string" ? result : "?"}`);
+  }
+
+  @OnRunnerEvent("report", "timeout")
+  timedOut(run: RunRecord) {
+    this.ended.push(
+      `timed out after ${run.source === "manual" ? "a trigger" : "a schedule"}`,
+    );
+  }
+}
+```
+
+Create `app.module.ts`, which registers the runner:
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/run-a-script-on-a-schedule/app.module.ts"
+import { BunJobsModule } from "@bunnery/nest/jobs";
+import { Module } from "@nestjs/common";
+import { ReportsService } from "./reports.service";
+
+@Module({
+  imports: [
+    BunJobsModule.forRoot({ namespace: "my-app", driver: { type: "memory" } }),
+    BunJobsModule.registerRunner({
+      id: "report",
+      file: new URL("./runners/report.ts", import.meta.url),
+      // At the top of every hour, and whenever trigger() asks.
+      schedule: "0 * * * *",
+      // A fresh child process for each run.
+      executionMode: "child-process",
+      // A run still going after a second is stopped.
+      timeout: 1000,
+      closeTimeout: 500,
+    }),
+  ],
+  providers: [ReportsService],
+})
+export class AppModule {}
+```
+
+Create `main.ts`. It reads the schedule, then triggers two runs, a quick one and one that takes too long:
+
+```ts title="main.ts" from="examples/docs/nest/how-to/run-a-script-on-a-schedule/main.ts"
+import "reflect-metadata";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+import { ReportsService } from "./reports.service";
+
+const app = await NestFactory.createApplicationContext(AppModule, {
+  logger: ["error", "warn"],
+});
+const reports = app.get(ReportsService);
+const { runner } = reports;
+
+// The schedule's next fire time: the top of the coming hour.
+const next = runner.nextRunAt();
+console.log(`next scheduled run: minute ${next?.getMinutes()} of the hour`);
+
+/** Waits until `count` runs have ended. */
+async function ended(count: number) {
+  while (reports.ended.length < count) await Bun.sleep(50);
+}
+
+// On demand: a quick run, then one that takes too long.
+await runner.trigger();
+await ended(1);
+await runner.trigger({ args: { workMs: 5000 } });
+await ended(2);
+for (const line of reports.ended) console.log(line);
+
+// The runner keeps a history of its runs, newest first.
+const history = await runner.history(5);
+console.log(history.map((run) => run.status).join(", "));
+
+await app.close();
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+next scheduled run: minute 0 of the hour
+finished: report built in 50 ms
+timed out after a trigger
+timeout, success
+```
+
+- **`schedule`** takes a cron string of five or six fields (with seconds), a number of milliseconds, `{ cron, tz }` for a time zone, or a `Date` for once. Without it, the runner runs only on demand.
+- **`trigger({ args })`** runs it now. A run's `args` reach the script as `ctx.args`; scheduled runs get the `args` option.
+- **`timeout`** stopped the five-second run after one: it is asked to stop, then sent `SIGTERM` after `closeTimeout` and `SIGKILL` after `killTimeout`.
+- **`history()`** reads the runs, newest first, with their status, times and result.
+- **The runner starts with the app** and stops when it closes; `autoStart: false` on `BunJobsModule.forRoot()` leaves it stopped until you start it.
+
+## When runs overlap
+
+By default a runner runs **one run at a time, across every process** of the app, with a lock in the driver. A schedule that fires while a run is still going is skipped, and `@OnRunnerEvent("report", "skipped")` hears it. Two options change that:
+
+- **`queueRuns: true`** keeps a trigger that cannot start now, and runs it after.
+- **`runMode: "parallel"`** lets runs overlap, up to `maxConcurrency`, with no lock.
+
+With several servers, give `BunJobsModule.forRoot()` a shared driver, such as Redis or SQL, so the lock and the history are shared; the memory driver holds them in one process only.
+
+## Where the script runs
+
+| `executionMode`                 | The run                                                                                                                                |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `"child-process"` (the default) | a fresh Bun process per run, with only a few environment variables: name the ones it needs with `spawn: { passEnv: ["DATABASE_URL"] }` |
+| `"worker-thread"`               | a `Worker` thread in the app's process                                                                                                 |
+| `"in-process"`                  | the app's own event loop, the cheapest, with no isolation                                                                              |
+
+## Next
+
+[Run cron jobs in NestJS on Bun](/nest/how-to/schedule-cron-jobs/) runs a method of a provider on a schedule instead, once across the cluster.
