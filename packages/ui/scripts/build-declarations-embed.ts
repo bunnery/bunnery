@@ -37,10 +37,17 @@
 import { existsSync, readdirSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, relative, resolve } from "node:path";
+import type { PlatformPath } from "node:path";
+import path, { dirname, join, relative, resolve } from "node:path";
 import process from "node:process";
 import type { Manifest } from "./build-declarations";
-import { build, emitter, moduleSpecifiers, verify } from "./build-declarations";
+import {
+  build,
+  emitter,
+  moduleSpecifiers,
+  slashed,
+  verify,
+} from "./build-declarations";
 
 /** The package root; this script lives in `<root>/scripts`. */
 const PACKAGE_ROOT = resolve(import.meta.dir, "..");
@@ -88,10 +95,41 @@ function target(fromDir: string, specifier: string): string | null {
   return null;
 }
 
-/** A relative `.js` specifier from `fromFile`'s directory to the declaration `to`. */
-function specifierTo(fromFile: string, to: string): string {
-  const path = relative(dirname(fromFile), to).replace(/\.d\.ts$/, ".js");
-  return path.startsWith(".") ? path : `./${path}`;
+/** The path functions the two below use: the system's, or a test's `win32`. */
+type PathOf = Pick<PlatformPath, "dirname" | "relative" | "resolve" | "sep">;
+
+/**
+ * A relative `.js` specifier from `fromFile`'s directory to the declaration
+ * `to`, with `/` between its segments on every system, as an import
+ * specifier must be.
+ */
+export function specifierTo(
+  fromFile: string,
+  to: string,
+  on: PathOf = path,
+): string {
+  const spec = slashed(on.relative(on.dirname(fromFile), to), on.sep).replace(
+    /\.d\.ts$/,
+    ".js",
+  );
+  return spec.startsWith(".") ? spec : `./${spec}`;
+}
+
+/**
+ * A declaration map's source, re-aimed from the emitted `file` to where it
+ * is written, `dest`: relative, with `/` between its segments, as a source
+ * map's `sources` are.
+ */
+export function mapSourceFor(
+  dest: string,
+  file: string,
+  source: string,
+  on: PathOf = path,
+): string {
+  return slashed(
+    on.relative(on.dirname(dest), on.resolve(on.dirname(file), source)),
+    on.sep,
+  );
 }
 
 /** What {@link emitEmbedDeclarations} wrote. */
@@ -211,7 +249,7 @@ export async function emitEmbedDeclarations(
         sources: string[];
       };
       map.sources = map.sources.map((source) =>
-        relative(dirname(dest), resolve(dirname(file), source)),
+        mapSourceFor(dest, file, source),
       );
       await writeFile(`${dest}.map`, JSON.stringify(map));
     }
