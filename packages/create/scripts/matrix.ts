@@ -15,7 +15,9 @@
  *    `src/main.ts` on the nest base) on `PORT=0`: `GET /health` answers 200,
  *    and the server exits within 5 s of a SIGTERM: with 0, or on the nest
  *    base by that signal, which Nest sends itself again once its shutdown
- *    hooks have run. A set whose app requires a secret (auth's
+ *    hooks have run. Windows has no SIGTERM (a kill there ends the process
+ *    at once, and no handler runs), so there the server is stopped and the
+ *    graceful stop is reported skipped, by name. A set whose app requires a secret (auth's
  *    `BETTER_AUTH_SECRET`, encryption's `ENCRYPTION_PRIVATE_KEYS`) is
  *    started once without it, which must be refused, then with one made for
  *    the run: the secret as `openssl rand -base64 48` makes one, the keys by
@@ -51,21 +53,54 @@ import { z } from "zod";
 const Scripts = z.object({ scripts: z.record(z.string(), z.string()) });
 
 /** One step's result. */
-interface Step {
+export interface Step {
   /** The set it ran for. */
   readonly set: string;
   /** Its name. */
   readonly name: string;
   /** Whether it went as it must (a negative control passes by failing). */
   readonly ok: boolean;
+  /** Why it was not run, when it was skipped; a skipped step is `ok`. */
+  readonly skipped?: string;
   /** How long it took, in milliseconds. */
   readonly ms: number;
   /** The end of its output, when it did not go as it must. */
   readonly output?: string;
 }
 
-/** The environment of a fresh machine: its own home and caches, the local registry. */
-function freshEnv(home: string, registry: string): Record<string, string> {
+/**
+ * How `rmSync` removes a set's folders: Windows refuses to remove a file
+ * another process still holds (EBUSY), as a server just stopped can for a
+ * moment, so it is tried again.
+ */
+const REMOVE = {
+  recursive: true,
+  force: true,
+  maxRetries: 5,
+  retryDelay: 200,
+} as const;
+
+/**
+ * Why the graceful stop is not checked on `platform`, or `undefined` where
+ * it is: Windows has no SIGTERM, and a kill there ends the process at once.
+ */
+export function gracefulStopSkipped(
+  platform: NodeJS.Platform = process.platform,
+): string | undefined {
+  return platform === "win32" ? "SIGTERM does not exist on Windows" : undefined;
+}
+
+/**
+ * The environment of a fresh machine: its own home and caches, the local
+ * registry. The home and the temporary folder are set under both systems'
+ * names (`HOME` and `TMPDIR`; Windows' `USERPROFILE`, `TEMP` and `TMP`), so
+ * neither the machine's settings nor `bunx`'s cache of an earlier run reach
+ * the app.
+ */
+export function freshEnv(
+  home: string,
+  registry: string,
+): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
     if (value === undefined) continue;
@@ -81,7 +116,10 @@ function freshEnv(home: string, registry: string): Record<string, string> {
   return {
     ...env,
     HOME: home,
+    USERPROFILE: home,
     TMPDIR: join(home, "tmp"),
+    TEMP: join(home, "tmp"),
+    TMP: join(home, "tmp"),
     XDG_CONFIG_HOME: join(home, ".config"),
     XDG_CACHE_HOME: join(home, ".cache"),
     BUN_INSTALL_CACHE_DIR: join(home, ".bun/install/cache"),
@@ -187,7 +225,11 @@ async function refusedWithout(
     : `it did not say which setting is wrong:\n${tail(result.output)}`;
 }
 
-/** Starts the app, checks `/health`, and stops it; resolves what went wrong, or nothing. */
+/**
+ * Starts the app, checks `/health`, and stops it; resolves what went wrong,
+ * or nothing. Where {@link gracefulStopSkipped} says so, it stops the app
+ * with a kill and checks nothing of how it stopped.
+ */
 async function serve(
   app: string,
   env: Record<string, string>,
@@ -219,6 +261,11 @@ async function serve(
       return `it never said where it listens:\n${output}${await new Response(proc.stderr).text()}`;
     const health = await fetch(`${url}/health`);
     if (health.status !== 200) return `GET /health answered ${health.status}`;
+    if (gracefulStopSkipped() !== undefined) {
+      proc.kill();
+      await proc.exited;
+      return undefined;
+    }
     const started = Date.now();
     proc.kill("SIGTERM");
     const exited = await Promise.race([
@@ -245,7 +292,7 @@ async function check(
   controls: boolean,
 ): Promise<Step[]> {
   const folder = join(base, set.key);
-  rmSync(folder, { recursive: true, force: true });
+  rmSync(folder, REMOVE);
   const home = join(folder, "home");
   mkdirSync(join(home, "tmp"), { recursive: true });
   const env = freshEnv(home, registry);
@@ -253,7 +300,7 @@ async function check(
   const steps: Step[] = [];
   const step = async (
     name: string,
-    work: () => Promise<{ ok: boolean; output?: string }>,
+    work: () => Promise<{ ok: boolean; output?: string; skipped?: string }>,
   ) => {
     const started = Date.now();
     const result = await work();
@@ -263,10 +310,11 @@ async function check(
       ok: result.ok,
       ms: Date.now() - started,
       ...(result.ok ? {} : { output: result.output }),
+      ...(result.skipped === undefined ? {} : { skipped: result.skipped }),
     };
     steps.push(done);
     console.log(
-      `${done.ok ? "ok  " : "FAIL"}  ${set.key.padEnd(28)} ${name.padEnd(28)} ${(done.ms / 1000).toFixed(1)} s`,
+      `${done.skipped === undefined ? (done.ok ? "ok  " : "FAIL") : "skip"}  ${set.key.padEnd(28)} ${name.padEnd(28)} ${(done.ms / 1000).toFixed(1)} s${done.skipped === undefined ? "" : `  (${done.skipped})`}`,
     );
     if (!done.ok && done.output)
       console.log(done.output.replace(/^/gm, "      "));
@@ -319,16 +367,26 @@ async function check(
         : { ok: false, output: problem };
     });
   }
-  await step("start, GET /health, SIGTERM", async () => {
-    const problem = await serve(
-      app,
-      { ...env, ...secrets },
-      set.base === "nest",
+  const skipStop = gracefulStopSkipped();
+  await step(
+    skipStop === undefined
+      ? "start, GET /health, SIGTERM"
+      : "start, GET /health",
+    async () => {
+      const problem = await serve(
+        app,
+        { ...env, ...secrets },
+        set.base === "nest",
+      );
+      return problem === undefined
+        ? { ok: true }
+        : { ok: false, output: problem };
+    },
+  );
+  if (skipStop !== undefined)
+    await step("stop on SIGTERM, within 5 s", () =>
+      Promise.resolve({ ok: true, skipped: skipStop }),
     );
-    return problem === undefined
-      ? { ok: true }
-      : { ok: false, output: problem };
-  });
 
   if (controls) {
     await step("bun create @bunnery: the same app", async () => {
@@ -420,7 +478,7 @@ if (import.meta.main) {
     values(argv, "--dir")[0] ?? join(REPO, "../_scratch/bunnery/create-matrix"),
   );
   const tarballs = join(base, "registry");
-  rmSync(tarballs, { recursive: true, force: true });
+  rmSync(tarballs, REMOVE);
   mkdirSync(tarballs, { recursive: true });
   // The apps type-check against the packages as a release ships them.
   const registry = await startRegistry({
@@ -439,8 +497,9 @@ if (import.meta.main) {
     await registry.stop();
   }
   const failed = steps.filter((one) => !one.ok);
+  const skipped = steps.filter((one) => one.skipped !== undefined);
   console.log(
-    `\n${steps.length - failed.length} of ${steps.length} steps ok across ${sets.length} set(s); packed: ${registry.packed().join(", ")}`,
+    `\n${steps.length - failed.length - skipped.length} of ${steps.length} steps ok${skipped.length === 0 ? "" : `, ${skipped.length} skipped (${[...new Set(skipped.map((one) => `${one.name}: ${one.skipped}`))].join("; ")})`} across ${sets.length} set(s); packed: ${registry.packed().join(", ")}`,
   );
   if (failed.length > 0) {
     console.log(
@@ -448,8 +507,7 @@ if (import.meta.main) {
     );
     process.exitCode = 1;
   } else if (!argv.includes("--keep")) {
-    for (const set of sets)
-      rmSync(join(base, set.key), { recursive: true, force: true });
-    rmSync(tarballs, { recursive: true, force: true });
+    for (const set of sets) rmSync(join(base, set.key), REMOVE);
+    rmSync(tarballs, REMOVE);
   }
 }
