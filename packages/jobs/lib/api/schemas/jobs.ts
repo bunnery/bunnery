@@ -615,9 +615,12 @@ const AddFlowNodeTree = recursiveSchema<AddFlowNodeBody>(
  * without recursion and stopped at the bound, so a body nested thousands of
  * levels deep is refused before the (recursive) validator walks it.
  */
-function flowBoundsIssue(value: unknown): StandardSchemaV1.Issue | undefined {
-  const stack: { node: unknown; path: PropertyKey[]; level: number }[] = [
-    { node: value, path: [], level: 1 },
+function readFlowBoundsIssue(
+  value: unknown,
+): StandardSchemaV1.Issue | undefined {
+  // A job that is not an object counts as a job, and has no children.
+  const stack: { node: object | null; path: PropertyKey[]; level: number }[] = [
+    { node: readNode(value), path: [], level: 1 },
   ];
   let seen = 0;
   while (stack.length > 0) {
@@ -636,13 +639,11 @@ function flowBoundsIssue(value: unknown): StandardSchemaV1.Issue | undefined {
       };
     }
     const children =
-      typeof node === "object" && node !== null
-        ? (node as { children?: unknown }).children
-        : undefined;
+      node !== null && "children" in node ? node.children : undefined;
     if (Array.isArray(children)) {
       for (let index = children.length - 1; index >= 0; index--) {
         stack.push({
-          node: children[index],
+          node: readNode(children[index]),
           path: [...path, "children", index],
           level: level + 1,
         });
@@ -652,21 +653,29 @@ function flowBoundsIssue(value: unknown): StandardSchemaV1.Issue | undefined {
   return undefined;
 }
 
+/** A flow job as the bounds walk holds it: the object, or `null` for anything else. */
+function readNode(value: unknown): object | null {
+  return typeof value === "object" ? value : null;
+}
+
+/** The flow body's Standard Schema properties: the tree's, with the bounds checked first. */
+const addFlowStandard: Schema<AddFlowNodeBody>["~standard"] = {
+  ...AddFlowNodeTree["~standard"],
+  validate: (value) => {
+    const issue = readFlowBoundsIssue(value);
+    return issue
+      ? { issues: [issue] }
+      : AddFlowNodeTree["~standard"].validate(value);
+  },
+};
+
 /**
  * `POST /queues/:queue/flows` body: the top job, with every job below it.
- * Its bounds are checked first ({@link flowBoundsIssue}), then its shape.
+ * Its bounds are checked first ({@link readFlowBoundsIssue}), then its shape.
  */
 export const AddFlowBodySchema: Schema<AddFlowNodeBody> = Object.freeze({
   ...AddFlowNodeTree,
-  "~standard": Object.freeze({
-    ...AddFlowNodeTree["~standard"],
-    validate: (value: unknown) => {
-      const issue = flowBoundsIssue(value);
-      return issue
-        ? { issues: [issue] }
-        : AddFlowNodeTree["~standard"].validate(value);
-    },
-  }),
+  "~standard": Object.freeze(addFlowStandard),
 });
 
 /** What adding a flow answers, for the top job and each below it. Mirrors `AddFlowResultDto`. */

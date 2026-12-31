@@ -338,7 +338,10 @@ async function powEntry(): Promise<{
 }> {
   const pow = powChallenge({ secret: POW_SECRET, maxNumber: 3000 });
   const { data } = await pow.issue(CONTEXT);
-  return { entry: { provider: "pow", field: "altcha", data }, pow };
+  return {
+    entry: { provider: "pow", field: "altcha", data: data ?? null },
+    pow,
+  };
 }
 
 describe("the proof of work's widget", () => {

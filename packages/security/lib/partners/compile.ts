@@ -5,7 +5,7 @@
  * revision compare.
  */
 import type { KeyObject } from "node:crypto";
-import type { ParsedCidr } from "../ip/address";
+import { readError } from "@bunnery/contract";
 import type { PartnerClient } from "./types";
 import { createPublicKey } from "node:crypto";
 import { parseCidr } from "../ip/address";
@@ -92,7 +92,8 @@ export function compileClient(
   if (client.ipAllowlist.length > 0) {
     allowlist = new CidrTrie<true>();
     for (const entry of client.ipAllowlist)
-      allowlist.insert(parseCidr(entry) as ParsedCidr, true);
+      // Each entry was checked above: a range parseCidr reads.
+      allowlist.insert(parseCidr(entry)!, true);
   }
   const credentials: CompiledCredential[] = [];
   const auth = client.clientAuth;
@@ -205,12 +206,12 @@ export class CompiledClients {
     try {
       entry = compileClient(client, now);
     } catch (error) {
-      entry = { revision: client.revision, error: error as Error };
+      entry = { revision: client.revision, error: readError(error) };
     }
     this.#byId.delete(id);
     this.#byId.set(id, entry);
     if (this.#byId.size > this.#max)
-      this.#byId.delete(this.#byId.keys().next().value as string);
+      this.#byId.delete(this.#byId.keys().next().value!);
     if ("error" in entry) throw entry.error;
     return entry;
   }

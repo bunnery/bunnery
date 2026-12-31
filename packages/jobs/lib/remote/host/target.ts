@@ -18,11 +18,11 @@
  */
 
 import type { JobRecord } from "../../drivers/index";
-import type { Job } from "../../queue/Job";
 import type { ProcessorContext } from "../../queue/types";
 import type {
   ChildProcessTarget,
   ContainerTarget,
+  DetachedTargetAttempt,
   WorkerTargetCloseOptions,
   WorkerThreadTarget,
 } from "../../queue/workerTarget";
@@ -37,9 +37,10 @@ import {
   FileTargetExecutor,
   resolveWorkerTarget,
 } from "../../queue/workerTarget";
-import { ConfigError } from "../../shared/errors";
+import { ConfigError, readContextValue } from "../../shared/errors";
 import { resolveLogger } from "../../shared/logger";
 import { REMOTE_CANARY_JOB } from "../executor/canary";
+import type { JsonValue } from "@bunnery/contract";
 
 /** Options for {@link remoteExecutorTarget}. */
 export interface RemoteExecutorTargetOptions {
@@ -138,7 +139,7 @@ function fenceParts(fence: string): { lockToken: string; claimedAt: number } {
  * from what the invoke carried: what crosses into the container. Options the
  * gateway does not send are the defaults; a flow child keeps its parent.
  */
-function recordOf(job: RemoteJob, ctx: RemoteContext): JobRecord {
+function recordOf(job: RemoteJob<JsonValue>, ctx: RemoteContext): JobRecord {
   const { lockToken, claimedAt } = fenceParts(job.fence);
   return {
     id: job.id,
@@ -198,7 +199,10 @@ function noChildren(method: string): () => Promise<never> {
  * extension is the gateway's, which renews the lease for the whole call, so
  * it holds while the attempt has not been stopped.
  */
-function jobOf(job: RemoteJob, ctx: RemoteContext): Job<unknown, unknown> {
+function jobOf(
+  job: RemoteJob<JsonValue>,
+  ctx: RemoteContext,
+): DetachedTargetAttempt["job"] {
   const view = {
     id: job.id,
     name: job.name,
@@ -210,13 +214,13 @@ function jobOf(job: RemoteJob, ctx: RemoteContext): Job<unknown, unknown> {
     getChildrenValues: noChildren("getChildrenValues"),
     getChildrenFailures: noChildren("getChildrenFailures"),
   };
-  // The target executors reach a `Job` only through these members when the
-  // attempt runs off this thread, the only kinds this builder accepts.
-  return view as unknown as Job<unknown, unknown>;
+  // A detached run reaches a `Job` only through these members; it is the
+  // only kind this builder accepts.
+  return view;
 }
 
 /** The names, checked: a non-empty list of non-empty strings, without the canary's. */
-function checkNames(names: unknown): string[] {
+function checkNames(names: readonly string[] | undefined): string[] {
   if (names === undefined) {
     return ["*"];
   }
@@ -225,11 +229,11 @@ function checkNames(names: unknown): string[] {
       "remoteExecutorTarget(): names must be a non-empty list of job names",
     );
   }
-  return names.map((name: unknown) => {
+  return names.map((name) => {
     if (typeof name !== "string" || name.length === 0) {
       throw new ConfigError(
         "remoteExecutorTarget(): every name must be a non-empty string",
-        { name },
+        { name: readContextValue(name) },
       );
     }
     if (name === REMOTE_CANARY_JOB) {
@@ -280,10 +284,13 @@ export function remoteExecutorTarget(
       "remoteExecutorTarget(): a target factory is not accepted: supply your own { names, run } to createRemoteExecutor() instead",
     );
   }
-  const kind =
+  // A string, not the union: a caller without types may give any kind.
+  const kind: string | undefined =
     typeof target === "string"
       ? target
-      : (target as { kind?: unknown } | null)?.kind;
+      : target === null
+        ? undefined
+        : target.kind;
   if (kind === "in-process") {
     throw new ConfigError(
       'remoteExecutorTarget(): target "in-process" is not accepted: give createRemoteExecutor() handlers to run jobs in its own process',
@@ -295,8 +302,10 @@ export function remoteExecutorTarget(
     );
   }
   const namedInImage =
-    kind === "container" &&
-    typeof (target as { processor?: unknown }).processor === "string";
+    typeof target === "object" &&
+    target !== null &&
+    target.kind === "container" &&
+    typeof target.processor === "string";
   if (processor === undefined && !namedInImage) {
     throw new ConfigError(
       "remoteExecutorTarget(): processor is required: a processor file's path or URL (a container target may name its path in the image instead)",
@@ -361,7 +370,7 @@ export function remoteExecutorTarget(
     }
   };
 
-  const run = async (job: RemoteJob, ctx: RemoteContext): Promise<unknown> => {
+  const run = async (job: RemoteJob<JsonValue>, ctx: RemoteContext) => {
     if (closed) {
       throw new Error(`The ${spec.kind} target ${id} is closed`);
     }
@@ -386,7 +395,11 @@ export function remoteExecutorTarget(
     return await executorFor({
       namespace: job.queue.ns,
       queue: job.queue.queue,
-    }).run({ job: jobOf(job, ctx), record: recordOf(job, ctx), context });
+    }).runDetached({
+      job: jobOf(job, ctx),
+      record: recordOf(job, ctx),
+      context,
+    });
   };
 
   const close = async (closeOptions?: WorkerTargetCloseOptions) => {

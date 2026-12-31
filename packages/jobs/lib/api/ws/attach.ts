@@ -8,14 +8,14 @@ import type {
   WebSocketClientData,
 } from "@bunnery/common";
 import type { SecureSockets } from "@bunnery/common/lib/utils/secureSockets";
-import type { Server, ServerWebSocket } from "bun";
+import type { Server } from "bun";
 import type {
   JobsApiSocketData,
   JobsApiWebSocket,
   ResolvedJobsApiConfig,
   ResolvedJobsApiWebSocketOptions,
 } from "../config";
-import type { WsClock } from "./hub";
+import type { WsClock, WsTimer } from "./hub";
 import type { SessionSocket } from "./session";
 import { Buffer } from "node:buffer";
 import {
@@ -86,7 +86,7 @@ export interface JobsApiSocket {
   /** The hub. */
   hub: EventHub;
   /** Open sessions, by socket. */
-  sessions: ReadonlyMap<unknown, Session>;
+  sessions: ReadonlyMap<WebSocketClient, Session>;
   /** Closes sessions (1001), the hub's notifier and the dedicated server. Idempotent. */
   close: () => Promise<void>;
 }
@@ -129,14 +129,59 @@ export function upgradePassthrough(): RouterHandler {
   return (req, _res, next) => (isUpgrade(req) ? next("router") : next());
 }
 
+/** Whether a handler takes an error first: four parameters, as the router tells them apart. */
+function isErrorHandler(
+  handler: RouterHandler | RouterErrorMiddlewareHandler,
+): handler is RouterErrorMiddlewareHandler {
+  return handler.length === 4;
+}
+
+/**
+ * Whether a session's data is this API's: its marker, its request and its
+ * session id. Any other socket on the server is somebody else's.
+ */
+function isJobsApiSocketData(custom: unknown): custom is JobsApiSocketData {
+  return (
+    hasJobsApiMarker(custom) &&
+    hasSessionRequest(custom) &&
+    "sessionId" in custom &&
+    typeof custom.sessionId === "string"
+  );
+}
+
+/** Whether a socket's data holds the upgrade request a connection slot was reserved for. */
+function hasSessionRequest(
+  custom: unknown,
+): custom is Pick<JobsApiSocketData, "request"> {
+  return (
+    typeof custom === "object" &&
+    custom !== null &&
+    "request" in custom &&
+    custom.request instanceof BunRequest
+  );
+}
+
+/** Whether a socket's data carries this API's marker. */
+function hasJobsApiMarker(
+  custom: unknown,
+): custom is Pick<JobsApiSocketData, "bunJobsApi"> {
+  return (
+    typeof custom === "object" &&
+    custom !== null &&
+    "bunJobsApi" in custom &&
+    custom.bunJobsApi === true
+  );
+}
+
 /** Runs a handler only for upgrade requests, keeping its arity (an error handler stays one). */
-function upgradeOnly(handler: RouterHandler): RouteCallback {
-  if (handler.length === 4) {
-    const errorHandler = handler as unknown as RouterErrorMiddlewareHandler;
+function upgradeOnly(
+  handler: RouterHandler | RouterErrorMiddlewareHandler,
+): RouteCallback {
+  if (isErrorHandler(handler)) {
     return ((error, req, res, next) =>
       isUpgrade(req)
-        ? errorHandler(error, req, res, next)
-        : next(error as Error)) satisfies RouterErrorMiddlewareHandler;
+        ? handler(error, req, res, next)
+        : next(error)) satisfies RouterErrorMiddlewareHandler;
   }
   return ((req, res, next) =>
     isUpgrade(req) ? handler(req, res, next) : next()) satisfies RouterHandler;
@@ -145,7 +190,7 @@ function upgradeOnly(handler: RouterHandler): RouteCallback {
 /** A connection-slot reservation. */
 interface Slot {
   /** The expiry timer. */
-  timer: unknown;
+  timer: WsTimer;
 }
 
 /**
@@ -164,13 +209,13 @@ export function createJobsApiWebSocket(
   const clock = internal?.clock ?? SYSTEM_CLOCK;
   const fullPath = `${config.basePath}${options.path}`;
   const hub = new EventHub(config, { clock });
-  const sessions = new Map<WebSocketClient<JobsApiSocketData>, Session>();
+  const sessions = new Map<WebSocketClient, Session>();
   const slots = new Map<BunRequest, Slot>();
   const attachedTo = new WeakSet<object>();
   /** `BunWebSocket`s this socket's handler is registered on. */
-  const handlerRegisteredOn = new WeakSet<BunWebSocket<any>>();
+  const handlerRegisteredOn = new WeakSet<BunWebSocket>();
   /** The instance `attach()` resolved, as a fallback when the router has none now. */
-  let boundTo: BunWebSocket<any> | undefined;
+  let boundTo: BunWebSocket | undefined;
   /**
    * The router the socket was attached to. Its `getBunWebsocket()` is asked at
    * upgrade time, so a `BunWebSocket` swapped in later — as
@@ -189,7 +234,7 @@ export function createJobsApiWebSocket(
    * has not been accepted yet. Each holds a connection slot until then, as an
    * upgrade does until `open()`.
    */
-  const awaitingHello = new Set<WebSocketClient<JobsApiSocketData>>();
+  const awaitingHello = new Set<WebSocketClient>();
 
   /** Releases a request's reserved slot. */
   const release = (req: BunRequest) => {
@@ -288,7 +333,7 @@ export function createJobsApiWebSocket(
 
   const refuse: RouterErrorMiddlewareHandler = (error, req, res, next) => {
     if (!isUpgrade(req)) {
-      return next(error as Error);
+      return next(error);
     }
     const result = toProblem(error, { instance: req.path });
     // A retryable 503 is logged at `warn` without its stack; see logApiFailure.
@@ -340,8 +385,9 @@ export function createJobsApiWebSocket(
     // lookup to request time is what keeps both orders legal, and passing it
     // directly is a real `ReferenceError`, not a style question. The rule
     // cannot see that the call happens per request, long after both exist.
-    // eslint-disable-next-line @typescript-eslint/no-use-before-define -- deferred to request time; see above
-    upgradeOnly((req, res, next) => upgradeHere(req, res, next)),
+    upgradeOnly(((req, res, next) =>
+      // eslint-disable-next-line @typescript-eslint/no-use-before-define -- deferred to request time; see above
+      upgradeHere(req, res, next)) satisfies RouterHandler),
     refuse,
   ];
 
@@ -353,19 +399,15 @@ export function createJobsApiWebSocket(
    * `"/*"` namespace matches this path on the shared server — must not be able
    * to drive a session, nor to disturb the bookkeeping on its way out.
    */
-  const sessionOf = (
-    client: WebSocketClient<JobsApiSocketData>,
-  ): Session | undefined => {
-    const data = client.data?.custom as Partial<JobsApiSocketData> | undefined;
-    return data?.bunJobsApi === true ? sessions.get(client) : undefined;
-  };
+  const sessionOf = (client: WebSocketClient): Session | undefined =>
+    hasJobsApiMarker(client.data?.custom) ? sessions.get(client) : undefined;
 
   /** Starts the session of a socket this API upgraded, writing through `socket`. */
   const startSession = (
-    client: WebSocketClient<JobsApiSocketData>,
+    client: WebSocketClient,
+    data: JobsApiSocketData,
     socket: SessionSocket,
   ): void => {
-    const data = client.data.custom;
     const session: Session = new Session(
       socket,
       { bunJobsApi: true, sessionId: data.sessionId, request: data.request },
@@ -385,19 +427,15 @@ export function createJobsApiWebSocket(
     session.open();
   };
 
-  /** A socket, as the encrypted connections know it. */
-  const asSecured = (client: WebSocketClient<JobsApiSocketData>) =>
-    client as unknown as ServerWebSocket<never>;
-
   /** What a session writes through for an encrypted socket: every message sealed on its way out. */
   const encryptedSocket = (
-    client: WebSocketClient<JobsApiSocketData>,
+    client: WebSocketClient,
     sockets: SecureSockets,
   ): SessionSocket => ({
     // A session sends JSON text only: anything else is not sent.
     send: (data) =>
-      typeof data === "string" ? sockets.transmit(asSecured(client), data) : 0,
-    close: (code, reason) => sockets.close(asSecured(client), code, reason),
+      typeof data === "string" ? sockets.transmit(client, data) : 0,
+    close: (code, reason) => sockets.close(client, code, reason),
     getBufferedAmount: () => client.getBufferedAmount(),
     get readyState() {
       return client.readyState;
@@ -427,28 +465,37 @@ export function createJobsApiWebSocket(
               "jobs api could not open an encrypted connection's first message",
               { error, path: fullPath },
             ),
-          accepted: (ws) => {
-            const client = ws as unknown as WebSocketClient<JobsApiSocketData>;
+          accepted: (client) => {
             if (!awaitingHello.delete(client)) {
+              return;
+            }
+            const data = client.data?.custom;
+            if (!isJobsApiSocketData(data)) {
               return;
             }
             if (closed) {
               secured!.close(
-                ws,
+                client,
                 JOBS_API_WS_CLOSE.GOING_AWAY,
                 "server closing",
               );
               return;
             }
-            startSession(client, encryptedSocket(client, secured!));
+            startSession(client, data, encryptedSocket(client, secured!));
           },
         });
 
-  const handler: BunWebSocketHandlerType<JobsApiSocketData> = {
+  /**
+   * The socket's lifecycle handler, for sockets whose data is typed
+   * `TCustom`: it reads that data through the marker checks above either way,
+   * since a shared server's other sockets reach it too.
+   */
+  const socketHandler = <
+    TCustom extends object | undefined,
+  >(): BunWebSocketHandlerType<TCustom> => ({
     open(client) {
-      const data = client.data?.custom as
-        Partial<JobsApiSocketData> | undefined;
-      if (data?.request instanceof BunRequest) {
+      const data = client.data?.custom;
+      if (hasSessionRequest(data)) {
         release(data.request);
       }
       if (closed) {
@@ -460,11 +507,7 @@ export function createJobsApiWebSocket(
       // a NestJS gateway with a `"/*"` namespace on the shared server also
       // matches this path — so it is left alone rather than driven as a
       // session of ours.
-      if (
-        data?.bunJobsApi !== true ||
-        !(data.request instanceof BunRequest) ||
-        typeof data.sessionId !== "string"
-      ) {
+      if (!isJobsApiSocketData(data)) {
         return;
       }
       if (secured !== undefined && encryptedRequests.has(data.request)) {
@@ -472,14 +515,14 @@ export function createJobsApiWebSocket(
         // nothing is sent before the keys are agreed.
         encryptedClients.add(client);
         awaitingHello.add(client);
-        secured.begin(asSecured(client));
+        secured.begin(client);
         return;
       }
-      startSession(client, client);
+      startSession(client, data, client);
     },
     message(client, message) {
       if (secured !== undefined && encryptedClients.has(client)) {
-        const opened = secured.open(asSecured(client), message);
+        const opened = secured.open(client, message);
         if (opened !== undefined) {
           // A binary message inside is refused by the session, as a plain one is.
           sessionOf(client)?.receive(
@@ -493,14 +536,16 @@ export function createJobsApiWebSocket(
     close(client) {
       if (secured !== undefined && encryptedClients.has(client)) {
         awaitingHello.delete(client);
-        secured.end(asSecured(client));
+        secured.end(client);
       }
       sessionOf(client)?.ended();
     },
     drain(client) {
       sessionOf(client)?.drain();
     },
-  };
+  });
+  /** The handler the router's `BunWebSocket` runs. */
+  const handler: BunWebSocketHandlerType = socketHandler();
 
   /**
    * Produces a session's data, after the guard. The marker is what tells this
@@ -550,8 +595,7 @@ export function createJobsApiWebSocket(
     // Resolved from the router this socket was attached to, at call time —
     // `getBunWebsocket()` returns whichever instance is current now, which is
     // the whole point. (`BunRequest` carries no router of its own.)
-    const current = boundRouter?.getBunWebsocket() as
-      BunWebSocket<JobsApiSocketData> | undefined;
+    const current = boundRouter?.getBunWebsocket();
     const target = current ?? boundTo;
     if (!target) {
       return next(
@@ -643,24 +687,14 @@ export function createJobsApiWebSocket(
    * rather than guessing — matching arbitrary middleware would report every
    * ordinary `use()` layer as a conflict.
    */
-  const assertNoConflictingRoute = (bunWebSocket: BunWebSocket<any>) => {
-    const table = (
-      bunWebSocket as unknown as {
-        _routeHandlers?: Map<string, unknown[]>;
-      }
-    )._routeHandlers;
-    if (!(table instanceof Map)) {
-      config.logger.warn(
-        "jobs api could not check for a conflicting WebSocket route: @bunnery/common's route table is not in the expected shape",
-        { path: fullPath },
-      );
-      return;
-    }
-    for (const [pattern, handlers] of table) {
+  const assertNoConflictingRoute = (bunWebSocket: BunWebSocket) => {
+    // Ours is registered on the socket's own path only, and only once this
+    // instance has served an upgrade.
+    const ours = handlerRegisteredOn.has(bunWebSocket);
+    for (const { path: pattern } of bunWebSocket.wsRoutes()) {
       if (
         patternMatches(pattern, fullPath) &&
-        Array.isArray(handlers) &&
-        !handlers.includes(handler)
+        !(ours && pattern === fullPath)
       ) {
         throw new ConfigError(
           `attach(): a WebSocket route for "${pattern}" is already registered on this router and covers the socket's path "${fullPath}". Both are middleware on one router, so whichever upgrades first ends the request and the other never runs — attach the jobs API before registering a catch-all gateway, or give the socket its own port with \`websocket.port\`.`,
@@ -677,7 +711,7 @@ export function createJobsApiWebSocket(
    * the upgrade and registers the handler on whichever `BunWebSocket` is
    * current at that moment, so an adapter swapped in later still dispatches.
    */
-  const register = (bunWebSocket: BunWebSocket<any>) => {
+  const register = (bunWebSocket: BunWebSocket) => {
     if (attachedTo.has(bunWebSocket)) {
       return;
     }
@@ -692,11 +726,11 @@ export function createJobsApiWebSocket(
     });
   };
 
-  let dedicated: BunWebSocket<JobsApiSocketData> | undefined;
+  let dedicated: BunWebSocket | undefined;
   if (options.port !== undefined) {
     const ownRouter = new BunRouter();
     ownRouter.setLogger(config.logger);
-    dedicated = new BunWebSocket<JobsApiSocketData>({
+    dedicated = new BunWebSocket({
       newInstance: true,
       listen: { port: options.port },
       router: ownRouter,
@@ -841,7 +875,7 @@ export function createJobsApiWebSocket(
     get port() {
       return dedicated?.port;
     },
-    handler,
+    handler: socketHandler<JobsApiSocketData>(),
     attach,
     upgrade,
   };
@@ -854,11 +888,7 @@ export function createJobsApiWebSocket(
       }
       for (const client of [...awaitingHello]) {
         awaitingHello.delete(client);
-        secured?.close(
-          asSecured(client),
-          JOBS_API_WS_CLOSE.GOING_AWAY,
-          "server closing",
-        );
+        secured?.close(client, JOBS_API_WS_CLOSE.GOING_AWAY, "server closing");
       }
       for (const slot of slots.values()) {
         clock.clearTimeout(slot.timer);
@@ -878,18 +908,29 @@ export function createJobsApiWebSocket(
 /** The `BunWebSocket` a target carries: its own, or its `instance`'s. */
 function resolveBunWebSocket(
   target: BunRouter | { instance: BunRouter },
-): BunWebSocket<any> | undefined {
-  const own = (
-    target as { getBunWebsocket?: () => BunWebSocket<any> | undefined }
-  ).getBunWebsocket;
-  const direct = typeof own === "function" ? own.call(target) : undefined;
+): BunWebSocket | undefined {
+  const direct =
+    "getBunWebsocket" in target && typeof target.getBunWebsocket === "function"
+      ? target.getBunWebsocket()
+      : undefined;
   if (direct) {
     return direct;
   }
-  const instance = (target as { instance?: BunRouter }).instance;
+  const instance = holdsInstance(target) ? target.instance : undefined;
   return instance && typeof instance.getBunWebsocket === "function"
-    ? (instance.getBunWebsocket() as BunWebSocket<any> | undefined)
+    ? instance.getBunWebsocket()
     : undefined;
+}
+
+/** Whether a target carries the router as its `instance` (an adapter does). */
+function holdsInstance(
+  target: BunRouter | { instance: BunRouter },
+): target is { instance: BunRouter } {
+  return (
+    "instance" in target &&
+    typeof target.instance === "object" &&
+    target.instance !== null
+  );
 }
 
 /** The server type raw `Bun.serve` hosts pass to `upgrade`. */

@@ -19,6 +19,9 @@ import { useSecurityClient } from "../context";
 import { canPerform, useMeta, usePermissions } from "../meta/hooks";
 import { useMe } from "../meta/me";
 import { META_KEY } from "../queryClient";
+import type { JsonObject } from "@bunnery/contract";
+import { readError } from "@bunnery/contract";
+import { objectOf, stringOf } from "../json";
 
 /** How long a name is kept before it is asked again, ms. */
 const NAME_STALE_MS = 5 * 60_000;
@@ -28,7 +31,7 @@ interface Waiting {
   /** Settles with the name, or `null`. */
   readonly resolve: (name: string | null) => void;
   /** Fails with the lookup's error. */
-  readonly reject: (error: unknown) => void;
+  readonly reject: (error: Error) => void;
   /** The asking query's signal. */
   readonly signal: AbortSignal;
 }
@@ -66,7 +69,7 @@ async function send(
       for (const waiter of waiting.get(id) ?? [])
         waiter.resolve(names.get(id) ?? null);
   } catch (error) {
-    for (const waiter of all) waiter.reject(error);
+    for (const waiter of all) waiter.reject(readError(error));
   } finally {
     for (const waiter of all)
       waiter.signal.removeEventListener("abort", stopped);
@@ -144,9 +147,6 @@ export function useOperatorName(id: string | null): string | null {
 }
 
 /** What kind of actor an audit entry's hashed body records (`entry.actor.kind`), `operator` when it says nothing. */
-export function actorKindOf(entry: Record<string, unknown>): string {
-  const actor = entry.actor;
-  if (typeof actor !== "object" || actor === null) return "operator";
-  const kind = (actor as { kind?: unknown }).kind;
-  return typeof kind === "string" ? kind : "operator";
+export function actorKindOf(entry: Readonly<JsonObject>): string {
+  return stringOf(objectOf(entry.actor)?.kind) ?? "operator";
 }

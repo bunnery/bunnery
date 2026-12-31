@@ -32,6 +32,7 @@ import type {
 } from "./BunResponse";
 import type { MediaKey, MediaMatcher } from "./contract/media";
 import type {
+  ContractKind,
   MaybePromise,
   Policy,
   Schema,
@@ -74,6 +75,9 @@ import {
   SseFramer,
 } from "./responseBodies";
 import { serializeCookie } from "./utils/native";
+import type { RouteCallback } from "./utils/route";
+import type { Thrown } from "./utils/thrown";
+import type { Unchecked } from "./utils/unchecked";
 import { isSseVariants } from "./sse/declaration";
 import { decideSseVariant, SseWhenScope } from "./sse/variants";
 
@@ -291,13 +295,45 @@ interface HttpVariantDecl extends VariantDecl {
   /** The variant's parts, as a plain status's. */
   readonly parts: OutboundParts;
   /** The variant's `when`; `undefined` for a variant that applies to every request. */
-  readonly when: ((valid: never, req: BunRequest) => unknown) | undefined;
+  readonly when: VariantWhen | undefined;
   /** The variant's own `refine`. */
   readonly refine: Refine | undefined;
 }
 
+/**
+ * A variant's `when`, as the gate calls it: with the request's checked parts
+ * and the request. Its answer is checked at run time.
+ */
+type VariantWhen = (
+  valid: BunRequest["valid"],
+  req: BunRequest,
+) => boolean | PromiseLike<boolean>;
+
+/** Whether `value` is a function, which a variant's `when` is: the gate calls it with the request's checked parts and the request. */
+function isVariantWhen(value: unknown): value is VariantWhen {
+  return typeof value === "function";
+}
+
+/** Whether `value` is a function, which a `refine` is: the gate calls it with the response view and the request. */
+function isRefine(value: unknown): value is Refine {
+  return typeof value === "function";
+}
+
+/** Whether `value` is a Standard Schema (its `~standard.validate` is a function). */
+function isResponseSchema(value: unknown): value is Schema {
+  return isSchema(value);
+}
+
+/** A discriminant, as the HTTP contract records it: the part is a header or a cookie. */
+interface HttpDiscriminant extends NonNullable<VariantsDecl["by"]> {
+  /** Where the selecting value is. */
+  readonly part: "headers" | "cookies";
+}
+
 /** A status's variants, as the HTTP contract records them under `VARIANTS`. */
 interface HttpVariantsDecl extends VariantsDecl {
+  /** The discriminant, when one is declared. */
+  readonly by?: HttpDiscriminant;
   /** The variants, in declaration order. */
   readonly variants: readonly HttpVariantDecl[];
   /** The status's `refine` (`variants(…, { refine })`), run after the matched variant's own. */
@@ -313,9 +349,9 @@ const MIN_STATUS = 100;
 const MAX_STATUS = 599;
 
 /** Whether `value` is a plain object (a literal, or one with a null prototype). */
-function isPlainObject(value: unknown): value is Record<string, unknown> {
+function isPlainObject(value: unknown): value is Record<string, Unchecked> {
   if (typeof value !== "object" || value === null) return false;
-  const proto = Object.getPrototypeOf(value) as unknown;
+  const proto = Reflect.getPrototypeOf(value);
   return proto === Object.prototype || proto === null;
 }
 
@@ -338,7 +374,10 @@ const VARIANT_KEYS = new Set([...SPEC_KEYS, "when", "description"]);
  * @param responses The declaration, as given.
  * @param where     Names it in errors (`validate().responses`).
  */
-export function toOutboundDef(responses: unknown, where: string): OutboundDef {
+export function readOutboundDef(
+  responses: unknown,
+  where: string,
+): OutboundDef {
   if (!isPlainObject(responses)) {
     throw new TypeError(`${where}: expected an object keyed by status code`);
   }
@@ -352,14 +391,14 @@ export function toOutboundDef(responses: unknown, where: string): OutboundDef {
     }
     const at = `${where}[${key}]`;
     out[key] = isResponseVariants(spec)
-      ? { [VARIANTS]: toVariantsDecl(spec, at, key) }
-      : toParts(spec, at, key, SPEC_KEYS);
+      ? { [VARIANTS]: readVariantsDecl(spec, at, key) }
+      : readParts(spec, at, key, SPEC_KEYS);
   }
   return out;
 }
 
 /** One status's (or one variant's) spec in contract form; `key` is the status, `keys` the spec keys it may use. */
-function toParts(
+function readParts(
   spec: unknown,
   at: string,
   key: string,
@@ -376,7 +415,7 @@ function toParts(
   if (isDtoClass(spec)) {
     return { body: { "application/json": fromDto(spec) } };
   }
-  if (isSchema(spec)) return { body: { "application/json": spec as Schema } };
+  if (isResponseSchema(spec)) return { body: { "application/json": spec } };
   if (!isPlainObject(spec)) {
     throw new TypeError(
       `${at}: expected a Standard Schema, null, or { headers, cookies, content }`,
@@ -392,12 +431,12 @@ function toParts(
       );
     }
     if (value === undefined) continue;
-    if (name === "when" || name === "description") continue; // a variant's, read by toVariantsDecl
+    if (name === "when" || name === "description") continue; // a variant's, read by readVariantsDecl
     if (name === "refine") {
-      if (typeof value !== "function") {
+      if (!isRefine(value)) {
         throw new TypeError(`${at}.refine: expected a function`);
       }
-      parts[REFINE] = value as Refine;
+      parts[REFINE] = value;
       continue;
     }
     if (name === "content") {
@@ -410,15 +449,15 @@ function toParts(
           `${at}.content: expected an object keyed by media type, or null`,
         );
       }
-      const content: Record<string, unknown> = {};
+      const content: Record<string, Schema | null> = {};
       for (const [media, given] of Object.entries(value)) {
         const schema = isDtoClass(given) ? fromDto(given) : given;
-        content[media] = schema;
-        if (schema !== null && !isSchema(schema)) {
+        if (schema !== null && !isResponseSchema(schema)) {
           throw new TypeError(
             `${at}.content[${JSON.stringify(media)}]: expected a Standard Schema, chunks(), sse(), opaque() or null`,
           );
         }
+        content[media] = schema;
         const own = opaqueMediaType(schema);
         if (own !== undefined) {
           throw new TypeError(
@@ -427,25 +466,26 @@ function toParts(
         }
       }
       compileMediaMap(content, `${at}.content`);
-      parts.body = content as Record<string, Schema | null>;
+      parts.body = content;
       continue;
     }
     const part = isDtoClass(value) ? fromDto(value) : value;
-    if (!isSchema(part)) {
+    if (!isResponseSchema(part)) {
       throw new TypeError(`${at}.${name}: expected a Standard Schema`);
     }
-    parts[name as "headers" | "cookies"] = part as Schema;
+    if (name === "headers") parts.headers = part;
+    else parts.cookies = part;
   }
   return parts;
 }
 
 /** A `variants()` declaration in contract form, its mistakes refused. */
-function toVariantsDecl(
+function readVariantsDecl(
   spec: ResponseVariants,
   at: string,
   key: string,
 ): HttpVariantsDecl {
-  const table = spec.table as Readonly<Record<string, unknown>>;
+  const table = spec.table;
   if (!isPlainObject(table)) {
     throw new TypeError(`${at}: variants() expects an object of variant names`);
   }
@@ -462,13 +502,13 @@ function toVariantsDecl(
       );
     }
     const { when, description } = variant;
-    if (when !== undefined && typeof when !== "function") {
+    if (when !== undefined && !isVariantWhen(when)) {
       throw new TypeError(`${where}.when: expected a function`);
     }
     if (description !== undefined && typeof description !== "string") {
       throw new TypeError(`${where}.description: expected a string`);
     }
-    const parts = toParts(variant, where, key, VARIANT_KEYS);
+    const parts = readParts(variant, where, key, VARIANT_KEYS);
     const refine = parts[REFINE];
     delete parts[REFINE];
     return {
@@ -476,14 +516,14 @@ function toVariantsDecl(
       parts,
       conditional: when !== undefined,
       ...(description === undefined ? {} : { description }),
-      when: when as HttpVariantDecl["when"],
+      when,
       refine,
     };
   });
   if (spec.refine !== undefined && typeof spec.refine !== "function") {
     throw new TypeError(`${at}: variants() refine must be a function`);
   }
-  const by = spec.by === undefined ? undefined : toBy(spec.by, names, at);
+  const by = spec.by === undefined ? undefined : readBy(spec.by, names, at);
   return {
     variants: list,
     ...(by === undefined ? {} : { by }),
@@ -492,11 +532,11 @@ function toVariantsDecl(
 }
 
 /** A discriminant in contract form: the part, the name and each selectable variant's value. */
-function toBy(
+function readBy(
   by: unknown,
   names: readonly string[],
   at: string,
-): NonNullable<VariantsDecl["by"]> {
+): HttpDiscriminant {
   if (!isPlainObject(by)) {
     throw new TypeError(`${at}: by must be { header } or { cookie }`);
   }
@@ -607,7 +647,7 @@ interface CompiledVariant extends CompiledSpec {
   /** Its name. */
   readonly name: string;
   /** Its `when`; `undefined` when it applies to every request. */
-  readonly when: ((valid: never, req: BunRequest) => unknown) | undefined;
+  readonly when: VariantWhen | undefined;
   /** What `res.variant()` fills and strips for it. */
   readonly adjust: AdjustPlan;
   /** Its `refine`, then the status's, as they run once its parts pass (empty when neither is declared). */
@@ -683,7 +723,7 @@ function compileSpec(
 
 /** Compiles a discriminant. */
 function compileBy(
-  by: NonNullable<VariantsDecl["by"]>,
+  by: HttpDiscriminant,
   byName: ReadonlyMap<string, CompiledVariant>,
 ): CompiledBy {
   const exact = new Map<string, string>();
@@ -705,7 +745,7 @@ function compileBy(
     ...(absent === undefined ? [] : ["(absent)"]),
   ].join(", ");
   return {
-    part: by.part as "headers" | "cookies",
+    part: by.part,
     name: by.name,
     select: (value) =>
       value === undefined ? absent : (selects.get(value) ?? present),
@@ -718,7 +758,7 @@ function compileBy(
 const warnedUnadjustable = new WeakSet<object>();
 
 /**
- * Compiles a table (already checked by {@link toOutboundDef}). A variant's
+ * Compiles a table (already checked by {@link readOutboundDef}). A variant's
  * adjust plan is built once per declaration; one that cannot be adjusted is
  * said once, at `warn`, to `logger`.
  */
@@ -728,7 +768,7 @@ function compileTable(def: OutboundDef, logger: () => Logger): CompiledTable {
   for (const [key, parts] of Object.entries(def)) {
     const status = Number(key);
     const at = `responses[${key}]`;
-    const declared = variantsOf(parts) as HttpVariantsDecl | undefined;
+    const declared = parts[VARIANTS];
     if (declared === undefined) {
       statuses.set(status, compileSpec(parts, at, parts[REFINE]));
       continue;
@@ -786,7 +826,7 @@ function compileTable(def: OutboundDef, logger: () => Logger): CompiledTable {
 // ---------------------------------------------------------------------------
 
 /** A JSON Schema node, as far as the plan reads one. */
-type Js = Readonly<Record<string, unknown>>;
+type Js = Readonly<Record<string, Unchecked>>;
 
 /** What `.variant()` does to one JSON value. */
 type NodePlan =
@@ -794,7 +834,7 @@ type NodePlan =
       /** An object node. */
       readonly kind: "object";
       /** Required properties that admit one value: filled when `undefined`. */
-      readonly fill: readonly (readonly [string, unknown])[];
+      readonly fill: readonly (readonly [string, Unchecked])[];
       /** Declared properties' own plans (leaves left out). */
       readonly props: ReadonlyMap<string, NodePlan>;
       /** The declared property names. */
@@ -835,7 +875,7 @@ const MAX_ADJUST_DEPTH = 16;
 const NOT_ONE: unique symbol = Symbol("not one value");
 
 /** The single value a node admits (`const`, or an `enum` of one), else {@link NOT_ONE}. */
-function oneValue(js: Js): unknown {
+function oneValue(js: Js): Unchecked {
   if (Object.hasOwn(js, "const")) return js.const;
   if (Array.isArray(js.enum) && js.enum.length === 1) return js.enum[0];
   return NOT_ONE;
@@ -885,7 +925,7 @@ function planNode(js: Js, root: Js, depth: number): NodePlan {
       ? js.required.filter((k): k is string => typeof k === "string")
       : [],
   );
-  const fill: (readonly [string, unknown])[] = [];
+  const fill: (readonly [string, Unchecked])[] = [];
   const props = new Map<string, NodePlan>();
   for (const [key, prop] of Object.entries(properties)) {
     if (!isPlainObject(prop)) continue;
@@ -952,7 +992,7 @@ function planAdjust(parts: OutboundParts): AdjustPlan {
   for (const [name, prop] of requiredProps(read(parts.cookies, "cookies"))) {
     // Filled only when the value and every attribute it requires admit one value.
     const attributes = requiredProps(prop);
-    const view: Record<string, unknown> = {
+    const view: Record<string, Unchecked> = {
       httpOnly: false,
       secure: false,
       partitioned: false,
@@ -964,9 +1004,8 @@ function planAdjust(parts: OutboundParts): AdjustPlan {
       if (value === NOT_ONE) one = false;
       else view[k] = value;
     }
-    if (one && typeof view.value === "string") {
-      cookies.push([name, view as unknown as SetCookieView]);
-    }
+    const filled = one ? readSetCookieView(view) : undefined;
+    if (filled !== undefined) cookies.push([name, filled]);
   }
   const bodies = new Map<string, NodePlan>();
   const keys = parts.body ? Object.keys(parts.body) : [];
@@ -990,7 +1029,7 @@ function planAdjust(parts: OutboundParts): AdjustPlan {
 }
 
 /** Whether a value is a plain JSON object (the only kind `.variant()` fills or strips). */
-const isJsonObject = (x: unknown): x is Record<string, unknown> =>
+const isJsonObject = (x: Unchecked): x is Record<string, Unchecked> =>
   typeof x === "object" &&
   x !== null &&
   !Array.isArray(x) &&
@@ -1004,14 +1043,14 @@ const isJsonObject = (x: unknown): x is Record<string, unknown> =>
  */
 function applyNode(
   plan: NodePlan,
-  value: unknown,
+  value: Unchecked,
   path: string,
   changes: string[],
-): unknown {
+): Unchecked {
   if (plan.kind === "array") {
     if (!Array.isArray(value)) return value;
-    const list = value as readonly unknown[];
-    let out: unknown[] | undefined;
+    const list: readonly Unchecked[] = value;
+    let out: Unchecked[] | undefined;
     for (let i = 0; i < list.length; i++) {
       const item = list[i];
       const next = applyNode(plan.items, item, `${path}[]`, changes);
@@ -1020,7 +1059,7 @@ function applyNode(
     return out ?? list;
   }
   if (plan.kind !== "object" || !isJsonObject(value)) return value;
-  let out: Record<string, unknown> | undefined;
+  let out: Record<string, Unchecked> | undefined;
   if (plan.strip) {
     let removed = 0;
     for (const key of Object.keys(value)) {
@@ -1050,6 +1089,56 @@ function applyNode(
   return out ?? value;
 }
 
+/**
+ * A filled `Set-Cookie` view, read from the values a cookie's schema admits:
+ * `undefined` when its `value` is not a string. An attribute of another
+ * type than the view's is left out (an `expires` string or number is read
+ * as a date).
+ */
+function readSetCookieView(
+  view: Readonly<Record<string, Unchecked>>,
+): SetCookieView | undefined {
+  const { value, httpOnly, secure, partitioned, sameSite, path, domain } = view;
+  const { maxAge, expires, priority } = view;
+  if (typeof value !== "string") return undefined;
+  return {
+    value,
+    httpOnly: httpOnly === true,
+    secure: secure === true,
+    partitioned: partitioned === true,
+    ...(typeof sameSite === "string" ? { sameSite } : {}),
+    ...(typeof path === "string" ? { path } : {}),
+    ...(typeof domain === "string" ? { domain } : {}),
+    ...(typeof maxAge === "number" ? { maxAge } : {}),
+    ...(expires instanceof Date
+      ? { expires }
+      : typeof expires === "string" || typeof expires === "number"
+        ? { expires: new Date(expires) }
+        : {}),
+    ...(typeof priority === "string" ? { priority } : {}),
+  };
+}
+
+/** A `Set-Cookie` view's `SameSite`, in the lower case `serializeCookie` takes; `undefined` for any other value. */
+function lowerSameSite(
+  value: string | undefined,
+): "strict" | "lax" | "none" | undefined {
+  const lower = value?.toLowerCase();
+  return lower === "strict" || lower === "lax" || lower === "none"
+    ? lower
+    : undefined;
+}
+
+/** A `Set-Cookie` view's `Priority`, in the lower case `serializeCookie` takes; `undefined` for any other value. */
+function lowerPriority(
+  value: string | undefined,
+): "low" | "medium" | "high" | undefined {
+  const lower = value?.toLowerCase();
+  return lower === "low" || lower === "medium" || lower === "high"
+    ? lower
+    : undefined;
+}
+
 /** A `Set-Cookie` line for a cookie `.variant()` fills, as `res.cookie()` writes one. */
 function cookieLine(name: string, view: SetCookieView): string {
   return serializeCookie(name, view.value, {
@@ -1058,11 +1147,9 @@ function cookieLine(name: string, view: SetCookieView): string {
     httpOnly: view.httpOnly,
     secure: view.secure,
     partitioned: view.partitioned,
-    sameSite: view.sameSite?.toLowerCase() as
-      "strict" | "lax" | "none" | undefined,
+    sameSite: lowerSameSite(view.sameSite),
     maxAge: view.maxAge,
-    priority: view.priority?.toLowerCase() as
-      "low" | "medium" | "high" | undefined,
+    priority: lowerPriority(view.priority),
   });
 }
 
@@ -1075,7 +1162,7 @@ interface Adjusted {
   /** The changes, as paths and counts (never names it removed, never values). */
   readonly changes: readonly string[];
   /** The adjusted JSON body, when the body changed. */
-  readonly body?: unknown;
+  readonly body?: Unchecked;
   /** Its serialisation, when the body changed. */
   readonly text?: string;
 }
@@ -1193,13 +1280,13 @@ function isJsonMedia(bare: string): boolean {
 }
 
 /** A body value, or the fact that it does not parse as the JSON its media type says. */
-type BodyValue = { ok: true; value: unknown } | { ok: false };
+type BodyValue = { ok: true; value: Unchecked } | { ok: false };
 
 /** What a whole-body schema sees for a text body sent as `bare`: parsed when JSON. */
 function textValue(bare: string, text: string): BodyValue {
   if (!isJsonMedia(bare)) return { ok: true, value: text };
   try {
-    return { ok: true, value: JSON.parse(text) as unknown };
+    return { ok: true, value: JSON.parse(text) };
   } catch {
     return { ok: false };
   }
@@ -1227,12 +1314,32 @@ function toBytes(body: ArrayBufferView | ArrayBufferLike): Uint8Array {
 /** The issues of a check, or a promise of them. */
 type Found = MaybePromise<ValidationIssue<ResponsePart>[]>;
 
+/**
+ * Whether `entry`, whose {@link kindOf} is `kind`, is a stream's
+ * declaration (`chunks()` or `sse()`).
+ */
+function isStreamDecl(
+  entry: Schema,
+  kind: ContractKind,
+): entry is StreamChunks | SseEvents {
+  return kind === "chunks" || kind === "sse";
+}
+
+/** Whether `value` is an array, which a `refine`'s issues are (each issue is read as it is reported). */
+function isRefineIssueList(value: unknown): value is readonly RefineIssue[] {
+  return Array.isArray(value);
+}
+
+/** Whether no entry of `list` is a promise. */
+function noPromise<T>(list: readonly (T | Promise<T>)[]): list is readonly T[] {
+  for (const entry of list) if (entry instanceof Promise) return false;
+  return true;
+}
+
 /** Flattens a mix of issue lists and promises of them, staying sync when it can. */
 function gather(parts: readonly Found[]): Found {
   if (parts.length === 1) return parts[0];
-  let pending = false;
-  for (const part of parts) pending ||= part instanceof Promise;
-  if (!pending) return (parts as ValidationIssue<ResponsePart>[][]).flat();
+  if (noPromise(parts)) return parts.flat();
   return Promise.all(parts.map(async (part) => Promise.resolve(part))).then(
     (lists) => lists.flat(),
   );
@@ -1265,7 +1372,7 @@ const MISMATCH: ValidationIssue<ResponsePart> = {
 
 /** The vendor's own verdict as a matching answer: one {@link MISMATCH}, or none. */
 const verdictOf = (
-  result: StandardSchemaV1.Result<unknown>,
+  result: StandardSchemaV1.Result<Unchecked>,
 ): ValidationIssue<ResponsePart>[] => (result.issues ? [MISMATCH] : []);
 
 /**
@@ -1277,7 +1384,7 @@ const verdictOf = (
  */
 function run(
   schema: Schema,
-  value: unknown,
+  value: Unchecked,
   target: ResponsePart,
   status: number,
   mediaType: string | undefined,
@@ -1292,9 +1399,9 @@ function run(
       : verdictOf(result);
   }
   const issuesOf = (
-    outcome: StandardOutcome<unknown, ResponsePart>,
+    outcome: StandardOutcome<Unchecked, ResponsePart>,
   ): ValidationIssue<ResponsePart>[] => (outcome.ok ? [] : outcome.issues);
-  const outcome = runSchema<unknown, ResponsePart>(
+  const outcome = runSchema<Unchecked, ResponsePart>(
     schema,
     value,
     target,
@@ -1351,7 +1458,7 @@ interface StreamReporter {
   /** The logger. */
   readonly logger: () => Logger;
   /** The log line's location fields (method, route pattern). */
-  readonly where: Readonly<Record<string, unknown>>;
+  readonly where: Readonly<Record<string, Unchecked>>;
 }
 
 /**
@@ -1444,11 +1551,12 @@ class StreamChecker implements ResponseStreamCheck {
     if (decl.kind === "chunks" && decl.framing === "raw") {
       if (typeof chunk === "string") {
         if (chunk.length === 0) return [];
-        return this.#run(this.#text ? chunk : encoder.encode(chunk));
+        return this.#run(decl, this.#text ? chunk : encoder.encode(chunk));
       }
       const bytes = toBytes(chunk);
       if (bytes.byteLength === 0) return [];
       return this.#run(
+        decl,
         this.#text
           ? (this.#decoder ??= new TextDecoder()).decode(bytes, {
               stream: true,
@@ -1472,7 +1580,7 @@ class StreamChecker implements ResponseStreamCheck {
     const tail = this.#decoder?.decode() ?? "";
     const parts: Found[] = tail.length === 0 ? [] : [this.#framed(tail)];
     const last = (this.#lines ??= new LineFramer()).end();
-    if (last !== undefined) parts.push(this.#line(last));
+    if (last !== undefined) parts.push(this.#line(decl, last));
     return parts.length === 0 ? [] : gather(parts);
   }
 
@@ -1496,9 +1604,9 @@ class StreamChecker implements ResponseStreamCheck {
   }
 
   /** Runs the chunk schema on one value. */
-  #run(value: unknown): Found {
+  #run(decl: StreamChunks, value: Unchecked): Found {
     return run(
-      (this.#decl as StreamChunks).chunk,
+      decl.chunk,
       value,
       "body",
       this.#status,
@@ -1517,18 +1625,18 @@ class StreamChecker implements ResponseStreamCheck {
       }
     } else {
       for (const line of (this.#lines ??= new LineFramer()).push(text)) {
-        parts.push(this.#line(line));
+        parts.push(this.#line(decl, line));
       }
     }
     return parts.length === 0 ? [] : gather(parts);
   }
 
   /** Checks one NDJSON line (blank lines are skipped). */
-  #line(line: string): Found {
+  #line(decl: StreamChunks, line: string): Found {
     if (line.trim().length === 0) return [];
-    let value: unknown;
+    let value: Unchecked;
     try {
-      value = JSON.parse(line) as unknown;
+      value = JSON.parse(line);
     } catch {
       return [
         issue(
@@ -1539,7 +1647,7 @@ class StreamChecker implements ResponseStreamCheck {
         ),
       ];
     }
-    return this.#run(value);
+    return this.#run(decl, value);
   }
 
   /** Checks one SSE event against the schema its name selects. */
@@ -1573,10 +1681,10 @@ class StreamChecker implements ResponseStreamCheck {
             ),
           ];
     }
-    let value: unknown = data;
+    let value: Unchecked = data;
     if (decl.data === "json" && data !== undefined) {
       try {
-        value = JSON.parse(data) as unknown;
+        value = JSON.parse(data);
       } catch {
         return [
           issue(
@@ -1603,7 +1711,7 @@ class StreamChecker implements ResponseStreamCheck {
    * failed check (`The response could not be checked`), as a schema's own
    * failure is.
    */
-  #variantEvent(variants: SseVariants, name: string, value: unknown): Found {
+  #variantEvent(variants: SseVariants, name: string, value: Unchecked): Found {
     const status = this.#status;
     const media = this.#key.declared;
     const path = `${name}.data`;
@@ -1629,7 +1737,7 @@ class StreamChecker implements ResponseStreamCheck {
         },
       );
     } catch (error) {
-      return Promise.reject(error as Error);
+      return Promise.reject(readError(error));
     }
   }
 
@@ -1695,7 +1803,7 @@ class StreamChecker implements ResponseStreamCheck {
   }
 
   /** Logs a chunk check that threw (a schema's own failure). */
-  #failed(error: unknown): void {
+  #failed(error: Thrown): void {
     const reporter = this.#reporter;
     reporter.logger().error("response contract check failed", {
       ...reporter.where,
@@ -1797,9 +1905,7 @@ class SurvivorsCheck implements ResponseStreamCheck {
       });
       return this.#decide(issues);
     };
-    if (!found.some((f) => f instanceof Promise)) {
-      return settle(found as ValidationIssue<ResponsePart>[][]);
-    }
+    if (noPromise(found)) return settle(found);
     const all = Promise.all(found);
     if (!this.#reporter.refuse) {
       void all.then(settle, (error: unknown) => this.#failed(error));
@@ -1839,7 +1945,7 @@ class SurvivorsCheck implements ResponseStreamCheck {
   }
 
   /** Logs a chunk check that threw. */
-  #failed(error: unknown): void {
+  #failed(error: Thrown): void {
     const reporter = this.#reporter;
     reporter.logger().error("response contract check failed", {
       ...reporter.where,
@@ -1863,7 +1969,7 @@ interface CommitOut {
    * Under `responseOutput: "parsed"` (V13): the passing body's schema output
    * and the input it was read from (reference-compared before replacing).
    */
-  parsed?: { body: unknown; input: unknown };
+  parsed?: { body: Unchecked; input: Unchecked };
 }
 
 /**
@@ -1889,11 +1995,11 @@ interface Outcome {
   /** The streamed body's per-chunk check, when it has one. */
   readonly stream?: GateStream;
   /** Under `responseOutput: "parsed"` (V13): the matched variant's body output and its input. */
-  readonly parsed?: { body: unknown; input: unknown };
+  readonly parsed?: { body: Unchecked; input: Unchecked };
   /** A `when`, a `refine` or a schema threw, or a `when` answered a non-boolean: a failed check. */
   readonly failed?: {
     /** What was thrown (logged, never in an issue). */
-    readonly error: unknown;
+    readonly error: Thrown;
   };
 }
 
@@ -1930,7 +2036,7 @@ export class ResponseContractGate implements ResponseGate {
   #within: WeakMap<ResponseContractGate, ResponseContractGate> | undefined;
 
   /**
-   * @param def    The response table, checked by {@link toOutboundDef} (and merged).
+   * @param def    The response table, checked by {@link readOutboundDef} (and merged).
    * @param mode   `"warn"` or `"error"`; `"off"` only for a table declaring
    *   variants (the adjust-only step), since otherwise `"off"` installs no gate.
    * @param logger Resolves the logger mismatches are written to.
@@ -2114,7 +2220,7 @@ export class ResponseContractGate implements ResponseGate {
     route?: string;
   } {
     const req = res.req;
-    const route = (req.route as { path?: unknown } | undefined)?.path;
+    const route = req.route?.path;
     return {
       transport: "http",
       side: "outbound",
@@ -2139,7 +2245,7 @@ export class ResponseContractGate implements ResponseGate {
   }
 
   /** Logs a check that threw (a schema's own failure, a body read failing, a `when` or `refine`). */
-  #failed(res: ResponseGateRequest, status: number, error: unknown): void {
+  #failed(res: ResponseGateRequest, status: number, error: Thrown): void {
     this.#logger().error("response contract check failed", {
       ...this.#where(res),
       status,
@@ -2367,12 +2473,12 @@ export class ResponseContractGate implements ResponseGate {
    */
   #captureBody(
     entry: Schema,
-    value: unknown,
+    value: Unchecked,
     status: number,
     mediaType: string,
     out: CommitOut,
   ): Found {
-    const outcome = runSchema<unknown, ResponsePart>(
+    const outcome = runSchema<Unchecked, ResponsePart>(
       entry,
       value,
       "body",
@@ -2381,7 +2487,7 @@ export class ResponseContractGate implements ResponseGate {
       this.#format,
     );
     const settle = (
-      settled: StandardOutcome<unknown, ResponsePart>,
+      settled: StandardOutcome<Unchecked, ResponsePart>,
     ): ValidationIssue<ResponsePart>[] => {
       if (settled.ok) {
         out.parsed = { body: settled.value, input: value };
@@ -2450,16 +2556,8 @@ export class ResponseContractGate implements ResponseGate {
     const bodyKind = kindOf(entry);
     if (bodyKind === "opaque") return [];
     const bare = bareMediaType(contentType!);
-    if (bodyKind === "chunks" || bodyKind === "sse") {
-      return this.#streamBody(
-        res,
-        commit,
-        status,
-        key,
-        bare,
-        entry as unknown as StreamChunks | SseEvents,
-        out,
-      );
+    if (isStreamDecl(entry, bodyKind)) {
+      return this.#streamBody(res, commit, status, key, bare, entry, out);
     }
     const format = this.#format;
     switch (kind) {
@@ -2518,6 +2616,7 @@ export class ResponseContractGate implements ResponseGate {
         if (this.#output === "parsed" && isJsonMedia(bare)) {
           const parsed = bytesValue(
             bare,
+            // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a commit's body under its kind: the response that committed it chose the kind from the body it holds
             toBytes(commit.body as ArrayBufferView),
           );
           if (!parsed.ok) {
@@ -2535,6 +2634,7 @@ export class ResponseContractGate implements ResponseGate {
         }
         return runBody(
           entry,
+          // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a commit's body under its kind: the response that committed it chose the kind from the body it holds
           bytesValue(bare, toBytes(commit.body as ArrayBufferView)),
           status,
           key,
@@ -2618,7 +2718,8 @@ export class ResponseContractGate implements ResponseGate {
         out.stream = checker;
         return commit.body === undefined
           ? []
-          : checker.issues(commit.body as BunResponseChunk);
+          : // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a commit's body under its kind: the response that committed it chose the kind from the body it holds
+            checker.issues(commit.body as BunResponseChunk);
       case "empty":
         return [];
       case "json":
@@ -2626,6 +2727,7 @@ export class ResponseContractGate implements ResponseGate {
       case "text":
         return whole(String(commit.body));
       case "bytes":
+        // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a commit's body under its kind: the response that committed it chose the kind from the body it holds
         return whole(toBytes(commit.body as ArrayBufferView));
       default:
         return [];
@@ -2783,12 +2885,7 @@ export class ResponseContractGate implements ResponseGate {
     }
     const req = res.req;
     const answers: MaybePromise<boolean>[] = [];
-    let pending = false;
-    for (const variant of selected) {
-      const answer = applies(variant, req);
-      pending ||= answer instanceof Promise;
-      answers.push(answer);
-    }
+    for (const variant of selected) answers.push(applies(variant, req));
     const split = (holds: readonly boolean[]): MaybePromise<Outcome> => {
       const acceptable: CompiledVariant[] = [];
       const excluded: CompiledVariant[] = [];
@@ -2805,9 +2902,9 @@ export class ResponseContractGate implements ResponseGate {
         excluded,
       );
     };
-    return pending
-      ? Promise.all(answers).then(split)
-      : split(answers as boolean[]);
+    return noPromise(answers)
+      ? split(answers)
+      : Promise.all(answers).then(split);
   }
 
   /** How a lone selected variant was chosen, for its `does not apply` issue. */
@@ -3184,16 +3281,16 @@ export class ResponseContractGate implements ResponseGate {
       const received = { status, headers, cookies, body };
       const out: ValidationIssue<ResponsePart>[] = [];
       for (const refine of refines) {
-        const found: unknown = refine(view, res.req);
+        const found = refine(view, res.req);
         if (found === undefined) continue;
-        if (!Array.isArray(found)) {
+        if (!isRefineIssueList(found)) {
           throw new TypeError(
             "refine must return an array of issues, or undefined",
           );
         }
         if (found.length === 0) continue;
         if (short) return [MISMATCH];
-        for (const one of found as RefineIssue[]) {
+        for (const one of found) {
           out.push(this.#refineIssue(one, received, status, variant));
         }
       }
@@ -3204,7 +3301,7 @@ export class ResponseContractGate implements ResponseGate {
   /** One `refine` issue, its message scrubbed against the whole response. */
   #refineIssue(
     one: RefineIssue,
-    received: Readonly<Record<string, unknown>>,
+    received: Readonly<Record<string, Unchecked>>,
     status: number,
     variant: string | undefined,
   ): ValidationIssue<ResponsePart> {
@@ -3251,17 +3348,17 @@ export class ResponseContractGate implements ResponseGate {
       // V13: `"off"` with `responseOutput: "parsed"` still parses (the author
       // asked for the output, as for a variant's adjust): a passing buffered
       // JSON body is sent as its schema's output; a failing one goes as it
-      // is, unreported.
-      if (this.#output !== "parsed" || entry === undefined) return undefined;
+      // is, unreported. A status with variants and none named has no one
+      // spec to parse by, so nothing runs (no `refine` either: "off").
+      if (
+        this.#output !== "parsed" ||
+        entry === undefined ||
+        entry.variants !== undefined
+      ) {
+        return undefined;
+      }
       const out: CommitOut = {};
-      const found = this.#check(
-        res,
-        response,
-        commit,
-        status,
-        entry as CompiledSpec,
-        out,
-      );
+      const found = this.#check(res, response, commit, status, entry, out);
       const settle = (
         issues: ValidationIssue<ResponsePart>[],
       ): ResponseStreamCheck | ResponseReplacement | undefined =>
@@ -3461,10 +3558,10 @@ function bodyValueOf(
   response: Response,
   commit: ResponseCommit,
   cache: ViewCache | undefined,
-): MaybePromise<unknown> {
+): MaybePromise<Unchecked> {
   const contentType = commit.contentType;
   const bare = contentType === undefined ? "" : bareMediaType(contentType);
-  const valueOf = (value: BodyValue): unknown =>
+  const valueOf = (value: BodyValue): Unchecked =>
     value.ok ? value.value : undefined;
   switch (commit.kind) {
     case "json":
@@ -3472,6 +3569,7 @@ function bodyValueOf(
     case "text":
       return valueOf(textValue(bare, String(commit.body)));
     case "bytes":
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a commit's body under its kind: the response that committed it chose the kind from the body it holds
       return valueOf(bytesValue(bare, toBytes(commit.body as ArrayBufferView)));
     case "blob":
     case "file":
@@ -3493,9 +3591,11 @@ function bodyInitOf(
     case "text":
       return String(commit.body);
     case "bytes":
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a commit's body under its kind: the response that committed it chose the kind from the body it holds
       return toBytes(commit.body as ArrayBufferView) as Uint8Array<ArrayBuffer>;
     case "blob":
     case "file":
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a commit's body under its kind: the response that committed it chose the kind from the body it holds
       return commit.body as Blob;
     case "open":
     case "empty":
@@ -3556,10 +3656,7 @@ function applies(
 ): MaybePromise<boolean> {
   const when = variant.when;
   if (when === undefined) return true;
-  const answer = (when as (valid: unknown, req: BunRequest) => unknown)(
-    req.valid,
-    req,
-  );
+  const answer = when(req.valid, req);
   if (typeof answer === "boolean") return answer;
   if (isPromiseLike(answer)) {
     return Promise.resolve(answer).then((resolved: unknown) => {
@@ -3587,10 +3684,8 @@ function tagged(
 /** Resolves a list of issue lists, staying synchronous when it can. */
 function gatherLists(
   list: readonly Found[],
-): MaybePromise<ValidationIssue<ResponsePart>[][]> {
-  return list.some((f) => f instanceof Promise)
-    ? Promise.all(list)
-    : (list as ValidationIssue<ResponsePart>[][]);
+): MaybePromise<readonly ValidationIssue<ResponsePart>[][]> {
+  return noPromise(list) ? list : Promise.all(list);
 }
 
 /**
@@ -3617,6 +3712,7 @@ async function readBytes(
   commit: ResponseCommit,
 ): Promise<Uint8Array> {
   const source =
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a commit's body under its kind: the response that committed it chose the kind from the body it holds
     commit.kind === "native" ? response.clone() : (commit.body as Blob);
   return new Uint8Array(await source.arrayBuffer());
 }
@@ -3645,9 +3741,11 @@ function emptyBodyIssues(
     case "text":
       return String(body) === "" ? none : some;
     case "bytes":
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a commit's body under its kind: the response that committed it chose the kind from the body it holds
       return toBytes(body as ArrayBufferView).byteLength === 0 ? none : some;
     case "blob":
     case "file":
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a commit's body under its kind: the response that committed it chose the kind from the body it holds
       return (body as Blob).size === 0 ? none : some;
     case "native":
       return readCached(response, commit, cache).then((bytes) =>
@@ -3707,14 +3805,14 @@ export interface ResponseBinding {
    *
    * @param settings The router's settings for the route.
    */
-  bind: (settings: RouterResponseSettings) => unknown;
+  bind: (settings: RouterResponseSettings) => RouteCallback;
 }
 
 /** The binding a callback carries, if it is a validator declaring `responses`. */
 export function responseBindingOf(
-  callback: unknown,
+  callback: RouteCallback & { readonly [RESPONSE_BINDING]?: ResponseBinding },
 ): ResponseBinding | undefined {
   return typeof callback === "function"
-    ? (callback as { [RESPONSE_BINDING]?: ResponseBinding })[RESPONSE_BINDING]
+    ? callback[RESPONSE_BINDING]
     : undefined;
 }

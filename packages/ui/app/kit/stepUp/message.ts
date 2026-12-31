@@ -9,12 +9,20 @@
 /** The message's `type`. */
 export const STEP_UP_MESSAGE_TYPE = "bun-security:step-up";
 
+/** The message a step-up page posts: its outcome. */
+export interface StepUpMessage {
+  /** Always {@link STEP_UP_MESSAGE_TYPE}. */
+  readonly type: typeof STEP_UP_MESSAGE_TYPE;
+  /** Whether the step-up succeeded. */
+  readonly ok: boolean;
+}
+
 /** The window calls a step-up page makes in a popup (tests pass a fake). */
 export interface StepUpPageWindow {
   /** The window that opened this one, or `null`. */
   readonly opener: {
     /** Posts the outcome. */
-    postMessage: (message: unknown, targetOrigin: string) => void;
+    postMessage: (message: StepUpMessage, targetOrigin: string) => void;
   } | null;
   /** Closes this window. */
   readonly close: () => void;

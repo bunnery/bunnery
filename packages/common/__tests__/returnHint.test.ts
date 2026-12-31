@@ -4,6 +4,10 @@ import { describe, expect, it } from "bun:test";
 import { BunHttpAdapter } from "../lib/BunHttpAdapter";
 import { createTestLogger } from "../lib/logging";
 import { returns } from "../lib/returnValues";
+import type { RouterHandler as HandlerFn } from "../lib/types/general";
+
+/** What a route handler may return. */
+type HandlerResult = ReturnType<HandlerFn>;
 
 /**
  * A route handler's return value is ignored, as in Express, so one that
@@ -29,7 +33,7 @@ const warnings = (events: readonly LogEvent[]): string[] =>
     .map((event) => event.message);
 
 describe("the return-value hint", () => {
-  const kinds: [string, (res: BunResponse) => unknown, string][] = [
+  const kinds: [string, (res: BunResponse) => HandlerResult, string][] = [
     ["/object", () => ({ hello: "world" }), "an object"],
     ["/array", () => [1, 2], "an array"],
     ["/string", () => "hello", "a string"],

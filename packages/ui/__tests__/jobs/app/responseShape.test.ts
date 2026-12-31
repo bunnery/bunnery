@@ -5,7 +5,7 @@ import { ApiError, isApiError } from "../../../app/jobs/api/errors";
 import { getJob } from "../../../app/jobs/api/jobs";
 import { getQueue } from "../../../app/jobs/api/queues";
 import { getRunner } from "../../../app/jobs/api/runners";
-import { assertShape } from "../../../app/jobs/api/shape";
+import { checkShape } from "../../../app/jobs/api/shape";
 import { displayText, INVALID_TEXT } from "../../../app/jobs/format";
 import { shouldRetry } from "../../../app/jobs/queryClient";
 import { jobFixture } from "./job/fixtures";
@@ -97,10 +97,10 @@ describe("response shape guards", () => {
     }
   });
 
-  it("assertShape says what arrived instead", () => {
+  it("checkShape says what arrived instead", () => {
     const detail = (value: unknown) => {
       try {
-        assertShape(value, () => true, "a job", "/x");
+        checkShape(value, () => true, "a job", "/x");
       } catch (error) {
         return isApiError(error) ? error.detail : "not an ApiError";
       }

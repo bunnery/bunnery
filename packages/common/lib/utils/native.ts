@@ -131,9 +131,15 @@ type AsyncGeneratorFunctionMember<T> = T extends () => AsyncGenerator<infer _E>
 /** Flattens an intersection into one object type, for readable hovers. */
 type Simplify<T> = { [K in keyof T]: T[K] } & {};
 
-// The JSON types live in @bunnery/contract, the browser-safe core every
-// package can name; @bunnery/common re-exports them unchanged.
-export type { JsonPrimitive, JsonValue } from "@bunnery/contract/lib/json";
+// The JSON types and parseJson live in @bunnery/contract, the browser-safe
+// core every package can name; @bunnery/common re-exports them unchanged.
+export {
+  type JsonObject,
+  type JsonPrimitive,
+  type JsonReviver,
+  type JsonValue,
+  parseJson,
+} from "@bunnery/contract/lib/json";
 
 /**
  * What `JSON.stringify` refuses to write: it drops such a property from an

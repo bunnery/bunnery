@@ -360,7 +360,7 @@ describe("partnerRegistry: clients", () => {
     await store.put(
       "partnerClient",
       "nobody",
-      (await store.get("partnerClient", "acme-orders"))?.doc,
+      (await store.get("partnerClient", "acme-orders"))!.doc,
       null,
     );
     await eventually(

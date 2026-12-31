@@ -135,11 +135,13 @@ export function RangePicker<P extends number>({
               setShowCustom(true);
               return;
             }
+            // The options are the presets', so the value names one.
+            const seconds = model.presets.find(
+              (preset) => String(preset) === value,
+            );
+            if (seconds === undefined) return;
             setShowCustom(false);
-            onChange({
-              kind: "preset",
-              seconds: Number(value) as P,
-            });
+            onChange({ kind: "preset", seconds });
           }}
           options={[
             // A preset longer than this API keeps is not offered: it would

@@ -100,7 +100,7 @@ export function requestParsing(options: RequestParsingOptions): RouterHandler {
         applyCookies(request, parseCookies);
       }
     } catch (error) {
-      next(error as Error);
+      next(error);
       return;
     }
 
@@ -114,13 +114,13 @@ export function requestParsing(options: RequestParsingOptions): RouterHandler {
       }
       deferred.then(
         () => next(),
-        (error: unknown) => next(error as Error),
+        (error: unknown) => next(error),
       );
       return;
     }
     request.applyParseBodyOptions(parseBody).then(
       () => next(),
-      (error: unknown) => next(error as Error),
+      (error: unknown) => next(error),
     );
   };
   // In a route's callbacks (`app.post(path, requestParsing(…), handler)`) the
@@ -173,7 +173,7 @@ function validateOptions(options: RequestParsingOptions): void {
     throw new TypeError("requestParsing(): retainBuffer must be a boolean");
   }
   for (const key of ["parseQuery", "parseCookies", "parseBody"] as const) {
-    const value: unknown = options[key];
+    const value = options[key];
     if (
       value !== undefined &&
       typeof value !== "boolean" &&

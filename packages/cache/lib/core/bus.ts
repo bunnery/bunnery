@@ -5,6 +5,7 @@
  * retries until it holds — telling the cache to flush its L1 each time it
  * (re)subscribes, since nothing published before then reached it.
  */
+import { readError } from "./read-error";
 import type { BusMessage, CacheBus, CacheDriver } from "./types";
 
 /** At most this many keys per published message; a longer batch is split. */
@@ -47,8 +48,8 @@ export interface BusLinkHandlers {
   onMessage: (message: BusMessage) => void;
   /** The subscription (re)started, or the bus reported a gap: messages may have been missed. */
   onFlush: () => void;
-  /** Publishing or subscribing failed. */
-  onError: (error: unknown) => void;
+  /** Publishing or subscribing failed; a thrown value that is not an `Error` arrives wrapped in one. */
+  onError: (error: Error) => void;
 }
 
 /** One cache's connection to its bus. */
@@ -110,7 +111,7 @@ export class BusLink {
       // Whatever was published before this point never reached us.
       this.#handlers.onFlush();
     } catch (error) {
-      this.#handlers.onError(error);
+      this.#handlers.onError(readError(error));
       if (this.#closed) {
         return;
       }
@@ -145,7 +146,7 @@ export class BusLink {
             try {
               await this.bus.publish(each);
             } catch (error) {
-              this.#handlers.onError(error);
+              this.#handlers.onError(readError(error));
             }
           }),
         ).then(() => {});
@@ -174,7 +175,7 @@ export class BusLink {
     const unsubscribe = this.#unsubscribe;
     this.#unsubscribe = undefined;
     await unsubscribe?.().catch((error: unknown) => {
-      this.#handlers.onError(error);
+      this.#handlers.onError(readError(error));
     });
     if (this.#owned) {
       await this.bus.close();

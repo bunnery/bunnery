@@ -750,7 +750,7 @@ describe("POST /providers/{id}/validate, more", () => {
     // secret, and the very error `ready` rejected with.
     const kept = configuredProvider(id)!.buildError();
     expect(kept).toBeInstanceOf(TypeError);
-    expect(kept).toBe(rejected);
+    expect(Object.is(kept, rejected)).toBe(true);
     expect(String((kept as Error).message)).toContain("cannot read x of");
     expect(String((kept as Error).message)).not.toContain(TOKEN);
     const h = api();

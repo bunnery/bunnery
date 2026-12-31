@@ -34,7 +34,7 @@ type PassThrough = Omit<
 >;
 
 /** Props of {@link CodeInput}. */
-export interface CodeInputProps extends PassThrough {
+export interface CodeInputProps<TError> extends PassThrough {
   /** The digits typed so far. */
   value: string;
   /** Called with the digits on each edit (anything else typed or pasted is dropped). */
@@ -53,7 +53,7 @@ export interface CodeInputProps extends PassThrough {
    * The current error, as the enclosing field shows it. A new one (any
    * change to a truthy value) shakes the cells once.
    */
-  error?: unknown;
+  error?: TError;
 }
 
 /** The example `CodeInput` gives without a placeholder: `"123456"` for six. */
@@ -70,7 +70,7 @@ function digitsOf(text: string, length: number): string {
 }
 
 /** A one-time code field drawn as cells; see the module comment. */
-export function CodeInput({
+export function CodeInput<TError>({
   value,
   onChange,
   onComplete,
@@ -82,11 +82,11 @@ export function CodeInput({
   onBlur,
   onPaste,
   ...rest
-}: CodeInputProps) {
+}: CodeInputProps<TError>) {
   const field = useField();
   const [focused, setFocused] = useState(false);
   const [shake, setShake] = useState(0);
-  const lastError = useRef<unknown>(error);
+  const lastError = useRef(error);
   const completed = useRef<string | null>(null);
 
   // A new error shakes the row once: the counter re-keys the animation.
@@ -110,11 +110,16 @@ export function CodeInput({
   const cells: number[] = [];
   for (let index = 0; index < length; index++) cells.push(index);
 
+  // The cells' count, as the stylesheet's custom property.
+  const cellsStyle: CSSProperties & { "--code-length": number } = {
+    "--code-length": length,
+  };
+
   return (
     <div
       className={cx("code-input", className)}
       data-shake={shake > 0 ? shake % 2 : undefined}
-      style={{ "--code-length": length } as CSSProperties}
+      style={cellsStyle}
     >
       <input
         {...rest}

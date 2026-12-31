@@ -109,11 +109,11 @@ export function tabOf(id: string | null): PolicyTab {
 }
 
 /** `policy` narrowed to `keys` (those it sets). */
-export function pick(
-  policy: Readonly<Record<string, unknown>> | undefined,
+export function pick<T>(
+  policy: Readonly<Record<string, T>> | undefined,
   keys: readonly string[],
-): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
+): Record<string, T> {
+  const out: Record<string, T> = {};
   for (const key of keys) {
     if (policy?.[key] !== undefined) out[key] = policy[key];
   }

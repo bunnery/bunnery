@@ -7,7 +7,7 @@ import {
   isObjectLike,
   isStringList,
   readMetadataList,
-} from "../reflection";
+} from "../../reflection";
 
 /** What {@link OnJobsLiveEvent} takes beside the channels. */
 export interface OnJobsLiveEventOptions<E extends EventName = EventName> {
@@ -43,7 +43,7 @@ export interface JobsLiveListenerMetadata {
 export function OnJobsLiveEvent<const E extends EventName = EventName>(
   channels: readonly string[],
   options: OnJobsLiveEventOptions<E> = {},
-): TypedListenerDecorator<(event: Extract<EventWire, { type: E }>) => unknown> {
+): TypedListenerDecorator<(event: Extract<EventWire, { type: E }>) => void> {
   if (
     !Array.isArray(channels) ||
     !channels.every((channel) => typeof channel === "string")

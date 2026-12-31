@@ -6,6 +6,8 @@
  * `GET /operators/me`; the screens show them as "B (by X)".
  */
 import { defineMessages, getText } from "../../kit/i18n";
+import type { JsonObject } from "@bunnery/contract";
+import { objectOf } from "../json";
 
 /** How an operator and the person acting for them read. */
 export const ACTOR_TEXT = defineMessages("security.actor", {
@@ -52,12 +54,10 @@ export function actorLabel(
 }
 
 /** The real actor an audit entry's hashed body records (`entry.actor.realActor`), or `null`. */
-export function realActorOf(entry: Record<string, unknown>): RealActor | null {
-  const actor = entry.actor;
-  if (typeof actor !== "object" || actor === null) return null;
-  const real = (actor as { realActor?: unknown }).realActor;
-  if (typeof real !== "object" || real === null) return null;
-  const { id, name } = real as { id?: unknown; name?: unknown };
+export function realActorOf(entry: Readonly<JsonObject>): RealActor | null {
+  const real = objectOf(objectOf(entry.actor)?.realActor);
+  if (real === undefined) return null;
+  const { id, name } = real;
   if (typeof id !== "string") return null;
   return typeof name === "string" ? { id, name } : { id };
 }

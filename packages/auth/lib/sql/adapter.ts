@@ -38,10 +38,10 @@ import type {
 } from "better-auth/adapters";
 import type { AuthSchema, AuthTable } from "./schema";
 import type { AuthSchemaChange, SchemaRunner } from "./sync";
-import type { Binder } from "./where";
+import type { Binder, SqlValue } from "./where";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { ConfigError } from "@bunnery/common/lib/errors";
-import { Mutex } from "@bunnery/common/lib/utils/native";
+import { isArray, Mutex } from "@bunnery/common/lib/utils/native";
 import { openSqlClient } from "@bunnery/sql/connection";
 import { detectAdapter, dialectFor } from "@bunnery/sql/dialect";
 import { createAdapterFactory } from "better-auth/adapters";
@@ -153,7 +153,7 @@ interface Context {
  * or as numbers (serial ids; Postgres's `BIGINT` as text), and both sides of
  * a join must key alike.
  */
-function joinKey(value: unknown): string {
+function joinKey(value: SqlValue): string {
   if (typeof value === "string") {
     return value;
   }
@@ -167,9 +167,77 @@ function isCount(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
-/** The rows a statement returned, as plain records. */
-function rowsOf(result: unknown): Record<string, unknown>[] {
-  return Array.isArray(result) ? (result as Record<string, unknown>[]) : [];
+/** A row a statement returned. */
+type SqlRow = Record<string, SqlValue>;
+
+/** The rows a statement returned, as plain records (none when it answered no list). */
+function rowsOf(result: SqlRow[]): SqlRow[] {
+  return isArray(result) ? result : [];
+}
+
+/** A column of a row, `null` when the row has none. */
+function cellOf(row: SqlRow, column: string): SqlValue {
+  return row[column] ?? null;
+}
+
+/** A row read back as the type better-auth names for it. */
+function rowAs<T>(row: SqlRow): T {
+  const view: object = row;
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- better-auth's adapter contract: better-auth names the row type it reads back from the table it wrote
+  return view as T;
+}
+
+/** `row` as better-auth's type, or `null` for none. */
+function rowOrNull<T>(row: SqlRow | null | undefined): T | null {
+  return row === null || row === undefined ? null : rowAs<T>(row);
+}
+
+/**
+ * A value better-auth hands the adapter to store or match, as one the SQL
+ * client binds; `undefined` for none. A function or a symbol cannot be
+ * stored, and is refused.
+ */
+function readBound(value: unknown): SqlValue | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (typeof value === "function" || typeof value === "symbol") {
+    throw new TypeError(
+      `@bunnery/auth's SQL adapter cannot store a ${typeof value}`,
+    );
+  }
+  return value;
+}
+
+/** A value read back from a row, unchanged (a function or a symbol, which no row holds, as `undefined`). */
+function readOutput(value: unknown): SqlValue | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (typeof value === "function" || typeof value === "symbol") {
+    return undefined;
+  }
+  return value;
+}
+
+/**
+ * The own values of a record better-auth hands the adapter (a row's data, an
+ * update), as bindable values, the `undefined` ones left out.
+ */
+function ownEntries<TRecord>(record: TRecord): [string, SqlValue][] {
+  const entries: [string, SqlValue][] = [];
+  if (typeof record !== "object" || record === null) {
+    return entries;
+  }
+  for (const key of Object.keys(record)) {
+    const value = readBound(
+      Object.getOwnPropertyDescriptor(record, key)?.value,
+    );
+    if (value !== undefined) {
+      entries.push([key, value]);
+    }
+  }
+  return entries;
 }
 
 /** Whether ids are the engine's auto-increment integers. */
@@ -204,14 +272,14 @@ function createQueries(
     /** Runs one statement, under the lock where needed. */
     const run = async (
       text: string,
-      params: readonly unknown[] = [],
+      params: readonly SqlValue[] = [],
       on: SQL = client,
-    ): Promise<unknown> => {
+    ): Promise<SqlRow[]> => {
       if (!inTransaction) {
         await ready(authSchema);
       }
-      const query = async (): Promise<unknown> =>
-        (await on.unsafe(text, [...params])) as unknown;
+      const query = async (): Promise<SqlRow[]> =>
+        await on.unsafe<SqlRow[]>(text, [...params]);
       return inTransaction || on !== client
         ? query()
         : context.exclusive(client, query);
@@ -258,7 +326,7 @@ function createQueries(
     const bindValue = (
       table: AuthTable,
       column: string,
-      value: unknown,
+      value: SqlValue,
       bind: Binder,
     ): string => {
       const placeholder = bind.bind(value);
@@ -267,18 +335,16 @@ function createQueries(
     };
 
     /** `SET a = $1, b = b + $2` for an update's values and increments. */
-    const assignments = (
+    const assignments = <TValues>(
       table: AuthTable,
-      values: Record<string, unknown>,
+      values: TValues,
       increments: Record<string, number>,
       bind: Binder,
     ): string[] => [
-      ...Object.entries(values)
-        .filter(([, value]) => value !== undefined)
-        .map(
-          ([column, value]) =>
-            `${q(column)} = ${bindValue(table, column, value, bind)}`,
-        ),
+      ...ownEntries(values).map(
+        ([column, value]) =>
+          `${q(column)} = ${bindValue(table, column, value, bind)}`,
+      ),
       ...Object.entries(increments).map(
         ([column, delta]) =>
           `${q(column)} = ${q(column)} + ${bind.bind(delta)}`,
@@ -288,9 +354,9 @@ function createQueries(
     /** Reads one row by id. */
     const byId = async (
       table: AuthTable,
-      id: unknown,
+      id: SqlValue,
       on: SQL = client,
-    ): Promise<Record<string, unknown> | null> => {
+    ): Promise<SqlRow | null> => {
       const bind = binder();
       const rows = rowsOf(
         await run(
@@ -316,9 +382,9 @@ function createQueries(
      * by `IN` on the joining column, grouped back onto each row.
      */
     const attachJoins = async (
-      rows: Record<string, unknown>[],
+      rows: SqlRow[],
       join: JoinConfig | undefined,
-    ): Promise<Record<string, unknown>[]> => {
+    ): Promise<SqlRow[]> => {
       if (!join || rows.length === 0) {
         return rows;
       }
@@ -329,12 +395,12 @@ function createQueries(
         const keys = [
           ...new Set(
             rows
-              .map((row) => row[config.on.from])
-              .filter((value) => value !== null && value !== undefined)
+              .map((row) => cellOf(row, config.on.from))
+              .filter((value) => value !== null)
               .map(joinKey),
           ),
         ];
-        const groups = new Map<string, Record<string, unknown>[]>();
+        const groups = new Map<string, SqlRow[]>();
         for (let at = 0; at < keys.length; at += 500) {
           const chunk = keys.slice(at, at + 500);
           const bind = binder();
@@ -346,18 +412,16 @@ function createQueries(
             ),
           );
           for (const row of found) {
-            const key = joinKey(row[config.on.to]);
+            const key = joinKey(cellOf(row, config.on.to));
             const group = groups.get(key) ?? [];
             group.push(row);
             groups.set(key, group);
           }
         }
         for (const row of rows) {
-          const value = row[config.on.from];
+          const value = cellOf(row, config.on.from);
           const group =
-            value === null || value === undefined
-              ? []
-              : (groups.get(joinKey(value)) ?? []);
+            value === null ? [] : (groups.get(joinKey(value)) ?? []);
           row[joinModel] = one ? (group[0] ?? null) : group.slice(0, limit);
         }
       }
@@ -365,7 +429,7 @@ function createQueries(
     };
 
     const adapter: CustomAdapter = {
-      create: async <T extends Record<string, unknown>>({
+      create: async <T extends object>({
         model,
         modelKey,
         data,
@@ -375,9 +439,7 @@ function createQueries(
         data: T;
       }): Promise<T> => {
         const table = tableFor(model, modelKey);
-        const entries = Object.entries(data).filter(
-          ([, value]) => value !== undefined,
-        );
+        const entries = ownEntries(data);
         const bind = binder();
         const columns = entries.map(([column]) => q(column)).join(", ");
         const values = entries
@@ -391,19 +453,22 @@ function createQueries(
             : `INSERT INTO ${q(table.name)} (${columns}) VALUES (${values})`;
         if (!mysqlFamily) {
           const rows = rowsOf(await run(`${insert} RETURNING *`, bind.params));
-          return rows[0] as T;
+          return rowAs<T>(rows[0] ?? {});
         }
         const result = await run(insert, bind.params);
         const id =
-          (data as Record<string, unknown>).id ??
-          (result as { lastInsertRowid?: unknown }).lastInsertRowid;
+          readBound(Object.getOwnPropertyDescriptor(data, "id")?.value) ??
+          readBound(
+            Object.getOwnPropertyDescriptor(result, "lastInsertRowid")?.value,
+          ) ??
+          null;
         const row = await byId(table, id);
         if (!row) {
           throw new Error(
             `@bunnery/auth's SQL adapter could not read back the row it inserted into "${table.name}"`,
           );
         }
-        return row as T;
+        return rowAs<T>(row);
       },
 
       findOne: async <T>({
@@ -428,7 +493,7 @@ function createQueries(
           ),
         );
         const [row] = await attachJoins(rows, join);
-        return (row ?? null) as T | null;
+        return rowOrNull<T>(row);
       },
 
       findMany: async <T>({
@@ -478,7 +543,7 @@ function createQueries(
           text += ` OFFSET ${offset}`;
         }
         const rows = rowsOf(await run(text, bind.params));
-        return (await attachJoins(rows, join)) as T[];
+        return (await attachJoins(rows, join)).map((row) => rowAs<T>(row));
       },
 
       count: async ({ model, modelKey, where: clauses }) => {
@@ -508,9 +573,8 @@ function createQueries(
           return null;
         }
         const table = tableFor(model, modelKey);
-        const values = update as Record<string, unknown>;
         const bind = binder();
-        const set = assignments(table, values, {}, bind);
+        const set = assignments(table, update, {}, bind);
         if (!mysqlFamily && set.length > 0) {
           const rows = rowsOf(
             await run(
@@ -518,7 +582,7 @@ function createQueries(
               bind.params,
             ),
           );
-          return (rows[0] ?? null) as T | null;
+          return rowOrNull<T>(rows[0]);
         }
         // No RETURNING (or nothing to set): find the first match, update
         // every match, read the first back by id.
@@ -538,7 +602,7 @@ function createQueries(
             bind.params,
           );
         }
-        return (await byId(table, first.id)) as T | null;
+        return rowOrNull<T>(await byId(table, cellOf(first, "id")));
       },
 
       updateMany: async ({ model, modelKey, where: clauses, update }) => {
@@ -620,7 +684,7 @@ function createQueries(
               bind.params,
             ),
           );
-          return (rows[0] ?? null) as T | null;
+          return rowOrNull<T>(rows[0]);
         }
         return atomically(async (tx) => {
           const [row] = rowsOf(
@@ -635,11 +699,11 @@ function createQueries(
           }
           const remove = binder();
           await run(
-            `DELETE FROM ${q(table.name)} WHERE ${q("id")} = ${remove.bind(row.id)}`,
+            `DELETE FROM ${q(table.name)} WHERE ${q("id")} = ${remove.bind(cellOf(row, "id"))}`,
             remove.params,
             tx,
           );
-          return row as T;
+          return rowAs<T>(row);
         });
       },
 
@@ -654,7 +718,7 @@ function createQueries(
         modelKey?: string;
         where: CleanedWhere[];
         increment: Record<string, number>;
-        set?: Record<string, unknown>;
+        set?: object;
       }): Promise<T | null> => {
         const table = tableFor(model, modelKey);
         const bind = binder();
@@ -668,7 +732,7 @@ function createQueries(
               bind.params,
             ),
           );
-          return (rows[0] ?? null) as T | null;
+          return rowOrNull<T>(rows[0]);
         }
         return atomically(async (tx) => {
           const find = binder();
@@ -684,11 +748,11 @@ function createQueries(
           }
           // The row is locked and matched the guard: change it by id.
           await run(
-            `UPDATE ${q(table.name)} SET ${changes.join(", ")} WHERE ${q("id")} = ${bind.bind(target.id)}`,
+            `UPDATE ${q(table.name)} SET ${changes.join(", ")} WHERE ${q("id")} = ${bind.bind(cellOf(target, "id"))}`,
             bind.params,
             tx,
           );
-          return (await byId(table, target.id, tx)) as T | null;
+          return rowOrNull<T>(await byId(table, cellOf(target, "id"), tx));
         });
       },
 
@@ -746,8 +810,8 @@ function runnerFor(context: Context, client: SQL): SchemaRunner {
 
 /** Reads the engine of a client from its options, as Bun records it. */
 function engineOfClient(sql: SQL): SqlAdapter | undefined {
-  const adapter = (sql as unknown as { options?: { adapter?: unknown } })
-    .options?.adapter;
+  const options: object = sql.options;
+  const adapter = "adapter" in options ? options.adapter : undefined;
   return adapter === "postgres" ||
     adapter === "mysql" ||
     adapter === "mariadb" ||
@@ -874,15 +938,17 @@ export function bunSqlAdapter(options: BunSqlAdapterOptions): BunSqlAdapter {
       // reference to one, which better-auth hands out as a string (in serial
       // mode it describes the id as a number, and has just stringified it).
       customTransformOutput: ({ data, field, fieldAttributes }) => {
-        const value: unknown = data;
-        return field !== "id" &&
+        if (
+          field !== "id" &&
           fieldAttributes.references?.field !== "id" &&
           fieldAttributes.type === "number" &&
-          typeof value === "string" &&
-          value.trim() !== "" &&
-          !Number.isNaN(Number(value))
-          ? Number(value)
-          : value;
+          typeof data === "string" &&
+          data.trim() !== "" &&
+          !Number.isNaN(Number(data))
+        ) {
+          return Number(data);
+        }
+        return readOutput(data);
       },
     };
     if (options.transaction === false) {
@@ -914,43 +980,44 @@ export function bunSqlAdapter(options: BunSqlAdapterOptions): BunSqlAdapter {
     };
   };
 
-  const instance = ((authOptions: BetterAuthOptions) =>
+  const adapterFor = (authOptions: BetterAuthOptions) =>
     createAdapterFactory({
       config: configFor(authOptions),
       adapter: createQueries(context, client, false, ready),
-    })(authOptions)) as BunSqlAdapter;
+    })(authOptions);
 
-  Object.defineProperties(instance, {
-    engine: { value: engine, enumerable: true },
-    syncSchema: {
-      enumerable: true,
-      value: async (
-        authOptions: BetterAuthOptions,
-        sync?: SchemaSyncOptions | boolean,
-      ): Promise<AuthSchemaChange[]> => {
-        await open();
-        return syncAuthSchema(
-          runnerFor(context, client),
+  const instance: BunSqlAdapter = Object.assign(adapterFor, {
+    engine,
+    syncSchema: async (
+      authOptions: BetterAuthOptions,
+      sync?: SchemaSyncOptions | boolean,
+    ): Promise<AuthSchemaChange[]> => {
+      await open();
+      return syncAuthSchema(
+        runnerFor(context, client),
+        dialect,
+        buildAuthSchema(getAuthTables(authOptions), {
+          engine,
           dialect,
-          buildAuthSchema(getAuthTables(authOptions), {
-            engine,
-            dialect,
-            prefix: context.prefix,
-            usePlural: context.usePlural,
-            numericIds: usesNumericIds(authOptions),
-          }),
-          sync,
-        );
-      },
+          prefix: context.prefix,
+          usePlural: context.usePlural,
+          numericIds: usesNumericIds(authOptions),
+        }),
+        sync,
+      );
     },
-    close: {
-      enumerable: true,
-      value: async () => {
-        if (owned) {
-          await client.close();
-        }
-      },
+    close: async () => {
+      if (owned) {
+        await client.close();
+      }
     },
   });
+  // Read-only, as the adapter's members always were.
+  for (const key of ["engine", "syncSchema", "close"]) {
+    Object.defineProperty(instance, key, {
+      writable: false,
+      configurable: false,
+    });
+  }
   return instance;
 }

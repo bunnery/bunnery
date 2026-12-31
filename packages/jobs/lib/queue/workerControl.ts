@@ -1,8 +1,8 @@
+import type { LogValue } from "@bunnery/common/lib/logging";
 import type { JobsDriver, QueueRef } from "../drivers/index";
 import type {
   WorkerConfigKey,
   WorkerConfigPatch,
-  WorkerConfigValues,
   WorkerDesiredState,
   WorkerStopPersistence,
 } from "../shared/workers";
@@ -12,10 +12,12 @@ import {
   isWorkerConfigKey,
   WORKER_CONFIG_BOUNDS,
   WORKER_CONFIG_KEYS,
+  WORKER_STOP_PERSISTENCE,
   workerConfigIssue,
 } from "../shared/workers";
 import { DERIVED_NAME_LIMITS } from "./options";
 import { RESERVED_STATE_PREFIX, setReservedState } from "./windows";
+import { isMembers } from "../shared/members";
 
 /**
  * Where a controller writes what it wants of a worker, and where the worker
@@ -190,7 +192,7 @@ export const WORKER_STOP_TIMEOUT_MAX = 3_600_000;
  * person with a database client, put there has to be checked before it
  * reaches a running worker.
  */
-export function workerStopTimeoutIssue(value: unknown): string | null {
+export function workerStopTimeoutIssue<TValue>(value: TValue): string | null {
   if (typeof value !== "number" || !Number.isInteger(value)) {
     return "a stop timeout must be a whole number of milliseconds";
   }
@@ -267,13 +269,13 @@ export async function readWorkerConfig(
     return null;
   }
 
-  const stored = entry.value as Partial<WorkerConfigEntry> | null;
+  const stored = isMembers(entry.value) ? entry.value : undefined;
 
   return {
     value: {
       v: 1,
-      key: stored?.key ?? key,
-      values: sanitizeConfigValues(stored?.values),
+      key: typeof stored?.key === "string" ? stored.key : key,
+      values: readConfigValues(stored?.values),
       at: typeof stored?.at === "number" ? stored.at : 0,
     },
     seq: entry.version,
@@ -414,16 +416,16 @@ export async function listWorkerConfigs(
 
   for (const name of await listNames(driver, q, WORKER_CONFIG_PREFIX)) {
     const entry = await driver.getQueueState!(q, name);
-    const stored = entry?.value as Partial<WorkerConfigEntry> | null;
+    const stored = isMembers(entry?.value) ? entry.value : undefined;
 
-    if (!entry || !stored?.key) {
+    if (!entry || typeof stored?.key !== "string" || stored.key === "") {
       continue;
     }
 
     overrides.push({
       queue: q.queue,
       key: stored.key,
-      values: sanitizeConfigValues(stored.values),
+      values: readConfigValues(stored.values),
       seq: entry.version,
       updatedAt: typeof stored.at === "number" ? stored.at : 0,
     });
@@ -439,11 +441,14 @@ export async function readWorkerControl(
   id: string,
 ): Promise<VersionedEntry<WorkerControlEntry> | null> {
   const entry = await driver.getQueueState?.(q, workerControlName(id));
-  const stored = entry?.value as Partial<WorkerControlEntry> | null;
+  const stored = isMembers(entry?.value) ? entry.value : undefined;
+  const state = readDesiredState(stored?.state);
 
-  if (!entry || !stored || typeof stored.state !== "string") {
+  if (!entry || !stored || state === undefined) {
     return null;
   }
+
+  const persist = readPersistence(stored.persist);
 
   // A timeout that cannot be used is dropped, not fatal: the stop it belongs
   // to still has to happen, and waiting indefinitely is the safe reading of
@@ -456,17 +461,19 @@ export async function readWorkerControl(
   return {
     value: {
       v: 1,
-      id: stored.id ?? id,
-      key: stored.key ?? id,
+      id: typeof stored.id === "string" ? stored.id : id,
+      key: typeof stored.key === "string" ? stored.key : id,
       incarnation:
         typeof stored.incarnation === "number" ? stored.incarnation : 0,
-      state: stored.state,
+      state,
       at: typeof stored.at === "number" ? stored.at : 0,
-      ...(stored.persist ? { persist: stored.persist } : {}),
-      ...(stored.timeout !== undefined && issue === null
+      ...(persist === undefined ? {} : { persist }),
+      ...(typeof stored.timeout === "number" && issue === null
         ? { timeout: stored.timeout }
         : {}),
-      ...(stored.by ? { by: stored.by } : {}),
+      ...(typeof stored.by === "string" && stored.by !== ""
+        ? { by: stored.by }
+        : {}),
     },
     seq: entry.version,
     ...(issue === null ? {} : { issue }),
@@ -556,7 +563,7 @@ export async function readWorkerStop(
   key: string,
 ): Promise<VersionedEntry<WorkerStopEntry> | null> {
   const entry = await driver.getQueueState?.(q, workerStopName(key));
-  const stored = entry?.value as Partial<WorkerStopEntry> | null;
+  const stored = isMembers(entry?.value) ? entry.value : undefined;
 
   if (!entry || !stored) {
     return null;
@@ -565,9 +572,11 @@ export async function readWorkerStop(
   return {
     value: {
       v: 1,
-      key: stored.key ?? key,
+      key: typeof stored.key === "string" ? stored.key : key,
       at: typeof stored.at === "number" ? stored.at : 0,
-      ...(stored.by ? { by: stored.by } : {}),
+      ...(typeof stored.by === "string" && stored.by !== ""
+        ? { by: stored.by }
+        : {}),
     },
     seq: entry.version,
   };
@@ -675,15 +684,16 @@ export async function sweepWorkerControls(
 
   for (const name of names) {
     const entry = await driver.getQueueState!(q, name);
-    const stored = entry?.value as Partial<WorkerControlEntry> | null;
+    const stored = isMembers(entry?.value) ? entry.value : undefined;
 
-    if (!entry || !stored?.id) {
+    if (!entry || typeof stored?.id !== "string" || stored.id === "") {
       continue;
     }
 
     if (
       options.liveIds.has(stored.id) ||
-      options.now - (stored.at ?? 0) <= options.graceMs
+      options.now - (typeof stored.at === "number" ? stored.at : 0) <=
+        options.graceMs
     ) {
       continue;
     }
@@ -746,19 +756,18 @@ function toOverride(
  * worker means every reader — the worker, the listing, a controller's
  * read-modify-write — sees the same thing.
  */
-function sanitizeConfigValues(values: unknown): WorkerConfigPatch {
-  if (typeof values !== "object" || values === null) {
+function readConfigValues(values: LogValue): WorkerConfigPatch {
+  if (!isMembers(values)) {
     return {};
   }
 
-  const source = values as Partial<Record<WorkerConfigKey, unknown>>;
   const clean: WorkerConfigPatch = {};
 
   for (const key of WORKER_CONFIG_KEYS) {
-    const value = source[key];
+    const value = values[key];
 
-    if (value !== undefined && workerConfigIssue(key, value) === null) {
-      clean[key] = value as WorkerConfigValues[typeof key];
+    if (typeof value === "number" && workerConfigIssue(key, value) === null) {
+      clean[key] = value;
     }
   }
 
@@ -940,4 +949,24 @@ export function watchWorkerChanges(
       owner.rearm();
     }
   };
+}
+
+/** The states {@link readDesiredState} accepts. */
+const WORKER_DESIRED_STATES: readonly WorkerDesiredState[] = [
+  "running",
+  "paused",
+  "stopped",
+];
+
+/**
+ * A stored instruction's state, when it is one a controller may ask for
+ * (`running`, `paused`, `stopped`).
+ */
+function readDesiredState(value: LogValue): WorkerDesiredState | undefined {
+  return WORKER_DESIRED_STATES.find((state) => state === value);
+}
+
+/** A stored instruction's stop persistence, when it is `process` or `key`. */
+function readPersistence(value: LogValue): WorkerStopPersistence | undefined {
+  return WORKER_STOP_PERSISTENCE.find((each) => each === value);
 }

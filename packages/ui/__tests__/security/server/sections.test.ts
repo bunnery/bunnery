@@ -13,7 +13,7 @@ import { fixtureSecurityUi, fetchSecurityShell } from "./helpers";
 
 /** `resolveSecuritySections` with a plain `Error`. */
 const check = (value: unknown) =>
-  resolveSecuritySections(value, (message) => new Error(message));
+  resolveSecuritySections(value as never, (message) => new Error(message));
 
 describe("resolveSecuritySections", () => {
   it("is every section on when unset, by the nav's ids", () => {

@@ -2,6 +2,7 @@ import type { BunRequest } from "../lib/BunRequest";
 import type { BunResponse } from "../lib/BunResponse";
 import type { LogEvent } from "../lib/logging";
 import type {
+  RouterHandler as HandlerFn,
   NextFunction,
   RouterErrorMiddlewareHandler,
 } from "../lib/types/general";
@@ -10,6 +11,9 @@ import { BunHttpAdapter } from "../lib/BunHttpAdapter";
 import { createTestLogger } from "../lib/logging";
 import { Reply, reply } from "../lib/reply";
 import { returns } from "../lib/returnValues";
+
+/** What a route handler may return. */
+type HandlerResult = ReturnType<HandlerFn>;
 
 /**
  * `returns(handler)` sends what a route handler returns (a promise's value,
@@ -36,7 +40,7 @@ interface Answer {
 
 /** One conversion: the handler, and what it must send. */
 interface Case {
-  handler: (req: BunRequest, res: BunResponse) => unknown;
+  handler: (req: BunRequest, res: BunResponse) => HandlerResult;
   sends: Answer;
   /** Compare the type only when served (a passed-through `Response`). */
   servedTypeOnly?: boolean;
@@ -301,10 +305,12 @@ describe("returns(): what is not sent", () => {
     );
     app.get(
       "/sym",
+      // @ts-expect-error -- the router cannot send it; the run time is checked here
       returns(() => Symbol("s")),
     );
     app.get(
       "/big",
+      // @ts-expect-error -- the router cannot send it; the run time is checked here
       returns(() => 1n),
     );
     for (const path of ["/fn", "/fn", "/sym", "/big"]) {

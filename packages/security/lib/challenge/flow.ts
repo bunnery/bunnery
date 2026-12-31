@@ -22,6 +22,9 @@
  *   it to let a cleared client past challenges (never past blocks or bans).
  */
 import { ConfigError, serializeCookie } from "@bunnery/common";
+import { parseJson } from "@bunnery/contract";
+import type { JsonValue } from "@bunnery/contract";
+import { isJsonObject } from "../policy/unchecked";
 import type { Decision } from "../engine/decision";
 import type { RequestFacts } from "../engine/facts";
 import { clearanceRefusal, clearanceToken, mintClearance } from "./clearance";
@@ -126,7 +129,7 @@ function wantsHtml(accept: string | null): boolean {
 }
 
 /** A path on this origin to return to: `/…`, never `//host` or a scheme. */
-function safeReturn(value: unknown): string {
+function safeReturn(value: JsonValue | undefined): string {
   return typeof value === "string" &&
     value.startsWith("/") &&
     !value.startsWith("//") &&
@@ -234,7 +237,11 @@ export function challenges(options: ChallengesOptions): ChallengeFlow {
     const type = request.headers.get("content-type") ?? "";
     if (type.includes("application/json")) {
       try {
-        const body = JSON.parse(text) as Record<string, unknown>;
+        const body = parseJson(text);
+        // `null` was unreadable; any other value that is not an object
+        // carries no answer.
+        if (body === null) return undefined;
+        if (!isJsonObject(body)) return { answer: "", returnTo: "/" };
         return {
           answer: typeof body.answer === "string" ? body.answer : "",
           returnTo: safeReturn(body.return),

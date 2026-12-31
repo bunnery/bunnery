@@ -1,7 +1,8 @@
 /**
  * Compile-time checks for the upload interceptors' types (#882): each
- * factory answers `Type<NestInterceptor<unknown, unknown>>`, so a host can
- * hold and compose one without an `any` generic, and `nonMultipart` takes
+ * factory answers `Type<UploadInterceptor>`, which passes the handler's
+ * values through and so fits a `NestInterceptor` of any value types, so a
+ * host can hold and compose one without an `any` generic, and `nonMultipart` takes
  * only `"reject"` or `"pass"`. Checked by `bun run check` (`bun test` never
  * reads a `*.type-test.ts`); each `@ts-expect-error` is a negative control,
  * and an unused one is an error.
@@ -18,6 +19,7 @@ import type {
   FileFieldsInterceptor,
   FilesInterceptor,
   NoFilesInterceptor,
+  UploadInterceptor,
 } from "../lib/interceptors";
 import type {
   MulterModuleOptions,
@@ -35,7 +37,7 @@ type Expect<T extends true> = T;
 /** `true` when `T` is `any`. */
 type IsAny<T> = 0 extends 1 & T ? true : false;
 
-type Typed = Type<NestInterceptor<unknown, unknown>>;
+type Typed = Type<UploadInterceptor>;
 
 export type _file = Expect<Equal<ReturnType<typeof FileInterceptor>, Typed>>;
 export type _files = Expect<Equal<ReturnType<typeof FilesInterceptor>, Typed>>;
@@ -58,6 +60,20 @@ export class Delegating implements NestInterceptor<unknown, unknown> {
     return this.inner.intercept(context, next);
   }
 }
+
+/** It fits a `NestInterceptor` of any value types. */
+export const _fits: Type<NestInterceptor<string, string>> =
+  FileInterceptor("payslip");
+/** It hands the handler's values on as they are. */
+export type _passes = Expect<
+  Equal<
+    Awaited<ReturnType<UploadInterceptor["intercept"]>>,
+    Observable<unknown>
+  >
+>;
+// @ts-expect-error -- it changes no value's type, so not string to number
+export const _changes: Type<NestInterceptor<string, number>> =
+  FileInterceptor("payslip");
 
 /** What `intercept` gives back is not `any`. */
 export type _notAny = Expect<

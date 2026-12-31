@@ -28,6 +28,7 @@ import { describeValue, KEY_TEXT } from "./draft";
 import { APPLY_DEFAULTS_TEXT, JOB_DEFAULTS_TEXT } from "./text";
 import { codeTag } from "../../../../components/tags";
 import { STATE_TEXT, stateLabel } from "../../../../components/stateText";
+import { readError } from "@bunnery/contract";
 
 /** Props of {@link ApplyDefaultsDialog}. */
 export interface ApplyDefaultsDialogProps {
@@ -114,7 +115,7 @@ export function ApplyDefaultsDialog({
   const [includeUnmarked, setIncludeUnmarked] = useState(false);
   const [phase, setPhase] = useState<Phase>({ kind: "confirm" });
   const [rereading, setRereading] = useState(false);
-  const [rereadError, setRereadError] = useState<unknown>(null);
+  const [rereadError, setRereadError] = useState<Error | null>(null);
   const stopRef = useRef(false);
   // A dialog unmounted mid-walk (the screen navigated away) stops the walk
   // after the batch in flight, rather than rewriting on unseen.
@@ -203,7 +204,7 @@ export function ApplyDefaultsDialog({
       setDefaults(fresh);
       setPhase({ kind: "confirm" });
     } catch (caught) {
-      setRereadError(caught);
+      setRereadError(readError(caught));
     } finally {
       setRereading(false);
     }

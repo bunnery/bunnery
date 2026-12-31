@@ -19,6 +19,7 @@ import { dataOf } from "../../api/client";
 import { isApiError } from "../../api/errors";
 import { useSecurityClient } from "../../context";
 import { withStepUp } from "../../stepUp";
+import { oneOf } from "../../json";
 import {
   isKeyId,
   JWK_EXAMPLE,
@@ -63,7 +64,7 @@ export interface CredentialDialogProps {
 }
 
 /** The overlap choice: `""` until chosen. */
-type Overlap = "" | "1" | "7" | "30";
+type Overlap = "" | `${(typeof OVERLAP_DAYS)[number]}`;
 
 /** The key id `after` holds that `before` did not: the credential just registered. */
 function addedKeyId(before: PartnerClientDto, after: PartnerClientDto): string {
@@ -80,7 +81,7 @@ function addedKeyId(before: PartnerClientDto, after: PartnerClientDto): string {
 }
 
 /** The text of an API refusal. */
-function reasonOf(error: unknown): string {
+function readReason(error: unknown): string {
   return isApiError(error)
     ? (error.issues[0]?.message ?? error.detail ?? error.title)
     : String(error);
@@ -183,7 +184,8 @@ function CredentialForm({
     if (Object.values(problems).some((problem) => problem !== undefined)) {
       return;
     }
-    const days = Number(overlap) as (typeof OVERLAP_DAYS)[number];
+    const days = oneOf(OVERLAP_DAYS, Number(overlap));
+    if (days === undefined) return;
     const common = {
       overlapDays: days,
       reason: reason.trim(),
@@ -232,7 +234,7 @@ function CredentialForm({
         onRegistered(addedKeyId(client, answer));
       }
     } catch (error) {
-      setFailure(t("failed", { reason: reasonOf(error) }));
+      setFailure(t("failed", { reason: readReason(error) }));
     } finally {
       setBusy(false);
     }
@@ -252,7 +254,7 @@ function CredentialForm({
         ),
       );
     } catch (error) {
-      setFailure(t("failed", { reason: reasonOf(error) }));
+      setFailure(t("failed", { reason: readReason(error) }));
     } finally {
       setPreviewing(false);
     }
@@ -366,7 +368,7 @@ function CredentialForm({
           value={overlap}
           data-testid="partner-overlap"
           options={OVERLAP_DAYS.map((days) => ({
-            value: String(days) as Overlap,
+            value: `${days}` as const,
             label: t("overlapDays", { days }),
           }))}
           onChange={setOverlap}

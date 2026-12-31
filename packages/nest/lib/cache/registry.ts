@@ -26,23 +26,11 @@
  * It imports nothing from `@bunnery/cache` at run time.
  */
 import type { Cache } from "@bunnery/cache";
-import type { OnApplicationShutdown, OnModuleInit, Type } from "@nestjs/common";
+import type { OnApplicationShutdown, OnModuleInit } from "@nestjs/common";
 import { Inject, Injectable, Module } from "@nestjs/common";
 import { DiscoveryModule, DiscoveryService } from "@nestjs/core";
+import { constructorName, readObject } from "../reflection";
 import { CacheNotReadyError } from "./errors";
-
-/**
- * The part of Nest's `InstanceWrapper` the scan reads, structurally: its
- * shape is the same on Nest 11 and 12, and naming it avoids a deep import.
- */
-interface ScannedWrapper {
-  /** The provider's instance; for a non-static provider, the prototype Nest keeps for it. */
-  readonly instance: unknown;
-  /** The provider's class, or its factory, or `null` for a value provider. */
-  readonly metatype: unknown;
-  /** Whether one instance serves the whole application (no request or transient scope in its tree). */
-  isDependencyTreeStatic: () => boolean;
-}
 
 /** The registries of every application that has not closed, in this process. */
 const live = new Set<BunCacheRegistry>();
@@ -65,7 +53,7 @@ export class BunCacheRegistry implements OnModuleInit, OnApplicationShutdown {
   /** The static instances this application created, from the last scan. */
   #instances = new WeakSet<object>();
   /** The classes this application registered with a request or transient scope, from the last scan. */
-  #scopedClasses = new Set<unknown>();
+  #scopedClasses = new Set<object>();
   /** Whether a scan has run since initialisation began. */
   #scanned = false;
   /** Whether initialisation has begun: a lifecycle hook ran, so every static instance exists. */
@@ -148,15 +136,17 @@ export class BunCacheRegistry implements OnModuleInit, OnApplicationShutdown {
   /** Records the application's static instances and its scoped classes. */
   #scan(): void {
     const instances = new WeakSet<object>();
-    const scoped = new Set<unknown>();
+    const scoped = new Set<object>();
     const wrappers = [
       ...this.discovery.getProviders(),
       ...this.discovery.getControllers(),
-    ] as unknown as ScannedWrapper[];
+    ];
     for (const wrapper of wrappers) {
       if (wrapper.isDependencyTreeStatic()) {
-        const instance = wrapper.instance;
-        if (typeof instance === "object" && instance !== null) {
+        // A provider's instance (`any` in Nest's declaration); for a
+        // non-static provider, the prototype Nest keeps for it.
+        const instance = readObject(wrapper.instance);
+        if (instance !== undefined && typeof instance !== "function") {
           instances.add(instance);
         }
       } else if (typeof wrapper.metatype === "function") {
@@ -193,7 +183,7 @@ Module({
  * called on. Throws {@link CacheNotReadyError} saying why when it cannot.
  */
 export function resolveCache(
-  instance: unknown,
+  instance: object | undefined,
   name: string | undefined,
   method: string,
 ): Cache {
@@ -238,7 +228,7 @@ function findRegistry(
       byClass.push(registry);
     }
   }
-  const className = (instance.constructor as Type | undefined)?.name ?? "it";
+  const className = constructorName(instance) ?? "it";
   if (byInstance.length === 1) {
     return byInstance[0];
   }

@@ -1,3 +1,6 @@
+import type { format } from "node:util";
+import process from "node:process";
+
 /**
  * The console patch itself, shared by the two places a run's `console.*`
  * output is captured: `consoleCapture.ts` (an `in-process` run, attributed by
@@ -35,25 +38,30 @@ export const CONSOLE_STREAMS = {
 /** A console method this module captures. */
 export type CapturedConsoleMethod = keyof typeof CONSOLE_STREAMS;
 
+/** The methods {@link CONSOLE_STREAMS} names, in its order. */
+const CAPTURED_METHODS = [
+  "log",
+  "info",
+  "debug",
+  "warn",
+  "error",
+] as const satisfies readonly CapturedConsoleMethod[];
+
 /**
  * Where one run's console output goes: called with the stream and the text of
  * one call, formatted as `util.format` formats it and ending in a newline.
  */
 export type ConsoleSink = (stream: "stdout" | "stderr", text: string) => void;
 
-/** A console method's signature, as the patch wraps it. */
-type ConsoleMethod = (...args: unknown[]) => void;
+/** A console method's signature, as the patch wraps it: `console.log`'s. */
+type ConsoleMethod = Console["log"];
 
 /** `node:util`'s `format`, loaded the first time an argument needs it. */
-let utilFormat: ((...args: unknown[]) => string) | undefined;
+let utilFormat: typeof format | undefined;
 
 /** Formats `args` with `util.format`, loading it on first use. */
-function slowFormat(args: readonly unknown[]): string {
-  utilFormat ??= (
-    import.meta.require("node:util") as {
-      format: (...args: unknown[]) => string;
-    }
-  ).format;
+function slowFormat<TArgs extends readonly unknown[]>(args: TArgs): string {
+  utilFormat ??= process.getBuiltinModule("node:util").format;
   return utilFormat(...args);
 }
 
@@ -69,7 +77,9 @@ function slowFormat(args: readonly unknown[]): string {
  * renders objects differently (multi-line, double quotes, no depth limit), so
  * captured lines would change.
  */
-export function formatConsoleArgs(args: readonly unknown[]): string {
+export function formatConsoleArgs<TArgs extends readonly unknown[]>(
+  args: TArgs,
+): string {
   let text = "";
 
   for (let index = 0; index < args.length; index++) {
@@ -121,7 +131,10 @@ function patchFor(
 ): ConsoleMethod {
   const stream = CONSOLE_STREAMS[method];
 
-  return function capturedConsole(this: unknown, ...args: unknown[]): void {
+  return function capturedConsole(
+    this: Console | undefined,
+    ...args: Parameters<ConsoleMethod>
+  ): void {
     const sink = currentSink();
     if (sink !== undefined && !inSink) {
       inSink = true;
@@ -147,19 +160,14 @@ export function patchConsole(
   /** The sink the current call belongs to, or `undefined` for none. */
   currentSink: () => ConsoleSink | undefined,
 ): () => void {
-  const target = console as unknown as Record<
-    CapturedConsoleMethod,
-    ConsoleMethod
-  >;
+  const target: Record<CapturedConsoleMethod, ConsoleMethod> = console;
   const patched: {
     method: CapturedConsoleMethod;
     original: ConsoleMethod;
     patch: ConsoleMethod;
   }[] = [];
 
-  for (const method of Object.keys(
-    CONSOLE_STREAMS,
-  ) as CapturedConsoleMethod[]) {
+  for (const method of CAPTURED_METHODS) {
     const original = target[method];
     if (typeof original !== "function") {
       continue;

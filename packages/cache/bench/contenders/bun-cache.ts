@@ -1,4 +1,10 @@
-import type { Cache, CacheDriver, CreateCacheOptions } from "../../lib/index";
+import type {
+  Cache,
+  CacheDriver,
+  CacheValue,
+  CreateCacheOptions,
+} from "../../lib/index";
+
 import type {
   Backend,
   CacheContender,
@@ -30,6 +36,20 @@ import {
   dropSqlTables,
 } from "../lib/cleanup";
 import { routeBody } from "../lib/payload";
+
+/** A contender's value as the cache's type: every JavaScript value is one. */
+function cacheValue(value: unknown): CacheValue {
+  return typeof value === "object" ||
+    typeof value === "function" ||
+    typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "boolean" ||
+    typeof value === "bigint" ||
+    typeof value === "symbol" ||
+    typeof value === "undefined"
+    ? value
+    : undefined;
+}
 
 /**
  * `@bunnery/cache` — the library this repository ships, on every
@@ -154,11 +174,13 @@ function contender(backend: Backend, label: string): CacheContender {
       return {
         get: (key) => cache.get(key),
         set: async (key, value, tags) => {
-          await cache.set(key, value, tags ? { tags } : undefined);
+          await cache.set(key, cacheValue(value), tags ? { tags } : undefined);
         },
         getMany: (keys) => cache.getMany(keys),
         setMany: async (entries) => {
-          await cache.setMany(entries.map(([key, value]) => [key, value]));
+          await cache.setMany(
+            entries.map(([key, value]) => [key, cacheValue(value)]),
+          );
         },
         getOrSet: (key, loader) => cache.getOrSet(key, loader),
         invalidateTags: (tags) => cache.invalidateTags(tags),
@@ -171,7 +193,7 @@ function contender(backend: Backend, label: string): CacheContender {
       return {
         get: (key) => cache.get(key),
         set: async (key, value) => {
-          await cache.set(key, value);
+          await cache.set(key, cacheValue(value));
         },
         close: () =>
           role === "writer" ? closeAndDrop(cache, backend, ctx) : cache.close(),

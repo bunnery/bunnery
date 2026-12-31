@@ -327,6 +327,28 @@ expectType<
   >
 >();
 
+// A schema whose type holds a JSON value (a recursive type) is sent as it is.
+interface WithJson {
+  readonly sample?: JsonValue;
+  readonly data: Readonly<JsonObject>;
+  readonly name: string;
+}
+type WithJsonSchema = StandardSchemaV1<WithJson, WithJson>;
+declare const someWithJson: WithJson;
+const sentWithJson: WireInput<WithJsonSchema> = someWithJson;
+void sentWithJson;
+expectType<Equal<WireInput<WithJsonSchema>, WithJson>>();
+// A coercing member is still held to its output beside a JSON one.
+type Coercing = StandardSchemaV1<
+  { page: unknown; j: JsonValue },
+  { page: number; j: JsonValue }
+>;
+const coerced: WireInput<Coercing> = { page: 1, j: { x: [1, null] } };
+void coerced;
+// @ts-expect-error control 32: page's input is unknown (a coercion), so the sender is held to number, with a JSON member beside it
+const notCoerced: WireInput<Coercing> = { page: "1", j: null };
+void notCoerced;
+
 // ---------------------------------------------------------------- Receivers and policies (Q-C1)
 const strict = createReceiver(chat, "inbound", { policy: "error" });
 const strictOut = strict({});

@@ -10,10 +10,6 @@ export const RAW_BODY_ON: unique symbol = Symbol.for(
 );
 
 /** Whether `adapter` is a `BunHttpAdapter` of an application created with `rawBody: true`. */
-export function rawBodyOn(adapter: unknown): boolean {
-  return (
-    typeof adapter === "object" &&
-    adapter !== null &&
-    (adapter as { [RAW_BODY_ON]?: unknown })[RAW_BODY_ON] === true
-  );
+export function rawBodyOn(adapter: object | undefined): boolean {
+  return adapter !== undefined && Reflect.get(adapter, RAW_BODY_ON) === true;
 }

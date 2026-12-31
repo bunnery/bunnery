@@ -59,6 +59,18 @@ const ENDED_STATES: ReadonlySet<JobsLiveSnapshot["state"]> = new Set([
   "refused",
 ]);
 
+/**
+ * Whether an event is one of `events`' types: every type when `events` is
+ * not given, which is what a subscription without a filter receives.
+ */
+export function isEventIn<E extends EventName>(
+  event: EventWire,
+  events: readonly E[] | undefined,
+): event is Extract<EventWire, { type: E }> {
+  const names: readonly string[] | undefined = events;
+  return names === undefined || names.includes(event.type);
+}
+
 /** The iterator behind `JobsLive.events()`. */
 export function liveEvents<E extends EventName>(
   source: LiveEventsSource,
@@ -182,14 +194,11 @@ export function liveEvents<E extends EventName>(
     hold = source.hold({
       channels,
       events: options.events,
-      onEvent: (event, at) =>
-        push(
-          {
-            kind: "event",
-            event: event as Extract<EventWire, { type: E }>,
-          },
-          at,
-        ),
+      onEvent: (event, at) => {
+        if (isEventIn(event, options.events)) {
+          push({ kind: "event", event }, at);
+        }
+      },
       behind,
       onGap: (gap) => push({ kind: "gap", gap }),
       onRejected: rejected,

@@ -7,7 +7,6 @@ import type {
   MetaDto,
   Overview,
   Permissions,
-  ProblemDto,
   QueueDemandDto,
   QueueList,
   QueueThroughput,
@@ -15,7 +14,10 @@ import type {
   WorkerList,
   WorkersAnalyticsDto,
 } from "../../../app/jobs/api/types";
+import type { JsonValue } from "@bunnery/contract";
+import type { WireProblem } from "../../../app/jobs/api/errors";
 import type { JobsUiConfig } from "../../../lib/jobs/browser/config.ts";
+import { parseJson } from "@bunnery/contract";
 import {
   ANALYTICS_RESOLUTIONS,
   DEFAULT_SECOND_RETENTION_MS,
@@ -32,6 +34,11 @@ import {
  * driver (namespace `shop`, one queue) and typed against the package's
  * contract types, so a shape change fails the typecheck.
  */
+
+/** `value` as the page reads it: written to JSON and parsed back. */
+export function asJson<T>(value: T): JsonValue {
+  return parseJson(JSON.stringify(value));
+}
 
 /** A resolved UI config, as `jobsUi()` would inject it. */
 export function uiConfig(overrides: Partial<JobsUiConfig> = {}): JobsUiConfig {
@@ -272,8 +279,8 @@ export function problem(
   status: number,
   code: ApiErrorCode,
   title: string,
-  extra: Partial<ProblemDto> = {},
-): ProblemDto {
+  extra: Partial<WireProblem> = {},
+): WireProblem {
   return {
     type: `urn:bun-jobs:error:${code}`,
     title,

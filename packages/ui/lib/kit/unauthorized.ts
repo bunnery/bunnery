@@ -46,7 +46,7 @@ export function redirectsDenial(
   return (
     redirect !== null &&
     shell &&
-    (redirect.statuses as readonly number[]).includes(status) &&
+    redirect.statuses.some((each) => each === status) &&
     isNavigation(req)
   );
 }

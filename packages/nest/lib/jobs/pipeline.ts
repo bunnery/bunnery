@@ -1,6 +1,9 @@
+import type { Thrown } from "@bunnery/common/lib/utils/thrown";
+import type { LogValue } from "@bunnery/common";
 import type { Job, ProcessorContext } from "@bunnery/jobs";
 import type { ExternalContextCreator, ParamsFactory } from "@nestjs/core";
 import { UnrecoverableJobError } from "@bunnery/jobs";
+import type { ParamData } from "@nestjs/common";
 import { ForbiddenException } from "@nestjs/common";
 import { StandardValidationException } from "../validation";
 import { JobParamType } from "./decorators/params";
@@ -18,9 +21,10 @@ import {
   isRouteArg,
   methodOf,
   readMetadata,
+  readValue,
   readMetadataRecord,
   requireMethod,
-} from "./reflection";
+} from "../reflection";
 
 /**
  * The one module that calls Nest's `ExternalContextCreator` (ECC), the seam
@@ -52,13 +56,13 @@ export interface FailurePolicy {
  * What the pipeline reads of a job: a queue's `Job` and a remote handler's
  * `RemoteJob` both have it.
  */
-export interface PipelineJob {
+export interface PipelineJob<TData = unknown> {
   /** The job's id. */
   readonly id: string;
   /** The job's name. */
   readonly name: string;
-  /** The job's data; `unknown`, as an untyped job's is. */
-  readonly data: unknown;
+  /** The job's data, as an untyped job's when `TData` is not given. */
+  readonly data: TData;
   /** Reports progress. */
   updateProgress: (
     value: Parameters<Job["updateProgress"]>[0],
@@ -82,15 +86,16 @@ type JobArgs = [job: PipelineJob, ctx: PipelineContext];
  * One field of a job's data, for `@JobData("field")`: `undefined` when the
  * data is not an object.
  */
-function fieldOfData(data: unknown, field: unknown): unknown {
-  return isObjectLike(data)
-    ? fieldOf(data, String(field), (field) => field)
+function fieldOfData<TData>(data: TData, field: ParamData): LogValue {
+  // `@JobData("field")` names a field; an object names none.
+  return isObjectLike(data) && typeof field !== "object"
+    ? fieldOf(data, String(field), readValue)
     : undefined;
 }
 
 /** How `(job, ctx)` becomes each decorated parameter. */
 const jobsParamsFactory: ParamsFactory = {
-  exchangeKeyForValue(type: number, data: unknown, args: JobArgs) {
+  exchangeKeyForValue(type: number, data: ParamData, args: JobArgs) {
     const [job, ctx] = args;
     switch (type) {
       case NEST_BODY_PARAMTYPE:
@@ -130,8 +135,9 @@ const jobsParamsFactory: ParamsFactory = {
  * this runs at bootstrap, after `app.useGlobalGuards()`.
  */
 export function buildPipeline<
-  TJob extends PipelineJob = Job<unknown, unknown>,
+  TJob extends PipelineJob = Job,
   TContext extends PipelineContext = ProcessorContext,
+  TResult = unknown,
 >(
   /** Nest's creator. */
   ecc: ExternalContextCreator,
@@ -141,7 +147,7 @@ export function buildPipeline<
   method: string,
   /** The job's context id, for a per-job instance. */
   contextId?: Parameters<ExternalContextCreator["create"]>[5],
-): (job: TJob, ctx: TContext) => Promise<unknown> {
+): (job: TJob, ctx: TContext) => Promise<TResult> {
   return ecc.create(
     instance,
     requireMethod(instance, method, method),
@@ -162,12 +168,12 @@ export function buildPipeline<
  */
 export function mapPipelineFailure(
   /** What the pipeline threw, after the filters. */
-  error: unknown,
+  error: Thrown,
   /** The job. */
   job: Pick<PipelineJob, "id" | "name">,
   /** How this handler reads failures. */
   policy: FailurePolicy,
-): unknown {
+): Thrown {
   if (
     policy.onDenied !== "retry" &&
     error instanceof ForbiddenException &&

@@ -165,9 +165,14 @@ function ringOf(
   purpose: string,
   where: string,
 ): ResolvedRing {
-  return ring instanceof FieldKeys
-    ? ring.ringFor(purpose)
-    : resolveRing(ring, `${where}: ring`, hkdfInfo(purpose));
+  if (ring instanceof FieldKeys) {
+    return ring.ringFor(purpose);
+  }
+  if ("keyIds" in ring) {
+    // A look-alike of a fieldKeyRing() answer: refused as resolveRing refuses anything but a ring.
+    throw new TypeError(`${where}: ring must be an array of { id, key }`);
+  }
+  return resolveRing(ring, `${where}: ring`, hkdfInfo(purpose));
 }
 
 /** The AAD: each part length-prefixed (the bind count after the purpose), then the envelope's prefix. */

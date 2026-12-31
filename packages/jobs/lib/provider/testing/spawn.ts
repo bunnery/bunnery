@@ -1,6 +1,9 @@
 import type { Subprocess } from "bun";
 import process from "node:process";
-import { textRedactor } from "../redact";
+import { readLogValue, textRedactor } from "../redact";
+import { readJsonObject } from "../../drivers/json-copy";
+import type { JsonObject } from "@bunnery/common/contract";
+import { parseJson } from "@bunnery/common/contract";
 
 /**
  * The handoff's spawning half: starts a worker script as a real, separate
@@ -53,14 +56,14 @@ export function spawnUnit(
 export async function unitLines(
   /** The process. */
   unit: SpawnedUnit,
-): Promise<Record<string, unknown>[]> {
+): Promise<JsonObject[]> {
   return (await unit.output)
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => line.startsWith("{"))
     .flatMap((line) => {
       try {
-        return [JSON.parse(line) as Record<string, unknown>];
+        return [readJsonObject(parseJson(line))];
       } catch {
         return [];
       }
@@ -98,7 +101,7 @@ export function unitSpawner(
   env: Readonly<Record<string, string>> = {},
 ): UnitSpawner {
   const spawned: SpawnedUnit[] = [];
-  const starting: Promise<unknown>[] = [];
+  const starting: Promise<SpawnedUnit>[] = [];
   return {
     spawned,
     start: async (unit, delayMs = 0) => {
@@ -137,14 +140,14 @@ export const SCRIPT_CAP_MS = 120_000;
  * An error and its chain of causes, on one line: `DriverError: … (cause:
  * Error: Too many connections)`. At most four deep.
  */
-export function describeFailure(error: unknown): string {
+export function describeFailure<TError>(error: TError): string {
   const parts: string[] = [];
-  let current: unknown = error;
+  let current = readLogValue(error);
   for (let depth = 0; depth < 4 && current !== undefined; depth++) {
     parts.push(String(current));
     current =
       current instanceof Error && "cause" in current
-        ? current.cause
+        ? readLogValue(current.cause)
         : undefined;
   }
   return parts.join(" (cause: ") + ")".repeat(parts.length - 1);
@@ -161,9 +164,9 @@ export function describeFailure(error: unknown): string {
  * reproduction on 1.4.3: #issuecomment-5886217119). A hard cap
  * (`capMs`) ends a `main` that hangs.
  */
-export function runScript(
+export function runScript<TResult>(
   /** The script's body. It exits the process itself when it is done. */
-  main: () => Promise<unknown>,
+  main: () => Promise<TResult>,
   /**
    * The longest `main` may run, in ms, before the script exits 1 with a
    * message: a hung script ends here rather than at the kit's `SIGKILL`.

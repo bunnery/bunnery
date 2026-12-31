@@ -20,9 +20,13 @@ import type {
   VerifiedPartner,
 } from "./types";
 import { createHash } from "node:crypto";
+import { readError } from "@bunnery/contract";
+import { isRecord } from "../policy/unchecked";
+import type { Unchecked } from "../policy/unchecked";
 import {
   ConfigError,
   compileTrustProxy,
+  isArray,
   normalizeIpAddress,
   resolveClientAddress,
 } from "@bunnery/common";
@@ -123,13 +127,15 @@ const MAX_ROUTE_COMPONENTS = 16;
  * Checks `requests()`'s options once, at setup: `undefined` when the route
  * adds no component.
  */
-function routeComponents(options: unknown): RouteComponents | undefined {
+function routeComponents<TOptions>(
+  options: TOptions,
+): RouteComponents | undefined {
   const fail = (): never => {
     throw new ConfigError(
       `partnerVerification().requests(): components must be a list of at most ${MAX_ROUTE_COMPONENTS} lower-case field names or derived components such as "@authority" (not "@signature-params")`,
     );
   };
-  if (typeof options !== "object" || options === null)
+  if (!isRecord(options))
     throw new ConfigError(
       "partnerVerification().requests(): expected an options object, { components }",
     );
@@ -138,20 +144,22 @@ function routeComponents(options: unknown): RouteComponents | undefined {
       throw new ConfigError(
         `partnerVerification().requests(): ${key} is not an option: components is`,
       );
-  const components = (options as { components?: unknown }).components;
+  const components = options.components;
   if (components === undefined) return undefined;
-  if (!Array.isArray(components) || components.length > MAX_ROUTE_COMPONENTS)
-    fail();
-  const list = components as unknown[];
-  for (const name of list)
+  if (!isArray(components) || components.length > MAX_ROUTE_COMPONENTS)
+    return fail();
+  const list: string[] = [];
+  for (const name of components) {
     if (
       typeof name !== "string" ||
       !COMPONENT_NAME.test(name) ||
       name === "@signature-params"
     )
       fail();
+    else list.push(name);
+  }
   if (list.length === 0) return undefined;
-  const required = Object.freeze([...new Set(list as string[])]);
+  const required = Object.freeze([...new Set(list)]);
   const merged = new WeakMap<readonly string[], readonly string[]>();
   return {
     names: required.join(", "),
@@ -233,7 +241,9 @@ export function partnerVerification(
       "partnerVerification(): token must be a function that answers what the call's access token says",
     );
   const replay: ReplayStore = options.replay;
-  if (typeof (replay as Partial<ReplayStore> | undefined)?.claim !== "function")
+  // A caller without the types (JavaScript) still gets the refusal.
+  const given: Unchecked<"claim"> | undefined = replay;
+  if (typeof given?.claim !== "function")
     throw new ConfigError(
       "partnerVerification(): replay must be a replay store, memoryReplayStore() or replayStore(cache)",
     );
@@ -267,10 +277,10 @@ export function partnerVerification(
       );
     if (proxies.length > 0) {
       try {
-        trust = compileTrustProxy(Array.from(proxies as readonly string[]));
+        trust = compileTrustProxy(Array.from(proxies));
       } catch (error) {
         throw new ConfigError(
-          `partnerVerification(): proxies: ${(error as Error).message}`,
+          `partnerVerification(): proxies: ${readError(error).message}`,
         );
       }
     }
@@ -339,7 +349,8 @@ export function partnerVerification(
   /** The public origin for `req`. */
   const originOf = (req: BunRequest): string => {
     if (fixedOrigin !== undefined) return fixedOrigin;
-    const answer = (originFn as (req: BunRequest) => string)(req);
+    // Set whenever no fixed origin is (checked at setup).
+    const answer = originFn!(req);
     let origin = typeof answer === "string" ? origins.get(answer) : undefined;
     if (origin === undefined) {
       origin = parseOrigin(answer);

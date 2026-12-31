@@ -237,7 +237,7 @@ async function using(
 }
 
 /** A replacement `ws.data`, minus what the match fills in. */
-function replacement(custom: unknown): WebSocketClientData {
+function replacement(custom: object | undefined): WebSocketClientData {
   return {
     host: "replaced.test",
     path: "/replaced",
@@ -392,37 +392,45 @@ function describeOnUpgrade(name: string, start: Start) {
       await using(start, undefined, async (served) => {
         served.router.ws("/kept/:id", served.record, {
           onUpgrade: () => ({
-            data: { ...replacement("data"), params: { id: "mine" }, port: 1 },
-            custom: "custom",
+            data: {
+              ...replacement({ from: "data" }),
+              params: { id: "mine" },
+              port: 1,
+            },
+            custom: { from: "custom" },
           }),
         });
         const data = await connect(served, "/kept/7");
         expect(data.params).toEqual({ id: "mine" });
         expect(data.port).toBe(1);
         expect(data.route).toBe("/kept/:id");
-        expect(data.custom).toBe("custom");
+        expect(data.custom).toEqual({ from: "custom" });
       });
     });
 
     it("the instance-wide hook applies to routes without one, and a route's hook replaces it", async () => {
       const instance: WebSocketUpgradeHook = () => ({
-        custom: "instance",
+        custom: { from: "instance" },
         headers: { "X-Instance": "1" },
       });
       await using(start, { onUpgrade: instance }, async (served) => {
         served.router.ws("/instance", served.record);
         served.router.ws("/own", served.record, {
           onUpgrade: () => ({
-            custom: "route",
+            custom: { from: "route" },
             headers: { "X-Route": "1" },
           }),
         });
 
-        expect((await connect(served, "/instance")).custom).toBe("instance");
+        expect((await connect(served, "/instance")).custom).toEqual({
+          from: "instance",
+        });
         const instanceHead = await rawUpgrade(served.port, "/instance");
         expect(values(instanceHead, "x-instance")).toEqual(["1"]);
 
-        expect((await connect(served, "/own")).custom).toBe("route");
+        expect((await connect(served, "/own")).custom).toEqual({
+          from: "route",
+        });
         const ownHead = await rawUpgrade(served.port, "/own");
         expect(values(ownHead, "x-route")).toEqual(["1"]);
         expect(values(ownHead, "x-instance")).toEqual([]);
@@ -456,26 +464,26 @@ function describeOnUpgrade(name: string, start: Start) {
         // whole object is `custom`, and none of it reaches the 101 or ws.data.
         served.router.ws("/shaped", served.record, () => ({
           data: "x",
-          custom: 1,
+          custom: { n: 1 },
         }));
         await served.socket.setRouteHandler(
           "/shaped-direct",
           served.record,
           () => ({
             headers: { "X-Not-A-Header": "1" },
-            custom: 2,
+            custom: { n: 2 },
           }),
         );
 
         const data = await connect(served, "/shaped?q=1");
-        expect(data.custom).toEqual({ data: "x", custom: 1 });
+        expect(data.custom).toEqual({ data: "x", custom: { n: 1 } });
         expect(data.search).toBe("?q=1");
         expect(data.route).toBe("/shaped");
 
         const direct = await connect(served, "/shaped-direct");
         expect(direct.custom).toEqual({
           headers: { "X-Not-A-Header": "1" },
-          custom: 2,
+          custom: { n: 2 },
         });
         const head = await rawUpgrade(served.port, "/shaped-direct");
         expect(values(head, "x-not-a-header")).toEqual([]);
@@ -488,11 +496,17 @@ function describeOnUpgrade(name: string, start: Start) {
           onUpgrade: (req) => ({
             headers: { "X-Options": "1" },
             custom: { from: "options" },
-            data: { ...replacement("data"), search: `?from=${req.path}` },
+            data: {
+              ...replacement({ from: "data" }),
+              search: `?from=${req.path}`,
+            },
           }),
         });
         await served.socket.setRouteHandler("/options-direct", served.record, {
-          onUpgrade: () => ({ custom: "direct", headers: { "X-Direct": "1" } }),
+          onUpgrade: () => ({
+            custom: { from: "direct" },
+            headers: { "X-Direct": "1" },
+          }),
         });
 
         const head = await rawUpgrade(served.port, "/options/5");
@@ -506,9 +520,9 @@ function describeOnUpgrade(name: string, start: Start) {
         expect(
           values(await rawUpgrade(served.port, "/options-direct"), "x-direct"),
         ).toEqual(["1"]);
-        expect((await connect(served, "/options-direct")).custom).toBe(
-          "direct",
-        );
+        expect((await connect(served, "/options-direct")).custom).toEqual({
+          from: "direct",
+        });
       });
     });
 
@@ -516,13 +530,17 @@ function describeOnUpgrade(name: string, start: Start) {
       await using(
         start,
         {
-          onUpgrade: () => ({ custom: "onUpgrade" }),
-          customDataToWsClientFn: () => "legacy",
+          onUpgrade: () => ({ custom: { from: "onUpgrade" } }),
+          customDataToWsClientFn: () => ({ from: "legacy" }),
         },
         async (served) => {
           served.router.ws("/both", served.record);
-          expect((await connect(served, "/both")).custom).toBe("onUpgrade");
-          expect((await connect(served, "/both")).custom).toBe("onUpgrade");
+          expect((await connect(served, "/both")).custom).toEqual({
+            from: "onUpgrade",
+          });
+          expect((await connect(served, "/both")).custom).toEqual({
+            from: "onUpgrade",
+          });
           const warnings = served.logs.filter((log) => log.level === "warn");
           expect(warnings).toHaveLength(1);
           expect(warnings[0]?.message).toContain("customDataToWsClientFn");
@@ -538,7 +556,7 @@ function describeOnUpgrade(name: string, start: Start) {
             "X-Router": "1",
           })
           .setWebSocketUpgradeData({
-            custom: "router",
+            custom: { from: "router" },
             search: "?router",
             hash: "#router",
           });
@@ -546,7 +564,7 @@ function describeOnUpgrade(name: string, start: Start) {
           res.webSocketUpgradeHeaders = { "X-Layer": "res", "X-Res": "1" };
           // `route` is a dispatch key: a layer cannot move the connection.
           res.webSocketUpgradeData = {
-            custom: "res",
+            custom: { from: "res" },
             search: "?res",
             route: "/elsewhere",
           };
@@ -559,7 +577,7 @@ function describeOnUpgrade(name: string, start: Start) {
         });
         served.router.ws("/layered/custom", served.record, {
           onUpgrade: () => ({
-            custom: "hook",
+            custom: { from: "hook" },
           }),
         });
 
@@ -569,13 +587,15 @@ function describeOnUpgrade(name: string, start: Start) {
         expect(values(head, "x-res")).toEqual(["1"]);
 
         const data = await connect(served, "/layered");
-        expect(data.custom).toBe("res");
+        expect(data.custom).toEqual({ from: "res" });
         expect(data.search).toBe("?res");
         expect(data.hash).toBe("#router");
         expect(data.route).toBe("/layered");
 
         // A hook's custom beats both layers; its data would beat everything.
-        expect((await connect(served, "/layered/custom")).custom).toBe("hook");
+        expect((await connect(served, "/layered/custom")).custom).toEqual({
+          from: "hook",
+        });
 
         // Router defaults are read at upgrade time.
         served.router.webSocketUpgradeHeaders = undefined;
@@ -589,18 +609,21 @@ function describeOnUpgrade(name: string, start: Start) {
       await using(start, undefined, async (served) => {
         served.router
           .setWebSocketUpgradeHeaders({ "X-Router": "1" })
-          .setWebSocketUpgradeData({ custom: "router", search: "?router" });
+          .setWebSocketUpgradeData({
+            custom: { from: "router" },
+            search: "?router",
+          });
         served.router.use("/replaced", (_req, res, next) => {
-          res.webSocketUpgradeData = { custom: "res" };
+          res.webSocketUpgradeData = { custom: { from: "res" } };
           next();
         });
         served.router.ws("/replaced", served.record, {
           onUpgrade: () => ({
-            data: replacement("data"),
+            data: replacement({ from: "data" }),
           }),
         });
         const data = await connect(served, "/replaced");
-        expect(data.custom).toBe("data");
+        expect(data.custom).toEqual({ from: "data" });
         expect(data.search).toBe("");
         const head = await rawUpgrade(served.port, "/replaced");
         expect(values(head, "x-router")).toEqual(["1"]);
@@ -774,7 +797,7 @@ describe("onUpgrade: whose router defaults apply", () => {
       const sub = new BunRouter({ bunWebsocket: served.socket });
       sub
         .setWebSocketUpgradeHeaders({ "X-Sub": "1" })
-        .setWebSocketUpgradeData({ custom: "sub" });
+        .setWebSocketUpgradeData({ custom: { from: "sub" } });
       sub.ws("/sub-live", served.record);
       // A bare upgrade inside the sub-router: mounting flattens its routes
       // into the adapter, so it is the adapter that runs the request.
@@ -787,7 +810,9 @@ describe("onUpgrade: whose router defaults apply", () => {
       expect(head.statusLine).toBe("HTTP/1.1 101 Switching Protocols");
       expect(values(head, "x-sub")).toEqual(["1"]);
       expect(values(head, "x-main")).toEqual([]);
-      expect((await connect(served, "/sub-live")).custom).toBe("sub");
+      expect((await connect(served, "/sub-live")).custom).toEqual({
+        from: "sub",
+      });
 
       const bare = await rawUpgrade(served.port, "/api/bare");
       expect(bare.statusLine).toBe("HTTP/1.1 101 Switching Protocols");
@@ -817,10 +842,14 @@ describe("onUpgrade: whose router defaults apply", () => {
     expect(adapter.webSocketUpgradeHeaders).toBeUndefined();
     adapter
       .setWebSocketUpgradeHeaders({ "X-Instance": "1" })
-      .setWebSocketUpgradeData({ custom: "instance" });
+      .setWebSocketUpgradeData({ custom: { from: "instance" } });
     expect(instance.webSocketUpgradeHeaders?.get("x-instance")).toBe("1");
-    expect(instance.webSocketUpgradeData).toEqual({ custom: "instance" });
-    expect(adapter.webSocketUpgradeData).toEqual({ custom: "instance" });
+    expect(instance.webSocketUpgradeData).toEqual({
+      custom: { from: "instance" },
+    });
+    expect(adapter.webSocketUpgradeData).toEqual({
+      custom: { from: "instance" },
+    });
   });
 });
 
@@ -831,13 +860,13 @@ describe("onUpgrade: BunRouter and BunResponse accessors", () => {
     expect(router.webSocketUpgradeData).toBeUndefined();
 
     const init = { "X-A": "1" };
-    const data = { custom: "c" };
+    const data = { custom: { from: "c" } };
     expect(router.setWebSocketUpgradeHeaders(init)).toBe(router);
     expect(router.setWebSocketUpgradeData(data)).toBe(router);
     expect(router.webSocketUpgradeHeaders).toBeInstanceOf(Headers);
     expect(router.webSocketUpgradeHeaders?.get("x-a")).toBe("1");
-    data.custom = "changed";
-    expect(router.webSocketUpgradeData).toEqual({ custom: "c" });
+    data.custom = { from: "changed" };
+    expect(router.webSocketUpgradeData).toEqual({ custom: { from: "c" } });
 
     router.webSocketUpgradeHeaders = undefined;
     router.webSocketUpgradeData = undefined;
@@ -867,7 +896,7 @@ describe("onUpgrade: BunRouter and BunResponse accessors", () => {
   it("a response outside any router has no router layer, and data is used as given", async () => {
     const res = await makeResponse();
     expect(res.webSocketUpgradeDefaults).toBeUndefined();
-    res.webSocketUpgradeData = { custom: "res" };
+    res.webSocketUpgradeData = { custom: { from: "res" } };
     const given = {
       host: "h",
       path: "/",
@@ -875,12 +904,12 @@ describe("onUpgrade: BunRouter and BunResponse accessors", () => {
       hash: "",
       originalUrl: "/",
       headers: new Headers(),
-      custom: "given",
+      custom: { from: "given" },
     };
     res.upgradeToWebsocket(given);
     expect(res.upgradeToWsData).toBe(given);
     res.upgradeToWebsocket();
-    expect(res.upgradeToWsData?.custom).toBe("res");
+    expect(res.upgradeToWsData?.custom).toEqual({ from: "res" });
   });
 
   it("a router's handle() records itself as the response's source of defaults, outermost first", async () => {

@@ -7,8 +7,10 @@ import type {
   DraftOf,
   NumberKey,
   RetentionDraft,
+  RetentionKey,
   RetentionMode,
 } from "./draft";
+import { readError } from "@bunnery/contract";
 import { useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import {
@@ -37,7 +39,6 @@ import { formatMs } from "../../duration";
 import {
   describeValue,
   draftOf,
-  KEY_KIND,
   KEY_TEXT,
   numberBounds,
   planPatch,
@@ -89,7 +90,7 @@ export function JobDefaultsDialog({
   const queryClient = useQueryClient();
   const [defaults, setDefaults] = useState(initial);
   const [draft, setDraft] = useState<Draft>({});
-  const [error, setError] = useState<unknown>(null);
+  const [error, setError] = useState<Error | null>(null);
   const [rereading, setRereading] = useState(false);
   const resetNoteId = useId();
   const t = useText(JOB_DEFAULTS_TEXT);
@@ -128,7 +129,7 @@ export function JobDefaultsDialog({
       setDraft({});
       setError(null);
     } catch (caught) {
-      setError(caught);
+      setError(readError(caught));
     } finally {
       setRereading(false);
     }
@@ -150,11 +151,21 @@ export function JobDefaultsDialog({
 
   /** The form value shown for a key: its edit, else what a job gets now. */
   const shown = <K extends JobDefaultKey>(key: K): DraftOf<K> => {
-    const edited = draft[key];
+    const edited: DraftOf<K> | typeof USE_CODE | undefined = draft[key];
     return edited !== undefined && edited !== USE_CODE
-      ? (edited as DraftOf<K>)
+      ? edited
       : draftOf(key, defaults.effective[key]);
   };
+
+  /** The inputs of one key, showing its form value and editing its draft. */
+  const editorOf = <K extends JobDefaultKey>(key: K, error: ReactNode) => (
+    <KeyEditor
+      keyName={key}
+      value={shown(key)}
+      onChange={(value) => edit(key, value)}
+      error={error}
+    />
+  );
 
   return (
     <Dialog
@@ -253,12 +264,7 @@ export function JobDefaultsDialog({
                   </Button>
                 </p>
               ) : (
-                <KeyEditor
-                  keyName={key}
-                  value={shown(key)}
-                  onChange={(value) => edit(key, value)}
-                  error={error}
-                />
+                editorOf(key, error)
               )}
               {overridden && !usesCode && (
                 <Button
@@ -300,42 +306,26 @@ export function JobDefaultsDialog({
 }
 
 /** Props of {@link KeyEditor}. */
-interface KeyEditorProps {
+interface KeyEditorProps<K extends JobDefaultKey, V = DraftOf<K>> {
   /** The key edited. */
-  keyName: JobDefaultKey;
-  /** Its form value. */
-  value: DraftOf<JobDefaultKey>;
+  keyName: K;
+  /** Its form value: `V`, the key's form value, so a kind's editor (`KEY_EDITORS`) takes the props of each key of that kind. */
+  value: V;
   /** Called with the new form value. */
-  onChange: (value: DraftOf<JobDefaultKey>) => void;
+  onChange: (value: V) => void;
   /** Why the value cannot be saved, if it cannot. */
   error: ReactNode;
 }
 
-/** The inputs of one key, by its kind. */
-function KeyEditor({ keyName, value, onChange, error }: KeyEditorProps) {
+/** The inputs of a key edited as a whole number. */
+function NumberKeyEditor({
+  keyName,
+  value,
+  onChange,
+  error,
+}: KeyEditorProps<NumberKey, number | undefined>) {
   const t = useText(JOB_DEFAULTS_TEXT);
-  const kind = KEY_KIND[keyName];
-  if (kind === "backoff") {
-    return (
-      <BackoffEditor
-        value={value as BackoffDraft}
-        onChange={onChange}
-        error={error}
-      />
-    );
-  }
-  if (kind === "retention") {
-    return (
-      <RetentionEditor
-        label={t(KEY_TEXT[keyName].label)}
-        hint={t(KEY_TEXT[keyName].hint)}
-        value={value as RetentionDraft}
-        onChange={onChange}
-        error={error}
-      />
-    );
-  }
-  const bounds = numberBounds(keyName as NumberKey);
+  const bounds = numberBounds(keyName);
   return (
     <Field
       label={t(KEY_TEXT[keyName].label)}
@@ -348,13 +338,68 @@ function KeyEditor({ keyName, value, onChange, error }: KeyEditorProps) {
     >
       <NumberInput
         placeholder={t("numberPlaceholder")}
-        value={value as number | undefined}
+        value={value}
         min={bounds.min}
         max={bounds.max}
         onChange={onChange}
       />
     </Field>
   );
+}
+
+/** The inputs of the backoff key. */
+function BackoffKeyEditor({
+  value,
+  onChange,
+  error,
+}: KeyEditorProps<"backoff", BackoffDraft>) {
+  return (
+    <BackoffEditor
+      value={value}
+      onChange={onChange}
+      error={error}
+    />
+  );
+}
+
+/** The inputs of a key edited as a retention. */
+function RetentionKeyEditor({
+  keyName,
+  value,
+  onChange,
+  error,
+}: KeyEditorProps<RetentionKey, RetentionDraft>) {
+  const t = useText(JOB_DEFAULTS_TEXT);
+  return (
+    <RetentionEditor
+      label={t(KEY_TEXT[keyName].label)}
+      hint={t(KEY_TEXT[keyName].hint)}
+      value={value}
+      onChange={onChange}
+      error={error}
+    />
+  );
+}
+
+/** The editor of each key, by its kind (`KEY_KIND`). */
+const KEY_EDITORS: {
+  [K in JobDefaultKey]: (props: KeyEditorProps<K>) => ReactNode;
+} = {
+  attempts: NumberKeyEditor,
+  backoff: BackoffKeyEditor,
+  timeout: NumberKeyEditor,
+  priority: NumberKeyEditor,
+  removeOnComplete: RetentionKeyEditor,
+  removeOnFail: RetentionKeyEditor,
+  keepLogs: NumberKeyEditor,
+  keepStacktraces: NumberKeyEditor,
+};
+
+/** The inputs of one key, by its kind. */
+function KeyEditor<K extends JobDefaultKey>(props: KeyEditorProps<K>) {
+  const Editor: (props: KeyEditorProps<K>) => ReactNode =
+    KEY_EDITORS[props.keyName];
+  return <Editor {...props} />;
 }
 
 /** Props of {@link BackoffEditor}. */

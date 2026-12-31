@@ -21,7 +21,7 @@ import type {
   VerifyEnvelopeResult,
 } from "@bunnery/common/envelope";
 import { envelopeCodec } from "@bunnery/common/envelope";
-import { ConfigError } from "../shared/errors";
+import { ConfigError, readContext } from "../shared/errors";
 
 export { REMOTE_ID_PATTERN } from "@bunnery/common/envelope";
 export type {
@@ -40,7 +40,8 @@ export type {
  * declarations, and `@types/node`, into a browser consumer of `./remote`.
  */
 export const remoteCodec: EnvelopeCodec = /* @__PURE__ */ envelopeCodec({
-  configError: (message, details) => new ConfigError(message, details),
+  configError: (message, details) =>
+    new ConfigError(message, readContext(details)),
   headers: { signature: "bun-jobs-signature", id: "bun-jobs-id" },
 });
 

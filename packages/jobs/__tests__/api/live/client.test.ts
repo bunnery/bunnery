@@ -931,3 +931,26 @@ describe("error frames", () => {
     expect(socket.sent).toHaveLength(6);
   });
 });
+
+describe("cancelled timers", () => {
+  it("re-arms the watchdog on each frame, leaving one timer, not one per frame", async () => {
+    const { socket } = await connected();
+    const armed = timers.pending();
+    expect(armed).toHaveLength(1);
+    for (let seq = 1; seq <= 5; seq++) {
+      timers.advance(1000);
+      socket.receive({ type: "heartbeat", seq, at: timers.current });
+    }
+    expect(timers.pending()).toEqual(armed);
+  });
+
+  it("clears a scheduled reconnect, and the watchdog, when stopped", async () => {
+    const { client, socket } = await connected();
+    socket.drop(1006);
+    expect(timers.pending()).toEqual([BACKOFF[0]]);
+    client.stop();
+    expect(timers.pending()).toEqual([]);
+    timers.advance(60_000);
+    expect(FakeSocket.instances).toHaveLength(1);
+  });
+});

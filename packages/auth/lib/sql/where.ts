@@ -17,18 +17,22 @@
  */
 import type { SqlAdapter } from "@bunnery/sql/dialect";
 import type { CleanedWhere } from "better-auth/adapters";
+import { isArray } from "@bunnery/common/lib/utils/native";
+
+/** A value the SQL client binds, or reads back in a row: text, a number, a boolean, a date, a list, a document, or `null`. */
+export type SqlValue = string | number | bigint | boolean | object | null;
 
 /** Collects bound values and renders their placeholders. */
 export interface Binder {
-  /** Binds `value` and returns its placeholder (`$3`, `?`). */
-  bind: (value: unknown) => string;
+  /** Binds `value` (`undefined` as `null`) and returns its placeholder (`$3`, `?`). */
+  bind: (value: SqlValue | undefined) => string;
   /** The values bound so far, in placeholder order. */
-  readonly params: unknown[];
+  readonly params: SqlValue[];
 }
 
 /** A binder whose placeholders are `placeholder(1)`, `placeholder(2)`, … */
 export function createBinder(placeholder: (index: number) => string): Binder {
-  const params: unknown[] = [];
+  const params: SqlValue[] = [];
   return {
     params,
     bind: (value) => {
@@ -54,13 +58,13 @@ function predicate(
   binder: Binder,
 ): string {
   const { operator, value } = clause;
-  const strings = (input: unknown): input is string | string[] =>
+  const strings = (input: CleanedWhere["value"]): input is string | string[] =>
     typeof input === "string" ||
-    (Array.isArray(input) && input.every((item) => typeof item === "string"));
+    (isArray(input) && input.every((item) => typeof item === "string"));
   const insensitive = clause.mode === "insensitive" && strings(value);
   const lower = (text: string) => `LOWER(${text})`;
   const lhs = insensitive ? lower(column) : column;
-  const folded = (input: unknown) =>
+  const folded = <TInput extends SqlValue>(input: TInput) =>
     insensitive && typeof input === "string" ? input.toLowerCase() : input;
 
   switch (operator) {

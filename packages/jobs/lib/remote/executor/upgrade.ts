@@ -6,7 +6,7 @@
  */
 export const VERIFY_UPGRADE: unique symbol = Symbol.for(
   "@bunnery/jobs.remote.verifyUpgrade",
-) as never;
+);
 
 /** What the executor decided about an opening request. */
 export type UpgradeVerdict =
@@ -26,10 +26,44 @@ export type UpgradeVerdict =
 /** What the executor answers through {@link VERIFY_UPGRADE}. */
 export type VerifyUpgrade = (request: Request) => Promise<UpgradeVerdict>;
 
-/** The executor's check, or `undefined` for a handler that is not one. */
-export function upgradeVerifier(executor: unknown): VerifyUpgrade | undefined {
-  const check = (executor as { [VERIFY_UPGRADE]?: unknown } | null)?.[
-    VERIFY_UPGRADE
-  ];
-  return typeof check === "function" ? (check as VerifyUpgrade) : undefined;
+/** Reads what an executor's check answered: a verdict, or a refusal for anything else. */
+export function readUpgradeVerdict(value: unknown): UpgradeVerdict {
+  if (typeof value === "object" && value !== null && "ok" in value) {
+    if (value.ok === true) {
+      return { ok: true };
+    }
+    if (
+      value.ok === false &&
+      "code" in value &&
+      typeof value.code === "string" &&
+      "detail" in value &&
+      typeof value.detail === "string"
+    ) {
+      return { ok: false, code: value.code, detail: value.detail };
+    }
+  }
+  return {
+    ok: false,
+    code: "INTERNAL",
+    detail: "The executor's upgrade check answered no verdict",
+  };
+}
+
+/**
+ * The executor's check, or `undefined` for a handler that is not one. The
+ * executor may come from another copy of the package, so its answer is read,
+ * not trusted.
+ */
+export function upgradeVerifier<THandler>(
+  executor: THandler,
+): VerifyUpgrade | undefined {
+  if (typeof executor !== "function" || !(VERIFY_UPGRADE in executor)) {
+    return undefined;
+  }
+  const check = executor[VERIFY_UPGRADE];
+  if (typeof check !== "function") {
+    return undefined;
+  }
+  return async (request) =>
+    readUpgradeVerdict(await Reflect.apply(check, executor, [request]));
 }

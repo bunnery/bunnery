@@ -27,6 +27,7 @@ import { ErrorView } from "../../../components/ErrorView";
 import { useGlobalCanFn } from "../../../meta/hooks";
 import { scopeLabel } from "../../../scope/scope";
 import { usePolicyEditor } from "../editorContext";
+import type { JsonObject, PolicyJson } from "../paths";
 import { isObject } from "../paths";
 import {
   captchaRulesOf,
@@ -114,7 +115,13 @@ function asksText(t: CaptchaText, rule: CaptchaRuleJson): string {
 }
 
 /** A rule's mode, as a badge. */
-function ModeBadge({ mode, t }: { mode: unknown; t: CaptchaText }) {
+function ModeBadge({
+  mode,
+  t,
+}: {
+  mode: PolicyJson | undefined;
+  t: CaptchaText;
+}) {
   if (mode === "dryRun") return <Badge tone="warning">{t("modeDryRun")}</Badge>;
   if (mode === "off") return <Badge tone="neutral">{t("modeOff")}</Badge>;
   return <Badge tone="success">{t("modeEnforce")}</Badge>;
@@ -305,7 +312,7 @@ export function CaptchaTab() {
 
   const write = (
     next: readonly CaptchaRuleJson[],
-    nextToken: Record<string, unknown> | undefined = tokenOut,
+    nextToken: JsonObject | undefined = tokenOut,
   ) => editor.set(["captcha"], withCaptcha(section, next, nextToken));
 
   const add = (

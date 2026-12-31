@@ -27,11 +27,20 @@ import { needsFresh } from "../confirm";
 import { problemOf } from "../errors";
 import type { AuthProblem } from "../errors";
 
-/** The answer a failed list carried (`problemOf`), or `null` for a dropped connection. */
-function problemIn(error: unknown): AuthProblem | null {
-  return typeof error === "object" && error !== null && "problem" in error
-    ? (error as { problem: AuthProblem }).problem
-    : null;
+/** A list that was answered with a failure: the answer, read. */
+class ListFailed extends Error {
+  /** The failed answer, read (`problemOf`). */
+  readonly problem: AuthProblem;
+
+  constructor(status: number, problem: AuthProblem) {
+    super(`list-sessions answered ${status}`);
+    this.problem = problem;
+  }
+}
+
+/** The answer a failed list carried, or `null` for a dropped connection. */
+function problemIn(error: Error): AuthProblem | null {
+  return error instanceof ListFailed ? error.problem : null;
 }
 
 /** Sessions on one page of the list. */
@@ -84,14 +93,12 @@ function SessionList({ current }: SessionListProps) {
       const result = await api.get("/list-sessions", { signal });
       // A session older than better-auth's `freshAge` may not list them.
       if (!result.ok) {
-        throw Object.assign(
-          new Error(`list-sessions answered ${result.status}`),
-          {
-            problem: problemOf({ status: result.status, error: result.error }),
-          },
+        throw new ListFailed(
+          result.status,
+          problemOf({ status: result.status, error: result.error }),
         );
       }
-      return (result.data ?? []) as unknown as ListedSession[];
+      return result.data ?? [];
     },
     { immediate: [] },
   );

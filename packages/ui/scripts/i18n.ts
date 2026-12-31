@@ -195,9 +195,11 @@ function pseudoModule(
   );
   return `${GENERATED}
 /** The ${locale} pseudo-locale's messages, made from English: a test language, offered only when \`locales\` names it or with \`dev: true\`. */
-export default {
+const messages: Readonly<Record<string, string>> = {
 ${rows.join("\n")}
-} as Readonly<Record<string, string>>;
+};
+
+export default messages;
 `;
 }
 
@@ -219,7 +221,9 @@ function translationModule(
 /** The ${ui} UI's ${locale} messages: the kit's translation, then the UI's own. */
 ${imports.join("\n")}
 
-export default { ${spread} } as Readonly<Record<string, string>>;
+const messages: Readonly<Record<string, string>> = { ${spread} };
+
+export default messages;
 `;
 }
 

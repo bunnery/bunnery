@@ -11,6 +11,8 @@
  * Kept beside the compiled policy (a `WeakMap`), as the request rules are,
  * so `compilePolicy` needs no change: `validateBotSignals` runs first.
  */
+import { isArray } from "@bunnery/common";
+import { isOneOf, isRecord } from "../policy/unchecked";
 import type { IntelLookup } from "../intel/types";
 import type { RequestFacts } from "./facts";
 import type { CompiledPolicy } from "../policy/compile";
@@ -82,11 +84,6 @@ export interface SignalIssue {
 /** The most `browserPaths` globs. */
 const MAX_BROWSER_PATHS = 100;
 
-/** Whether `value` is a plain object. */
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 /** Every problem in a policy's `botSignals` section (none when absent). */
 export function validateBotSignals(input: unknown): SignalIssue[] {
   if (input === undefined) return [];
@@ -119,7 +116,7 @@ export function validateBotSignals(input: unknown): SignalIssue[] {
   if (input.weights !== undefined) {
     if (isRecord(input.weights)) {
       for (const [name, weight] of Object.entries(input.weights)) {
-        if (!(BOT_SIGNALS as readonly string[]).includes(name)) {
+        if (!isOneOf(name, BOT_SIGNALS)) {
           at(["weights", name], `is not a signal (${BOT_SIGNALS.join(", ")})`);
         } else if (
           typeof weight !== "number" ||
@@ -163,7 +160,7 @@ export function validateBotSignals(input: unknown): SignalIssue[] {
   }
   if (input.browserPaths !== undefined) {
     if (
-      !Array.isArray(input.browserPaths) ||
+      !isArray(input.browserPaths) ||
       input.browserPaths.length > MAX_BROWSER_PATHS
     ) {
       at(
@@ -171,7 +168,7 @@ export function validateBotSignals(input: unknown): SignalIssue[] {
         `must be a list of at most ${MAX_BROWSER_PATHS} path globs`,
       );
     } else {
-      input.browserPaths.forEach((glob: unknown, index) => {
+      input.browserPaths.forEach((glob, index) => {
         const refusal =
           typeof glob !== "string" || !glob.startsWith("/")
             ? "must be a path glob starting with /"
@@ -206,11 +203,15 @@ const COMPILED = new WeakMap<CompiledPolicy, CompiledBotSignals>();
 export function botSignalsOf(policy: CompiledPolicy): CompiledBotSignals {
   let compiled = COMPILED.get(policy);
   if (compiled === undefined) {
-    const section = (policy.source as { botSignals?: BotSignalsPolicy })
-      .botSignals;
-    const weights = Object.fromEntries(
-      BOT_SIGNALS.map((name) => [name, section?.weights?.[name] ?? 1]),
-    ) as Record<BotSignalName, number>;
+    const section = policy.source.botSignals;
+    const given = section?.weights;
+    const weights: Record<BotSignalName, number> = {
+      noUserAgent: given?.noUserAgent ?? 1,
+      libraryUserAgent: given?.libraryUserAgent ?? 1,
+      headlessUserAgent: given?.headlessUserAgent ?? 1,
+      missingFetchMetadata: given?.missingFetchMetadata ?? 1,
+      clientHintsMismatch: given?.clientHintsMismatch ?? 1,
+    };
     compiled = {
       enabled: section !== undefined,
       dryRun: section?.mode === "dryRun",

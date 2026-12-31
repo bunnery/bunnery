@@ -1,4 +1,5 @@
-import type { Logger } from "@bunnery/common";
+import type { LogFields, Logger, SerializedError } from "@bunnery/common";
+import type { JsonValue } from "@bunnery/common/contract";
 import type { Subprocess } from "bun";
 import type {
   ExecutorEvents,
@@ -30,6 +31,9 @@ import {
   UnrecoverableJobError,
 } from "../../shared/errors";
 import { stringifyBounded } from "../../shared/json";
+import { readLogLevel } from "../../drivers/readers";
+import { isJsonObject } from "../../remote/json";
+import { parseJson, readError } from "@bunnery/common/contract";
 import { clipStderr, ContainerEngine, containerName } from "./engine";
 import { LineReader } from "./lines";
 import {
@@ -124,8 +128,100 @@ interface Attempt {
   timeoutTimer: ReturnType<typeof setTimeout> | undefined;
 }
 
+/**
+ * A runner message read off the container channel: a {@link ChildToParent},
+ * but `ready`'s protocol as the image sent it, for the refusal to name.
+ */
+type ContainerMessage =
+  | Exclude<ChildToParent, { t: "ready" }>
+  | { t: "ready"; protocol: JsonValue | undefined };
+
+/**
+ * Reads a parsed channel message as the runner's: `undefined` for one of no
+ * shape the runner sends (an unknown `t`, a field of the wrong type).
+ */
+function readContainerMessage(
+  value: JsonValue | undefined,
+): ContainerMessage | undefined {
+  if (!isJsonObject(value)) {
+    return undefined;
+  }
+  const t = value.t;
+  if (t === "ready") {
+    return { t, protocol: value.protocol };
+  }
+  const runId = value.runId;
+  if (typeof runId !== "string") {
+    return undefined;
+  }
+  switch (t) {
+    case "started":
+      return { t, runId };
+    case "progress": {
+      const progress = value.value;
+      return typeof progress === "number" || isJsonObject(progress)
+        ? { t, runId, value: progress }
+        : undefined;
+    }
+    case "message":
+      return { t, runId, data: value.data };
+    case "log": {
+      const level = readLogLevel(value.level);
+      const { message, fields } = value;
+      return level !== undefined && typeof message === "string"
+        ? {
+            t,
+            runId,
+            level,
+            message,
+            fields: isJsonObject(fields) ? fields : {},
+          }
+        : undefined;
+    }
+    case "output": {
+      const { stream, chunk } = value;
+      return (stream === "stdout" || stream === "stderr") &&
+        typeof chunk === "string"
+        ? { t, runId, stream, chunk }
+        : undefined;
+    }
+    case "done":
+      return { t, runId, result: value.result };
+    case "error": {
+      const error = value.error;
+      return isSerializedError(error) ? { t, runId, error } : undefined;
+    }
+    default:
+      return undefined;
+  }
+}
+
+/** Whether a value has a serialised error's `name` and `message`. */
+function isSerializedError(value: unknown): value is SerializedError {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "name" in value &&
+    typeof value.name === "string" &&
+    "message" in value &&
+    typeof value.message === "string"
+  );
+}
+
+/** A job-channel reply's `seq`, or `undefined` for any other message. */
+function readReplySeq(message: unknown): number | undefined {
+  return typeof message === "object" &&
+    message !== null &&
+    JOB_CHANNEL in message &&
+    message[JOB_CHANNEL] === "reply" &&
+    "seq" in message &&
+    typeof message.seq === "number"
+    ? message.seq
+    : undefined;
+}
+
 /** An attempt's outcome for an error. */
-function fail(error: unknown): RunOutcome {
+function fail<TError>(error: TError): RunOutcome {
   return { status: "failed", error: serializeError(error) };
 }
 
@@ -167,7 +263,7 @@ class Container {
   readonly #owner: ContainerExecutor;
   readonly #target: ResolvedContainerTarget;
   readonly #proc: Subprocess<"pipe", "pipe", "pipe"> | undefined;
-  readonly #spawnError: unknown;
+  readonly #spawnError: Error | undefined;
   /** The forced removal, once begun. */
   #killing: Promise<void> | undefined;
   /**
@@ -204,7 +300,7 @@ class Container {
     this.exited = gone.promise;
 
     let proc: Subprocess<"pipe", "pipe", "pipe"> | undefined;
-    let spawnError: unknown;
+    let spawnError: Error | undefined;
     try {
       const env = owner.engine.env();
       proc = Bun.spawn(
@@ -222,7 +318,7 @@ class Container {
         { env, stdin: "pipe", stdout: "pipe", stderr: "pipe" },
       );
     } catch (error) {
-      spawnError = error;
+      spawnError = readError(error);
     }
     this.#proc = proc;
     this.#spawnError = spawnError;
@@ -288,9 +384,9 @@ class Container {
             {},
           );
         }
-        let message: ChildToParent;
+        let parsed: JsonValue;
         try {
-          message = JSON.parse(read.message) as ChildToParent;
+          parsed = parseJson(read.message);
         } catch {
           this.#drop(
             "An unreadable message on the container channel was dropped",
@@ -298,7 +394,12 @@ class Container {
           );
           return;
         }
-        this.#onChannel(message);
+        // A message of no shape the runner sends is not applied, as one
+        // naming another run is not.
+        const message = readContainerMessage(parsed);
+        if (message !== undefined) {
+          this.#onChannel(message);
+        }
       },
       (head, bytes) => {
         // No frame is this long: whatever its start, it is output.
@@ -374,7 +475,7 @@ class Container {
    */
   async #watch(
     proc: Subprocess<"pipe", "pipe", "pipe">,
-    drained: Promise<unknown>,
+    drained: Promise<void[]>,
     gone: Deferred<void>,
   ): Promise<void> {
     const code = await proc.exited;
@@ -699,7 +800,7 @@ class Container {
   }
 
   /** Sends a handler message (a job-channel reply) to the bound attempt. */
-  #sendMessage(attempt: Attempt, message: unknown): boolean {
+  #sendMessage<TMessage>(attempt: Attempt, message: TMessage): boolean {
     if (this.attempt !== attempt) {
       return false;
     }
@@ -713,8 +814,8 @@ class Container {
     }
     // A reply too large to send goes back as the error it is, so the
     // processor's request rejects rather than waiting for ever.
-    const reply = message as Record<string, unknown> | null;
-    if (reply && typeof reply === "object" && reply[JOB_CHANNEL] === "reply") {
+    const seq = readReplySeq(message);
+    if (seq !== undefined) {
       const bytes = Buffer.byteLength(JSON.stringify(message), "utf8");
       return (
         this.#write({
@@ -722,7 +823,7 @@ class Container {
           runId: attempt.runId,
           data: {
             [JOB_CHANNEL]: "reply",
-            seq: reply.seq,
+            seq,
             error: serializeError(this.#tooLarge("a reply", bytes)),
           },
         }) === "sent"
@@ -812,7 +913,7 @@ class Container {
   }
 
   /** Warns about the first dropped channel message of an attempt; counts the rest. */
-  #drop(message: string, fields: Record<string, unknown>): void {
+  #drop(message: string, fields: LogFields): void {
     const attempt = this.attempt;
     if (!attempt) {
       return;
@@ -838,13 +939,13 @@ class Container {
   }
 
   /** One message from the runner. */
-  #onChannel(message: ChildToParent): void {
-    if (message?.t === "ready") {
+  #onChannel(message: ContainerMessage): void {
+    if (message.t === "ready") {
       this.#onReady(message.protocol);
       return;
     }
     const attempt = this.attempt;
-    if (!attempt || attempt.settled || message?.runId !== attempt.runId) {
+    if (!attempt || attempt.settled || message.runId !== attempt.runId) {
       // Not this attempt's: a reused container's earlier run, or a run never
       // started here. Nothing is applied.
       return;
@@ -873,7 +974,7 @@ class Container {
   }
 
   /** The runner said it is ready: for its first attempt, or for the next. */
-  #onReady(protocol: unknown): void {
+  #onReady(protocol: JsonValue | undefined): void {
     if (protocol !== PROTOCOL_VERSION) {
       if (this.attempt) {
         this.#decide(

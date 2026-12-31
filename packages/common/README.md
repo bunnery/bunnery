@@ -1555,7 +1555,7 @@ Examples:
 | `enableCors(options \| delegate, prefix?)` | Registers the [CORS](#cors) middleware plus an `OPTIONS *` preflight route. |
 | `useStaticAssets(root, options)` | Serves a directory on `${options.prefix}/*`, and on the prefix itself, which answers `301` to `${prefix}/` as Express's `app.use(prefix, static)` does; see [Static files](#static-files). |
 | `setBaseViewsDir(dir \| dirs)`, `setViewEngine(ext)`, `engine(ext, fn)`, `setLocal(key, value)` | Configure `adapter.views`, as `@nestjs/platform-express`'s adapter does Express's: the `views` and `view engine` settings, an engine, an `app.locals` entry. |
-| `set(setting, value)`, `enable(setting)`, `disable(setting)` | Express's `app.set` for the view settings (`views`, `view engine`, `view cache`, `view options`). Any other setting has no effect and is warned about once. |
+| `set(setting, value)`, `enable(setting)`, `disable(setting)` | Express's `app.set` for `trust proxy` (a `trustProxy` value) and the view settings: `views` (a path or a list of paths), `view engine` (an extension), `view cache` (a boolean) and `view options` (an object). The types check each of these values. Any other setting takes any value, has no effect and is warned about once. |
 | `render(res, view, locals?)` | `res.render(view, locals)` through `adapter.views`, as platform-express's adapter. A `status` key is only a local. |
 | `redirect(res, status, url)` | `res.redirect(status \|\| 302, url)`: Express's encoded `Location` and "Redirecting to" body. |
 | `getRequestHostname(req)` | `req.hostname`: the host without its port, or `127.0.0.1`. |
@@ -2337,7 +2337,7 @@ Example:
 | `type(t)` / `contentType(t)`, `attachment(filename?)`, `location(url)`, `links(map)`, `vary(fields)` | Header helpers with Express semantics. `type()`, `attachment()`, `format()` and `set("Content-Type", t)` (or `header()`) add a type's default charset when it names none, as Express does: `text/*` and `application/json` get `utf-8`, so `type("txt")` is `text/plain; charset=utf-8`, and `set("Content-Type", "html")` expands to `text/html; charset=utf-8`. An extension is looked up with `mime`'s answers; the common ones (`json`, `html`, `txt`, `css`, `js`, `csv`, `xml`, `png`, `jpg`, `svg`, `pdf`, …) come from a small built-in table, so naming them never loads `mime`'s full table. `setHeader()` writes the value as given, as Node's does. |
 | `setEtag(option?)`, `etag` | How **this** response is tagged with an `ETag`, overruling the adapter's `etag` option for it alone: `false` (none), `true`/`"strong"`, `"weak"`, or a function `(body) => string \| undefined` that gets a text body as a string and a binary one as bytes. `setEtag()` alone means `true`; `res.etag` reads it back or sets it. A tag set by hand (`res.set("ETag", …)`) always wins, a matching `If-None-Match` (weak or strong) becomes a 304, and `sendFile` uses its weak size-and-mtime tag whenever this is not `false`. |
 | `getBody()`, `headersSent` | Inspection. |
-| `locals` | Request-scoped values for later layers, as Express's `res.locals`: a null-prototype object, created on first read and fresh per request; assignable. |
+| `locals` | Request-scoped values for later layers, as Express's `res.locals`: a null-prototype object, created on first read and fresh per request; assignable. Its keys are the `BunLocals` interface's, each `undefined` until set: declare yours by merging into it (`declare module "@bunnery/common" { interface BunLocals { user?: User } }`), or name a handler's own with `BunResponse`'s third type argument (`BunLocals & { admin: Admin }`). |
 | `onceResponded(fn)`, `whenResponded(fn)` | Call `fn` with the native `Response` once one is produced (at once if it already is). `onceResponded` returns an unsubscribe function; `whenResponded` builds none and returns whether it called `fn` at once. |
 
 A string sent after any `Content-Type` gets `charset=utf-8`, whichever
@@ -6053,7 +6053,7 @@ and are all exported from the package root.
 | HTTP | `etag`, `fresh`, `rangeParser`, `combineRanges`, `appendVary`, `decompressBody` |
 | Cookies | `parseCookie`, `serializeCookie`, `signCookie`, `unsignCookie`, `jsonCookies`, `extractSignedCookies` |
 | Async control | `sleep`, `withTimeout` / `TimeoutError`, `waitUntil`, `createDeferred`, `retry`, `computeBackoff`, `Mutex`, `Semaphore`, `isAbortError`, `getPort` |
-| Errors and JSON | `serializeError`, `deserializeError`, `jsonClone`, `JsonValue` / `Jsonify` types |
+| Errors and JSON | `serializeError`, `deserializeError`, `jsonClone`, `parseJson` (`JSON.parse` typed to answer a `JsonValue`, from @bunnery/contract, with its `JsonReviver`), `JsonValue` / `JsonObject` / `Jsonify` types |
 | XML | `parseXmlToObject`, `decodeXmlEntities`, `coerceXmlPrimitive`, `isXmlWhitespace` |
 | Files and streams | `randomBytes`, `getUniqueFilename`, `pathExists`, `streamToBuffer`, `pump`, `isMime`, `getMimeFromStr` |
 | Compatibility objects | `cookie` (`parse`, `serialize`), `cookieSignature` (`sign`, `unsign`), `cookieParser` (`JSONCookies`, `signedCookies`), `vary`, `eTag`, `accepts`, `typeIs`, `mime` |

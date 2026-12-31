@@ -1,6 +1,7 @@
 import type { UploadOptions } from "@bunnery/common/lib/multipart";
 import type {
   DynamicModule,
+  FactoryProvider,
   ModuleMetadata,
   Provider,
   Type,
@@ -66,11 +67,10 @@ export interface MulterModuleAsyncOptions extends Pick<
   /** A factory answering the options; its arguments are the `inject` tokens' values. */
   useFactory?: (
     // Nest passes the injected providers positionally, as their own types.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Nest's factory contract
-    ...args: any[]
+    ...args: never[]
   ) => MulterModuleOptions | Promise<MulterModuleOptions>;
   /** The tokens whose values `useFactory` receives. Defaults to none. */
-  inject?: NonNullable<Extract<Provider, { useFactory: unknown }>["inject"]>;
+  inject?: FactoryProvider["inject"];
 }
 
 /**

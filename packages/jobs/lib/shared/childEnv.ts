@@ -108,7 +108,9 @@ const NAME = /^[^=\0]+$/;
  * `"spawn."`.
  */
 export function checkChildEnv(policy: ChildEnvPolicy, where = ""): void {
-  const { env, passEnv } = policy as { env?: unknown; passEnv?: unknown };
+  // The declared types say what a typed caller passes; the checks below are
+  // for plain JavaScript, which may pass anything.
+  const { env, passEnv } = policy;
 
   if (env !== undefined && env !== "inherit") {
     if (env === null || typeof env !== "object" || Array.isArray(env)) {
@@ -230,7 +232,7 @@ export function childEnvWithheldMessage(withheld: number): string {
 }
 
 /** A value, briefly, for a message. */
-function describe(value: unknown): string {
+function describe<TValue>(value: TValue): string {
   if (typeof value === "string") {
     return JSON.stringify(value);
   }

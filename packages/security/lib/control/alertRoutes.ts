@@ -15,8 +15,13 @@
  * answered as scheme and host. Every change is audited intent-first, its
  * entry holding the channel as the API shows it, never its secret or URL.
  */
+import { bodyOf } from "../store/bodies";
 import type { Alerting, AlertLogEntry, OpenAlert } from "./alerts/alerting";
-import type { AlertChannelSpec, AlertRuleSpec } from "./alerts/types";
+import type {
+  AlertChannelSpec,
+  AlertCondition,
+  AlertRuleSpec,
+} from "./alerts/types";
 import type {
   AlertChannelDto,
   AlertChannelReceives,
@@ -27,7 +32,7 @@ import type {
 import type { Operator } from "./options";
 import type { ControlPlane } from "./plane";
 import type { AnyRoute } from "./routes";
-import type { Infer } from "./schema";
+import { route } from "./route";
 import type { StoredDoc } from "../store/types";
 import { randomBytes } from "node:crypto";
 import { ConfigError } from "@bunnery/common";
@@ -38,7 +43,17 @@ import { ApiProblem, conflict, notFound } from "./problems";
 
 /** A channel as the API answers it: its URL as scheme and host, never its secret. */
 export function channelDto(doc: StoredDoc): AlertChannelDto {
-  const spec = doc.doc as AlertChannelSpec;
+  return channelView({
+    doc: bodyOf("alertChannel", doc),
+    revision: doc.revision,
+  });
+}
+
+/** A channel's body at a revision, as the API answers it. */
+function channelView({
+  doc: spec,
+  revision,
+}: Written<AlertChannelSpec>): AlertChannelDto {
   return {
     id: spec.id,
     name: spec.name,
@@ -47,7 +62,7 @@ export function channelDto(doc: StoredDoc): AlertChannelDto {
       ? { to: [...spec.to] }
       : { url: schemeAndHost(spec.url) }),
     ...(spec.receives === undefined ? {} : { receives: spec.receives }),
-    revision: doc.revision,
+    revision,
   };
 }
 
@@ -63,7 +78,14 @@ function schemeAndHost(url: string): string {
 
 /** A rule as the API answers it. */
 function ruleDto(doc: StoredDoc): AlertRuleDto {
-  const spec = doc.doc as AlertRuleSpec;
+  return ruleView({ doc: bodyOf("alertRule", doc), revision: doc.revision });
+}
+
+/** A rule's body at a revision, as the API answers it. */
+function ruleView({
+  doc: spec,
+  revision,
+}: Written<AlertRuleSpec>): AlertRuleDto {
   return {
     id: spec.id,
     title: spec.title,
@@ -72,7 +94,7 @@ function ruleDto(doc: StoredDoc): AlertRuleDto {
     condition: spec.condition,
     channels: [...spec.channels],
     enabled: spec.enabled !== false,
-    revision: doc.revision,
+    revision,
   };
 }
 
@@ -189,14 +211,22 @@ async function getOr404(
   return doc;
 }
 
+/** A body as written, at its new revision. */
+interface Written<TDoc> {
+  /** The body. */
+  readonly doc: TDoc;
+  /** Its revision. */
+  readonly revision: number;
+}
+
 /** Writes a doc at `revision`, or a 409 with what is there. */
-async function write(
+async function write<TDoc extends AlertChannelSpec | AlertRuleSpec>(
   plane: ControlPlane,
   kind: "alertRule" | "alertChannel",
   id: string,
-  doc: unknown,
+  doc: TDoc,
   revision: number | null,
-): Promise<StoredDoc> {
+): Promise<Written<TDoc>> {
   const put = await plane.store.put(kind, id, doc, revision);
   if (!put.ok) {
     throw conflict(
@@ -210,7 +240,7 @@ async function write(
           : ruleDto(put.conflict),
     );
   }
-  return { kind, id, revision: put.revision, doc } as StoredDoc;
+  return { revision: put.revision, doc };
 }
 
 /** The receives a channel stores. */
@@ -281,7 +311,7 @@ function openAlertDto(alert: OpenAlert): OpenAlertDto {
 export function alertRoutes(alerting: Alerting): AnyRoute[] {
   return [
     // ── Rules ──────────────────────────────────────────────────────────────
-    {
+    route({
       method: "get",
       path: "/alerts/rules",
       summary: "The alert rules the operator may read, a page at a time",
@@ -289,7 +319,7 @@ export function alertRoutes(alerting: Alerting): AnyRoute[] {
       query: A.AlertLogQuery,
       responses: { 200: A.AlertRules },
       handle: async ({ plane, query, operator }) => {
-        const q = query as Infer<typeof A.AlertLogQuery>;
+        const q = query;
         const visible: AlertRuleDto[] = [];
         for (const doc of await allOf(
           plane,
@@ -301,8 +331,8 @@ export function alertRoutes(alerting: Alerting): AnyRoute[] {
         }
         return { status: 200, body: pageOf(visible, q.limit, q.cursor) };
       },
-    },
-    {
+    }),
+    route({
       method: "get",
       path: "/alerts/rules/:id",
       summary: "One alert rule",
@@ -311,13 +341,13 @@ export function alertRoutes(alerting: Alerting): AnyRoute[] {
       responses: { 200: A.AlertRule },
       problems: [404],
       handle: async ({ plane, require, params }) => {
-        const { id } = params as { id: string };
+        const { id } = params;
         const rule = ruleDto(await getOr404(plane, "alertRule", id));
         await require("alerts:read", rule.scope);
         return { status: 200, body: rule };
       },
-    },
-    {
+    }),
+    route({
       method: "put",
       path: "/alerts/rules/:id",
       summary:
@@ -328,14 +358,15 @@ export function alertRoutes(alerting: Alerting): AnyRoute[] {
       responses: { 200: A.AlertRule, 201: A.AlertRule },
       problems: [404, 409],
       handle: async ({ plane, require, params, body }) => {
-        const { id } = params as { id: string };
-        const input = body as Infer<typeof A.AlertRuleBody>;
+        const { id } = params;
+        const input = body;
         await require("alerts:write", input.scope);
         const before = await plane.store.get("alertRule", id);
         if (before !== undefined)
-          await require("alerts:write", (before.doc as AlertRuleSpec).scope);
+          await require("alerts:write", bodyOf("alertRule", before).scope);
+        let condition: AlertCondition;
         try {
-          checkCondition(input.condition);
+          condition = checkCondition(input.condition);
         } catch (error) {
           if (error instanceof ConfigError)
             throw new ApiProblem(400, "invalid_request", error.message);
@@ -367,7 +398,7 @@ export function alertRoutes(alerting: Alerting): AnyRoute[] {
           title: input.title,
           scope: input.scope,
           severity: input.severity,
-          condition: input.condition,
+          condition,
           channels: [...new Set(input.channels)],
           ...(input.enabled === false ? { enabled: false } : {}),
         };
@@ -388,11 +419,11 @@ export function alertRoutes(alerting: Alerting): AnyRoute[] {
         );
         return {
           status: input.revision === null ? 201 : 200,
-          body: ruleDto(doc),
+          body: ruleView(doc),
         };
       },
-    },
-    {
+    }),
+    route({
       method: "delete",
       path: "/alerts/rules/:id",
       summary:
@@ -403,10 +434,10 @@ export function alertRoutes(alerting: Alerting): AnyRoute[] {
       responses: { 204: null },
       problems: [404, 409],
       handle: async ({ plane, require, params, query }) => {
-        const { id } = params as { id: string };
-        const { revision } = query as { revision: number };
+        const { id } = params;
+        const { revision } = query;
         const doc = await getOr404(plane, "alertRule", id);
-        const scope = (doc.doc as AlertRuleSpec).scope;
+        const scope = bodyOf("alertRule", doc).scope;
         await require("alerts:write", scope);
         await plane.audited(
           {
@@ -427,8 +458,8 @@ export function alertRoutes(alerting: Alerting): AnyRoute[] {
         );
         return { status: 204 };
       },
-    },
-    {
+    }),
+    route({
       method: "get",
       path: "/alerts/open",
       summary:
@@ -443,8 +474,8 @@ export function alertRoutes(alerting: Alerting): AnyRoute[] {
         }
         return { status: 200, body: { items } };
       },
-    },
-    {
+    }),
+    route({
       method: "post",
       path: "/alerts/open/:id/acknowledge",
       summary:
@@ -455,8 +486,8 @@ export function alertRoutes(alerting: Alerting): AnyRoute[] {
       responses: { 200: A.OpenAlert },
       problems: [404],
       handle: async ({ plane, require, params, body, operator }) => {
-        const { id } = params as { id: string };
-        const { reason } = body as Infer<typeof A.AlertAcknowledge>;
+        const { id } = params;
+        const { reason } = body;
         const listed = alerting.open().find((alert) => alert.id === id);
         if (listed === undefined) throw notFound(`alert "${id}"`);
         await require("alerts:acknowledge", listed.scope);
@@ -475,10 +506,10 @@ export function alertRoutes(alerting: Alerting): AnyRoute[] {
         );
         return { status: 200, body: openAlertDto(acknowledged) };
       },
-    },
+    }),
 
     // ── Channels (admin) ──────────────────────────────────────────────────
-    {
+    route({
       method: "get",
       path: "/alerts/channels",
       summary: "The channels: URLs as scheme and host, never a secret",
@@ -487,14 +518,14 @@ export function alertRoutes(alerting: Alerting): AnyRoute[] {
       responses: { 200: A.AlertChannels },
       handle: async ({ plane, require, query }) => {
         await require("alerts:read", "global");
-        const q = query as Infer<typeof A.AlertLogQuery>;
+        const q = query;
         const all = (
           await allOf(plane, "alertChannel", ALERT_API_LIMITS.maxChannels)
         ).map(channelDto);
         return { status: 200, body: pageOf(all, q.limit, q.cursor) };
       },
-    },
-    {
+    }),
+    route({
       method: "get",
       path: "/alerts/channels/:id",
       summary: "One channel: its URL as scheme and host, never its secret",
@@ -504,14 +535,14 @@ export function alertRoutes(alerting: Alerting): AnyRoute[] {
       problems: [404],
       handle: async ({ plane, require, params }) => {
         await require("alerts:read", "global");
-        const { id } = params as { id: string };
+        const { id } = params;
         return {
           status: 200,
           body: channelDto(await getOr404(plane, "alertChannel", id)),
         };
       },
-    },
-    {
+    }),
+    route({
       method: "post",
       path: "/alerts/channels",
       summary:
@@ -522,7 +553,7 @@ export function alertRoutes(alerting: Alerting): AnyRoute[] {
       problems: [409],
       handle: async ({ plane, require, stepUp, body }) => {
         await require("alerts:write", "global");
-        const input = body as Infer<typeof A.AlertChannelCreateBody>;
+        const input = body;
         let spec: AlertChannelSpec;
         let secret: string | undefined;
         if (input.type === "email") {
@@ -584,31 +615,25 @@ export function alertRoutes(alerting: Alerting): AnyRoute[] {
             `at most ${ALERT_API_LIMITS.maxChannels} channels`,
           );
         }
-        const view = (doc: StoredDoc) => channelDto(doc);
         const doc = await plane.audited(
           {
             action: "alertChannel.create",
             scope: "global",
             target: { kind: "alertChannel", id: input.id, revision: 1 },
-            after: view({
-              kind: "alertChannel",
-              id: input.id,
-              revision: 1,
-              doc: spec,
-            } as StoredDoc),
+            after: channelView({ doc: spec, revision: 1 }),
           },
           async () => await write(plane, "alertChannel", input.id, spec, null),
         );
         return {
           status: 201,
           body: {
-            channel: channelDto(doc),
+            channel: channelView(doc),
             ...(secret === undefined ? {} : { secret }),
           },
         };
       },
-    },
-    {
+    }),
+    route({
       method: "put",
       path: "/alerts/channels/:id",
       summary:
@@ -620,10 +645,10 @@ export function alertRoutes(alerting: Alerting): AnyRoute[] {
       problems: [404, 409],
       handle: async ({ plane, require, params, body }) => {
         await require("alerts:write", "global");
-        const { id } = params as { id: string };
-        const input = body as Infer<typeof A.AlertChannelUpdateBody>;
+        const { id } = params;
+        const input = body;
         const current = await getOr404(plane, "alertChannel", id);
-        const old = current.doc as AlertChannelSpec;
+        const old = bodyOf("alertChannel", current);
         if (
           old.type === "email"
             ? input.url !== undefined
@@ -676,17 +701,17 @@ export function alertRoutes(alerting: Alerting): AnyRoute[] {
             target: { kind: "alertChannel", id, revision: input.revision + 1 },
             before: channelDto(current),
             after: {
-              ...channelDto({ ...current, doc: spec }),
+              ...channelView({ doc: spec, revision: current.revision }),
               ...(input.url === undefined ? {} : { urlChanged: true }),
             },
           },
           async () =>
             await write(plane, "alertChannel", id, spec, input.revision),
         );
-        return { status: 200, body: channelDto(doc) };
+        return { status: 200, body: channelView(doc) };
       },
-    },
-    {
+    }),
+    route({
       method: "post",
       path: "/alerts/channels/:id/secret",
       summary:
@@ -698,10 +723,10 @@ export function alertRoutes(alerting: Alerting): AnyRoute[] {
       problems: [404, 409],
       handle: async ({ plane, require, stepUp, params, body }) => {
         await require("alerts:write", "global");
-        const { id } = params as { id: string };
-        const { revision } = body as { revision: number };
+        const { id } = params;
+        const { revision } = body;
         const current = await getOr404(plane, "alertChannel", id);
-        const old = current.doc as AlertChannelSpec;
+        const old = bodyOf("alertChannel", current);
         if (old.type !== "webhook") {
           throw new ApiProblem(
             400,
@@ -726,10 +751,10 @@ export function alertRoutes(alerting: Alerting): AnyRoute[] {
               revision,
             ),
         );
-        return { status: 200, body: { channel: channelDto(doc), secret } };
+        return { status: 200, body: { channel: channelView(doc), secret } };
       },
-    },
-    {
+    }),
+    route({
       method: "delete",
       path: "/alerts/channels/:id",
       summary:
@@ -741,12 +766,12 @@ export function alertRoutes(alerting: Alerting): AnyRoute[] {
       problems: [404, 409],
       handle: async ({ plane, require, params, query }) => {
         await require("alerts:write", "global");
-        const { id } = params as { id: string };
-        const { revision } = query as { revision: number };
+        const { id } = params;
+        const { revision } = query;
         const current = await getOr404(plane, "alertChannel", id);
         const users = (
           await allOf(plane, "alertRule", ALERT_API_LIMITS.maxRules)
-        ).filter((doc) => (doc.doc as AlertRuleSpec).channels.includes(id));
+        ).filter((doc) => bodyOf("alertRule", doc).channels.includes(id));
         if (users.length > 0) {
           throw new ApiProblem(
             409,
@@ -773,8 +798,8 @@ export function alertRoutes(alerting: Alerting): AnyRoute[] {
         );
         return { status: 204 };
       },
-    },
-    {
+    }),
+    route({
       method: "post",
       path: "/alerts/channels/:id/test",
       summary:
@@ -785,7 +810,7 @@ export function alertRoutes(alerting: Alerting): AnyRoute[] {
       problems: [404],
       handle: async ({ plane, require, params }) => {
         await require("alerts:write", "global");
-        const { id } = params as { id: string };
+        const { id } = params;
         await getOr404(plane, "alertChannel", id);
         await plane.audited(
           {
@@ -797,10 +822,10 @@ export function alertRoutes(alerting: Alerting): AnyRoute[] {
         );
         return { status: 202 };
       },
-    },
+    }),
 
     // ── Delivery log and dead letters ─────────────────────────────────────
-    {
+    route({
       method: "get",
       path: "/alerts/deliveries",
       summary:
@@ -810,7 +835,7 @@ export function alertRoutes(alerting: Alerting): AnyRoute[] {
       responses: { 200: A.AlertDeliveryLogPage },
       handle: async ({ require, query }) => {
         await require("alerts:read", "global");
-        const q = query as Infer<typeof A.AlertLogQuery>;
+        const q = query;
         return {
           status: 200,
           body: pageOf(
@@ -820,8 +845,8 @@ export function alertRoutes(alerting: Alerting): AnyRoute[] {
           ),
         };
       },
-    },
-    {
+    }),
+    route({
       method: "get",
       path: "/alerts/dead-letters",
       summary:
@@ -831,7 +856,7 @@ export function alertRoutes(alerting: Alerting): AnyRoute[] {
       responses: { 200: A.AlertDeadLetters },
       handle: async ({ require, query }) => {
         await require("alerts:read", "global");
-        const q = query as Infer<typeof A.AlertLogQuery>;
+        const q = query;
         return {
           status: 200,
           body: pageOf(
@@ -841,8 +866,8 @@ export function alertRoutes(alerting: Alerting): AnyRoute[] {
           ),
         };
       },
-    },
-    {
+    }),
+    route({
       method: "post",
       path: "/alerts/dead-letters/:id/replay",
       summary: "Queues a dead letter again with fresh tries",
@@ -852,7 +877,7 @@ export function alertRoutes(alerting: Alerting): AnyRoute[] {
       problems: [404],
       handle: async ({ plane, require, params }) => {
         await require("alerts:write", "global");
-        const { id } = params as { id: string };
+        const { id } = params;
         if (!alerting.deadLetters().some((letter) => letter.id === id))
           throw notFound(`dead letter "${id}"`);
         await plane.audited(
@@ -868,6 +893,6 @@ export function alertRoutes(alerting: Alerting): AnyRoute[] {
         );
         return { status: 202 };
       },
-    },
+    }),
   ];
 }

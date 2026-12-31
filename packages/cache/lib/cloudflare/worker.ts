@@ -48,6 +48,13 @@
  * web-standard APIs, so it bundles as it is.
  */
 
+/** A JSON value, as a request body or a KV `json` read holds one. */
+type JsonValue =
+  string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
+
+/** A D1 column's value: text, a number, `null`, or a blob. */
+type D1Value = string | number | null | ArrayBuffer;
+
 /** The KV binding methods the Worker calls (Cloudflare's `KVNamespace`, structurally). */
 interface KvBinding {
   /** One value as bytes, or several as text (`bulk/get`). */
@@ -58,7 +65,7 @@ interface KvBinding {
     ((
       keys: string[],
       options: { type: "text" | "json" },
-    ) => Promise<Map<string, unknown>>);
+    ) => Promise<Map<string, JsonValue>>);
   /** Writes a value. */
   put: (
     key: string,
@@ -82,17 +89,17 @@ interface KvBinding {
 /** A prepared D1 statement (Cloudflare's `D1PreparedStatement`, structurally). */
 interface D1PreparedLike {
   /** Binds parameters. */
-  bind: (...values: unknown[]) => D1PreparedLike;
+  bind: (...values: string[]) => D1PreparedLike;
 }
 
 /** One statement's result from `DB.batch()`. */
 interface D1ResultLike {
   /** The rows. */
-  results: Record<string, unknown>[];
+  results: Record<string, D1Value>[];
   /** Whether it succeeded. */
   success: boolean;
   /** D1's statistics. */
-  meta: Record<string, unknown>;
+  meta: Record<string, JsonValue>;
 }
 
 /** The D1 binding methods the Worker calls (Cloudflare's `D1Database`, structurally). */
@@ -107,8 +114,8 @@ interface D1Binding {
 export interface BunCacheWorkerEnv {
   /** The bearer secret the drivers send as `apiToken` (`wrangler secret put BUN_CACHE_PROXY_TOKEN`). */
   BUN_CACHE_PROXY_TOKEN?: string;
-  /** The KV and D1 bindings, by binding name. */
-  [binding: string]: unknown;
+  /** The KV and D1 bindings, by binding name (and any other variable or binding the Worker has, which it never answers with). */
+  [binding: string]: object | string | undefined;
 }
 
 /** The REST API's error envelope. */
@@ -123,9 +130,9 @@ function failure(status: number, code: number, message: string): Response {
 }
 
 /** The REST API's success envelope. */
-function success(
-  result: unknown,
-  extra: Record<string, unknown> = {},
+function success<TResult>(
+  result: TResult,
+  extra: Record<string, JsonValue> = {},
 ): Response {
   return Response.json({
     success: true,
@@ -152,12 +159,15 @@ function isKv(value: unknown): value is KvBinding {
   return (
     typeof value === "object" &&
     value !== null &&
-    typeof (value as KvBinding).get === "function" &&
-    typeof (value as KvBinding).put === "function" &&
-    typeof (value as KvBinding).list === "function" &&
+    "get" in value &&
+    typeof value.get === "function" &&
+    "put" in value &&
+    typeof value.put === "function" &&
+    "list" in value &&
+    typeof value.list === "function" &&
     // Not a D1 database, and not an R2 bucket (which has get/put/list too).
-    typeof (value as D1Binding).prepare !== "function" &&
-    typeof (value as { head?: unknown }).head !== "function"
+    !("prepare" in value && typeof value.prepare === "function") &&
+    !("head" in value && typeof value.head === "function")
   );
 }
 
@@ -166,13 +176,15 @@ function isD1(value: unknown): value is D1Binding {
   return (
     typeof value === "object" &&
     value !== null &&
-    typeof (value as D1Binding).prepare === "function" &&
-    typeof (value as D1Binding).batch === "function"
+    "prepare" in value &&
+    typeof value.prepare === "function" &&
+    "batch" in value &&
+    typeof value.batch === "function"
   );
 }
 
 /** A binding error as the REST API would answer it: KV's own status (`KV PUT failed: 429 …`) when it names one, else 400. */
-function bindingFailure(error: unknown, code: number): Response {
+function bindingFailure<TError>(error: TError, code: number): Response {
   const message = error instanceof Error ? error.message : String(error);
   const status = /\b(4\d\d)\b/.exec(message)?.[1];
   return failure(status === undefined ? 400 : Number(status), code, message);
@@ -180,8 +192,8 @@ function bindingFailure(error: unknown, code: number): Response {
 
 /** The REST API's expiry fields as the binding's put options (`expiration_ttl` wins, as documented). */
 function expiry(
-  expiration: unknown,
-  expirationTtl: unknown,
+  expiration: ExpiryField,
+  expirationTtl: ExpiryField,
 ): { expiration?: number; expirationTtl?: number } {
   if (
     expirationTtl !== undefined &&
@@ -194,6 +206,146 @@ function expiry(
     return { expiration: Number(expiration) };
   }
   return {};
+}
+
+/** An expiry the REST API takes: a number, or a query parameter's text; absent as `null` or `undefined`. */
+type ExpiryField = number | string | null | undefined;
+
+/** One pair of a bulk write. */
+interface BulkPair {
+  /** The key. */
+  key: string;
+  /** The value: text, or base64 with `base64`. */
+  value: string;
+  /** Whether `value` is base64. */
+  base64?: boolean;
+  /** The hard expiry, epoch seconds. */
+  expiration?: ExpiryField;
+  /** The time to live, seconds (wins over `expiration`). */
+  expiration_ttl?: ExpiryField;
+}
+
+/** Whether `value` is an expiry field. */
+function isExpiryField(value: unknown): value is ExpiryField {
+  return (
+    value === undefined ||
+    value === null ||
+    typeof value === "number" ||
+    typeof value === "string"
+  );
+}
+
+/**
+ * Whether `value`, parsed JSON, is an array: then its elements are JSON
+ * values too (`Array.isArray` alone would type them `any`).
+ */
+function isJsonArray(value: unknown): value is readonly JsonValue[] {
+  return Array.isArray(value);
+}
+
+/** A bulk write's body, or `undefined` when it is not an array of at most 10,000 `{ key, value }` pairs. */
+function readBulkPairs(body: unknown): BulkPair[] | undefined {
+  if (!isJsonArray(body) || body.length > 10_000) {
+    return undefined;
+  }
+  const pairs: BulkPair[] = [];
+  for (const item of body) {
+    if (
+      typeof item !== "object" ||
+      item === null ||
+      !("key" in item) ||
+      typeof item.key !== "string" ||
+      !("value" in item) ||
+      typeof item.value !== "string"
+    ) {
+      return undefined;
+    }
+    const expiration = "expiration" in item ? item.expiration : undefined;
+    const ttl = "expiration_ttl" in item ? item.expiration_ttl : undefined;
+    if (!isExpiryField(expiration) || !isExpiryField(ttl)) {
+      return undefined;
+    }
+    pairs.push({
+      key: item.key,
+      value: item.value,
+      base64: "base64" in item && item.base64 === true,
+      expiration,
+      expiration_ttl: ttl,
+    });
+  }
+  return pairs;
+}
+
+/** An array of strings, or `undefined` when `value` is not one. */
+function readStrings(value: unknown): string[] | undefined {
+  if (!isJsonArray(value)) {
+    return undefined;
+  }
+  const strings: string[] = [];
+  for (const item of value) {
+    if (typeof item !== "string") {
+      return undefined;
+    }
+    strings.push(item);
+  }
+  return strings;
+}
+
+/** A bulk read's body: its keys (`undefined` when they are not strings) and its type. */
+function readBulkGet(body: unknown): {
+  keys: string[] | undefined;
+  type: "json" | "text";
+} {
+  if (typeof body !== "object" || body === null) {
+    return { keys: undefined, type: "text" };
+  }
+  return {
+    keys: "keys" in body ? readStrings(body.keys) : undefined,
+    type: "type" in body && body.type === "json" ? "json" : "text",
+  };
+}
+
+/** One D1 query. */
+interface D1Query {
+  /** The statement. */
+  sql: string;
+  /** Its parameters. */
+  params: string[];
+}
+
+/**
+ * A D1 request's queries, a `batch` of them or the body itself as one, or
+ * the refusal's message: each needs `sql`, a string, and its `params`, when
+ * given, are an array of strings.
+ */
+function readD1Queries(body: unknown): D1Query[] | string {
+  const batch =
+    typeof body === "object" &&
+    body !== null &&
+    "batch" in body &&
+    isJsonArray(body.batch)
+      ? body.batch
+      : [body];
+  const queries: D1Query[] = [];
+  for (const query of batch) {
+    const sql =
+      typeof query === "object" && query !== null && "sql" in query
+        ? query.sql
+        : undefined;
+    if (typeof sql !== "string") {
+      return "each query needs sql, a string";
+    }
+    const given =
+      typeof query === "object" && query !== null && "params" in query
+        ? query.params
+        : undefined;
+    const params = given === undefined ? [] : readStrings(given);
+    if (params === undefined) {
+      return "params must be an array of strings";
+    }
+    queries.push({ sql, params });
+  }
+  return queries;
 }
 
 /** Base64 to bytes, with web APIs only. */
@@ -269,14 +421,8 @@ async function kv(
     }
   }
   if (first === "bulk" && rest.length === 1 && request.method === "PUT") {
-    const pairs = (await request.json()) as {
-      key: string;
-      value: string;
-      base64?: boolean;
-      expiration?: number;
-      expiration_ttl?: number;
-    }[];
-    if (!Array.isArray(pairs) || pairs.length > 10_000) {
+    const pairs = readBulkPairs(await request.json());
+    if (pairs === undefined) {
       return failure(
         400,
         10001,
@@ -308,19 +454,14 @@ async function kv(
     rest.length === 2 &&
     request.method === "POST"
   ) {
-    const body = (await request.json()) as { keys?: unknown; type?: unknown };
-    if (
-      !Array.isArray(body.keys) ||
-      !body.keys.every((key) => typeof key === "string")
-    ) {
+    const { keys, type } = readBulkGet(await request.json());
+    if (keys === undefined) {
       return failure(400, 10001, "bulk get: keys must be an array of strings");
     }
     try {
-      const got = await store.get(body.keys, {
-        type: body.type === "json" ? "json" : "text",
-      });
-      const values: Record<string, unknown> = {};
-      for (const key of body.keys) {
+      const got = await store.get(keys, { type });
+      const values: Record<string, JsonValue> = {};
+      for (const key of keys) {
         values[key] = got.get(key) ?? null;
       }
       return success({ values });
@@ -334,12 +475,8 @@ async function kv(
     rest.length === 2 &&
     request.method === "POST"
   ) {
-    const keys: unknown = await request.json();
-    if (
-      !Array.isArray(keys) ||
-      keys.length > 10_000 ||
-      !keys.every((key) => typeof key === "string")
-    ) {
+    const keys = readStrings(await request.json());
+    if (keys === undefined || keys.length > 10_000) {
       return failure(
         400,
         10001,
@@ -371,36 +508,18 @@ async function d1(
   ) {
     return failure(404, 7500, `no such D1 route: ${request.method}`);
   }
-  const body = (await request.json()) as {
-    sql?: unknown;
-    params?: unknown;
-    batch?: unknown;
-  };
-  const queries = (Array.isArray(body.batch) ? body.batch : [body]) as {
-    sql?: unknown;
-    params?: unknown;
-  }[];
-  for (const query of queries) {
-    if (typeof query.sql !== "string") {
-      return failure(400, 7400, "each query needs sql, a string");
-    }
-    if (
-      query.params !== undefined &&
-      !(
-        Array.isArray(query.params) &&
-        query.params.every((param) => typeof param === "string")
-      )
-    ) {
-      return failure(400, 7400, "params must be an array of strings");
-    }
+  const queries = readD1Queries(await request.json());
+  if (typeof queries === "string") {
+    return failure(400, 7400, queries);
   }
   let results: D1ResultLike[];
   try {
     results = await db.batch(
       queries.map((query) => {
-        const statement = db.prepare(query.sql as string);
-        const params = (query.params ?? []) as string[];
-        return params.length > 0 ? statement.bind(...params) : statement;
+        const statement = db.prepare(query.sql);
+        return query.params.length > 0
+          ? statement.bind(...query.params)
+          : statement;
       }),
     );
   } catch (error) {

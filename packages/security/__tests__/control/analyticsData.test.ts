@@ -7,6 +7,7 @@
  * events:read on its service, shown per event only to events:read); intel
  * status in the heartbeat. Each with its negative control.
  */
+import type { JsonValue } from "@bunnery/contract";
 import { describe, expect, it } from "bun:test";
 import { isHeartbeat } from "../../lib/control/agentRoutes";
 import { fullEvent, liveApi, SECRET_SUBJECTS, T0 } from "./liveFixtures";
@@ -353,7 +354,7 @@ describe("the false-positive flag", () => {
 });
 
 describe("intel status in the heartbeat", () => {
-  const beat = (intel: unknown) => ({
+  const beat = (intel: JsonValue) => ({
     route: "heartbeat",
     sentAt: 1,
     agentVersion: "1",

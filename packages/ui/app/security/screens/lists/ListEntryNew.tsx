@@ -12,9 +12,8 @@
  * echoed: a malformed key may be an account id in the wrong parameter);
  * nothing is saved until the operator confirms.
  */
-import type { ListAction, ListMode } from "./entries";
 import type { Problems } from "./prefill";
-import type { EntryField, EntryInput, InputKind } from "./validate";
+import type { EntryInput } from "./validate";
 import type { EnteredAccount } from "./policy";
 import type { ReactNode } from "react";
 import { useState } from "react";
@@ -45,11 +44,13 @@ import { enteredOf, isConflict, usePolicyLists, useSaveDraft } from "./policy";
 import { LISTS_VALIDATE_TEXT } from "./text";
 import {
   checkEntry,
+  ENTRY_FIELDS,
   INPUT_KIND_KEYS,
   INPUT_KINDS,
   MAX_REASON,
 } from "./validate";
 import { actionText } from "../../actionText";
+import { oneOf } from "../../json";
 
 /** A `<strong>` tag: the message's tagged words in bold. */
 function strongTag(children: ReactNode): ReactNode {
@@ -118,8 +119,10 @@ function EntryForm({ scope }: ListEntryNewProps) {
         next.action = "";
       return next;
     });
+    const about = oneOf(ENTRY_FIELDS, field);
+    if (about === undefined) return;
     setProblems((old) => {
-      const { [field as EntryField]: _gone, ...rest } = old;
+      const { [about]: _gone, ...rest } = old;
       return rest;
     });
   };
@@ -255,7 +258,7 @@ function EntryForm({ scope }: ListEntryNewProps) {
               error={problems.kind}
               required
             >
-              <Select<InputKind | "">
+              <Select<string>
                 placeholder={t("chooseKind")}
                 value={kind}
                 options={[
@@ -307,7 +310,7 @@ function EntryForm({ scope }: ListEntryNewProps) {
               }
               required
             >
-              <Select<ListAction | "">
+              <Select<string>
                 placeholder={t("chooseAction")}
                 value={input.action}
                 options={[
@@ -382,7 +385,7 @@ function EntryForm({ scope }: ListEntryNewProps) {
               error={problems.mode}
               hint={t("modeHint")}
             >
-              <Select<ListMode | "">
+              <Select<string>
                 placeholder={t("chooseMode")}
                 value={input.mode}
                 options={[

@@ -22,6 +22,8 @@
  * engine lets past most layers. Every simulator takes its own instead.
  */
 
+import { parseJson } from "@bunnery/contract";
+import { isJsonObject } from "../policy/unchecked";
 import type { CrawlerResolver } from "../crawlers/verify";
 
 /** One request of an attack. */
@@ -127,8 +129,9 @@ async function answerOf(
   let code: string | undefined;
   if ((response.headers.get("content-type") ?? "").includes("problem+json")) {
     try {
-      const parsed = JSON.parse(body) as { code?: unknown };
-      if (typeof parsed.code === "string") code = parsed.code;
+      const parsed = parseJson(body);
+      if (isJsonObject(parsed) && typeof parsed.code === "string")
+        code = parsed.code;
     } catch {
       // Not a problem body after all.
     }
@@ -533,11 +536,9 @@ export async function probeAnswers(
     const response = await target(request);
     const body = await response.text();
     const parsed =
-      request.body === undefined
-        ? undefined
-        : (JSON.parse(request.body) as Record<string, unknown>);
+      request.body === undefined ? undefined : parseJson(request.body);
     const username =
-      Object.values(parsed ?? {}).find(
+      Object.values(isJsonObject(parsed) ? parsed : {}).find(
         (value): value is string => typeof value === "string",
       ) ?? "";
     out.push({

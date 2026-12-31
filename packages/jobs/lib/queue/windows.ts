@@ -76,11 +76,11 @@ export function assertWritableStateName(
  *
  * Internal: not re-exported from the package.
  */
-export async function setReservedState(
+export async function setReservedState<TValue>(
   driver: JobsDriver,
   q: QueueRef,
   name: string,
-  value: unknown,
+  value: TValue,
   expected: number | null,
 ): Promise<number | null> {
   return await driver.setQueueState!(
@@ -137,6 +137,53 @@ export interface ThrottlePointer {
    * a pointer written before this field existed, which is read as confirmed.
    */
   ready?: boolean;
+}
+
+/**
+ * Reads a stored debounce pointer: a copy of its known fields, or
+ * `undefined` when it has no string `jobId` (a malformed `at` or `ready` is
+ * left out, and read as absent).
+ */
+export function readDebouncePointer(
+  value: unknown,
+): DebouncePointer | undefined {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("jobId" in value) ||
+    typeof value.jobId !== "string"
+  ) {
+    return undefined;
+  }
+  const pointer: DebouncePointer = { jobId: value.jobId };
+  if ("at" in value && typeof value.at === "number") {
+    pointer.at = value.at;
+  }
+  if ("ready" in value && typeof value.ready === "boolean") {
+    pointer.ready = value.ready;
+  }
+  return pointer;
+}
+
+/**
+ * Reads a stored throttle pointer: a copy of its known fields, or
+ * `undefined` when it has no string `jobId` or no numeric `until` (a
+ * malformed `at` or `ready` is left out, and read as absent).
+ */
+export function readThrottlePointer(
+  value: unknown,
+): ThrottlePointer | undefined {
+  const pointer = readDebouncePointer(value);
+  if (
+    pointer === undefined ||
+    typeof value !== "object" ||
+    value === null ||
+    !("until" in value) ||
+    typeof value.until !== "number"
+  ) {
+    return undefined;
+  }
+  return { ...pointer, until: value.until };
 }
 
 /** What one sweep did, and where the next should resume. */
@@ -238,14 +285,14 @@ export async function sweepWindows(
       continue;
     }
 
+    // A pointer of no shape this package writes is stale: it stands for
+    // nothing.
+    const debounce = isDebounce ? readDebouncePointer(entry.value) : undefined;
+    const throttle = isDebounce ? undefined : readThrottlePointer(entry.value);
     const stale = isDebounce
-      ? await debounceIsStale(
-          driver,
-          q,
-          entry.value as DebouncePointer,
-          options.now,
-        )
-      : ((entry.value as ThrottlePointer).until ?? 0) <= options.now;
+      ? debounce === undefined ||
+        (await debounceIsStale(driver, q, debounce, options.now))
+      : throttle === undefined || throttle.until <= options.now;
 
     if (
       stale &&

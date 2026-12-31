@@ -30,6 +30,7 @@ import type {
 import type { MessageEvent } from "@nestjs/common";
 import * as common from "@nestjs/common";
 import { Observable } from "rxjs";
+import { methodOf } from "./reflection";
 
 /** The options of {@link channelObservable}: a subscriber's, plus its lifetime and heartbeat. */
 export interface ChannelObservableOptions extends SseSubscribeOptions {
@@ -55,10 +56,17 @@ export interface ChannelObservableOptions extends SseSubscribeOptions {
 
 /** Whether this Nest writes `{ comment }` events: `@SseSignal()` arrived with them (11.2.0). */
 function nestWritesComments(): boolean {
-  return (
-    typeof (common as unknown as Record<string, unknown>).SseSignal ===
-    "function"
-  );
+  return methodOf(common, "SseSignal") !== undefined;
+}
+
+/**
+ * A comment-only event (`{ comment }`), built only on a Nest that writes
+ * one: Nest 11.1's `MessageEvent` has no `comment` and requires `data`, so
+ * the type is asserted there, though 12's needs none.
+ */
+function commentEvent(comment: string): MessageEvent {
+  // eslint-disable-next-line no-restricted-syntax, @typescript-eslint/consistent-type-assertions, @typescript-eslint/no-unnecessary-type-assertion -- a comment-only SSE event, which Nest 11.2 and later write; Nest 11.1's MessageEvent declares neither comment nor an optional data
+  return { comment } as unknown as MessageEvent;
 }
 
 /**
@@ -80,10 +88,7 @@ function toMessageEvent(
 ): MessageEvent | undefined {
   const { comment, data, event, id, retry } = message;
   if (data === undefined && event === undefined && comment !== undefined) {
-    // Nest 11.1's `MessageEvent` has no `comment` (a comment-only event
-    // needs the cast there), so the cast stays though 12's needs none.
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
-    return comments ? ({ comment } as unknown as MessageEvent) : undefined;
+    return comments ? commentEvent(comment) : undefined;
   }
   const text: string | undefined =
     data === undefined
@@ -144,11 +149,9 @@ export function channelObservable<C extends SseEvents | undefined>(
     let timer: ReturnType<typeof setInterval> | undefined;
     if (heartbeatMs > 0 && comments) {
       timer = setInterval(() => {
-        // As in `toMessageEvent()`: Nest 11.1's type lacks `comment`.
-        // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
-        subscriber.next({ comment: "" } as unknown as MessageEvent);
+        subscriber.next(commentEvent(""));
       }, heartbeatMs);
-      (timer as { unref?: () => void }).unref?.();
+      timer.unref();
     }
     const onAbort = (): void => {
       subscription.unsubscribe();

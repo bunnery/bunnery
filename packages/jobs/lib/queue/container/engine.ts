@@ -1,9 +1,11 @@
+import { parseJson } from "@bunnery/common/contract";
 import type { Logger } from "../../shared/logger";
 import type { ContainerOwner, ResolvedContainerTarget } from "./target";
 import { randomBytes } from "node:crypto";
 import { buildChildEnv } from "../../shared/childEnv";
 import { IsolationUnavailableError } from "../../shared/errors";
 import { CONTAINER_LABELS, CONTAINER_PROBE, containerRunArgs } from "./target";
+import type { ErrorContext } from "../../shared/errors";
 
 /**
  * The container engine, driven through its CLI with `Bun.spawn`: no SDK, so
@@ -267,7 +269,7 @@ export class ContainerEngine {
   /** Step 2: the requested runtime is one the engine lists. */
   async #checkRuntime(
     runtime: string,
-    context: Record<string, unknown>,
+    context: ErrorContext,
     signal: AbortSignal | undefined,
   ): Promise<void> {
     const format =
@@ -283,15 +285,9 @@ export class ContainerEngine {
         { ...context, runtime },
       );
     }
-    let listed: string[] = [];
+    let listed: string[];
     try {
-      const parsed: unknown = JSON.parse(info.stdout.trim() || "null");
-      listed =
-        typeof parsed === "string"
-          ? [parsed]
-          : parsed && typeof parsed === "object"
-            ? Object.keys(parsed)
-            : [];
+      listed = readRuntimeNames(parseJson(info.stdout.trim() || "null"));
     } catch {
       listed = [];
     }
@@ -308,7 +304,7 @@ export class ContainerEngine {
   /** Step 4: the named network exists. The engine creates none: the operator fences it. */
   async #checkNetwork(
     network: string,
-    context: Record<string, unknown>,
+    context: ErrorContext,
     signal: AbortSignal | undefined,
   ): Promise<void> {
     const inspected = await this.exec(
@@ -328,7 +324,7 @@ export class ContainerEngine {
   /** Step 3: the image is present, or pulled as `pull` allows. */
   async #checkImage(
     target: ResolvedContainerTarget,
-    context: Record<string, unknown>,
+    context: ErrorContext,
     signal: AbortSignal | undefined,
   ): Promise<void> {
     const present =
@@ -506,4 +502,16 @@ export function parseCreated(value: string | undefined): number | undefined {
     .replace(/(\.\d{3})\d+/, "$1");
   const at = Date.parse(trimmed);
   return Number.isNaN(at) ? undefined : at;
+}
+
+/**
+ * Reads the runtime names out of `info`'s JSON answer: an
+ * object keyed by name, or a single name as a string.
+ */
+function readRuntimeNames(parsed: unknown): string[] {
+  return typeof parsed === "string"
+    ? [parsed]
+    : parsed && typeof parsed === "object"
+      ? Object.keys(parsed)
+      : [];
 }

@@ -10,7 +10,7 @@
  * same clock the parent reads) and from which tier each read came.
  */
 import process from "node:process";
-import type { Cache, CacheBus, CacheDriver } from "../../lib/index";
+import type { Cache, CacheBus, CacheDriver, CacheValue } from "../../lib/index";
 import {
   createCache,
   pgBus,
@@ -57,7 +57,7 @@ interface Command {
   /** The key. */
   key?: string;
   /** The value (`set`) or the value awaited (`watch`). */
-  value?: unknown;
+  value?: CacheValue;
   /** Tags (`set`, `invalidateTags`). */
   tags?: string[];
   /** `invalidateTags`' mode. */

@@ -290,9 +290,10 @@ describe("this package's dependencies", () => {
   // undeclared package, so both are runtime dependencies. ./partners
   // verifies signatures and DPoP proofs with @bunnery/signatures, which has
   // no dependency of its own, and its declarations name its ReplayStore.
-  it("declares bun-common, bun-signatures and bun-sql as runtime dependencies on workspace:^, and nothing else", () => {
+  it("declares bun-common, bun-contract, bun-signatures and bun-sql as runtime dependencies on workspace:^, and nothing else", () => {
     expect(manifest.dependencies).toEqual({
       "@bunnery/common": "workspace:^",
+      "@bunnery/contract": "workspace:^",
       "@bunnery/signatures": "workspace:^",
       "@bunnery/sql": "workspace:^",
     });

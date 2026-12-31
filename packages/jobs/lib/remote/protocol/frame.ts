@@ -42,6 +42,9 @@ import { ConfigError } from "../../shared/errors";
 import { REMOTE_SIGNATURE_WINDOW_MS } from "../constants";
 import { constantTimeEqual, subtleHmacSha256, utf8 } from "../mac";
 import { REMOTE_ID_PATTERN } from "../signing";
+import type { JsonValue } from "@bunnery/contract";
+import { isJsonObject } from "../json";
+import { parseJson } from "@bunnery/contract";
 
 /** The magic that opens every text frame, and the first line of its MAC input. Protocol version 1. */
 export const TEXT_FRAME_MAGIC = "BJ1";
@@ -59,12 +62,39 @@ export const UNSEQUENCED_OPS: ReadonlySet<string> = new Set([
   "ack",
 ]);
 
-/** A frame's message: a JSON object with a string `op`. */
+/** A frame's message as received: a JSON object with a string `op`. */
 export interface FrameMessage {
   /** Which message this is. */
   op: string;
-  /** Every other field, unvalidated: the session layer applies the schemas. */
-  [field: string]: unknown;
+  /** Every other field, any JSON: the session layer applies the schemas. */
+  [field: string]: JsonValue;
+}
+
+/**
+ * A message to send in a frame: an object with a string `op`, serialised
+ * with `JSON.stringify` as it is sent, so the bytes MAC'd are the bytes
+ * sent. A received {@link FrameMessage} is one.
+ */
+export interface FrameOp {
+  /** Which message this is. */
+  readonly op: string;
+}
+
+/**
+ * Reads a frame's parsed JSON as its message: a JSON object with a string
+ * `op`, or `undefined` for anything else.
+ */
+export function readFrameMessage(json: JsonValue): FrameMessage | undefined {
+  if (!isJsonObject(json)) {
+    return undefined;
+  }
+  const { op } = json;
+  return typeof op === "string" ? { ...json, op } : undefined;
+}
+
+/** Whether a list of keys is a non-empty array, for a caller without types. */
+export function hasKeys(keys: readonly Uint8Array[]): boolean {
+  return Array.isArray(keys) && keys.length > 0;
 }
 
 /** What a frame says besides its message. */
@@ -228,7 +258,7 @@ export function frameMacInput(
 
 /** Whether a number is usable as `seq` or `ack`. */
 function isCounter(value: unknown): value is number {
-  return Number.isSafeInteger(value) && (value as number) >= 0;
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
 /** Whether a string holds a raw CR or LF. */
@@ -251,8 +281,8 @@ export interface EncodeTextFrameOptions extends FrameHeader {
  * that disagrees with the op, an unusable `sid` or role, or a message that
  * serialises to something other than a JSON object.
  */
-export async function encodeTextFrame(
-  message: FrameMessage,
+export async function encodeTextFrame<TMessage extends FrameOp>(
+  message: TMessage,
   options: EncodeTextFrameOptions,
 ): Promise<string> {
   const { sid, dir, seq, ack, key } = options;
@@ -291,7 +321,7 @@ export async function encodeTextFrame(
   }
   // Without indentation, JSON.stringify escapes every CR and LF, so the
   // line cannot break; but a toJSON can turn the object into anything.
-  const json = JSON.stringify(message) as string | undefined;
+  const json: string | undefined = JSON.stringify(message);
   if (json === undefined || !json.startsWith("{")) {
     throw new ConfigError("A frame's message must serialise to a JSON object");
   }
@@ -483,7 +513,7 @@ export async function decodeTextFrame(
   if (dir !== "g" && dir !== "e") {
     throw new ConfigError('dir is the sender\'s role: "g" or "e"', { dir });
   }
-  if (!Array.isArray(keys) || keys.length === 0) {
+  if (!hasKeys(keys)) {
     throw new ConfigError("At least one frame key is needed");
   }
   const parsed = parseTextFrame(line, options.maxBytes);
@@ -505,23 +535,19 @@ export async function decodeTextFrame(
       "The frame's MAC matches no key for this session and sender",
     );
   }
-  let message: unknown;
+  let message: FrameMessage | undefined;
   try {
-    message = JSON.parse(json);
+    message = readFrameMessage(parseJson(json));
   } catch {
     return refuse("malformed", "The frame's message is not JSON");
   }
-  if (
-    message === null ||
-    typeof message !== "object" ||
-    typeof (message as { op?: unknown }).op !== "string"
-  ) {
+  if (message === undefined) {
     return refuse(
       "malformed",
       "The frame's message is not an object with a string op",
     );
   }
-  const op = (message as FrameMessage).op;
+  const { op } = message;
   const seq = Number(seqText);
   if ((seq === 0) !== UNSEQUENCED_OPS.has(op)) {
     return refuse(
@@ -537,7 +563,7 @@ export async function decodeTextFrame(
     frame: {
       seq,
       ack: Number(ackText),
-      message: message as FrameMessage,
+      message,
       json,
       keyIndex,
     },

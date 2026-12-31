@@ -94,7 +94,7 @@ describe("bun-nest BunHttpAdapter: onUpgrade and upgrade layers", () => {
     await withAdapter(
       {
         onUpgrade: () => ({
-          custom: "instance",
+          custom: { from: "instance" },
           headers: { "Sec-WebSocket-Protocol": PROTOCOL },
         }),
       },
@@ -103,7 +103,7 @@ describe("bun-nest BunHttpAdapter: onUpgrade and upgrade layers", () => {
         adapter.instance.ws("/instance", handler);
         adapter.instance.ws("/own", handler, {
           onUpgrade: () => ({
-            custom: "route",
+            custom: { from: "route" },
             headers: { "X-Route": "1" },
           }),
         });
@@ -113,14 +113,16 @@ describe("bun-nest BunHttpAdapter: onUpgrade and upgrade layers", () => {
         ).toBe(PROTOCOL);
         const head = await rawUpgrade(port, "/instance", OFFER);
         expect(values(head, "sec-websocket-protocol")).toEqual([PROTOCOL]);
-        expect((await connect(port, opened, "/instance", OFFER)).custom).toBe(
-          "instance",
-        );
+        expect(
+          (await connect(port, opened, "/instance", OFFER)).custom,
+        ).toEqual({ from: "instance" });
 
         const own = await rawUpgrade(port, "/own", OFFER);
         expect(values(own, "x-route")).toEqual(["1"]);
         expect(values(own, "sec-websocket-protocol")).toEqual(["other"]);
-        expect((await connect(port, opened, "/own")).custom).toBe("route");
+        expect((await connect(port, opened, "/own")).custom).toEqual({
+          from: "route",
+        });
       },
     );
   });
@@ -131,7 +133,7 @@ describe("bun-nest BunHttpAdapter: onUpgrade and upgrade layers", () => {
       {
         onUpgrade: (req) => {
           seen.instance = { ...req.params };
-          return { custom: req.params.room ?? "lobby" };
+          return { custom: { from: req.params.room ?? "lobby" } };
         },
       },
       async (adapter, port) => {
@@ -143,9 +145,9 @@ describe("bun-nest BunHttpAdapter: onUpgrade and upgrade layers", () => {
             return {};
           },
         });
-        expect((await connect(port, opened, "/chat/kitchen")).custom).toBe(
-          "kitchen",
-        );
+        expect((await connect(port, opened, "/chat/kitchen")).custom).toEqual({
+          from: "kitchen",
+        });
         expect(seen.instance).toEqual({ room: "kitchen" });
         await connect(port, opened, "/own/3");
         expect(seen.route).toEqual({ id: "3" });
@@ -165,13 +167,13 @@ describe("bun-nest BunHttpAdapter: onUpgrade and upgrade layers", () => {
             hash: "",
             originalUrl: "/replaced",
             headers: new Headers(),
-            custom: "data",
+            custom: { from: "data" },
           },
         }),
       });
       const data = await connect(port, opened, "/rooms/9");
       expect(data.host).toBe("replaced.test");
-      expect(data.custom).toBe("data");
+      expect(data.custom).toEqual({ from: "data" });
       expect(data.route).toBe("/rooms/:id");
       expect(data.params).toEqual({ id: "9" });
       expect(data.port).toBe(port);
@@ -184,7 +186,10 @@ describe("bun-nest BunHttpAdapter: onUpgrade and upgrade layers", () => {
       expect(
         adapter
           .setWebSocketUpgradeHeaders({ "X-Layer": "router", "X-Router": "1" })
-          .setWebSocketUpgradeData({ custom: "router", hash: "#router" }),
+          .setWebSocketUpgradeData({
+            custom: { from: "router" },
+            hash: "#router",
+          }),
       ).toBe(adapter);
       // Delegated to the app's router.
       expect(adapter.instance.webSocketUpgradeHeaders?.get("x-router")).toBe(
@@ -192,7 +197,7 @@ describe("bun-nest BunHttpAdapter: onUpgrade and upgrade layers", () => {
       );
       adapter.use("/layered", (_req, res, next) => {
         res.webSocketUpgradeHeaders = { "X-Layer": "res", "X-Res": "1" };
-        res.webSocketUpgradeData = { custom: "res" };
+        res.webSocketUpgradeData = { custom: { from: "res" } };
         next();
       });
       adapter.instance.ws("/layered", handler, {
@@ -206,7 +211,7 @@ describe("bun-nest BunHttpAdapter: onUpgrade and upgrade layers", () => {
       expect(values(head, "x-router")).toEqual(["1"]);
       expect(values(head, "x-res")).toEqual(["1"]);
       const data = await connect(port, opened, "/layered");
-      expect(data.custom).toBe("res");
+      expect(data.custom).toEqual({ from: "res" });
       expect(data.hash).toBe("#router");
     });
   });
@@ -217,14 +222,14 @@ describe("bun-nest BunHttpAdapter: onUpgrade and upgrade layers", () => {
         "Sec-WebSocket-Protocol": "other",
         "X-Trace": "trace-1",
       };
-      adapter.webSocketUpgradeData = { custom: "router" };
+      adapter.webSocketUpgradeData = { custom: { from: "router" } };
       const opened: WebSocketClientData[] = [];
       adapter.webSocketAdapter.on("open", (ws) => {
         opened.push(ws.data);
       });
       let explicit: WebSocketClientData | undefined;
       adapter.get("/explicit", (req, res) => {
-        res.webSocketUpgradeData = { custom: "res" };
+        res.webSocketUpgradeData = { custom: { from: "res" } };
         explicit = {
           host: req.host,
           path: req.path,
@@ -286,7 +291,7 @@ describe("bun-nest BunWebSocketAdapter: the onUpgrade option", () => {
           newInstance: false,
           getServer: () => httpAdapter.getBunServer(),
           onUpgrade: () => ({
-            custom: "local",
+            custom: { from: "local" },
             headers: { "X-Local": "1" },
           }),
         },
@@ -295,7 +300,9 @@ describe("bun-nest BunWebSocketAdapter: the onUpgrade option", () => {
       swapped.router.ws("/local", handler);
       const head = await rawUpgrade(port, "/local");
       expect(values(head, "x-local")).toEqual(["1"]);
-      expect((await connect(port, opened, "/local")).custom).toBe("local");
+      expect((await connect(port, opened, "/local")).custom).toEqual({
+        from: "local",
+      });
       // A gateway path with a param: the hook reads it from req.params.
       const seen: unknown[] = [];
       const hooked = new BunWebSocketAdapter({
@@ -305,12 +312,14 @@ describe("bun-nest BunWebSocketAdapter: the onUpgrade option", () => {
           getServer: () => httpAdapter.getBunServer(),
           onUpgrade: (req) => {
             seen.push({ ...req.params });
-            return { custom: req.params.id };
+            return { custom: { from: req.params.id } };
           },
         },
       });
       hooked.router.ws("/hooked/:id", handler);
-      expect((await connect(port, opened, "/hooked/5")).custom).toBe("5");
+      expect((await connect(port, opened, "/hooked/5")).custom).toEqual({
+        from: "5",
+      });
       expect(seen).toEqual([{ id: "5" }]);
     } finally {
       await httpAdapter.close();
@@ -326,12 +335,14 @@ describe("bun-nest BunWebSocketAdapter: the onUpgrade option", () => {
         httpAdapter,
         newInstance: false,
         getServer: () => httpAdapter.getBunServer(),
-        onUpgrade: () => ({ custom: "normal" }),
-        customDataToWsClientFn: () => "legacy",
+        onUpgrade: () => ({ custom: { from: "normal" } }),
+        customDataToWsClientFn: () => ({ from: "legacy" }),
       });
       const { opened, handler } = recorder();
       swapped.router.ws("/normal", handler);
-      expect((await connect(port, opened, "/normal")).custom).toBe("normal");
+      expect((await connect(port, opened, "/normal")).custom).toEqual({
+        from: "normal",
+      });
     } finally {
       await httpAdapter.close();
     }

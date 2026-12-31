@@ -19,6 +19,7 @@
  * `__tests__/remote/remote-protocol.type-test.ts`.
  */
 
+import type { JsonObject, JsonValue } from "@bunnery/contract";
 import type { RunLogLevel } from "../api/contract/constants";
 import type { ProblemDto } from "../api/contract/types";
 import type { WORKER_PROTOCOL_VERSION } from "./constants";
@@ -48,8 +49,9 @@ export interface RemoteCapacity {
 
 /**
  * A job error as it crosses the wire: @bunnery/common's `SerializedError` shape,
- * so the gateway rebuilds it with `deserializeError()`. `cause` is loose here
- * because a schema cannot express the recursion; the serializer bounds it.
+ * so the gateway rebuilds it with `deserializeError()`. `cause` is any JSON
+ * here because a schema cannot express the recursion; the serializer writes a
+ * serialised error there, and bounds the chain.
  */
 export interface RemoteError {
   /** The error's class name; `UnrecoverableJobError` round-trips by it. */
@@ -61,9 +63,9 @@ export interface RemoteError {
   /** The stack trace, when the remote chooses to send it. */
   stack?: string;
   /** The serialised `cause`, itself a serialised error. */
-  cause?: unknown;
+  cause?: JsonValue;
   /** The error's other own properties, JSON-cloned. */
-  data?: Record<string, unknown>;
+  data?: JsonObject;
 }
 
 /** One log line returned with a unary outcome. */
@@ -99,7 +101,7 @@ export interface RemoteInvokeJob {
   /** The job's name: which handler runs it. */
   name: string;
   /** The job's data, as stored: any JSON. */
-  data: unknown;
+  data: JsonValue;
   /** The attempt, 1-based. */
   attempt: number;
   /** How many attempts the job has in all. */
@@ -148,9 +150,9 @@ export interface RemoteResultOutcome {
   /** Always `"completed"`. */
   status: "completed";
   /** The handler's return value, any JSON. */
-  result?: unknown;
+  result?: JsonValue;
   /** The final progress value, so a lost last `progress` never leaves a job at 90%. */
-  progress?: unknown;
+  progress?: JsonValue;
   /** How long the handler ran, in ms. */
   durationMs?: number;
   /** Log lines, on a unary answer that could not stream them. */
@@ -180,7 +182,7 @@ export interface RemoteFailOutcome {
   /** Overrides the job's backoff for this attempt only, in ms. */
   retryAfterMs?: number;
   /** The last progress value. */
-  progress?: unknown;
+  progress?: JsonValue;
   /** How long the handler ran, in ms. */
   durationMs?: number;
   /** Log lines, on a unary answer that could not stream them. */
@@ -713,7 +715,7 @@ export interface ProgressMessage {
   /** Per-attempt counter: a value older than one already applied is ignored. */
   pseq: number;
   /** The progress value, any JSON. */
-  progress: unknown;
+  progress: JsonValue;
   /** The sender's clock, epoch ms; informative. */
   at?: number;
 }
@@ -812,7 +814,7 @@ export interface RunMessage {
   /** The attempt it belongs to. */
   attempt: number;
   /** The message, any JSON. */
-  data: unknown;
+  data: JsonValue;
   /** The sender's clock, epoch ms; informative. */
   at?: number;
 }

@@ -7,6 +7,7 @@
  * map's validation. The negative control: without the codec, the same
  * secrets sit in the SQLite file as plain text.
  */
+import type { JsonObject } from "@bunnery/contract";
 import type { CacheKeyRing } from "@bunnery/cache/encryption";
 import type { SealedFieldPaths } from "../../lib/sealing/index";
 import type { SecurityStoreDriver, StoreCodec } from "../../lib/store/index";
@@ -62,7 +63,7 @@ interface Backend {
   /** Every stored row of the three tables, as text. */
   readonly dump: () => Promise<string>;
   /** A document's stored body, parsed. */
-  readonly doc: (kind: string, id: string) => Promise<Record<string, unknown>>;
+  readonly doc: (kind: string, id: string) => Promise<JsonObject>;
   /** Writes a document's stored body by hand. */
   readonly setDoc: (kind: string, id: string, body: unknown) => Promise<void>;
   /** Copies a document's row to another kind and id by hand. */
@@ -110,7 +111,7 @@ function sqliteBackend(): Backend & { readonly path: string } {
           `SELECT doc FROM ${tables.docs} WHERE kind = ? AND id = ?`,
           [kind, id],
         );
-        return JSON.parse(rows[0].doc) as Record<string, unknown>;
+        return JSON.parse(rows[0].doc) as JsonObject;
       }),
     setDoc: (kind, id, body) =>
       raw(async (sql) => {
@@ -180,7 +181,7 @@ function postgresBackend(): Backend {
         const parsed = JSON.parse(rows[0].doc) as unknown;
         return (
           typeof parsed === "string" ? JSON.parse(parsed) : parsed
-        ) as Record<string, unknown>;
+        ) as JsonObject;
       }),
     setDoc: (kind, id, body) =>
       raw(async (sql) => {
@@ -657,7 +658,7 @@ function cases(name: string, make: () => Backend): void {
           id: "k1",
           revision: 1,
         });
-        const body = closed?.doc as Record<string, unknown>;
+        const body = closed?.doc as JsonObject;
         expect(body.serviceId).toBe("svc-pay");
         expect(Object.keys(body.secret as object)).toEqual([SEALED_MARKER]);
         expect(body).toEqual(await backend.doc("agentKey", "k1"));
@@ -682,7 +683,7 @@ function cases(name: string, make: () => Backend): void {
           doc: { alertChannel: ["targets.*.secret"] },
         };
         const store = open(sealedFields({ keys: [NEW], fields }));
-        const body = {
+        const body: JsonObject = {
           targets: [
             { name: "a", secret: "S-ONE" },
             { name: "b", secret: "S-TWO" },

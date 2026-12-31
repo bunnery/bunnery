@@ -52,8 +52,7 @@ export type DocsUiAuthorize = UiAuthorize<DocsUiAuthorizeContext>;
  * the router at `<basePath>/document.json`, so the viewer always fetches
  * same-origin and the strict CSP needs no exception for it.
  */
-export type DocsUiDocumentThunk = () =>
-  Record<string, unknown> | Promise<Record<string, unknown>>;
+export type DocsUiDocumentThunk = () => object | Promise<object>;
 
 /** Options for {@link docsUi}. */
 export interface DocsUiOptions extends UiServerOptions<DocsUiMessageKey> {

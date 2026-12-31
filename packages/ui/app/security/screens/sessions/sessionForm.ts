@@ -41,6 +41,14 @@ export const ACTIVITY_CHOICES: readonly {
   { value: "write", label: "write", hint: "writeHint" },
 ];
 
+/** What unlocks a locked session, in the form's order. */
+const UNLOCK_ORDER = [
+  "password",
+  "totp",
+  "password+totp",
+  "totp-or-password",
+] as const satisfies readonly UnlockWith[];
+
 /**
  * Each setting of what unlocks a locked session, with its label's message
  * key: a key per value the API takes (the generated `UnlockWith`), so a value the API
@@ -59,7 +67,7 @@ const UNLOCK_LABELS: Readonly<Record<UnlockWith, FormKey>> = {
 export const UNLOCK_CHOICES: readonly {
   readonly value: UnlockWith;
   readonly label: FormKey;
-}[] = (Object.keys(UNLOCK_LABELS) as UnlockWith[]).map((value) => ({
+}[] = UNLOCK_ORDER.map((value) => ({
   value,
   label: UNLOCK_LABELS[value],
 }));

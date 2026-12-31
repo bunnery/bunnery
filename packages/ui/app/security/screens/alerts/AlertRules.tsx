@@ -17,6 +17,7 @@ import { useSecurityClient } from "../../context";
 import { useCan } from "../../meta/hooks";
 import { Link } from "../../router";
 import { scopeLabel } from "../../scope/scope";
+import type { AlertRuleDto } from "./alertQueries";
 import { alertKeys, ruleCondition, SEVERITY_TONE } from "./alertQueries";
 import { describeCondition } from "./conditionForm";
 import { ALERT_RULES_TEXT, ALERTS_TEXT } from "./text";
@@ -113,7 +114,7 @@ export function AlertRules({ scope }: { scope: string }) {
                       {ta("severity", { severity: rule.severity })}
                     </Badge>
                   </td>
-                  <td>{describeCondition(ruleCondition(rule))}</td>
+                  <td>{describeRule(rule)}</td>
                   <td>{rule.channels.join(", ") || ta("none")}</td>
                   <td>{rule.enabled ? ta("on") : ta("off")}</td>
                 </tr>
@@ -129,4 +130,12 @@ export function AlertRules({ scope }: { scope: string }) {
       )}
     </section>
   );
+}
+
+/** A rule's condition in one line; a kind this UI does not know, by its name. */
+function describeRule(rule: AlertRuleDto): string {
+  const condition = ruleCondition(rule);
+  if (condition !== undefined) return describeCondition(condition);
+  const { type } = rule.condition;
+  return typeof type === "string" ? type : "";
 }

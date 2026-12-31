@@ -18,6 +18,8 @@ import type { BunRequest } from "@bunnery/common";
 import type { BetterAuthOptions } from "better-auth";
 import type { Where } from "better-auth/adapters";
 import { ConfigError } from "@bunnery/common/lib/errors";
+import { isArray } from "@bunnery/common/lib/utils/native";
+import { hasPlugin } from "../plugins";
 
 /** Every permission: matches any name in a rule's `allow`. */
 export type AnyPermission = "*";
@@ -74,14 +76,27 @@ export function roleRules<P extends string>(
   // by their names alone (as covariant in `P`), so `AuthRule<"*">` would not
   // be assignable to a list of `AuthRule<"jobs.read" | …>`, though `"*"` is
   // always allowed there. A grant of `["*"]` alone is `AuthRule<never>`.
-  return Object.entries(grants).map(([role, given]) => {
-    const allow = given as readonly (
-      Exclude<P, AnyPermission> | AnyPermission
-    )[];
+  return Object.entries(grants).map(([role, allow]) => {
+    if (!allow.every(isGrant)) {
+      throw new ConfigError(
+        `roleRules(): the permissions of the role "${role}" must be strings`,
+        { role },
+      );
+    }
     return options.organization === undefined
       ? { allow, roles: [role] }
       : { allow, organization: { ...options.organization, roles: [role] } };
   });
+}
+
+/**
+ * Whether a granted permission is a name: every name is `"*"` or one of the
+ * others, which is what lets a grant list type its names without `"*"`.
+ */
+function isGrant<P extends string>(
+  permission: P | AnyPermission,
+): permission is Exclude<P, AnyPermission> | AnyPermission {
+  return typeof permission === "string";
 }
 
 /**
@@ -94,7 +109,7 @@ export interface AuthorizeAuth {
   /** better-auth's in-process API; only `getSession` is called. */
   api: {
     /** The session the request's cookies (or bearer token) carry, or `null`. */
-    getSession: (context: { headers: Headers }) => Promise<unknown>;
+    getSession: (context: { headers: Headers }) => Promise<object | null>;
   };
   /** The options the instance was made with: which plugins it has. */
   options: BetterAuthOptions;
@@ -136,8 +151,8 @@ export interface AuthSubject {
   readonly memberships: readonly AuthMembership[];
 }
 
-/** A comma-separated role list as its roles. */
-function splitRoles(value: unknown): string[] {
+/** A comma-separated role list as its roles (none when it is not text). */
+function readRoles(value: unknown): string[] {
   return typeof value === "string"
     ? value
         .split(",")
@@ -148,7 +163,11 @@ function splitRoles(value: unknown): string[] {
 
 /** A string field of a record, or `undefined`. */
 function text(record: object, key: string): string | undefined {
-  const value: unknown = (record as Record<string, unknown>)[key];
+  return readText(Object.getOwnPropertyDescriptor(record, key)?.value);
+}
+
+/** `value` when it is a string, else `undefined`. */
+function readText(value: unknown): string | undefined {
   return typeof value === "string" ? value : undefined;
 }
 
@@ -167,16 +186,11 @@ export function checkRules(
   auth: AuthorizeAuth,
   rules: readonly AuthRule[],
 ): void {
-  // Checked through an `unknown` copy: narrowing `rules` itself would make
-  // its elements `any`.
-  const given: unknown = rules;
-  if (!Array.isArray(given)) {
+  if (!isArray(rules)) {
     throw new ConfigError(`${helper}(): rules must be a list`, { rules });
   }
   for (const rule of rules) {
-    const allow: readonly string[] = Array.isArray(rule.allow)
-      ? rule.allow
-      : [];
+    const allow: readonly string[] = isArray(rule.allow) ? rule.allow : [];
     if (allow.length === 0) {
       throw new ConfigError(
         `${helper}(): every rule must allow at least one permission`,
@@ -185,9 +199,7 @@ export function checkRules(
     }
   }
   const named = rules.some((rule) => rule.organization !== undefined);
-  const plugins: readonly { readonly id?: unknown }[] =
-    auth.options.plugins ?? [];
-  const plugin = plugins.some((candidate) => candidate.id === "organization");
+  const plugin = hasPlugin(auth, "organization");
   if (named && !plugin) {
     throw new ConfigError(
       `${helper}(): a rule names an organization, but the auth instance has no organization plugin`,
@@ -205,11 +217,11 @@ export async function resolveSubject(
   withMemberships: boolean,
 ): Promise<AuthSubject | null> {
   const found = await auth.api.getSession({ headers: req.headersObj });
-  if (!isRecord(found)) {
+  if (found === null) {
     return null;
   }
-  const user: unknown = (found as Record<string, unknown>).user;
-  const session: unknown = (found as Record<string, unknown>).session;
+  const user = "user" in found ? found.user : undefined;
+  const session = "session" in found ? found.session : undefined;
   if (!isRecord(user) || !isRecord(session)) {
     return null;
   }
@@ -222,7 +234,7 @@ export async function resolveSubject(
     userId,
     name: text(user, "name") || text(user, "email") || userId,
     sessionId,
-    roles: splitRoles((user as Record<string, unknown>).role),
+    roles: readRoles(Object.getOwnPropertyDescriptor(user, "role")?.value),
     memberships: withMemberships ? await membershipsOf(auth, userId) : [],
   };
 }
@@ -233,41 +245,44 @@ async function membershipsOf(
   userId: string,
 ): Promise<AuthMembership[]> {
   const { adapter } = await auth.$context;
-  const members = await adapter.findMany<Record<string, unknown>>({
+  const members = await adapter.findMany<object>({
     model: "member",
     where: [{ field: "userId", value: userId }],
   });
   const ids = [
     ...new Set(
       members
-        .map((member) => member.organizationId)
-        .filter((id): id is string => typeof id === "string"),
+        .map((member) => text(member, "organizationId"))
+        .filter((id) => id !== undefined),
     ),
   ];
   const organizations =
     ids.length === 0
       ? []
-      : await adapter.findMany<Record<string, unknown>>({
+      : await adapter.findMany<object>({
           model: "organization",
           where: [{ field: "id", operator: "in", value: ids }],
         });
   const slugs = new Map(
     organizations.map((organization) => [
-      organization.id,
-      typeof organization.slug === "string" ? organization.slug : null,
+      text(organization, "id"),
+      text(organization, "slug") ?? null,
     ]),
   );
-  return members.flatMap((member) =>
-    typeof member.organizationId === "string"
-      ? [
+  return members.flatMap((member) => {
+    const organizationId = text(member, "organizationId");
+    return organizationId === undefined
+      ? []
+      : [
           {
-            organizationId: member.organizationId,
-            slug: slugs.get(member.organizationId) ?? null,
-            roles: splitRoles(member.role),
+            organizationId,
+            slug: slugs.get(organizationId) ?? null,
+            roles: readRoles(
+              Object.getOwnPropertyDescriptor(member, "role")?.value,
+            ),
           },
-        ]
-      : [],
-  );
+        ];
+  });
 }
 
 /** Whether a membership is in the organisation a rule names, with a role it asks for. */

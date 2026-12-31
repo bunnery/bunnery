@@ -279,12 +279,12 @@ describe("decide", () => {
       status: 401,
       reason: "who?",
     });
-    expect(decide({ allow: false, status: 429 })).toEqual({
+    expect(decide({ allow: false, status: 429 } as never)).toEqual({
       allow: false,
       status: 403,
     });
     for (const odd of [false, "yes", 1, null, undefined, {}]) {
-      expect(decide(odd)).toEqual({ allow: false, status: 403 });
+      expect(decide(odd as never)).toEqual({ allow: false, status: 403 });
     }
   });
 });

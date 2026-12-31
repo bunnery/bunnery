@@ -8,6 +8,8 @@ import type { StandardSchemaV1 } from "@bunnery/common";
 import type { PolicyIssue } from "../policy/errors";
 import type { PartnerClient } from "./types";
 import { ConfigError } from "@bunnery/common";
+import { isRecord } from "../policy/unchecked";
+import type { Unchecked } from "../policy/unchecked";
 import { formatIssuePath } from "../policy/errors";
 import {
   isWholeFamilyRange,
@@ -56,11 +58,6 @@ const BINDINGS = new Set(["none", "certificate", "dpop"]);
 /** A path from the client's root, and the problem there. */
 type Issues = PolicyIssue[];
 
-/** Whether `value` is a plain object. */
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 /** Whether `value` is a non-empty string of at most {@link MAX_NAME} characters. */
 function isName(value: unknown): value is string {
   return (
@@ -74,12 +71,12 @@ function isTime(value: unknown): value is number {
 }
 
 /** Checks an Ed25519 public JWK. */
-function checkJwk(
-  jwk: unknown,
+function checkJwk<TJwk>(
+  jwk: TJwk,
   path: (string | number)[],
   issues: Issues,
 ): void {
-  if (!isObject(jwk)) {
+  if (!isRecord(jwk)) {
     issues.push({ path, message: "must be an Ed25519 public key as a JWK" });
     return;
   }
@@ -104,11 +101,11 @@ function checkJwk(
 }
 
 /** The credentials of one list: their windows, ids, count and overlap. */
-function checkCredentials(
-  list: unknown,
+function checkCredentials<TList>(
+  list: TList,
   path: (string | number)[],
   what: string,
-  check: (entry: Record<string, unknown>, at: (string | number)[]) => void,
+  check: (entry: Unchecked<string>, at: (string | number)[]) => void,
   keyIds: Map<string, string>,
   now: number,
   issues: Issues,
@@ -131,9 +128,9 @@ function checkCredentials(
     });
   }
   const ends: number[] = [];
-  list.forEach((entry: unknown, index) => {
+  list.forEach((entry, index) => {
     const at = [...path, index];
-    if (!isObject(entry)) {
+    if (!isRecord(entry)) {
       issues.push({ path: at, message: "must be an object" });
       return;
     }
@@ -208,7 +205,7 @@ function checkCredentials(
 
 /** Checks a requestSigning's `tag` and `components`. */
 function checkSigningExtras(
-  signing: Record<string, unknown>,
+  signing: Unchecked<string>,
   path: (string | number)[],
   issues: Issues,
 ): void {
@@ -227,7 +224,7 @@ function checkSigningExtras(
     });
     return;
   }
-  components.forEach((name: unknown, index) => {
+  components.forEach((name, index) => {
     if (
       typeof name !== "string" ||
       !COMPONENT.test(name) ||
@@ -248,12 +245,12 @@ function checkSigningExtras(
  * means it is coherent. The production floor is not one of these rules:
  * see {@link belowFloor}.
  */
-export function validatePartnerClient(
-  value: unknown,
+export function validatePartnerClient<TValue>(
+  value: TValue,
   now: number = Date.now(),
 ): PolicyIssue[] {
   const issues: Issues = [];
-  if (!isObject(value)) {
+  if (!isRecord(value)) {
     issues.push({ path: [], message: "a partner client must be an object" });
     return issues;
   }
@@ -285,8 +282,12 @@ export function validatePartnerClient(
 
   const keyIds = new Map<string, string>();
   const auth = value.clientAuth;
-  let method: unknown;
-  if (!isObject(auth) || !METHODS.has(auth.method as string)) {
+  let method: string | undefined;
+  if (
+    !isRecord(auth) ||
+    typeof auth.method !== "string" ||
+    !METHODS.has(auth.method)
+  ) {
     issues.push({
       path: ["clientAuth", "method"],
       message:
@@ -352,7 +353,11 @@ export function validatePartnerClient(
   }
 
   const signing = value.requestSigning;
-  if (!isObject(signing) || !SIGNING.has(signing.alg as string)) {
+  if (
+    !isRecord(signing) ||
+    typeof signing.alg !== "string" ||
+    !SIGNING.has(signing.alg)
+  ) {
     issues.push({
       path: ["requestSigning", "alg"],
       message: 'must be "off", "hmac-sha256" or "ed25519"',
@@ -391,7 +396,11 @@ export function validatePartnerClient(
   }
 
   const binding = value.tokenBinding;
-  if (!isObject(binding) || !BINDINGS.has(binding.mode as string)) {
+  if (
+    !isRecord(binding) ||
+    typeof binding.mode !== "string" ||
+    !BINDINGS.has(binding.mode)
+  ) {
     issues.push({
       path: ["tokenBinding", "mode"],
       message: 'must be "none", "certificate" or "dpop"',
@@ -423,7 +432,7 @@ export function validatePartnerClient(
       message: `must be a list of at most ${MAX_ALLOWLIST} addresses and ranges; empty means any`,
     });
   } else {
-    allowlist.forEach((entry: unknown, index) => {
+    allowlist.forEach((entry, index) => {
       if (isWholeFamilyRange(entry)) {
         issues.push({
           path: ["ipAllowlist", index],
@@ -454,11 +463,11 @@ export function belowFloor(client: PartnerClient): boolean {
 }
 
 /** A refusal of a partner client, naming it and every rule it breaks. */
-export function partnerClientError(
-  value: unknown,
+export function partnerClientError<TValue>(
+  value: TValue,
   issues: readonly PolicyIssue[],
 ): ConfigError {
-  const id = isObject(value) && isName(value.id) ? value.id : "(no id)";
+  const id = isRecord(value) && isName(value.id) ? value.id : "(no id)";
   const lines = issues
     .slice(0, 20)
     .map((issue) => `  ${formatIssuePath(issue.path)}: ${issue.message}`);
@@ -469,20 +478,28 @@ export function partnerClientError(
   );
 }
 
+/** Whether a value the rules found no issue with is a partner client: what they check. */
+function checksOut<TValue>(
+  _value: TValue,
+  issues: readonly PolicyIssue[],
+): _value is TValue & PartnerClient {
+  return issues.length === 0;
+}
+
 /**
  * A partner client's rules as a Standard Schema (https://standardschema.dev),
  * for a form, a control plane's save or any validator that takes one. The
  * output is the input, unchanged, typed. The production floor is checked
  * where clients are used, not here.
  */
-export const partnerClientSchema: StandardSchemaV1<unknown, PartnerClient> = {
+export const partnerClientSchema: StandardSchemaV1<PartnerClient> = {
   "~standard": {
     version: 1,
     vendor: "bun-security",
-    validate(value: unknown) {
+    validate(value) {
       const issues = validatePartnerClient(value);
-      return issues.length === 0
-        ? { value: value as PartnerClient }
+      return checksOut(value, issues)
+        ? { value }
         : {
             issues: issues.map((issue) => ({
               message: issue.message,

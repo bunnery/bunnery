@@ -3,7 +3,7 @@
  * a Nest application, the decorators, the module's options and its boot
  * self-test.
  */
-import type { BunRequest } from "@bunnery/common";
+import type { BunRequest, BunResponse } from "@bunnery/common";
 import type { Security } from "@bunnery/security";
 import type {
   ArgumentsHost,
@@ -27,7 +27,7 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import { APP_FILTER, NestFactory } from "@nestjs/core";
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import { BunHttpAdapter } from "../lib/BunHttpAdapter";
 import {
   InjectSecurity,
@@ -663,5 +663,27 @@ describe("SecurityModule: the boot self-test", () => {
       new Bypassing(),
     );
     expect((await off.adapter.fetch("/x")).status).toBe(200);
+  });
+});
+
+describe("SecurityService.routeStage on a route built outside Nest", () => {
+  it("keys a route with several methods (any()) on the request's method", async () => {
+    const adapter = new BunHttpAdapter();
+    const service = new SecurityService({ policy: {} }, adapter);
+    const evaluate = spyOn(service.security, "evaluate");
+    const router = adapter.getInstance();
+    router.any(
+      ["GET", "POST"],
+      "/hand",
+      async (req: BunRequest, res: BunResponse) => {
+        await service.routeStage(req, res, undefined, undefined);
+        res.send("ok");
+      },
+    );
+    const response = await adapter.fetch("/hand", { method: "POST" });
+    expect(await response.text()).toBe("ok");
+    const keys = evaluate.mock.calls.map(([facts]) => facts.routeKey);
+    expect(keys).toContain("POST /hand");
+    await service.security.close();
   });
 });

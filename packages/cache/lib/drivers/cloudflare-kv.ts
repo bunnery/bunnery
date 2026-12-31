@@ -37,6 +37,8 @@
  *   minute or more elsewhere; KV also allows one write per second to a key
  *   (429 otherwise, which the client retries).
  */
+import { parseJson } from "@bunnery/common";
+import { readStampBody } from "../core/wire";
 import type {
   CacheDriver,
   CacheDriverCapabilities,
@@ -209,10 +211,7 @@ function parseStamp(text: string | undefined): StampBody | undefined {
     return undefined;
   }
   try {
-    const parsed = JSON.parse(text) as Partial<StampBody>;
-    return typeof parsed.at === "number" && typeof parsed.until === "number"
-      ? { at: parsed.at, until: parsed.until }
-      : undefined;
+    return readStampBody(parseJson(text));
   } catch {
     return undefined;
   }

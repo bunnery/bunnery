@@ -43,7 +43,7 @@ const eventsHandler: RouterMiddlewareHandler = (req, res) => {
 // SSE route
 router.get(`/events`, eventsHandler);
 
-const serverInstance = Bun.serve<WebSocketClientData<unknown>>({
+const serverInstance = Bun.serve<WebSocketClientData<object | undefined>>({
   port,
   hostname,
   development: Bun.env.NODE_ENV !== "production",

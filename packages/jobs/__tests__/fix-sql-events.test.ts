@@ -70,6 +70,7 @@ async function open(engine: { adapter: SqlAdapter; url?: string }): Promise<{
 /** A queue event on `target`, carrying `n` so order can be checked. */
 function event(ns: string, target: string, n: number): DriverEvent {
   return {
+    v: 1,
     ns,
     kind: "queue",
     target,

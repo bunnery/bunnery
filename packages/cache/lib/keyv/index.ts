@@ -33,8 +33,9 @@
  * in Keyv 5, `serialization: false` in Keyv 6) is an object; it is stored
  * with the cache's own codec, its first and only encoding.
  */
-import type { Cache, CacheSchema, SetOptions } from "../core/types";
-import { cacheWithCodec } from "../core/cache";
+import type { Cache, CacheSchema, CacheValue, SetOptions } from "../core/types";
+import { readError } from "../core/read-error";
+import { cacheWithCodec, untypedCache } from "../core/cache";
 
 /** Options for {@link toKeyvStore}. */
 export interface ToKeyvStoreOptions {
@@ -53,7 +54,7 @@ export interface KeyvStoreEntry {
   /** The key, as Keyv sends it (Keyv 5 has prefixed its namespace: `keyv:k`). */
   key: string;
   /** Keyv's stored value: its serialised string, or an object when Keyv's serialisation is off. */
-  value: unknown;
+  value: CacheValue;
   /** Keyv 5: the relative TTL in ms; absent, zero, negative or non-finite means no expiry. */
   ttl?: number;
   /** Keyv 6: the absolute expiry in epoch ms; absent means no expiry, past means the entry is deleted. */
@@ -112,17 +113,21 @@ export interface BunCacheKeyvStore {
    * `error` events (a driver failure the default policy turned into a miss)
    * are forwarded too. Answers the store.
    */
-  on: (event: string, listener: (error: unknown) => void) => BunCacheKeyvStore;
+  on: (event: string, listener: (error: Error) => void) => BunCacheKeyvStore;
   /** Reads Keyv's stored value; `undefined` on a miss. */
-  get: <Value = unknown>(key: string) => Promise<Value | undefined>;
+  get: <Value>(key: string) => Promise<Value | undefined>;
   /** Reads several keys, in order, `undefined` per miss. */
-  getMany: <Value = unknown>(keys: string[]) => Promise<(Value | undefined)[]>;
+  getMany: <Value>(keys: string[]) => Promise<(Value | undefined)[]>;
   /**
    * Stores Keyv's value. The third argument is a relative TTL in ms (Keyv 5)
    * or, once Keyv 6 has read `capabilities`, an absolute expiry in epoch ms;
    * absent means no expiry. Answers whether it was stored.
    */
-  set: (key: string, value: unknown, ttlOrExpires?: number) => Promise<boolean>;
+  set: (
+    key: string,
+    value: CacheValue,
+    ttlOrExpires?: number,
+  ) => Promise<boolean>;
   /** Stores several entries; per entry, whether it was stored (all `false` when any of a batch was not). */
   setMany: {
     (entries: KeyvStoreEntry[]): Promise<boolean[]>;
@@ -200,6 +205,15 @@ function isSerialised(value: unknown): value is string | Uint8Array {
 }
 
 /**
+ * A value the store read back, as the type the Keyv call names: Keyv
+ * decides what it stored under a key, so the store answers it as Keyv asks.
+ */
+function keyvValue<Value>(value: CacheValue): Value | undefined {
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- Keyv's store contract: Keyv names the value type it stored
+  return value as Value | undefined;
+}
+
+/**
  * A Keyv store over `cache`: give it to `@nestjs/cache-manager`'s
  * `stores`, to `new Keyv({ store })`, or to cache-manager through a Keyv.
  *
@@ -217,7 +231,7 @@ function isSerialised(value: unknown): value is string | Uint8Array {
  *   so a `Date` comes back a string).
  */
 export function toKeyvStore<
-  Schema extends CacheSchema<Schema> = Record<string, unknown>,
+  Schema extends CacheSchema<Schema> = Record<string, CacheValue>,
   Tag extends string = string,
 >(
   cache: Cache<Schema, Tag>,
@@ -225,7 +239,7 @@ export function toKeyvStore<
 ): BunCacheKeyvStore {
   // Any cache, a typed or a `codec: "json"` one included: the store reads
   // and writes the keys Keyv sends, which no schema of the cache describes.
-  const untyped = cache as unknown as Cache;
+  const untyped = untypedCache(cache);
   const root =
     options.namespace === undefined
       ? untyped
@@ -233,7 +247,7 @@ export function toKeyvStore<
   const rawRoot = cacheWithCodec(root, "raw") ?? root;
   /** Per Keyv namespace (`""` for none): the view reading and writing objects, and the raw one writing Keyv's strings. */
   const views = new Map<string, { plain: Cache; raw: Cache }>();
-  const listeners = new Set<(error: unknown) => void>();
+  const listeners = new Set<(error: Error) => void>();
   /** Errors already emitted: a strict cache emits an `error` event and then throws the same error. */
   const emitted = new WeakSet<object>();
   let unsubscribe: (() => void) | undefined;
@@ -241,13 +255,14 @@ export function toKeyvStore<
   /** Set once Keyv 6 reads `capabilities`: absolute expiries, `boolean[]` deletes. */
   let absolute = false;
 
-  const emitError = (error: unknown): void => {
-    if (typeof error === "object" && error !== null) {
-      if (emitted.has(error)) {
+  const emitError = <TError>(thrown: TError): void => {
+    if (typeof thrown === "object" && thrown !== null) {
+      if (emitted.has(thrown)) {
         return;
       }
-      emitted.add(error);
+      emitted.add(thrown);
     }
+    const error = readError(thrown);
     for (const listener of listeners) {
       listener(error);
     }
@@ -306,11 +321,14 @@ export function toKeyvStore<
         const { plain, raw } = viewsFor();
         const results = entries.map(() => true);
         const expired: string[] = [];
-        const batches = {
-          raw: [] as [string, unknown, SetOptions][],
-          plain: [] as [string, unknown, SetOptions][],
+        const batches: Record<
+          "raw" | "plain",
+          [string, CacheValue, SetOptions][]
+        > = { raw: [], plain: [] };
+        const indexes: Record<"raw" | "plain", number[]> = {
+          raw: [],
+          plain: [],
         };
-        const indexes = { raw: [] as number[], plain: [] as number[] };
         for (const [index, entry] of entries.entries()) {
           const write =
             entry.expires === undefined
@@ -396,17 +414,18 @@ export function toKeyvStore<
       }
       return store;
     },
-    async get<Value = unknown>(key: string) {
-      return guard(
-        undefined,
-        async () => (await viewsFor().plain.get(key)) as Value | undefined,
+    async get<Value>(key: string) {
+      return guard(undefined, async () =>
+        keyvValue<Value>(await viewsFor().plain.get(key)),
       );
     },
-    async getMany<Value = unknown>(keys: string[]) {
+    async getMany<Value>(keys: string[]) {
       return guard(
         keys.map(() => undefined),
         async () =>
-          (await viewsFor().plain.getMany(keys)) as (Value | undefined)[],
+          (await viewsFor().plain.getMany(keys)).map((value) =>
+            keyvValue<Value>(value),
+          ),
       );
     },
     async set(key, value, ttlOrExpires) {

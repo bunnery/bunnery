@@ -11,6 +11,7 @@
 import type { CompressionEncoding, StandardSchemaV1 } from "@bunnery/common";
 import { z } from "zod";
 import type {
+  CacheValue,
   Cache,
   CacheCipher,
   CacheCompressor,
@@ -209,10 +210,12 @@ void createCache<string>({ driver: memoryDriver() });
 void createCache<number>({ driver: memoryDriver() });
 
 // The bare function's return type is still the untyped cache: any string
-// key, `unknown` values (a constraint of `object` alone would read as a
+// key, `CacheValue` values (a constraint of `object` alone would read as a
 // cache with no keys here).
 type Bare = ReturnType<typeof createCache>;
-type _bareGet = Expect<Equal<Awaited<ReturnType<Bare["get"]>>, unknown>>;
+type _bareGet = Expect<
+  Equal<Awaited<ReturnType<Bare["get"]>>, CacheValue | undefined>
+>;
 export async function bareKeys(bare: Bare): Promise<void> {
   await bare.set("any:key", 1);
 }
@@ -257,7 +260,9 @@ export async function validateReads(): Promise<void> {
 /* --- the untyped cache, and the json codec's Jsonify view ----------- */
 
 const untyped = createCache({ driver: memoryDriver() });
-type _untyped = Expect<Equal<Awaited<ReturnType<typeof untyped.get>>, unknown>>;
+type _untyped = Expect<
+  Equal<Awaited<ReturnType<typeof untyped.get>>, CacheValue | undefined>
+>;
 type _untypedOptions = Expect<
   Equal<CreateCacheOptions["driver"], import("../lib/index").CacheDriver>
 >;

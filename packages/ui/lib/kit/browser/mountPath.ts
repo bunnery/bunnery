@@ -9,12 +9,15 @@
  * Makes the error a refused option throws: each UI passes its domain's
  * `ConfigError` (the shape `AssetsFail` and `UnauthorizedConfigError` have too).
  */
-export type ConfigFail = (
+export type ConfigFail = <TContext extends ConfigContext<TContext>>(
   /** What is wrong, starting with the option's name. */
   message: string,
-  /** The offending values, for the error's context. */
-  context: Record<string, unknown>,
+  /** The offending values, for the error's context: each call names its own. */
+  context: TContext,
 ) => Error;
+
+/** A refusal's context: an object of the values it names, each of whatever type the call has. */
+type ConfigContext<TContext> = { readonly [K in keyof TContext]: unknown };
 
 /** A path segment `basePath` may contain — the @bunnery/jobs API's own rule. */
 const PATH_SEGMENT = /^[\w.~-]+$/;
@@ -27,7 +30,7 @@ const PATH_SEGMENT = /^[\w.~-]+$/;
  * host at `"/"` (`"UI"`, `"viewer"`).
  */
 export function normalizeMountPath(
-  value: unknown,
+  value: string,
   what: string,
   owner: string,
   fail: ConfigFail,

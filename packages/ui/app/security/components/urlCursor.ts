@@ -7,6 +7,8 @@
  */
 import { useCallback, useMemo } from "react";
 import { useRouter } from "../routing";
+import { parseJson } from "@bunnery/contract";
+import { stringsOf } from "../json";
 
 /** The URL parameters. */
 export const PAGE_PARAM = "page";
@@ -33,11 +35,7 @@ export function trailOf(search: string): string[] {
   const raw = new URLSearchParams(search).get(PAGE_PARAM);
   if (raw === null) return [];
   try {
-    const value = JSON.parse(raw) as unknown;
-    return Array.isArray(value) &&
-      value.every((item) => typeof item === "string")
-      ? (value as string[])
-      : [];
+    return stringsOf(parseJson(raw)) ?? [];
   } catch {
     return [];
   }

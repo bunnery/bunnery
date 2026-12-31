@@ -43,7 +43,7 @@ export interface UnauthorizedRedirect {
    */
   report: (status: number) => boolean;
   /** {@link UnauthorizedRedirect.report} for an error from any client: reads its numeric `status`, if it has one. */
-  reportError: (error: unknown) => boolean;
+  reportError: <TError>(error: TError) => boolean;
   /**
    * Asks the server whether this page may still be loaded, for a failure
    * that carries no status: a `HEAD` of the shell (`basePath`), whose status
@@ -64,7 +64,7 @@ export interface UnauthorizedRedirectOptions {
 }
 
 /** The status an error carries, if any: `ApiError`'s, @bunnery/client's `HttpError`'s, anything with a numeric `status`. */
-export function statusOf(error: unknown): number | undefined {
+export function statusOf<TError>(error: TError): number | undefined {
   if (typeof error !== "object" || error === null || !("status" in error)) {
     return undefined;
   }

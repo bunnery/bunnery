@@ -6,9 +6,10 @@ import type {
 } from "../summon/types";
 import type { ProviderCallContext, ProviderSetupContext } from "./context";
 import type { ExecuteFacet } from "./execute";
-import { ConfigError } from "../shared/errors";
+import { ConfigError, readContextValue } from "../shared/errors";
 import { configure } from "./configure";
 import { checkApiVersions, markHostBuilt } from "./version";
+import type { LogValue } from "../shared/logger";
 
 /**
  * The provider plugin API's core: who a provider is, what it
@@ -330,7 +331,7 @@ export interface ComputeProviderDefinition<
  * when it has a summon facet, and what a remote worker's `provider` accepts,
  * when it has an execute facet.
  */
-export interface ConfiguredProvider<TConfig = unknown> {
+export interface ConfiguredProvider<TConfig = LogValue> {
   /** The provider's identity. */
   readonly provider: ProviderIdentity;
   /**
@@ -415,15 +416,63 @@ export interface ComputeProvider<
   readonly [COMPUTE_PROVIDER]: true;
 }
 
+/** Each provider's identity, for {@link configureProvider}. */
+const IDENTITIES = new WeakMap<object, ProviderIdentity>();
+
+/** The identity `defineProvider` freezes for a definition. */
+function identityOf(definition: ProviderIdentity): ProviderIdentity {
+  const { apiVersion } = definition;
+  return Object.freeze({
+    name: definition.name,
+    version: definition.version,
+    kind: definition.kind,
+    ...(definition.displayName === undefined
+      ? {}
+      : { displayName: definition.displayName }),
+    ...(definition.homepage === undefined
+      ? {}
+      : { homepage: definition.homepage }),
+    apiVersion: Object.freeze({
+      core: apiVersion.core,
+      ...(apiVersion.summon === undefined ? {} : { summon: apiVersion.summon }),
+      ...(apiVersion.execute === undefined
+        ? {}
+        : { execute: apiVersion.execute }),
+    }),
+  });
+}
+
+/**
+ * Internal, for the conformance kits: configures `provider` as calling it
+ * does, with a config that may be missing (the kit hands on what its caller
+ * gave). A provider another copy of @bunnery/jobs made is configured from
+ * its definition, under an identity built the same way.
+ */
+export function configureProvider<TInput, TConfig, TGiven = TInput>(
+  provider: ComputeProvider<TInput, TConfig, boolean, boolean>,
+  /** The config to validate: a kit hands on invalid ones too, which the schema must refuse. */
+  config: TGiven | undefined,
+): ConfiguredProvider<TConfig> {
+  const { definition } = provider;
+  return configure<TConfig, TInput | TGiven>(
+    definition,
+    IDENTITIES.get(provider) ?? identityOf(definition),
+    config,
+  );
+}
+
 /** The kind label's shape, shared with `defineSummoner`. */
 export const PROVIDER_KIND = /^[a-z0-9-]{1,24}$/;
 
-/** A non-empty string, or a `ConfigError` naming the field. */
-function requireString(provider: string, field: string, value: unknown): void {
+/**
+ * A non-empty string, or a `ConfigError` naming the field: its type says it
+ * is one, and a definition written in JavaScript can still hold anything.
+ */
+function requireString(provider: string, field: string, value: string): void {
   if (typeof value !== "string" || value.length === 0) {
     throw new ConfigError(
       `A compute provider's ${field} must be a non-empty string`,
-      { provider, [field]: value },
+      { provider, [field]: readContextValue(value) },
     );
   }
 }
@@ -432,7 +481,7 @@ function requireString(provider: string, field: string, value: unknown): void {
 function optionalFunction(
   provider: string,
   field: string,
-  value: unknown,
+  value: object | undefined,
 ): void {
   if (value !== undefined && typeof value !== "function") {
     throw new ConfigError(`A compute provider's ${field} must be a function`, {
@@ -504,37 +553,20 @@ export function defineProvider<TConfig, TInput>(
     );
   }
 
-  const { apiVersion } = definition;
-  const identity: ProviderIdentity = Object.freeze({
-    name: definition.name,
-    version: definition.version,
-    kind: definition.kind,
-    ...(definition.displayName === undefined
-      ? {}
-      : { displayName: definition.displayName }),
-    ...(definition.homepage === undefined
-      ? {}
-      : { homepage: definition.homepage }),
-    apiVersion: Object.freeze({
-      core: apiVersion.core,
-      ...(apiVersion.summon === undefined ? {} : { summon: apiVersion.summon }),
-      ...(apiVersion.execute === undefined
-        ? {}
-        : { execute: apiVersion.execute }),
-    }),
-  });
+  const identity = identityOf(definition);
   if (hostBuilt) {
     markHostBuilt(identity);
   }
 
-  const provider = (config?: TInput) =>
-    configure(definition, identity, config as TInput);
-  return Object.freeze(
+  const provider = (config?: TInput) => configure(definition, identity, config);
+  const made = Object.freeze(
     Object.assign(provider, {
       definition,
       [COMPUTE_PROVIDER]: true as const,
     }),
   );
+  IDENTITIES.set(made, identity);
+  return made;
 }
 
 /**
@@ -570,7 +602,7 @@ export function defineProvider<TConfig, TInput>(
  *   facet (an execute facet without `send`, say) is refused when the
  *   provider is configured.
  */
-export function defineComputeProvider<TConfig, TInput = TConfig>(
+export function defineComputeProvider<TConfig = LogValue, TInput = TConfig>(
   definition: ComputeProviderDefinition<TConfig, TInput> & {
     /** The summon facet: how to start compute. */
     readonly summon: (
@@ -584,7 +616,7 @@ export function defineComputeProvider<TConfig, TInput = TConfig>(
     ) => ExecuteFacet;
   },
 ): ComputeProvider<TInput, TConfig, true, true>;
-export function defineComputeProvider<TConfig, TInput = TConfig>(
+export function defineComputeProvider<TConfig = LogValue, TInput = TConfig>(
   definition: ComputeProviderDefinition<TConfig, TInput> & {
     /** The summon facet: how to start compute. */
     readonly summon: (
@@ -593,7 +625,7 @@ export function defineComputeProvider<TConfig, TInput = TConfig>(
     ) => SummonFacet;
   },
 ): ComputeProvider<TInput, TConfig, true, false>;
-export function defineComputeProvider<TConfig, TInput = TConfig>(
+export function defineComputeProvider<TConfig = LogValue, TInput = TConfig>(
   definition: ComputeProviderDefinition<TConfig, TInput> & {
     /** The execute facet: how a remote worker's requests reach the platform. */
     readonly execute: (
@@ -602,10 +634,10 @@ export function defineComputeProvider<TConfig, TInput = TConfig>(
     ) => ExecuteFacet;
   },
 ): ComputeProvider<TInput, TConfig, false, true>;
-export function defineComputeProvider<TConfig, TInput = TConfig>(
+export function defineComputeProvider<TConfig = LogValue, TInput = TConfig>(
   definition: ComputeProviderDefinition<TConfig, TInput>,
 ): ComputeProvider<TInput, TConfig, false, false>;
-export function defineComputeProvider<TConfig, TInput = TConfig>(
+export function defineComputeProvider<TConfig = LogValue, TInput = TConfig>(
   definition: ComputeProviderDefinition<TConfig, TInput>,
 ): ComputeProvider<TInput, TConfig> {
   return defineProvider(definition, false);

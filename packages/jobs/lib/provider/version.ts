@@ -1,6 +1,6 @@
 import type { Logger } from "../shared/logger";
 import type { ProviderApiVersions, ProviderIdentity } from "./define";
-import { ConfigError } from "../shared/errors";
+import { ConfigError, readContextValue } from "../shared/errors";
 
 /**
  * The per-facet version check and the per-process name map.
@@ -57,7 +57,7 @@ function parse(
   if (match === null) {
     throw new ConfigError(
       `Provider ${provider}: apiVersion.${field} must be a "major.minor" string, e.g. "${COMPUTE_PROVIDER_API.core}"`,
-      { provider, [field]: value },
+      { provider, [field]: readContextValue(value) },
     );
   }
   return [Number(match[1]), Number(match[2])];
@@ -110,7 +110,7 @@ export function checkApiVersions(
 function compare(
   provider: string,
   facet: Facet | "core",
-  declared: unknown,
+  declared: string,
 ): void {
   const [major] = parse(provider, facet, declared);
   const host = COMPUTE_PROVIDER_API[facet];
@@ -120,7 +120,7 @@ function compare(
       major > hostMajor
         ? `Provider ${provider} was written for ${facet} ${String(declared)}, and this @bunnery/jobs speaks ${facet} ${host}: upgrade @bunnery/jobs`
         : `Provider ${provider} was written for ${facet} ${String(declared)}, and this @bunnery/jobs speaks ${facet} ${host}: upgrade the provider`,
-      { provider, facet, declared, host },
+      { provider, facet, declared: readContextValue(declared), host },
     );
   }
 }
@@ -170,13 +170,13 @@ const UNMAPPED = new Set<string>();
  * `transient`. Never for a provider `defineSummoner` built: that is the
  * user's own code, and each of its failures is already logged as an `error`.
  */
-export function warnUnmappedThrow(
+export function warnUnmappedThrow<TThrown>(
   /** The provider's identity. */
   identity: ProviderIdentity,
   /** Where the warning goes. */
   logger: Logger,
   /** What it threw. */
-  error: unknown,
+  error: TThrown,
 ): void {
   if (isHostBuilt(identity)) {
     return;

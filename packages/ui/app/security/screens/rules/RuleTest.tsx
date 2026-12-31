@@ -30,6 +30,7 @@ import { scopeLabel } from "../../scope/scope";
 import { serviceOf } from "../lists/policy";
 import { headersOf, parseCurl, parseRawRequest } from "./requestParse";
 import { actionText } from "../../actionText";
+import { oneOf } from "../../json";
 import { RULE_TEST_TEXT } from "./ruleTestText";
 
 /** `POST /rules/test`'s body. */
@@ -43,6 +44,9 @@ export interface RuleTestProps {
   scope: string;
 }
 
+/** How the test trusts a proxy: not, every one, by hops, or by ranges. */
+const TRUST_KINDS = ["off", "on", "hops", "ranges"] as const;
+
 /** The form, as typed. */
 interface TestForm {
   service: string;
@@ -51,7 +55,7 @@ interface TestForm {
   path: string;
   headers: string;
   peer: string;
-  trust: "off" | "on" | "hops" | "ranges";
+  trust: (typeof TRUST_KINDS)[number];
   trustValue: string;
   clientIpHeader: string;
   user: string;
@@ -353,9 +357,10 @@ export function RuleTest({ scope }: RuleTestProps) {
                 className="input input--md"
                 value={form.trust}
                 data-testid="test-trust"
-                onChange={(e) =>
-                  set("trust", e.target.value as TestForm["trust"])
-                }
+                onChange={(e) => {
+                  const trust = oneOf(TRUST_KINDS, e.target.value);
+                  if (trust !== undefined) set("trust", trust);
+                }}
               >
                 <option value="off">{t("trustOff")}</option>
                 <option value="on">{t("trustOn")}</option>

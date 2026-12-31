@@ -5,6 +5,7 @@
  * runs when `run()` is called (or at once with `immediate`), a newer `run()`
  * aborts the one still out, and unmounting aborts it and drops its answer.
  */
+import { readError } from "@bunnery/contract";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 /** Where a call is. */
@@ -20,7 +21,7 @@ export type CallState<T> =
       readonly error?: undefined;
     }
   | { readonly status: "done"; readonly data: T; readonly error?: undefined }
-  | { readonly status: "failed"; readonly data?: T; readonly error: unknown };
+  | { readonly status: "failed"; readonly data?: T; readonly error: Error };
 
 /** A call and its controls. */
 export interface Call<T, A extends unknown[]> {
@@ -41,11 +42,12 @@ export interface UseCallOptions<A extends unknown[]> {
 }
 
 /** Whether `error` is an abort, which no page reports. */
-export function isAbort(error: unknown): boolean {
+export function isAbort<TError>(error: TError): boolean {
   return (
     typeof error === "object" &&
     error !== null &&
-    (error as { name?: unknown }).name === "AbortError"
+    "name" in error &&
+    error.name === "AbortError"
   );
 }
 
@@ -85,7 +87,7 @@ export function useCall<T, A extends unknown[] = []>(
       setState((previous) => ({
         status: "failed",
         data: previous.data,
-        error,
+        error: readError(error),
       }));
       return undefined;
     } finally {
@@ -93,10 +95,10 @@ export function useCall<T, A extends unknown[] = []>(
     }
   }, []);
 
-  const retry = useCallback(
-    () => run(...((lastArgs.current ?? []) as A)),
-    [run],
-  );
+  const retry = useCallback((): Promise<T | undefined> => {
+    const args = lastArgs.current;
+    return args === undefined ? Promise.resolve(undefined) : run(...args);
+  }, [run]);
   const reset = useCallback(() => {
     out.current?.abort();
     out.current = null;

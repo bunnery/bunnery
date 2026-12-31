@@ -235,6 +235,7 @@ export function resolveNames<TName extends string>(
   },
 ): Record<TName, string> {
   const prefix = options.prefix ?? options.defaultPrefix;
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a record filled key by key from `names`: the loop sets every name in TName
   const resolved = {} as Record<TName, string>;
 
   for (const name of names) {

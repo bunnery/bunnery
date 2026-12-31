@@ -39,7 +39,13 @@ export const JOB_OPTION_BITS: Readonly<Record<EditableJobOptionKey, number>> =
 export const ALL_JOB_OPTION_BITS = 255;
 
 /** The keys of {@link JOB_OPTION_BITS}, in bit order. */
-const OPTION_KEYS = Object.keys(JOB_OPTION_BITS) as EditableJobOptionKey[];
+const OPTION_KEYS: readonly EditableJobOptionKey[] =
+  Object.keys(JOB_OPTION_BITS).filter(isOptionKey);
+
+/** Whether `key` is one of {@link JOB_OPTION_BITS}' keys. */
+function isOptionKey(key: string): key is EditableJobOptionKey {
+  return Object.hasOwn(JOB_OPTION_BITS, key);
+}
 
 /**
  * The mask of the editable options a call passed itself: a bit for every key

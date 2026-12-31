@@ -33,18 +33,26 @@ export interface ClaimGate {
 }
 
 /** The gate `target` carries, if it carries one. */
-export function claimGateOf(target: unknown): ClaimGate | undefined {
-  if (typeof target !== "object" || target === null) {
+export function claimGateOf<TTarget>(target: TTarget): ClaimGate | undefined {
+  if (
+    typeof target !== "object" ||
+    target === null ||
+    !(CLAIM_GATE in target)
+  ) {
     return undefined;
   }
-  const gate = (target as { [CLAIM_GATE]?: unknown })[CLAIM_GATE];
-  if (
+  const gate = target[CLAIM_GATE];
+  return isClaimGate(gate) ? gate : undefined;
+}
+
+/** Whether a value carried under {@link CLAIM_GATE} has a gate's two functions. */
+function isClaimGate(gate: unknown): gate is ClaimGate {
+  return (
     typeof gate === "object" &&
     gate !== null &&
-    typeof (gate as ClaimGate).capacity === "function" &&
-    typeof (gate as ClaimGate).watch === "function"
-  ) {
-    return gate as ClaimGate;
-  }
-  return undefined;
+    "capacity" in gate &&
+    typeof gate.capacity === "function" &&
+    "watch" in gate &&
+    typeof gate.watch === "function"
+  );
 }

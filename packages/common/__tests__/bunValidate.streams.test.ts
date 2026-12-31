@@ -14,7 +14,10 @@
  */
 import type { BunResponse } from "../lib/BunResponse";
 import type { LogEvent } from "../lib/logging";
-import type { RouterErrorMiddlewareHandler } from "../lib/types/general";
+import type {
+  RouterHandler as HandlerFn,
+  RouterErrorMiddlewareHandler,
+} from "../lib/types/general";
 import type { StandardSchemaV1 } from "../lib/types/standardSchema";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -39,6 +42,9 @@ import {
   SseFramer,
 } from "../lib/responseBodies";
 import { ResponseValidationError } from "../lib/responseValidation";
+
+/** What a route handler may return. */
+type HandlerResult = ReturnType<HandlerFn>;
 
 type Mode = "off" | "warn" | "error";
 const MODES: readonly Mode[] = ["off", "warn", "error"];
@@ -173,7 +179,7 @@ const OK_YUP = yup
 const CHUNK: Record<Vendor, StandardSchemaV1> = { zod: OK_ZOD, yup: OK_YUP };
 
 /** Sends `parts` as one kind of stream, a pause between chunks. */
-type Producer = (res: BunResponse, parts: string[]) => unknown;
+type Producer = (res: BunResponse, parts: string[]) => HandlerResult;
 
 const KINDS: [name: string, h: string, produce: Producer][] = [
   [
@@ -1331,7 +1337,7 @@ describe("a buffered body under chunks()/sse() is checked as one chunk", () => {
   async function status(
     contentType: string,
     decl: StandardSchemaV1,
-    send: (res: BunResponse) => unknown,
+    send: (res: BunResponse) => HandlerResult,
   ) {
     const { get } = await serve("router.fetch()", "error", (router) => {
       router.get(
@@ -1827,7 +1833,7 @@ describe("H17–H18 sendFile(): its bytes are read only under a whole-body schem
 // ---------------------------------------------------------------------------
 
 describe("a media type mapped to null: that media type, with no body", () => {
-  async function status(send: (res: BunResponse) => unknown) {
+  async function status(send: (res: BunResponse) => HandlerResult) {
     const router = new BunRouter({ responseValidation: "error" });
     router.get(
       "/x",

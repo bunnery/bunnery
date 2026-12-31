@@ -1,5 +1,5 @@
 import type { OpenApiDocument, ResolvedJobsApiConfig } from "../config";
-import type { AnyRouteDef, RouteResponses } from "../routes/define";
+import type { AnyRouteDef } from "../routes/define";
 import type { JsonSchema } from "../schema/validate";
 import { ConfigError } from "../../shared/errors";
 import { isMutation } from "../config";
@@ -15,6 +15,8 @@ import {
 } from "../schemas/common";
 import { pruneSchemaComponents } from "./refs";
 import { openApiSecurity } from "./security";
+import type { JsonObject } from "@bunnery/common/contract";
+import { jsonObjectOf } from "../record";
 
 export { routeErrorCodes } from "../routes/define";
 
@@ -48,12 +50,22 @@ const SUCCESS_DESCRIPTIONS: Record<number, string> = {
 };
 
 /** The @bunnery/jobs package version, the default `info.version`. */
-function packageVersion(): string {
+export function packageVersion(): string {
   // `require`, not `import.meta.require`: `bun build --compile` bundles a
   // constant `require` and leaves `import.meta.require` to run time, where
   // the file is not found (oven-sh/bun#50327).
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  return (require("../../../package.json") as { version: string }).version;
+  return readPackageVersion(require("../../../package.json"));
+}
+
+/** The `version` of a package manifest; `"0.0.0"` when it has none. */
+function readPackageVersion(manifest: unknown): string {
+  return typeof manifest === "object" &&
+    manifest !== null &&
+    "version" in manifest &&
+    typeof manifest.version === "string"
+    ? manifest.version
+    : "0.0.0";
 }
 
 /** Converts an Express path to an OpenAPI template, returning the parameter names. */
@@ -86,9 +98,9 @@ function operation(
   def: AnyRouteDef,
   config: ResolvedJobsApiConfig,
   pathNames: readonly string[],
-  emit: (schema: JsonSchema) => JsonSchema,
-): Record<string, unknown> {
-  const parameters: Record<string, unknown>[] = [];
+  emit: (schema: JsonSchema) => JsonObject,
+): JsonObject {
+  const parameters: JsonObject[] = [];
 
   const params = def.params?.json.properties ?? {};
   for (const name of Object.keys(params)) {
@@ -150,9 +162,9 @@ function operation(
   const JSON_REQUIRED_NOTE =
     "Send `Content-Type: application/json` even with no body (an empty body, or `{}`): this API refuses a state-changing POST of any other media type with 415 UNSUPPORTED_MEDIA_TYPE.";
 
-  const responses: Record<string, unknown> = {};
+  const responses: JsonObject = {};
   const alternateStatus = defaultStatus(def);
-  for (const [key, schema] of Object.entries(def.responses as RouteResponses)) {
+  for (const [key, schema] of Object.entries(def.responses)) {
     const status = Number(key);
     // Other representations of the default status, written by the handler
     // itself: documented beside the JSON body, each as a string.
@@ -176,10 +188,10 @@ function operation(
         : { "application/json": { schema: emit(schema.json) } }),
       ...alternates,
     };
-    responses[key] = {
+    responses[key] = jsonObjectOf({
       description: SUCCESS_DESCRIPTIONS[status] ?? "Success",
       ...(Object.keys(content).length > 0 ? { content } : {}),
-    };
+    });
   }
 
   const problems = routeProblems(def, config);
@@ -206,7 +218,7 @@ function operation(
   // `components.responses.Problem` describes; a typed client meets it as an
   // undeclared status.
 
-  return {
+  return jsonObjectOf({
     operationId: def.operationId,
     summary: def.summary,
     ...(def.description ? { description: def.description } : {}),
@@ -256,7 +268,7 @@ function operation(
           },
         }
       : {}),
-  };
+  });
 }
 
 /**
@@ -284,9 +296,9 @@ export function generateOpenApi(
   // schemas, throw instead of one silently replacing the other.
   const names = new Map<string, JsonSchema>();
   const emit = (schema: JsonSchema) =>
-    toJsonSchema(schema, { components, names });
+    jsonObjectOf(toJsonSchema(schema, { components, names }));
 
-  const paths: Record<string, Record<string, unknown>> = {};
+  const paths: Record<string, JsonObject> = {};
   const operationIds = new Set<string>();
   const tags: string[] = [];
 
@@ -336,6 +348,30 @@ export function generateOpenApi(
   const security = openApiSecurity(config.docs);
   const hasSecurity = security.securitySchemes !== undefined;
 
+  const componentSection: JsonObject & {
+    schemas: Record<string, JsonObject>;
+  } = {
+    schemas: Object.fromEntries(
+      [...components]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([name, schema]) => [name, jsonObjectOf(schema)]),
+    ),
+    responses: {
+      Problem: {
+        description:
+          "A problem, as RFC 9457 describes it: the body of every error status, including one an operation does not list (a 500 `INTERNAL`, a 503 while a queue closes).",
+        content: {
+          "application/problem+json": {
+            schema: { $ref: "#/components/schemas/Problem" },
+          },
+        },
+      },
+    },
+  };
+  if (security.securitySchemes !== undefined) {
+    componentSection.securitySchemes = jsonObjectOf(security.securitySchemes);
+  }
+
   const document: OpenApiDocument = {
     openapi: "3.1.0",
     info: {
@@ -356,28 +392,10 @@ export function generateOpenApi(
         : {}),
     })),
     paths,
-    components: {
-      schemas: Object.fromEntries(
-        [...components].sort(([a], [b]) => a.localeCompare(b)),
-      ),
-      responses: {
-        Problem: {
-          description:
-            "A problem, as RFC 9457 describes it: the body of every error status, including one an operation does not list (a 500 `INTERNAL`, a 503 while a queue closes).",
-          content: {
-            "application/problem+json": {
-              schema: { $ref: "#/components/schemas/Problem" },
-            },
-          },
-        },
-      },
-      ...(hasSecurity ? { securitySchemes: security.securitySchemes } : {}),
-    },
+    components: componentSection,
     ...(security.security ? { security: security.security } : {}),
   };
 
-  pruneSchemaComponents(
-    document as unknown as Parameters<typeof pruneSchemaComponents>[0],
-  );
+  pruneSchemaComponents({ ...document, components: componentSection });
   return document;
 }

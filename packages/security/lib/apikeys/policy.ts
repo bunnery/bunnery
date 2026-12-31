@@ -22,6 +22,7 @@
  */
 import { toDurationMs } from "@bunnery/common";
 import type { Duration } from "@bunnery/common";
+import { isOneOf, isRecord, readDurationMs } from "../policy/unchecked";
 import type { CompiledPolicy } from "../policy/compile";
 
 /** What an anomaly does. */
@@ -65,11 +66,6 @@ export interface ApiKeyIssue {
   readonly message: string;
 }
 
-/** Whether `value` is a plain object. */
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 /** Every problem in a policy's `apiKeys` section (none when absent). */
 export function validateApiKeys(input: unknown): ApiKeyIssue[] {
   if (input === undefined) return [];
@@ -103,13 +99,13 @@ export function validateApiKeys(input: unknown): ApiKeyIssue[] {
     }
     if (
       value.mode !== undefined &&
-      !["enforce", "dryRun", "off"].includes(value.mode as string)
+      !isOneOf(value.mode, ["enforce", "dryRun", "off"])
     ) {
       at([name, "mode"], 'must be "enforce", "dryRun" or "off"');
     }
     if (
       value.action !== undefined &&
-      !["log", "tag", "challenge", "ban"].includes(value.action as string)
+      !isOneOf(value.action, ["log", "tag", "challenge", "ban"])
     ) {
       at([name, "action"], 'must be "log", "tag", "challenge" or "ban"');
     }
@@ -118,9 +114,7 @@ export function validateApiKeys(input: unknown): ApiKeyIssue[] {
       if (duration === undefined || (key === "duration" && duration === null))
         continue;
       try {
-        if (
-          toDurationMs(duration as Duration, `apiKeys.${name}.${key}`) < 1000
-        ) {
+        if (readDurationMs(duration, `apiKeys.${name}.${key}`) < 1000) {
           at([name, key], "must be at least a second");
         }
       } catch (error) {
@@ -184,7 +178,7 @@ function anomaly(
 export function apiKeysOf(policy: CompiledPolicy): CompiledApiKeys {
   let compiled = COMPILED.get(policy);
   if (compiled === undefined) {
-    const source = (policy.source as { apiKeys?: ApiKeysPolicy }).apiKeys ?? {};
+    const source = policy.source.apiKeys ?? {};
     const newAsn = source.newAsn === true ? {} : source.newAsn || undefined;
     const many =
       source.manyAddresses === true ? {} : source.manyAddresses || undefined;

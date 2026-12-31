@@ -70,8 +70,11 @@ export function Encrypted(
     descriptor?: PropertyDescriptor,
   ): void => {
     if (key === undefined) {
-      record(target as new () => object);
-      guard(target as new () => object);
+      // The class form: `target` is the class.
+      if (typeof target === "function") {
+        record(target);
+        guard(target);
+      }
       return;
     }
     if (typeof descriptor?.value !== "function")

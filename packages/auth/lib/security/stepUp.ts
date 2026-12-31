@@ -9,7 +9,9 @@
 import type { BunRequest, Duration } from "@bunnery/common";
 import { ConfigError } from "@bunnery/common/lib/errors";
 import { toDurationMs } from "@bunnery/common/lib/utils/duration";
+import { isArray } from "@bunnery/common/lib/utils/native";
 import { assertAuthInstance } from "../options";
+import { hasPlugin } from "../plugins";
 import { resolveSession } from "../session";
 import type { AuthInstance } from "../types";
 import type { AuthFactor } from "./factors";
@@ -82,7 +84,7 @@ export interface SessionStepUp {
 }
 
 /** Milliseconds since epoch of a session's `createdAt` (a `Date`, or a string or number from a store), or `NaN`. */
-function createdAtMs(value: unknown): number {
+function readCreatedAtMs(value: unknown): number {
   if (value instanceof Date) return value.getTime();
   if (typeof value === "string" || typeof value === "number") {
     return new Date(value).getTime();
@@ -150,29 +152,29 @@ export function sessionStepUp(
     async verify(req, operator) {
       const found = await resolveSession(auth, req);
       if (found === null) return false;
-      const user = found.user as { id?: unknown };
-      const session = found.session as {
-        id?: unknown;
-        createdAt?: unknown;
-        impersonatedBy?: unknown;
-      };
-      if (user.id !== operator.id) return false;
+      const { user, session } = found;
+      if (!("id" in user) || user.id !== operator.id) return false;
+      const impersonatedBy =
+        "impersonatedBy" in session ? session.impersonatedBy : undefined;
       // An admin plugin impersonation session is the operator's and fresh,
       // but nobody proved the operator's credentials to make it.
       if (
         !allowImpersonation &&
-        session.impersonatedBy != null &&
-        session.impersonatedBy !== ""
+        impersonatedBy !== null &&
+        impersonatedBy !== undefined &&
+        impersonatedBy !== ""
       ) {
         return false;
       }
       if (
         operator.sessionId !== undefined &&
-        session.id !== operator.sessionId
+        (!("id" in session) || session.id !== operator.sessionId)
       ) {
         return false;
       }
-      const created = createdAtMs(session.createdAt);
+      const created = readCreatedAtMs(
+        "createdAt" in session ? session.createdAt : undefined,
+      );
       if (Number.isNaN(created)) return false;
       if (Date.now() - created > maxAge) return false;
       if (factors === undefined) return true;
@@ -195,14 +197,18 @@ function factorsOption(
   where: string,
 ): (readonly AuthFactor[])[] | undefined {
   if (factors === undefined) return undefined;
-  if (!Array.isArray(factors) || factors.length === 0) {
+  if (!isArray(factors) || factors.length === 0) {
     throw new ConfigError(
       `${where}: factors must be a non-empty array of factors, or of arrays of factors that are needed together`,
       { factors },
     );
   }
-  const entries = factors.map((entry: unknown) => {
-    const group = Array.isArray(entry) ? (entry as unknown[]) : [entry];
+  const entries = factors.map((entry) => {
+    const group: readonly (AuthFactor | readonly AuthFactor[])[] = isArray(
+      entry,
+    )
+      ? entry
+      : [entry];
     if (group.length === 0 || !group.every(isAuthFactor)) {
       throw new ConfigError(
         `${where}: factors has ${JSON.stringify(entry)}; each entry is one of ${AUTH_FACTORS.join(", ")}, or a non-empty array of them`,
@@ -211,14 +217,7 @@ function factorsOption(
     }
     return group;
   });
-  const plugins = (auth.options as { plugins?: unknown }).plugins;
-  const installed =
-    Array.isArray(plugins) &&
-    plugins.some(
-      (plugin: unknown) =>
-        (plugin as { id?: unknown } | null)?.id === SESSION_FACTORS_PLUGIN_ID,
-    );
-  if (!installed) {
+  if (!hasPlugin(auth, SESSION_FACTORS_PLUGIN_ID)) {
     throw new ConfigError(
       `${where}: factors needs the sessionFactors() plugin in the better-auth instance's plugins (from @bunnery/auth/security): better-auth records no factors on a session itself`,
     );

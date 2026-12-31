@@ -4,9 +4,10 @@ import type {
   ResolvedJobOptions,
 } from "../drivers/index";
 import type { DateParser } from "../shared/humanTime";
+import type { ErrorContext } from "../shared/errors";
 import type { RepeatOptions } from "./types";
 import { nextCronDate } from "../shared/cron";
-import { ConfigError } from "../shared/errors";
+import { ConfigError, readContextValue } from "../shared/errors";
 import { fitName } from "../shared/fit";
 import {
   looksLikeCron,
@@ -16,6 +17,7 @@ import {
   readRecurrence,
 } from "../shared/humanTime";
 import { MAX_JOB_ID_LENGTH } from "./options";
+import type { JsonValue } from "@bunnery/common/contract";
 
 /**
  * Repeatable jobs.
@@ -161,12 +163,12 @@ export function isTimeZone(zone: unknown): zone is string {
 export function assertTimeZone(
   zone: unknown,
   where: string,
-  context: Record<string, unknown> = {},
+  context: ErrorContext = {},
 ): asserts zone is string {
   if (!isTimeZone(zone)) {
     throw new ConfigError(
       `${where} does not know the time zone "${String(zone)}"`,
-      { ...context, tz: zone },
+      { ...context, tz: readContextValue(zone) },
     );
   }
 }
@@ -281,7 +283,7 @@ function readInstant(
 export function toRepeatRecord(
   q: QueueRef,
   name: string,
-  data: unknown,
+  data: JsonValue,
   opts: ResolvedJobOptions,
   options: RepeatOptions,
   now: number,

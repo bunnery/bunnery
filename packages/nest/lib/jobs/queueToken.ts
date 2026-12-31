@@ -6,7 +6,7 @@ import {
   isOptionalString,
   isString,
   readMetadata,
-} from "./reflection";
+} from "../reflection";
 import { QUEUE_TOKEN_METADATA } from "./metadata";
 
 /**

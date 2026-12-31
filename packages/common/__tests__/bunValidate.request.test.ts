@@ -407,7 +407,7 @@ describe("validate(): req.valid", () => {
   it("is allocated on a stub request that has none", () => {
     const req = { query: { page: "3" } } as Partial<BunRequest>;
     let called = false;
-    validate({ query: z.object({ page: z.coerce.number() }) })(
+    void validate({ query: z.object({ page: z.coerce.number() }) })(
       req as BunRequest,
       {} as BunResponse,
       () => {
@@ -470,7 +470,7 @@ describe("validate(): the target order", () => {
   it("abortEarly stops at the first: a header check fails before cookies or the body are read", async () => {
     const seen: string[] = [];
     let failure: ValidationError | undefined;
-    validate(allFailing(seen), { abortEarly: true })(
+    void validate(allFailing(seen), { abortEarly: true })(
       { headers: {}, params: {}, query: {} } as unknown as BunRequest,
       {} as BunResponse,
       (error?: unknown) => {

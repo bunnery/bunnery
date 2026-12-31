@@ -504,7 +504,7 @@ export class JobsNotifier
   }
 
   /** Reports a failure, which must not stop the stream. */
-  #emitError(error: unknown, context: string): void {
+  #emitError<TError>(error: TError, context: string): void {
     const failure = error instanceof Error ? error : new Error(String(error));
     this.safeEmit("error", failure, context);
   }

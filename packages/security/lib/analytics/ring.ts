@@ -19,6 +19,7 @@
  * HMACs of the API key id, the username and the user id (S7, S11, #842).
  */
 import type { LoggerLike } from "@bunnery/common";
+import type { JsonValue } from "@bunnery/contract";
 import type { Decision, SubjectKeys } from "../engine/decision";
 import type { SecurityEvent, SecurityEventSubjects } from "../store/types";
 import type { AnalyticsRecorder } from "./recorder";
@@ -135,10 +136,10 @@ interface Offered {
   readonly score?: number;
 }
 
-/** What {@link offerToRing} takes beside: {@link EventExtras}, with a sample of any shape. */
+/** What {@link offerToRing} takes beside: {@link EventExtras}, with its sample as a JSON value. */
 type OfferedExtras = Omit<EventExtras, "sample"> & {
   /** What the event keeps beside its fields: a JSON value. */
-  readonly sample?: unknown;
+  readonly sample?: JsonValue;
 };
 
 /** Each ring's offer of an {@link Offered}, for the package's own modules (`analyticsPartnerHook`). */

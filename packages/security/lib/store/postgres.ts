@@ -176,10 +176,10 @@ export function postgresInit(
       });
       try {
         for (;;) {
-          const [row] = (await held.unsafe(
+          const [row] = await held.unsafe<{ got: boolean }[]>(
             "SELECT pg_try_advisory_lock($1, hashtext($2)) AS got",
             [ADVISORY_LOCK_CLASS, `${prefix}:upgrade`],
-          )) as { got: boolean }[];
+          );
           if (row?.got === true) break;
           await Bun.sleep(100);
         }
@@ -212,9 +212,9 @@ export function postgresInit(
         poller ??= openSqlClient("postgres", input, "postgresStore()", {
           max: 1,
         });
-        const [row] = (await poller.unsafe(
-          `SELECT MAX(seq) AS head FROM ${changes}`,
-        )) as { head: number | bigint | string | null }[];
+        const [row] = await poller.unsafe<
+          { head: number | bigint | string | null }[]
+        >(`SELECT MAX(seq) AS head FROM ${changes}`);
         return row?.head == null ? 0n : BigInt(row.head);
       };
 

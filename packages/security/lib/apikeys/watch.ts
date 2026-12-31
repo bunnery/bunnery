@@ -16,6 +16,7 @@
  * every ten seconds.
  */
 import type { Logger } from "@bunnery/common";
+import { readError } from "@bunnery/contract";
 import type { DistinctCounts } from "../engine/distinct";
 import { then } from "../engine/maybe";
 import type { MaybePromise } from "../engine/maybe";
@@ -58,7 +59,7 @@ export class ApiKeyWatch {
   }
 
   /** Logs a store failure, at most every ten seconds. */
-  #warn(now: number, error: unknown): void {
+  #warn(now: number, error: Error): void {
     if (now - this.#lastWarn < 10_000) return;
     this.#lastWarn = now;
     this.logger.warn(
@@ -96,7 +97,7 @@ export class ApiKeyWatch {
         return requests <= first ? "learned" : "new";
       },
       (error: unknown) => {
-        this.#warn(now, error);
+        this.#warn(now, readError(error));
         return local();
       },
     );
@@ -146,7 +147,7 @@ export class ApiKeyWatch {
           return count === 1;
         },
         (error: unknown) => {
-          this.#warn(now, error);
+          this.#warn(now, readError(error));
           return local();
         },
       ),

@@ -20,7 +20,7 @@ import { localeOf, textOf } from "./i18n.service";
  * @throws A `TypeError` (a `500`) on a request `I18nModule` did not see.
  */
 export const Locale = createParamDecorator(
-  (_data: unknown, context: ExecutionContext): string =>
+  (_data: undefined, context: ExecutionContext): string =>
     localeOf(context.switchToHttp().getRequest<BunRequest>(), "@Locale()"),
 );
 
@@ -36,7 +36,7 @@ export const Locale = createParamDecorator(
  * @throws A `TypeError` (a `500`) on a request `I18nModule` did not see.
  */
 export const Text = createParamDecorator(
-  (_data: unknown, context: ExecutionContext) =>
+  (_data: undefined, context: ExecutionContext) =>
     textOf(context.switchToHttp().getRequest<BunRequest>(), "@Text()"),
 );
 

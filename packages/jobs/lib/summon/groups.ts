@@ -63,7 +63,13 @@ export interface SummonGroup extends SummonPolicy {
  * has a `queues` key, which is what marks a {@link SummonGroup} — so a typo in
  * a group is reported against the group, not as an unknown queue.
  */
-type SummonPolicyRecord = { readonly [queue: string]: SummonPolicy } & {
+/**
+ * A queue's policy in the record form. A shared unit of one queue
+ * (`group.unit: "shared"`) may carry its `overrides` there too.
+ */
+type SummonRecordPolicy = SummonPolicy & Pick<SummonGroup, "overrides">;
+
+type SummonPolicyRecord = { readonly [queue: string]: SummonRecordPolicy } & {
   /** Reserved: an entry with `queues` is a {@link SummonGroup}. */
   readonly queues?: never;
 };
@@ -74,7 +80,7 @@ type SummonPolicyRecord = { readonly [queue: string]: SummonPolicy } & {
  */
 interface SummonPolicyMap {
   /** A queue's policy, by the queue's name. */
-  readonly [queue: string]: SummonPolicy;
+  readonly [queue: string]: SummonRecordPolicy;
 }
 
 /**
@@ -95,17 +101,71 @@ export type SummonOption =
   SummonPolicyMap | readonly (SummonGroup | SummonPolicyRecord)[];
 
 /** Whether `value` is a non-null, non-array object. */
-function isRecord(value: unknown): value is Record<string, unknown> {
+function isRecord<TValue>(value: TValue): value is TValue & object {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /** Whether `value` is a plain object: an object literal, or `Object.create(null)`. */
-function isPlainObject(value: unknown): value is Record<string, unknown> {
+function isPlainObject<TValue>(value: TValue): value is TValue & object {
   if (!isRecord(value)) {
     return false;
   }
-  const prototype: unknown = Object.getPrototypeOf(value);
+  const prototype = Reflect.getPrototypeOf(value);
   return prototype === Object.prototype || prototype === null;
+}
+
+/**
+ * Every key of a policy, so an override is merged field by field with each
+ * field's own type. The check below fails the build when a field is added
+ * to `SummonPolicy` and not here (`CompletePolicyKeys`).
+ */
+const POLICY_KEYS = [
+  "summoner",
+  "triggers",
+  "bootBudget",
+  "maxWorkers",
+  "jobsPerWorker",
+  "maxPending",
+  "cooldown",
+  "backoff",
+  "circuit",
+  "budget",
+  "maxLifetime",
+  "servedBy",
+  "requireIsolation",
+  "group",
+  "scaleDown",
+  "summonTimeout",
+  "env",
+  "fromSummoned",
+  "onSummonFailed",
+] as const satisfies readonly (keyof SummonPolicy)[];
+
+/**
+ * The list itself while it names every key of `SummonPolicy`, else `never`,
+ * so the merge's loop over it stops compiling when a key is missing.
+ */
+type CompletePolicyKeys<TKeys extends readonly (keyof SummonPolicy)[]> = [
+  Exclude<keyof SummonPolicy, TKeys[number]>,
+] extends [never]
+  ? TKeys
+  : never;
+
+/** One field of `override` over `policy`'s, written to `merged`, as {@link withOverride} merges. */
+function mergeField<TKey extends keyof SummonPolicy>(
+  merged: SummonPolicy,
+  policy: SummonPolicy,
+  override: Partial<SummonPolicy>,
+  key: TKey,
+): void {
+  if (!Object.hasOwn(override, key)) {
+    return;
+  }
+  const base = policy[key];
+  const value = override[key];
+  if (key !== "summoner" && isPlainObject(base) && isPlainObject(value)) {
+    merged[key] = { ...base, ...value };
+  }
 }
 
 /**
@@ -116,19 +176,20 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
  */
 function withOverride(
   /** The group's policy, without `queues` and `overrides`. */
-  policy: Readonly<Record<string, unknown>>,
+  policy: SummonPolicy,
   /** The queue's override, if any. */
-  override: Readonly<Record<string, unknown>> | undefined,
+  override: Partial<SummonPolicy> | undefined,
 ): SummonPolicy {
-  const merged: Record<string, unknown> = { ...policy };
-  for (const [key, value] of Object.entries(override ?? {})) {
-    const base = merged[key];
-    merged[key] =
-      key !== "summoner" && isPlainObject(base) && isPlainObject(value)
-        ? { ...base, ...value }
-        : value;
+  // Every field of the override replaces the group's; then the fields where
+  // both hold a plain object are merged one level deep.
+  const merged: SummonPolicy = { ...policy, ...override };
+  if (override !== undefined) {
+    const keys: CompletePolicyKeys<typeof POLICY_KEYS> = POLICY_KEYS;
+    for (const key of keys) {
+      mergeField(merged, policy, override, key);
+    }
   }
-  return merged as unknown as SummonPolicy;
+  return merged;
 }
 
 /** A shared unit's per-queue values: `SummonControllerOptions.overrides`. */
@@ -171,11 +232,13 @@ const SHARED_OVERRIDE_KEYS: ReadonlySet<string> = new Set([
  * The group itself is checked by the controller; a missing name is
  * `undefined` here and refused there.
  */
-export function sharedUnitGroup(policy: unknown): string | undefined {
+export function sharedUnitGroup(
+  policy: Partial<SummonPolicy> | undefined,
+): string | undefined {
   if (!isRecord(policy)) {
     return undefined;
   }
-  const group: unknown = policy.group;
+  const group = policy.group;
   if (!isRecord(group) || group.unit !== "shared") {
     return undefined;
   }
@@ -194,7 +257,7 @@ export function sharedUnitGroup(policy: unknown): string | undefined {
  */
 function sharedOverrides(
   /** The entry's `overrides`, as given. */
-  overrides: unknown,
+  overrides: SummonGroup["overrides"],
   /** Where the entry was written, for an error to name. */
   where: string,
   /** The unit's queues. */
@@ -246,6 +309,27 @@ function sharedOverrides(
     });
   }
   return Object.keys(checked).length === 0 ? undefined : checked;
+}
+
+/** Whether `value` is a list of strings: a group's `queues` as given. */
+function isNameList(value: unknown): value is readonly string[] {
+  return (
+    Array.isArray(value) && value.every((queue) => typeof queue === "string")
+  );
+}
+
+/** Whether the option is its array form. */
+function isPolicyList(
+  option: SummonOption,
+): option is readonly (SummonGroup | SummonPolicyRecord)[] {
+  return Array.isArray(option);
+}
+
+/** Whether an array entry of the option is a group: it has its own `queues`. */
+function isGroupEntry(
+  entry: SummonGroup | SummonPolicyRecord,
+): entry is SummonGroup {
+  return Object.hasOwn(entry, "queues");
 }
 
 /**
@@ -311,7 +395,10 @@ export function expandSummonOption(
   };
 
   /** Adds every queue of a record entry. */
-  const addRecord = (record: Record<string, unknown>, where: string): void => {
+  const addRecord = (
+    record: SummonPolicyMap | SummonPolicyRecord,
+    where: string,
+  ): void => {
     for (const [queue, policy] of Object.entries(record)) {
       const at = `${where}.${queue}`;
       if (!isRecord(policy)) {
@@ -323,12 +410,7 @@ export function expandSummonOption(
       name(queue, at);
       const group = sharedUnitGroup(policy);
       if (group === undefined) {
-        entries.push({
-          queues: [queue],
-          policy: policy as unknown as SummonPolicy,
-          shared: false,
-          at,
-        });
+        entries.push({ queues: [queue], policy, shared: false, at });
         continue;
       }
       // A shared unit of one queue (Q5). Its policy may carry `overrides`
@@ -339,7 +421,7 @@ export function expandSummonOption(
       const checked = sharedOverrides(overrides, at, [queue]);
       entries.push({
         queues: [queue],
-        policy: rest as unknown as SummonPolicy,
+        policy: rest,
         shared: true,
         ...(checked === undefined ? {} : { overrides: checked }),
         at,
@@ -347,7 +429,7 @@ export function expandSummonOption(
     }
   };
 
-  if (!Array.isArray(option)) {
+  if (!isPolicyList(option)) {
     if (!isRecord(option)) {
       throw new ConfigError(
         "summon must be a record of policies by queue, or an array of groups ({ queues, summoner, … })",
@@ -358,7 +440,7 @@ export function expandSummonOption(
     return entries;
   }
 
-  const items: readonly unknown[] = option;
+  const items = option;
   for (let index = 0; index < items.length; index++) {
     const where = `summon[${index}]`;
     if (!(index in items)) {
@@ -374,16 +456,13 @@ export function expandSummonOption(
         { at: where },
       );
     }
-    if (!Object.hasOwn(entry, "queues")) {
+    if (!isGroupEntry(entry)) {
       addRecord(entry, where);
       continue;
     }
 
-    const { queues, overrides, ...policy } = entry as unknown as SummonGroup;
-    if (
-      !Array.isArray(queues) ||
-      queues.some((queue) => typeof queue !== "string")
-    ) {
+    const { queues, overrides, ...policy } = entry;
+    if (!isNameList(queues)) {
       throw new ConfigError(`${where}.queues must be an array of queue names`, {
         at: where,
       });

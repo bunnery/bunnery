@@ -19,7 +19,8 @@
  */
 
 import type { Socket } from "bun";
-import type { FrameMessage } from "../../lib/remote/protocol/frame";
+import type { FrameMessage, FrameOp } from "../../lib/remote/protocol/frame";
+import type { InvokeEnvelope } from "../../lib/remote/types";
 import type { AeadCipher } from "../../lib/remote/aead";
 import type { RemoteInvokeJob } from "../../lib/remote";
 import type { ExternalExecutorSpec, SpawnedExecutor } from "./spawnExecutor";
@@ -252,8 +253,8 @@ export interface OpenSession {
   /** The session id: the two nonces. */
   sid: string;
   /** Sends a message: sequenced unless it is an `ack`; `pn`, `seq` and `dir` may be forced. */
-  send: (
-    message: FrameMessage,
+  send: <TMessage extends FrameOp>(
+    message: TMessage,
     force?: {
       pn?: number;
       seq?: number;
@@ -545,8 +546,8 @@ function fresh(overrides: Partial<RemoteInvokeJob> = {}): RemoteInvokeJob {
 }
 
 /** An invoke of `jobs`, as a session carries it. */
-function invokeMessage(jobs: RemoteInvokeJob[]): FrameMessage {
-  return { ...invoke(jobs) };
+function invokeMessage(jobs: RemoteInvokeJob[]): InvokeEnvelope {
+  return invoke(jobs);
 }
 
 /** Whether `message` is an outcome (`result`, `fail`, `rejected`) for `jobId`. */
@@ -1699,8 +1700,8 @@ export function fenceRewritingTcpProxy(
       const jobs = Array.isArray(message.jobs) ? message.jobs : [];
       const rewritten: FrameMessage = {
         ...message,
-        jobs: jobs.map((entry: unknown) =>
-          typeof entry === "object" && entry !== null
+        jobs: jobs.map((entry) =>
+          typeof entry === "object" && entry !== null && !Array.isArray(entry)
             ? { ...entry, fence: `rewritten:${Date.now()}` }
             : entry,
         ),

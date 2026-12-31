@@ -45,6 +45,7 @@ import type {
 } from "./types/returnTyping";
 import { attachRouteDoc } from "./docs/routeDoc";
 import type { RouterHandler } from "./types/general";
+import type { RouteCallback } from "./utils/route";
 import type {
   InferResponses,
   HasSeveralMedia,
@@ -92,8 +93,11 @@ export interface RouteDef<
   TMethod extends string = string,
   TPath extends string = string,
   TShape = EmptyShape,
+  // eslint-disable-next-line no-restricted-syntax -- a type-level top: a phantom shape's widest value, which every declared shape is checked against
   TSchemas = unknown,
+  // eslint-disable-next-line no-restricted-syntax -- a type-level top: a phantom shape's widest value, which every declared shape is checked against
   TReturns = unknown,
+  // eslint-disable-next-line no-restricted-syntax -- a type-level top: a phantom shape's widest value, which every declared shape is checked against
   TTable = unknown,
 > {
   /** The HTTP method, upper-case; `"ALL"` for an `all()` definition. */
@@ -101,7 +105,7 @@ export interface RouteDef<
   /** The full path — the registry's mount joined with the path as written. */
   readonly path: TPath;
   /** The route's own callbacks (the validator, then the handler), in order. */
-  readonly callbacks: readonly unknown[];
+  readonly callbacks: readonly RouteCallback[];
   /** Phantom carrier of the validated shape; never present at runtime. */
   readonly __shape?: TShape;
   /**
@@ -179,14 +183,18 @@ class Definition<
   /** The full path — the registry's mount joined with the path as written. */
   readonly path: TPath;
   /** The route's own callbacks (the validator, then the handler), in order. */
-  readonly callbacks: readonly unknown[];
+  readonly callbacks: readonly RouteCallback[];
 
   /**
    * @param method The HTTP method, upper-case.
    * @param path The full path, mount included.
    * @param callbacks The callbacks the route registered with, in order.
    */
-  constructor(method: TMethod, path: TPath, callbacks: readonly unknown[]) {
+  constructor(
+    method: TMethod,
+    path: TPath,
+    callbacks: readonly RouteCallback[],
+  ) {
     this.method = method;
     this.path = path;
     this.callbacks = callbacks;
@@ -196,11 +204,8 @@ class Definition<
     if (typeof doc !== "object" || doc === null || isArray(doc)) {
       throw new TypeError("describe(): expected a RouteDoc object");
     }
-    const terminal: unknown = this.callbacks.at(-1);
-    if (
-      !isFunction(terminal) &&
-      (typeof terminal !== "object" || terminal === null)
-    ) {
+    const terminal = readTerminal(this.callbacks.at(-1));
+    if (terminal === undefined) {
       throw new TypeError(
         "describe(): the route has no terminal callback to document",
       );
@@ -211,6 +216,14 @@ class Definition<
     }
     return this;
   }
+}
+
+/** `value` when a doc can be attached to it (a function or an object), else `undefined`. */
+function readTerminal(value: unknown): object | undefined {
+  return typeof value === "function" ||
+    (typeof value === "object" && value !== null)
+    ? value
+    : undefined;
 }
 
 /**
@@ -255,6 +268,7 @@ interface DefineVerb<TMount extends string, TMethod extends string> {
     TMethod,
     `${TMount}${TPath}`,
     TShape,
+    // eslint-disable-next-line no-restricted-syntax -- a type-level top: a phantom shape's widest value, which every declared shape is checked against
     unknown,
     Marked<TReturns>,
     Tabled<TTable>
@@ -262,6 +276,7 @@ interface DefineVerb<TMount extends string, TMethod extends string> {
   <
     TPath extends string,
     TShape = EmptyShape,
+    // eslint-disable-next-line no-restricted-syntax -- a type-level top: a phantom shape's widest value, which every declared shape is checked against
     TSchemas = unknown,
     TReturns = never,
     TTable = never,
@@ -378,11 +393,10 @@ export function defineRoutes<
     }
   }
   for (const [name, def] of Object.entries(defs)) {
-    const terminal: unknown = isObject(def) ? def.callbacks.at(-1) : undefined;
-    if (
-      !isFunction(terminal) &&
-      (typeof terminal !== "object" || terminal === null)
-    ) {
+    const terminal = readTerminal(
+      isObject(def) ? def.callbacks.at(-1) : undefined,
+    );
+    if (terminal === undefined) {
       throw new TypeError(
         `defineRoutes(): "${name}" is not a definition the builder made — it has no terminal callback to document`,
       );
@@ -410,7 +424,8 @@ function makeVerb<TMount extends string, TMethod extends string>(
     register(path, callbacks);
     return new Definition(method, `${mount}${path}`, callbacks);
   };
-  return define as unknown as DefineVerb<TMount, TMethod>;
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- one function behind the verb's two call signatures: the router's own verb overloads check each call's callbacks
+  return define as DefineVerb<TMount, TMethod>;
 }
 
 /**

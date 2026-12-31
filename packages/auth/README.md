@@ -55,7 +55,8 @@ Bun 1.4.2 or later; Bun only. `better-auth` `>=1.7.8 <2` and
 install. 1.7.6 is the first release with what `./sql` and `./password` use,
 and 1.7.8 the first whose own declarations type-check with the admin and
 organization plugins under `skipLibCheck: false` (1.7.6 and 1.7.7 report
-`TS2536` inside better-auth). Its one runtime dependency is `@bunnery/common`.
+`TS2536` inside better-auth). Its runtime dependencies are `@bunnery/common`
+and `@bunnery/contract`.
 `@bunnery/jobs`, `@bunnery/security`, `@bunnery/sql`,
 `@bunnery/client` and `@bunnery/cache` are optional peers, each
 needed only by the entry that names it. The one browser entry, `./client`, needs only @bunnery/client.
@@ -380,7 +381,9 @@ const security = createSecurityApi({
   `"*"`) to the users it names: `roles` (one of them) and `organization`
   (`{ id?, slug?, roles? }`: a membership there, with one of the member
   roles when given). A rule naming neither grants every signed-in user.
-  `roleRules(grants, { organization? })` makes one rule per role.
+  `roleRules(grants, { organization? })` makes one rule per role, and
+  throws @bunnery/common's `ConfigError` for a permission that is not a
+  string.
 - **`authorizeJobsApi(auth, rules)`** is @bunnery/jobs' `JobsApiAuthorize`:
   `401` without a session, `403` when no rule grants the request's `action`
   (`queues.read`, `jobs.retry`, …). An HTTP request's session is read once

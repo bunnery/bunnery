@@ -112,7 +112,11 @@ try {
       job: (dto) => {
         calls += 1;
         // In place, for this request alone.
-        (dto.data as Order).notes!.push(`seen by request ${calls}`);
+        const data = dto.data;
+        if (typeof data === "object" && data !== null && !Array.isArray(data)) {
+          const notes = data.notes;
+          if (Array.isArray(notes)) notes.push(`seen by request ${calls}`);
+        }
         return dto;
       },
     },

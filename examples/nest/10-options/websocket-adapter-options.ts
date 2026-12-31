@@ -1111,7 +1111,7 @@ interface Profile {
   /** The `Host` header, `null` when absent. */
   hostHeader: string | null;
   /** What auth middleware put on the request, if anything. */
-  user: Record<string, unknown> | undefined;
+  user: object | undefined;
   /** The room from the connection's custom data. */
   room: string;
   /** `typeof` the custom data's connection time. */

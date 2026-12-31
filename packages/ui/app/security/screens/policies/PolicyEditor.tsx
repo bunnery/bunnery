@@ -18,10 +18,11 @@
  */
 import type { ApprovalDto, PublishOutcome } from "../lists/PublishDialog";
 import type { SecurityPolicy } from "../../api/routes.gen";
-import type { JsonObject, PolicyPath } from "./paths";
+import type { JsonObject, PolicyJson, PolicyPath } from "./paths";
 import type { PolicyEditorState } from "./editorContext";
 import type { SchemaNode } from "./schema";
 import type { PolicyTab } from "./sections";
+import { readError } from "@bunnery/contract";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { useMemo, useState } from "react";
@@ -61,9 +62,9 @@ import { PolicyEditorContext, usePolicyEditor } from "./editorContext";
 import { SchemaFields } from "./fields";
 import { KeyedItems } from "./KeyedItems";
 import { LadderTab } from "./LadderTab";
-import { dotted, setAt } from "./paths";
+import { dotted, isObject, setAt } from "./paths";
 import { RuleEditorSlot } from "./RuleEditorSlot";
-import { propertiesOf } from "./schema";
+import { nodeOrUndefined, propertiesOf } from "./schema";
 import { usePolicySchema } from "./useSchema";
 import { pick, POLICY_TABS, tabOf } from "./sections";
 import { countedSummary, limitSummary } from "./summaries";
@@ -110,15 +111,11 @@ function TabJson({ tab }: { tab: PolicyTab }) {
         onChange={(state) => {
           setText(state.text);
           if (state.error !== null) return;
-          if (
-            typeof state.value !== "object" ||
-            state.value === null ||
-            Array.isArray(state.value)
-          ) {
+          const value = state.value;
+          if (!isObject(value)) {
             setProblem(t("notObject"));
             return;
           }
-          const value = state.value as JsonObject;
           const outside =
             keys === null
               ? []
@@ -244,7 +241,7 @@ export function PolicyEditor({ scope }: PolicyEditorProps) {
   const [issues, setIssues] = useState<
     readonly { path: string; message: string }[]
   >([]);
-  const [saveError, setSaveError] = useState<unknown>(null);
+  const [saveError, setSaveError] = useState<Error | null>(null);
   const [conflict, setConflict] = useState<"draft" | "head" | null>(null);
   const [saving, setSaving] = useState(false);
   const [approval, setApproval] = useState<ApprovalDto | null>(null);
@@ -266,10 +263,12 @@ export function PolicyEditor({ scope }: PolicyEditorProps) {
               locked: effective.locked,
             },
       canEdit: canDraft,
-      set: (path: PolicyPath, value: unknown) =>
+      set: (path: PolicyPath, value: PolicyJson | undefined) =>
         setEdits((old) =>
           path.length === 0
-            ? (value as JsonObject)
+            ? isObject(value)
+              ? value
+              : {}
             : setAt(old ?? data.base, path, value),
         ),
       issuesAt: (path: PolicyPath) =>
@@ -314,7 +313,7 @@ export function PolicyEditor({ scope }: PolicyEditorProps) {
     setSaveError(null);
     setIssues([]);
     try {
-      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the generic editor's JSON, checked by the control plane on save; its 422 issues map back to the fields; removed when the security UI is retyped
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the generic editor's JSON, edited by path; the control plane checks the policy on save, and its 422 issues map back to the fields
       await save(working as SecurityPolicy, draft?.revision ?? null);
       setEdits(null);
       toast.success(t("saved"));
@@ -328,7 +327,7 @@ export function PolicyEditor({ scope }: PolicyEditorProps) {
               message: issue.message,
             })),
           );
-        setSaveError(error);
+        setSaveError(readError(error));
       }
     } finally {
       setSaving(false);
@@ -380,9 +379,7 @@ export function PolicyEditor({ scope }: PolicyEditorProps) {
           >
             <KeyedItems
               section="limits"
-              item={
-                (nodeOf(root, "limits").items as SchemaNode | undefined) ?? {}
-              }
+              item={nodeOrUndefined(nodeOf(root, "limits").items) ?? {}}
               noun="limit"
               summary={limitSummary}
             />
@@ -403,10 +400,7 @@ export function PolicyEditor({ scope }: PolicyEditorProps) {
           >
             <KeyedItems
               section="countedRules"
-              item={
-                (nodeOf(root, "countedRules").items as
-                  SchemaNode | undefined) ?? {}
-              }
+              item={nodeOrUndefined(nodeOf(root, "countedRules").items) ?? {}}
               noun="countedRule"
               summary={countedSummary}
             />

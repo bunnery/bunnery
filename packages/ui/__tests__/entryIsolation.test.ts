@@ -50,6 +50,13 @@ const SECURITY_BROWSER = ["@bunnery/contract", "@bunnery/i18n"] as const;
 const I18N = ["@bunnery/i18n"] as const;
 
 /**
+ * What a UI's app source loads beside its language: @bunnery/contract, for
+ * `parseJson` and `readError` (the dependency-free core, browser-safe), with
+ * @bunnery/i18n.
+ */
+const APP = ["@bunnery/contract", "@bunnery/i18n"] as const;
+
+/**
  * The sign-in pages' server entries: @bunnery/common, @bunnery/auth (an
  * optional peer), and @bunnery/i18n, the kit's message layer.
  */
@@ -78,12 +85,12 @@ const ALLOWED: Record<string, readonly string[]> = {
   "./lib/auth": AUTH,
   "./auth/browser": I18N,
   "./lib/auth/browser": I18N,
-  "./docs/embed": I18N,
+  "./docs/embed": APP,
   "./docs/embed/routing": [],
-  "./docs/embed/router": I18N,
+  "./docs/embed/router": APP,
   "./docs/embed/context": [],
   "./docs/embed/permissions": [],
-  "./docs/embed/client": [],
+  "./docs/embed/client": ["@bunnery/contract"],
   "./docs/embed/errors": [],
   "./docs/embed/unauthorized": [],
   // The mount modules (embedding.md §3), walked from their source: what
@@ -91,32 +98,36 @@ const ALLOWED: Record<string, readonly string[]> = {
   // contract entries, @bunnery/client, the package's own `./docs/embed`).
   "./jobs/mount": [
     "@bunnery/client",
+    "@bunnery/contract",
     "@bunnery/i18n",
     "@bunnery/jobs",
     "@bunnery/ui",
   ],
   "./security/mount": [
     "@bunnery/client",
+    "@bunnery/contract",
     "@bunnery/i18n",
     "@bunnery/security",
     "@bunnery/ui",
   ],
-  "./docs/mount": I18N,
+  "./docs/mount": APP,
   // The idle timeout over a host's page (#1219): the kit and its message layer.
-  "./idle/mount": I18N,
+  "./idle/mount": APP,
   // Its host-React embed: the kit's source and its message layer (React is the host's).
-  "./idle/embed": I18N,
+  "./idle/embed": APP,
   // The jobs and security UIs' host-React embeds (#1225): the same app
   // source as their mounts, so the same browser-safe packages (React and
   // TanStack Query are the host's, and not `@bunnery/*`).
   "./jobs/embed": [
     "@bunnery/client",
+    "@bunnery/contract",
     "@bunnery/i18n",
     "@bunnery/jobs",
     "@bunnery/ui",
   ],
   "./security/embed": [
     "@bunnery/client",
+    "@bunnery/contract",
     "@bunnery/i18n",
     "@bunnery/security",
     "@bunnery/ui",
@@ -128,11 +139,17 @@ const ALLOWED: Record<string, readonly string[]> = {
   // source names no domain package.
   "./auth/mount": [
     "@bunnery/client",
+    "@bunnery/contract",
     "@bunnery/i18n",
     "@bunnery/security",
     "@bunnery/ui",
   ],
-  "./auth/embed": ["@bunnery/client", "@bunnery/i18n", "@bunnery/ui"],
+  "./auth/embed": [
+    "@bunnery/client",
+    "@bunnery/contract",
+    "@bunnery/i18n",
+    "@bunnery/ui",
+  ],
 };
 
 /**

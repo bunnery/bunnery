@@ -51,7 +51,9 @@ interface ClaimStore {
  * @throws {TypeError} when `store` has no `claim` function.
  */
 export function dpopReplayStore(store: ClaimStore): DpopReplayStore {
-  if (typeof (store as Partial<ClaimStore> | null)?.claim !== "function")
+  const claim: ClaimStore["claim"] | undefined =
+    typeof store === "object" && store !== null ? store.claim : undefined;
+  if (typeof claim !== "function")
     throw new TypeError(
       "dpopReplayStore(store): store must be a replay store with a claim(id, ttlMs) function, such as replayStore(cache) from @bunnery/signatures/server",
     );

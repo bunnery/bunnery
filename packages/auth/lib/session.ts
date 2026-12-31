@@ -11,14 +11,11 @@ import type {
   RouterHandler,
 } from "@bunnery/common";
 import { bunRequestOf } from "@bunnery/common/lib/callerRequest";
+import { readError } from "@bunnery/contract/lib/readError";
 import { ConfigError } from "@bunnery/common/lib/errors";
 import { assertAuthInstance } from "./options";
-import type {
-  AuthInstance,
-  AuthRequest,
-  AuthSession,
-  RequireSessionOptions,
-} from "./types";
+import { readStrings } from "./read";
+import type { AuthInstance, AuthSession, RequireSessionOptions } from "./types";
 
 /** Resolved sessions (`null`: none), by the native request. */
 const SESSIONS = new WeakMap<Request, AuthSession | null>();
@@ -31,10 +28,12 @@ function isSession(value: unknown): value is AuthSession {
   return (
     typeof value === "object" &&
     value !== null &&
-    typeof (value as AuthSession).session === "object" &&
-    (value as AuthSession).session !== null &&
-    typeof (value as AuthSession).user === "object" &&
-    (value as AuthSession).user !== null
+    "session" in value &&
+    typeof value.session === "object" &&
+    value.session !== null &&
+    "user" in value &&
+    typeof value.user === "object" &&
+    value.user !== null
   );
 }
 
@@ -60,9 +59,10 @@ export async function resolveSession(
   try {
     const session = await pending;
     SESSIONS.set(request, session);
-    const target = req as AuthRequest;
-    target.session = session?.session ?? null;
-    target.user = session?.user ?? null;
+    Object.assign(req, {
+      session: session?.session ?? null,
+      user: session?.user ?? null,
+    });
     return session;
   } finally {
     PENDING.delete(request);
@@ -89,7 +89,7 @@ export function sessionMiddleware(auth: AuthInstance): RouterHandler {
     try {
       await resolveSession(auth, req);
     } catch (error) {
-      next(error as Error);
+      next(readError(error));
       return;
     }
     next();
@@ -145,8 +145,10 @@ export function sessionRefusal(
   }
   const organization = options?.organization;
   if (organization !== undefined) {
-    const active = (session.session as { activeOrganizationId?: unknown })
-      .activeOrganizationId;
+    const active =
+      "activeOrganizationId" in session.session
+        ? session.session.activeOrganizationId
+        : undefined;
     const allowed =
       organization === true
         ? typeof active === "string" && active !== ""
@@ -199,17 +201,14 @@ function refuse(res: BunResponse, refusal: SessionRefusal): void {
 
 /** The roles in better-auth admin's `user.role`: one, or several separated by commas. */
 function rolesOf(user: object): string[] {
-  const role = (user as { role?: unknown }).role;
+  const role = "role" in user ? user.role : undefined;
   if (typeof role === "string") {
     return role
       .split(",")
       .map((part) => part.trim())
       .filter((part) => part !== "");
   }
-  if (Array.isArray(role)) {
-    return role.filter((part): part is string => typeof part === "string");
-  }
-  return [];
+  return readStrings(role);
 }
 
 /** Checks {@link RequireSessionOptions}, throwing @bunnery/common's `ConfigError`. */
@@ -273,7 +272,7 @@ export function requireSession(
     try {
       session = await resolveSession(auth, req);
     } catch (error) {
-      next(error as Error);
+      next(readError(error));
       return;
     }
     const refusal = sessionRefusal(session, checks);
@@ -328,5 +327,13 @@ function nativeOf(req: BunRequest | Request): Request {
   }
   // A request-like of another realm is not a `Request` here and has no
   // `request` of its own: `fetch()` served it as passed, so it is the key.
-  return (req as Partial<BunRequest>).request ?? (req as unknown as Request);
+  return carriesRequest(req) ? req.request : req;
+}
+
+/**
+ * Whether `req` carries its native request; a request-like of another realm
+ * does not, and is the key itself.
+ */
+function carriesRequest(req: BunRequest | Request): req is BunRequest {
+  return "request" in req && typeof req.request === "object";
 }

@@ -9,6 +9,7 @@
  * What a message says is {@link renderMessage}'s alone, so what an alert
  * may carry is decided in one place.
  */
+import type { JsonValue } from "@bunnery/contract";
 import type { AlertChannelSpec, AlertMessage } from "./types";
 import { createHmac } from "node:crypto";
 
@@ -88,7 +89,7 @@ export interface RenderedMessage {
   /** Plain text, a line per fact. */
   readonly text: string;
   /** The JSON a webhook posts. */
-  readonly json: Readonly<Record<string, unknown>>;
+  readonly json: Readonly<Record<string, JsonValue | object>>;
 }
 
 /** What a message says (one place, so what an alert may carry is decided here). */

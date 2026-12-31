@@ -1,9 +1,19 @@
 /** The ban form's fields, pre-fill (the URL contract) and checks. */
 import type { BAN_FORM_TEXT } from "./banNewText";
 import { parseAddressOrRange } from "../../components/addresses";
+import { oneOf } from "../../json";
 
 /** The subject fields the form takes, and the pre-fill parameters among them. */
-export type SubjectField = "ip" | "user" | "apiKey" | "userHash" | "apiKeyHash";
+export type SubjectField = (typeof SUBJECT_FIELDS)[number];
+
+/** Every subject field, in the form's order. */
+export const SUBJECT_FIELDS = [
+  "ip",
+  "user",
+  "apiKey",
+  "userHash",
+  "apiKeyHash",
+] as const;
 
 /** A key of the form's field messages. */
 type FieldKey = keyof typeof BAN_FORM_TEXT.messages;
@@ -69,9 +79,7 @@ export function prefillOf(search: string): {
     value: flagged ? "" : raw,
     flagged,
     action: actionOf(params.get("action")),
-    duration: (DURATIONS as readonly string[]).includes(duration ?? "")
-      ? (duration as (typeof DURATIONS)[number])
-      : "24h",
+    duration: oneOf(DURATIONS, duration) ?? "24h",
     reason: (params.get("reason") ?? "").slice(0, 500),
   };
 }

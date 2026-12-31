@@ -48,32 +48,69 @@ export interface AuthOperatorOptions<A extends AuthInstance = AuthInstance> {
   readonly name?: (user: AuthSession<A>["user"]) => string | undefined;
 }
 
-/** The fields `authOperator` reads of a better-auth user and session. */
-interface Named {
-  /** The id. */
-  readonly id?: unknown;
-  /** The user's name. */
-  readonly name?: unknown;
-  /** The user's e-mail address. */
-  readonly email?: unknown;
-  /** The admin impersonating the session's user (the admin plugin's session field). */
-  readonly impersonatedBy?: unknown;
-}
-
-/** What `authOperator` reads of better-auth's resolved context: the user lookup. */
-interface UserLookup {
-  /** better-auth's internal adapter. */
-  readonly internalAdapter?: {
-    /** A user by id, or `null`. */
-    readonly findUserById?: (id: string) => Promise<unknown>;
-  };
-}
-
 /** The default display name: the user's name, else their e-mail address. */
-function defaultName(user: Named): string | undefined {
-  if (typeof user.name === "string" && user.name !== "") return user.name;
-  if (typeof user.email === "string" && user.email !== "") return user.email;
+function defaultName(user: object): string | undefined {
+  if ("name" in user && typeof user.name === "string" && user.name !== "") {
+    return user.name;
+  }
+  if ("email" in user && typeof user.email === "string" && user.email !== "") {
+    return user.email;
+  }
   return undefined;
+}
+
+/** A string field of `record`, or `undefined` when it is absent or not a string. */
+function textField(record: object, field: string): string | undefined {
+  return field in record
+    ? readText(Object.getOwnPropertyDescriptor(record, field)?.value)
+    : undefined;
+}
+
+/** `value` when it is a string. */
+function readText(value: unknown): string | undefined {
+  return typeof value === "string" ? value : undefined;
+}
+
+/**
+ * Whether a user row of better-auth's adapter is a user of the app's
+ * instance `A`: a record with a string `id`, as every better-auth user is.
+ * The row is the user model's, which the instance's session types.
+ */
+function isUserOf<A extends AuthInstance>(
+  row: object,
+): row is AuthSession<A>["user"] {
+  return textField(row, "id") !== undefined;
+}
+
+/** The user `findUserById` answered, when it is a record. */
+function readUser(value: unknown): object | undefined {
+  return typeof value === "object" && value !== null ? value : undefined;
+}
+
+/**
+ * The admin `by` names, through better-auth's resolved context's internal
+ * adapter (`findUserById`); `undefined` when the context has none or no
+ * user has that id.
+ */
+async function findAdmin<TContext>(
+  context: Promise<TContext>,
+  by: string,
+): Promise<object | undefined> {
+  const resolved = await context;
+  const internal =
+    typeof resolved === "object" &&
+    resolved !== null &&
+    "internalAdapter" in resolved
+      ? resolved.internalAdapter
+      : undefined;
+  const find =
+    typeof internal === "object" &&
+    internal !== null &&
+    "findUserById" in internal
+      ? internal.findUserById
+      : undefined;
+  if (typeof find !== "function") return undefined;
+  return readUser(await Reflect.apply(find, internal, [by]));
 }
 
 /**
@@ -100,35 +137,35 @@ export function authOperator<A extends AuthInstance>(
   return async (req) => {
     const found = await resolveSession(auth, req);
     if (found === null) return null;
-    const user = found.user as Named;
-    const session = found.session as Named;
-    if (typeof user.id !== "string" || user.id === "") return null;
-    const nameOf = (named: Named): string | undefined => {
+    const user: AuthSession<A>["user"] = found.user;
+    const id = textField(user, "id");
+    if (id === undefined || id === "") return null;
+    const nameOf = (named: object): string | undefined => {
       const name =
-        options.name === undefined ? defaultName(named) : options.name(named);
+        options.name === undefined
+          ? defaultName(named)
+          : isUserOf<A>(named)
+            ? options.name(named)
+            : undefined;
       return typeof name === "string" && name !== "" ? name : undefined;
     };
     const name = nameOf(user);
-    const by = session.impersonatedBy;
+    const by = textField(found.session, "impersonatedBy");
+    const sessionId = textField(found.session, "id");
     let realActor: AuthOperator["realActor"];
     if (typeof by === "string" && by !== "") {
       // Only on an impersonation session: an ordinary request costs nothing more.
-      const context = (await auth.$context) as unknown as UserLookup;
-      const admin = (await context.internalAdapter?.findUserById?.(by)) as
-        Named | null | undefined;
-      const adminName =
-        admin === null || admin === undefined ? undefined : nameOf(admin);
+      const admin = await findAdmin(auth.$context, by);
+      const adminName = admin === undefined ? undefined : nameOf(admin);
       realActor = {
         id: by,
         ...(adminName === undefined ? {} : { name: adminName }),
       };
     }
     return {
-      id: user.id,
+      id,
       ...(name === undefined ? {} : { name }),
-      ...(typeof session.id === "string" && session.id !== ""
-        ? { sessionId: session.id }
-        : {}),
+      ...(sessionId !== undefined && sessionId !== "" ? { sessionId } : {}),
       ...(realActor === undefined ? {} : { realActor }),
     };
   };
@@ -157,7 +194,11 @@ export function authOperatorNames<A extends AuthInstance>(
     );
   }
   const custom = options.name;
-  const nameOf = (user: Named): string | undefined =>
-    custom === undefined ? defaultName(user) : custom(user);
+  const nameOf = (user: object): string | undefined =>
+    custom === undefined
+      ? defaultName(user)
+      : isUserOf<A>(user)
+        ? custom(user)
+        : undefined;
   return async (ids) => await namesOfUsers(auth.$context, ids, nameOf);
 }

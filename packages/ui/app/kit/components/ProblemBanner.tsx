@@ -1,3 +1,4 @@
+import type { JsonValue } from "@bunnery/contract";
 import type { DescribeProblem, IsApiError } from "./apiProblem";
 import { problemTextProps, serverDescription } from "./apiProblem";
 import { Button } from "./Button";
@@ -8,8 +9,8 @@ import { ProblemCode } from "./ProblemCode";
 
 /** Props of {@link ProblemBanner}. */
 export interface ProblemBannerProps {
-  /** What failed: an `ApiError` shows its title, code, detail, context and issues; anything else its message. */
-  error: unknown;
+  /** What failed: an `ApiError` shows its title, code, detail, context and issues; any other error its message. */
+  error: Error;
   /** A heading override, e.g. "Could not save limits". Defaults to the problem's title. */
   title?: string;
   /** Offers a Retry button when given. */
@@ -33,15 +34,8 @@ export interface KitProblemBannerProps extends ProblemBannerProps {
 }
 
 /** Formats one context value for the banner: strings as-is, the rest as JSON. */
-function contextText(value: unknown): string {
-  if (typeof value === "string") {
-    return value;
-  }
-  try {
-    return JSON.stringify(value) ?? String(value);
-  } catch {
-    return String(value);
-  }
+function contextText(value: JsonValue): string {
+  return typeof value === "string" ? value : JSON.stringify(value);
 }
 
 /**
@@ -68,7 +62,7 @@ export function ProblemBanner({
   // heading as the detail, as the server's message did before.
   const detail = described
     ? (described.detail ?? (title === undefined ? undefined : described.title))
-    : { text: error instanceof Error ? error.message : String(error) };
+    : { text: error.message };
   const context = api ? Object.entries(api.context) : [];
   return (
     <div

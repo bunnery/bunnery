@@ -14,11 +14,15 @@ import type {
   AuditQuery,
   DocKind,
   ListQuery,
+  PolicyHead,
   PolicyVersionRecord,
   StoredDoc,
 } from "./types";
 import { ConfigError } from "@bunnery/common";
+import type { JsonObject, JsonValue } from "@bunnery/contract";
+import { parseJson } from "@bunnery/contract";
 import { decodePageCursor, encodePageCursor } from "@bunnery/sql/cursor";
+import type { CursorPart } from "@bunnery/sql/cursor";
 import {
   isBanProfiles,
   mergeBanProfiles,
@@ -47,7 +51,7 @@ export const MAX_ID_LENGTH = 200;
 
 /** Throws a `ConfigError` unless `kind` is a {@link DocKind}. */
 export function checkKind(kind: unknown): asserts kind is DocKind {
-  if (!DOC_KINDS.includes(kind as DocKind)) {
+  if (!DOC_KINDS.some((known) => known === kind)) {
     throw new ConfigError(
       `security store: "${String(kind)}" is not a document kind (${DOC_KINDS.join(", ")})`,
       { kind },
@@ -71,7 +75,11 @@ export function checkRevision(
   nullable: boolean,
 ): asserts revision is number | null {
   if (revision === null && nullable) return;
-  if (!Number.isSafeInteger(revision) || (revision as number) < 1) {
+  if (
+    typeof revision !== "number" ||
+    !Number.isSafeInteger(revision) ||
+    revision < 1
+  ) {
     throw new ConfigError(
       `security store: a revision must be a positive whole number${nullable ? " or null" : ""}`,
       { revision },
@@ -175,7 +183,7 @@ export function docPosition(
     docWalk(kind, query),
     [query.sort === "id" ? "string" : "number", "string"],
   );
-  return { value: value!, id: id as string };
+  return { value: value!, id: cursorString(id) };
 }
 
 /** The cursor after `last`, for a version list. */
@@ -205,7 +213,26 @@ export function versionPosition(
     [policyId, query.direction],
     ["number"],
   );
-  return number as number;
+  return cursorNumber(number);
+}
+
+/**
+ * A cursor's part `decodePageCursor` checked as a number; its refusal for
+ * anything else (which that check already rules out).
+ */
+function cursorNumber(part: CursorPart | undefined): number {
+  if (typeof part !== "number") {
+    throw new ConfigError("security store: cursor is not one this walk issued");
+  }
+  return part;
+}
+
+/** A cursor's part `decodePageCursor` checked as a string; as {@link cursorNumber}. */
+function cursorString(part: CursorPart | undefined): string {
+  if (typeof part !== "string") {
+    throw new ConfigError("security store: cursor is not one this walk issued");
+  }
+  return part;
 }
 
 /**
@@ -214,7 +241,7 @@ export function versionPosition(
  * `ConfigError` for a value JSON cannot hold (a `bigint`, a cycle, a
  * top-level `undefined`).
  */
-export function jsonBody(value: unknown, what: string): unknown {
+export function jsonBody<TValue>(value: TValue, what: string): JsonValue {
   let text: string | undefined;
   try {
     text = JSON.stringify(value);
@@ -226,7 +253,27 @@ export function jsonBody(value: unknown, what: string): unknown {
   if (text === undefined) {
     throw new ConfigError(`security store: ${what} is not JSON`);
   }
-  return JSON.parse(text) as unknown;
+  return parseJson(text);
+}
+
+/**
+ * A policy's head document (kind `policy`) as every driver writes it,
+ * `{ head, number }`; a `ConfigError` for anything else.
+ */
+export function readPolicyHead(doc: unknown): PolicyHead {
+  if (typeof doc !== "object" || doc === null) {
+    throw new ConfigError(
+      "security store: a policy's head document must be { head, number }",
+    );
+  }
+  const head = "head" in doc ? doc.head : undefined;
+  const number = "number" in doc ? doc.number : undefined;
+  if (typeof head !== "string" || typeof number !== "number") {
+    throw new ConfigError(
+      "security store: a policy's head document must be { head, number }",
+    );
+  }
+  return { head, number };
 }
 
 /** Refuses a write to a `policy` document, whose head moves only with `appendVersion`. */
@@ -259,7 +306,7 @@ export function checkVersionInput(
   now: () => number,
 ): {
   id: string;
-  policy: unknown;
+  policy: JsonValue;
   createdAt: number;
   createdBy: string | undefined;
   message: string | undefined;
@@ -267,34 +314,56 @@ export function checkVersionInput(
   if (typeof version !== "object" || version === null) {
     throw new ConfigError("security store: a version must be an object");
   }
-  const input = version as Record<string, unknown>;
-  checkId(input.id, "a version's id");
-  for (const field of ["createdBy", "message"] as const) {
-    if (input[field] !== undefined && typeof input[field] !== "string") {
-      throw new ConfigError(
-        `security store: a version's ${field} must be a string`,
-        { [field]: input[field] },
-      );
-    }
-  }
-  const createdAt = input.createdAt ?? now();
-  if (!Number.isSafeInteger(createdAt) || (createdAt as number) < 0) {
+  const id = "id" in version ? version.id : undefined;
+  checkId(id, "a version's id");
+  const createdBy = readVersionText(
+    "createdBy" in version ? version.createdBy : undefined,
+    "createdBy",
+  );
+  const message = readVersionText(
+    "message" in version ? version.message : undefined,
+    "message",
+  );
+  const createdAt =
+    ("createdAt" in version ? version.createdAt : undefined) ?? now();
+  if (
+    typeof createdAt !== "number" ||
+    !Number.isSafeInteger(createdAt) ||
+    createdAt < 0
+  ) {
     throw new ConfigError(
       "security store: a version's createdAt must be epoch milliseconds",
       { createdAt },
     );
   }
   return {
-    id: input.id as string,
-    policy: jsonBody(input.policy, "a version's policy"),
-    createdAt: createdAt as number,
-    createdBy: input.createdBy as string | undefined,
-    message: input.message as string | undefined,
+    id,
+    policy: jsonBody(
+      "policy" in version ? version.policy : undefined,
+      "a version's policy",
+    ),
+    createdAt,
+    createdBy,
+    message,
   };
 }
 
+/** A version's optional text member: a string or absent, else a `ConfigError`. */
+function readVersionText(
+  value: unknown,
+  field: "createdBy" | "message",
+): string | undefined {
+  if (value !== undefined && typeof value !== "string") {
+    throw new ConfigError(
+      `security store: a version's ${field} must be a string`,
+      { [field]: value },
+    );
+  }
+  return value;
+}
+
 /** Throws a `ConfigError` unless `seq` and `limit` are a usable change-feed read. */
-export function checkFeedRead(seq: unknown, limit: unknown): void {
+export function checkFeedRead(seq: bigint, limit: number): void {
   if (typeof seq !== "bigint" || seq < 0n) {
     throw new ConfigError(
       "security store: changesSince() takes a non-negative bigint sequence",
@@ -302,9 +371,10 @@ export function checkFeedRead(seq: unknown, limit: unknown): void {
     );
   }
   if (
+    typeof limit !== "number" ||
     !Number.isSafeInteger(limit) ||
-    (limit as number) < 1 ||
-    (limit as number) > MAX_PAGE_LIMIT
+    limit < 1 ||
+    limit > MAX_PAGE_LIMIT
   ) {
     throw new ConfigError(
       `security store: changesSince()'s limit must be a whole number from 1 to ${MAX_PAGE_LIMIT}`,
@@ -317,20 +387,26 @@ export function checkFeedRead(seq: unknown, limit: unknown): void {
 export function checkBundleInput(
   bundle: unknown,
   expectedVersion: unknown,
-): { version: number; bundle: unknown } {
+): { version: number; bundle: JsonValue } {
   if (typeof bundle !== "object" || bundle === null) {
     throw new ConfigError("security store: a bundle must be an object");
   }
-  const input = bundle as Record<string, unknown>;
-  if (!Number.isSafeInteger(input.version) || (input.version as number) < 1) {
+  const version = "version" in bundle ? bundle.version : undefined;
+  if (
+    typeof version !== "number" ||
+    !Number.isSafeInteger(version) ||
+    version < 1
+  ) {
     throw new ConfigError(
       "security store: a bundle's version must be a positive whole number",
-      { version: input.version },
+      { version },
     );
   }
   if (
     expectedVersion !== null &&
-    (!Number.isSafeInteger(expectedVersion) || (expectedVersion as number) < 1)
+    (typeof expectedVersion !== "number" ||
+      !Number.isSafeInteger(expectedVersion) ||
+      expectedVersion < 1)
   ) {
     throw new ConfigError(
       "security store: expectedVersion must be a positive whole number, or null for a service with no bundle yet",
@@ -338,8 +414,11 @@ export function checkBundleInput(
     );
   }
   return {
-    version: input.version as number,
-    bundle: jsonBody(input.bundle, "a bundle"),
+    version,
+    bundle: jsonBody(
+      "bundle" in bundle ? bundle.bundle : undefined,
+      "a bundle",
+    ),
   };
 }
 
@@ -358,11 +437,10 @@ const HASH = /^[\da-f]{64}$/;
 export function checkAuditInput(
   input: unknown,
   expectedPrevHash: unknown,
-): AuditInput {
+): AuditInput & { readonly entry: JsonValue } {
   if (typeof input !== "object" || input === null) {
     throw new ConfigError("security store: an audit entry must be an object");
   }
-  const entry = input as Record<string, unknown>;
   if (
     expectedPrevHash !== null &&
     (typeof expectedPrevHash !== "string" || !HASH.test(expectedPrevHash))
@@ -371,43 +449,69 @@ export function checkAuditInput(
       "security store: expectedPrevHash must be a SHA-256 hex hash, or null for an empty chain",
     );
   }
-  for (const field of ["hash", "prevHash"] as const) {
-    if (typeof entry[field] !== "string" || !HASH.test(entry[field])) {
-      throw new ConfigError(
-        `security store: an audit entry's ${field} must be a SHA-256 hex hash`,
-      );
-    }
-  }
-  if (entry.prevHash !== (expectedPrevHash ?? AUDIT_GENESIS_HASH)) {
+  const hash = readAuditHash("hash" in input ? input.hash : undefined, "hash");
+  const prevHash = readAuditHash(
+    "prevHash" in input ? input.prevHash : undefined,
+    "prevHash",
+  );
+  if (prevHash !== (expectedPrevHash ?? AUDIT_GENESIS_HASH)) {
     throw new ConfigError(
       "security store: an audit entry's prevHash must be the head it is appended on",
     );
   }
-  for (const field of ["actor", "action", "scope"] as const) {
-    if (
-      typeof entry[field] !== "string" ||
-      entry[field] === "" ||
-      (entry[field] as string).length > 200
-    ) {
-      throw new ConfigError(
-        `security store: an audit entry's ${field} must be a string of 1 to 200 characters`,
-      );
-    }
-  }
-  if (!Number.isSafeInteger(entry.at) || (entry.at as number) < 0) {
+  const actor = readAuditText(
+    "actor" in input ? input.actor : undefined,
+    "actor",
+  );
+  const action = readAuditText(
+    "action" in input ? input.action : undefined,
+    "action",
+  );
+  const scope = readAuditText(
+    "scope" in input ? input.scope : undefined,
+    "scope",
+  );
+  const at = "at" in input ? input.at : undefined;
+  if (typeof at !== "number" || !Number.isSafeInteger(at) || at < 0) {
     throw new ConfigError(
       "security store: an audit entry's at must be epoch milliseconds",
     );
   }
   return {
-    hash: entry.hash as string,
-    prevHash: entry.prevHash as string,
-    at: entry.at as number,
-    actor: entry.actor as string,
-    action: entry.action as string,
-    scope: entry.scope as string,
-    entry: jsonBody(entry.entry, "an audit entry"),
+    hash,
+    prevHash,
+    at,
+    actor,
+    action,
+    scope,
+    entry: jsonBody(
+      "entry" in input ? input.entry : undefined,
+      "an audit entry",
+    ),
   };
+}
+
+/** An audit entry's `hash` or `prevHash`: a SHA-256 hex hash, else a `ConfigError`. */
+function readAuditHash(value: unknown, field: "hash" | "prevHash"): string {
+  if (typeof value !== "string" || !HASH.test(value)) {
+    throw new ConfigError(
+      `security store: an audit entry's ${field} must be a SHA-256 hex hash`,
+    );
+  }
+  return value;
+}
+
+/** An audit entry's `actor`, `action` or `scope`: 1 to 200 characters, else a `ConfigError`. */
+function readAuditText(
+  value: unknown,
+  field: "actor" | "action" | "scope",
+): string {
+  if (typeof value !== "string" || value === "" || value.length > 200) {
+    throw new ConfigError(
+      `security store: an audit entry's ${field} must be a string of 1 to 200 characters`,
+    );
+  }
+  return value;
 }
 
 /** Throws a `ConfigError` unless `checkpoint` is a usable checkpoint. */
@@ -415,33 +519,34 @@ export function checkCheckpoint(checkpoint: unknown): AuditCheckpoint {
   if (typeof checkpoint !== "object" || checkpoint === null) {
     throw new ConfigError("security store: a checkpoint must be an object");
   }
-  const cp = checkpoint as Record<string, unknown>;
+  const n = "n" in checkpoint ? checkpoint.n : undefined;
+  const hash = "hash" in checkpoint ? checkpoint.hash : undefined;
   if (
-    !Number.isSafeInteger(cp.n) ||
-    (cp.n as number) < 1 ||
-    typeof cp.hash !== "string" ||
-    !HASH.test(cp.hash)
+    typeof n !== "number" ||
+    !Number.isSafeInteger(n) ||
+    n < 1 ||
+    typeof hash !== "string" ||
+    !HASH.test(hash)
   ) {
     throw new ConfigError(
       "security store: a checkpoint needs an entry number and its hash",
     );
   }
+  const at = "at" in checkpoint ? checkpoint.at : undefined;
+  const keyId = "keyId" in checkpoint ? checkpoint.keyId : undefined;
+  const signature =
+    "signature" in checkpoint ? checkpoint.signature : undefined;
   if (
-    !Number.isSafeInteger(cp.at) ||
-    typeof cp.keyId !== "string" ||
-    typeof cp.signature !== "string"
+    typeof at !== "number" ||
+    !Number.isSafeInteger(at) ||
+    typeof keyId !== "string" ||
+    typeof signature !== "string"
   ) {
     throw new ConfigError(
       "security store: a checkpoint needs at, keyId and signature",
     );
   }
-  return {
-    n: cp.n as number,
-    hash: cp.hash,
-    at: cp.at as number,
-    keyId: cp.keyId,
-    signature: cp.signature,
-  };
+  return { n, hash, at, keyId, signature };
 }
 
 /** An audit list's query, checked and defaulted. */
@@ -475,13 +580,14 @@ export interface ResolvedAuditQuery {
  * entry's `target` (the plane's `{ kind, id }`); `""` for an entry without
  * one.
  */
-export function auditTargetOf(entry: unknown): string {
-  const target =
-    typeof entry === "object" && entry !== null
-      ? (entry as { target?: unknown }).target
-      : undefined;
+export function auditTargetOf<TEntry>(entry: TEntry): string {
+  if (typeof entry !== "object" || entry === null || !("target" in entry)) {
+    return "";
+  }
+  const { target } = entry;
   if (typeof target !== "object" || target === null) return "";
-  const { kind, id } = target as { kind?: unknown; id?: unknown };
+  const kind = "kind" in target ? target.kind : undefined;
+  const id = "id" in target ? target.id : undefined;
   return typeof kind === "string" && typeof id === "string"
     ? `${kind}:${id}`.slice(0, 400)
     : "";
@@ -492,20 +598,23 @@ export function auditTargetOf(entry: unknown): string {
  * `actor.realActor.id` (the person behind the operator, an admin
  * impersonating them); `""` for an entry without one.
  */
-export function auditRealActorOf(entry: unknown): string {
-  const actor =
-    typeof entry === "object" && entry !== null
-      ? (entry as { actor?: unknown }).actor
-      : undefined;
-  const real =
-    typeof actor === "object" && actor !== null
-      ? (actor as { realActor?: unknown }).realActor
-      : undefined;
-  const id =
-    typeof real === "object" && real !== null
-      ? (real as { id?: unknown }).id
-      : undefined;
-  return typeof id === "string" ? id.slice(0, 200) : "";
+export function auditRealActorOf<TEntry>(entry: TEntry): string {
+  if (typeof entry !== "object" || entry === null || !("actor" in entry)) {
+    return "";
+  }
+  const { actor } = entry;
+  if (typeof actor !== "object" || actor === null || !("realActor" in actor)) {
+    return "";
+  }
+  const { realActor } = actor;
+  if (
+    typeof realActor !== "object" ||
+    realActor === null ||
+    !("id" in realActor)
+  ) {
+    return "";
+  }
+  return typeof realActor.id === "string" ? realActor.id.slice(0, 200) : "";
 }
 
 /** Checks an audit query. */
@@ -516,10 +625,8 @@ export function resolveAuditQuery(query: AuditQuery): ResolvedAuditQuery {
     ...(query.direction === undefined ? {} : { direction: query.direction }),
   });
   for (const field of ["since", "until", "fromN", "toN"] as const) {
-    if (
-      query[field] !== undefined &&
-      (!Number.isSafeInteger(query[field]) || (query[field] as number) < 0)
-    ) {
+    const value = query[field];
+    if (value !== undefined && (!Number.isSafeInteger(value) || value < 0)) {
       throw new ConfigError(
         `security store: an audit query's ${field} must be a whole number`,
       );
@@ -616,7 +723,7 @@ export function auditPosition(query: ResolvedAuditQuery): number | undefined {
     auditWalk(query),
     ["number"],
   );
-  return n as number;
+  return cursorNumber(n);
 }
 
 /**
@@ -653,9 +760,149 @@ export function banId(scope: string, subject: StoredBanSubject): string {
     .slice(0, 40)}`;
 }
 
+/**
+ * A ban as JSON, for a store's codec and its JSON column: every member it
+ * has, an absent one left out (as `JSON.stringify` leaves it out).
+ */
+export function banJson(ban: BanRecord): JsonObject {
+  return {
+    scope: ban.scope,
+    subject: { type: ban.subject.type, value: ban.subject.value },
+    action: ban.action,
+    reason: ban.reason,
+    source: ban.source,
+    expiresAt: ban.expiresAt,
+    ...(ban.createdBy === undefined ? {} : { createdBy: ban.createdBy }),
+    ...(ban.rule === undefined ? {} : { rule: ban.rule }),
+    ...(ban.code === undefined ? {} : { code: ban.code }),
+    ...(ban.service === undefined ? {} : { service: ban.service }),
+    ...(ban.country === undefined ? {} : { country: ban.country }),
+    ...(ban.asn === undefined ? {} : { asn: ban.asn }),
+    ...(ban.step === undefined ? {} : { step: ban.step }),
+    ...(ban.profiles === undefined ? {} : { profiles: [...ban.profiles] }),
+    id: ban.id,
+    createdAt: ban.createdAt,
+    updatedAt: ban.updatedAt,
+    count: ban.count,
+    revision: ban.revision,
+    liftedAt: ban.liftedAt,
+    ...(ban.liftedBy === undefined ? {} : { liftedBy: ban.liftedBy }),
+  };
+}
+
+/** A stored ban's JSON member that must be a string. */
+function banString(value: JsonValue | undefined, what: string): string {
+  if (typeof value !== "string") throw malformedStoredBan(what);
+  return value;
+}
+
+/** A stored ban's JSON member that may be absent, else a string. */
+function banOptionalString(
+  value: JsonValue | undefined,
+  what: string,
+): string | undefined {
+  return value === undefined ? undefined : banString(value, what);
+}
+
+/** A stored ban's JSON member that must be a number. */
+function banNumber(value: JsonValue | undefined, what: string): number {
+  if (typeof value !== "number") throw malformedStoredBan(what);
+  return value;
+}
+
+/** A stored ban's JSON member that may be absent, else a number. */
+function banOptionalNumber(
+  value: JsonValue | undefined,
+  what: string,
+): number | undefined {
+  return value === undefined ? undefined : banNumber(value, what);
+}
+
+/** A stored ban's JSON member that is a number or `null`. */
+function banNullableNumber(
+  value: JsonValue | undefined,
+  what: string,
+): number | null {
+  return value === null ? null : banNumber(value, what);
+}
+
+/** The refusal of a stored ban that is not one. */
+function malformedStoredBan(what: string): ConfigError {
+  return new ConfigError(`security store: a stored ban's ${what} is malformed`);
+}
+
+/** Whether a JSON value is an object (not an array, not null). */
+function isJsonObject(value: JsonValue | undefined): value is JsonObject {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * A ban as a store's JSON column holds it ({@link banJson}), read back: a
+ * `ConfigError` naming the first member that is not what a ban holds.
+ */
+export function readStoredBan(value: JsonValue): BanRecord {
+  if (!isJsonObject(value)) throw malformedStoredBan("body");
+  const subject = value.subject;
+  if (!isJsonObject(subject)) throw malformedStoredBan("subject");
+  const type = subject.type;
+  if (
+    type !== "ip" &&
+    type !== "cidr" &&
+    type !== "user" &&
+    type !== "apiKey"
+  ) {
+    throw malformedStoredBan("subject");
+  }
+  const { action, source, profiles } = value;
+  if (action !== "ban" && action !== "challenge" && action !== "captcha") {
+    throw malformedStoredBan("action");
+  }
+  if (source !== "auto" && source !== "manual") {
+    throw malformedStoredBan("source");
+  }
+  if (profiles !== undefined && !isBanProfiles(profiles)) {
+    throw malformedStoredBan("profiles");
+  }
+  const createdBy = banOptionalString(value.createdBy, "createdBy");
+  const rule = banOptionalString(value.rule, "rule");
+  const code = banOptionalString(value.code, "code");
+  const service = banOptionalString(value.service, "service");
+  const country = banOptionalString(value.country, "country");
+  const asn = banOptionalNumber(value.asn, "asn");
+  const step = banOptionalNumber(value.step, "step");
+  const liftedBy = banOptionalString(value.liftedBy, "liftedBy");
+  return {
+    scope: banString(value.scope, "scope"),
+    subject: { type, value: banString(subject.value, "subject") },
+    action,
+    reason: banString(value.reason, "reason"),
+    source,
+    expiresAt: banNullableNumber(value.expiresAt, "expiresAt"),
+    ...(createdBy === undefined ? {} : { createdBy }),
+    ...(rule === undefined ? {} : { rule }),
+    ...(code === undefined ? {} : { code }),
+    ...(service === undefined ? {} : { service }),
+    ...(country === undefined ? {} : { country }),
+    ...(asn === undefined ? {} : { asn }),
+    ...(step === undefined ? {} : { step }),
+    ...(profiles === undefined ? {} : { profiles }),
+    id: banString(value.id, "id"),
+    createdAt: banNumber(value.createdAt, "createdAt"),
+    updatedAt: banNumber(value.updatedAt, "updatedAt"),
+    count: banNumber(value.count, "count"),
+    revision: banNumber(value.revision, "revision"),
+    liftedAt: banNullableNumber(value.liftedAt, "liftedAt"),
+    ...(liftedBy === undefined ? {} : { liftedBy }),
+  };
+}
+
 /** Checks a ban to write; a `ConfigError` for a malformed one. */
 export function checkBanInput(ban: BanInputRecord): BanInputRecord {
-  const text = (value: unknown, max: number, optional = false): boolean =>
+  const text = (
+    value: string | undefined,
+    max: number,
+    optional = false,
+  ): boolean =>
     (optional && value === undefined) ||
     (typeof value === "string" && value.length > 0 && value.length <= max);
   const ok =
@@ -1014,7 +1261,7 @@ export function banPosition(
       banWalk(query),
       ["string"],
     );
-    return { id: id as string };
+    return { id: cursorString(id) };
   }
   const [key, id] = decodePageCursor(
     query.cursor,
@@ -1023,7 +1270,7 @@ export function banPosition(
     banWalk(query),
     ["number", "string"],
   );
-  return { key: key as number, id: id as string };
+  return { key: cursorNumber(key), id: cursorString(id) };
 }
 
 /** Whether `ban` comes after `position` in `query`'s walk. */
@@ -1058,7 +1305,7 @@ export function checkpointPosition(
     [direction],
     ["number"],
   );
-  return n as number;
+  return cursorNumber(n);
 }
 
 /** Checks a ban purge's query. */

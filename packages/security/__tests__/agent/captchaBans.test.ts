@@ -11,6 +11,7 @@
  *   batch (an older one) gets it again with them as `challenge`;
  * - every reader takes an action it does not know as `challenge`.
  */
+import type { JsonValue } from "@bunnery/contract";
 import { afterAll, describe, expect, it } from "bun:test";
 import { captchaProviders } from "../../lib/captcha/providers";
 import { turnstile } from "../../lib/challenge/captcha";
@@ -267,7 +268,7 @@ describe("captcha bans reported by agents", () => {
       createdAt: 1,
       expiresAt: null,
     };
-    const batch = (profiles: unknown) => ({
+    const batch = (profiles: JsonValue) => ({
       route: "banReports",
       sentAt: 1,
       bans: [{ ...report, profiles }],

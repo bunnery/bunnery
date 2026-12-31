@@ -84,10 +84,14 @@ export interface MachineProvenance {
 export interface I18nStore<TGet = unknown, TSet = unknown> {
   /** The value at `key`, or `undefined` (or `null`) when there is none. */
   get: (key: string) => Promise<TGet>;
-  /** Keeps `value` at `key` for `options.ttl` milliseconds. */
-  set: <TValue>(
+  /**
+   * Keeps `value` at `key` for `options.ttl` milliseconds. `value` is a
+   * plain record of JSON data (a machine translation and its provenance), so
+   * a store that keeps JSON keeps it whole.
+   */
+  set: (
     key: string,
-    value: TValue,
+    value: object,
     options?: { ttl?: number | null },
   ) => Promise<TSet>;
 }

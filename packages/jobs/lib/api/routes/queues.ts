@@ -4,7 +4,6 @@ import type {
   MetricsSupport,
   WorkerInfo,
 } from "../../drivers/index";
-import type { BunQueue } from "../../queue/BunQueue";
 import type { JobDefaultsUpdate } from "../../queue/jobDefaults";
 import type { JobDefaultsInfo } from "../../queue/types";
 import type { LocalGroupView, StoredSharedUnit } from "../../summon/status";
@@ -116,6 +115,8 @@ import {
   queueTarget,
   SummonGroupParams,
 } from "./support";
+import type { ApiQueue } from "../sources";
+import { copyPresent, recordFrom } from "../record";
 
 /** The driver methods queue limits need. */
 const LIMITS_METHODS = ["getQueueState", "setQueueState"] as const;
@@ -130,7 +131,7 @@ const MAX_THROUGHPUT_MINUTES = THROUGHPUT_RETENTION_MS / THROUGHPUT_BUCKET_MS;
  * refused exactly as an analytics range is — and always served at a minute,
  * whatever `resolution` hints, because these responses have always been.
  */
-const MINUTE_THROUGHPUT: MetricsSupport = Object.freeze({
+const MINUTE_THROUGHPUT_SUPPORT: MetricsSupport = {
   resolutions: [60],
   retentionMs: { 60: THROUGHPUT_RETENTION_MS },
   recording: {
@@ -140,7 +141,10 @@ const MINUTE_THROUGHPUT: MetricsSupport = Object.freeze({
     runners: false,
     durations: false,
   },
-}) as MetricsSupport;
+};
+const MINUTE_THROUGHPUT: MetricsSupport = Object.freeze(
+  MINUTE_THROUGHPUT_SUPPORT,
+);
 
 /**
  * The minutes an explicit `from`/`to` asks for — bucket starts, both
@@ -161,7 +165,7 @@ function minuteWindow(query: RangeQueryInput): BucketRange | undefined {
  */
 async function windowThroughput(
   services: RouteServices,
-  queue: BunQueue<any, any, any>,
+  queue: ApiQueue,
   window: BucketRange,
 ): Promise<QueueThroughputDto> {
   await queue.connect();
@@ -191,7 +195,7 @@ async function windowThroughput(
 
 /** A queue's counts, total and paused flag. */
 export async function summarizeQueue(
-  queue: BunQueue<any, any, any>,
+  queue: ApiQueue,
 ): Promise<QueueSummaryDto> {
   const [counts, paused] = await Promise.all([queue.count(), queue.isPaused()]);
   const total = JOB_STATES.reduce((sum, state) => sum + counts[state], 0);
@@ -458,7 +462,7 @@ const JOB_DEFAULTS_NOTE =
 
 /** A queue's job defaults as `JobDefaultsDto`: the queue's description, and its pending counts. */
 async function jobDefaultsBody(
-  queue: BunQueue<any, any, any>,
+  queue: ApiQueue,
   info: JobDefaultsInfo,
 ): Promise<JobDefaultsDto> {
   const counts = await queue.count();
@@ -520,14 +524,15 @@ function checkJobDefaultsBody(update: JobDefaultsUpdate): void {
     if (
       (key === "removeOnComplete" || key === "removeOnFail") &&
       typeof value === "object" &&
-      (value as { count?: number }).count === undefined &&
-      (value as { ttl?: number }).ttl === undefined
+      ("count" in value ? value.count : undefined) === undefined &&
+      ("ttl" in value ? value.ttl : undefined) === undefined
     ) {
       refuse(key, `${key} needs a count, a ttl, or both`);
     }
     if (key === "backoff" && typeof value === "object") {
-      const backoff = value as { delay: number; max?: number };
-      if (backoff.max !== undefined && backoff.max < backoff.delay) {
+      const max = "max" in value ? value.max : undefined;
+      const delay = "delay" in value ? value.delay : undefined;
+      if (typeof max === "number" && typeof delay === "number" && max < delay) {
         refuse("backoff.max", "backoff.max must be at least backoff.delay");
       }
     }
@@ -562,9 +567,7 @@ function wantsExposition(
  * A queue's demand as the wire carries it: `getDemand()` with the name, at the
  * default cap. The routes take no cap from the caller (plan §6.4 D3).
  */
-async function demandOf(
-  queue: BunQueue<any, any, any>,
-): Promise<QueueDemandDto> {
+async function demandOf(queue: ApiQueue): Promise<QueueDemandDto> {
   const demand = await queue.getDemand();
   return { queue: queue.name, ...demand };
 }
@@ -732,7 +735,7 @@ async function requireUntargeted(
 async function groupName(
   services: RouteServices,
   req: BunRequest,
-  value: unknown,
+  value: string,
   action: "queues.read" | "queues.summon",
   route: NonNullable<JobsApiAuthorizeContext["route"]>,
 ): Promise<string> {
@@ -1026,12 +1029,10 @@ export function queueRoutes(config: ResolvedJobsApiConfig): AnyRouteDef[] {
         const { items, truncated } = await summarizeQueues(services, req, {
           limit: services.config.limits.maxQueues,
         });
-        const counts = Object.fromEntries(
-          JOB_STATES.map((state) => [
-            state,
-            items.reduce((sum, item) => sum + item.counts[state], 0),
-          ]),
-        ) as QueueSummaryDto["counts"];
+        const counts: QueueSummaryDto["counts"] = recordFrom(
+          JOB_STATES,
+          (state) => items.reduce((sum, item) => sum + item.counts[state], 0),
+        );
         const names = items.map((item) => item.name);
         // The worker list is read once and shared: the count and the
         // analytics roll-up both need it, and each read is a round trip per
@@ -1878,12 +1879,7 @@ export function queueRoutes(config: ResolvedJobsApiConfig): AnyRouteDef[] {
       handler: async ({ params, body, services }) => {
         const queue = await services.queues.get(params.queue);
         const update: JobDefaultsUpdate = {};
-        for (const key of JOB_DEFAULT_KEYS) {
-          const value = body[key];
-          if (value !== undefined) {
-            (update as Record<string, unknown>)[key] = value;
-          }
-        }
+        copyPresent(update, body, JOB_DEFAULT_KEYS);
         checkJobDefaultsBody(update);
         let result;
         try {

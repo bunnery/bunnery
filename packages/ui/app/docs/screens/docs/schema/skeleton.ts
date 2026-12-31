@@ -1,3 +1,4 @@
+import type { JsonObject, JsonValue } from "@bunnery/contract";
 import type { SchemaRoot } from "./resolve";
 import { declaredTypes, deref, isSchemaObject } from "./resolve";
 
@@ -9,10 +10,10 @@ import { declaredTypes, deref, isSchemaObject } from "./resolve";
  * A `$ref` cycle, or a schema that says nothing, gives `null`.
  */
 export function schemaSkeleton(
-  schema: unknown,
+  schema: JsonValue | undefined,
   root: SchemaRoot,
   seen: readonly string[] = [],
-): unknown {
+): JsonValue {
   const { schema: node, refs, cycle } = deref(schema, root);
   if (cycle || refs.some((ref) => seen.includes(ref))) {
     return null;
@@ -31,7 +32,7 @@ export function schemaSkeleton(
     return structuredClone(node.enum.find((value) => value !== null) ?? null);
   }
   if (Array.isArray(node.allOf) && node.allOf.length > 0) {
-    const merged: Record<string, unknown> = {};
+    const merged: JsonObject = {};
     for (const part of node.allOf) {
       const value = schemaSkeleton(part, root, chain);
       if (isSchemaObject(value)) {
@@ -65,7 +66,7 @@ export function schemaSkeleton(
         : undefined);
   switch (type) {
     case "object": {
-      const value: Record<string, unknown> = {};
+      const value: JsonObject = {};
       const properties = isSchemaObject(node.properties) ? node.properties : {};
       const required = Array.isArray(node.required) ? node.required : [];
       for (const name of required) {

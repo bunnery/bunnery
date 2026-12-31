@@ -67,7 +67,7 @@ import {
 } from "../../lib/drivers/metrics";
 import {
   DEMAND_READ_ORDER,
-  DEMAND_READ_PROBE,
+  setDemandReadProbe,
 } from "../../lib/drivers/readApis";
 import {
   ConfigError,
@@ -101,6 +101,7 @@ import { queueEvent, workerEvent } from "../../lib/shared/events";
 import { RESERVED_QUEUE } from "../../lib/shared/keys";
 import { compareCodePoints } from "../../lib/shared/strings";
 import { jobOptions, makeJob, testNamespace, waitFor } from "../helpers";
+import type { JsonValue } from "@bunnery/common/contract";
 
 /**
  * A `promoteDelayed` answer as the pair: every driver in this package reports
@@ -2584,7 +2585,7 @@ export function driverContract(
         // completion goes out singly, a burst as one batch — and the bulk and
         // singular inserts are separate statements too, so every value goes
         // through each of them.
-        const values: { label: string; value: unknown }[] = [
+        const values: { label: string; value: JsonValue | undefined }[] = [
           { label: "plain", value: "warm" },
           { label: "spaced", value: "report x" },
           { label: "numeric", value: "42" },
@@ -2608,7 +2609,8 @@ export function driverContract(
           { label: "absent", value: undefined },
         ];
         // `undefined` is not JSON: every driver stores it as null.
-        const expected = (value: unknown) => value ?? null;
+        const expected = (value: JsonValue | undefined): JsonValue =>
+          value ?? null;
         const rq: QueueRef = { ns, queue: "json-roundtrip" };
         const now = Date.now();
         await driver.ensureQueue(rq);
@@ -5086,7 +5088,7 @@ export function driverContract(
           ...extra,
         });
 
-      const completed = (value: unknown): ChildOutcome => ({
+      const completed = (value: JsonValue): ChildOutcome => ({
         completed: true,
         value,
       });
@@ -6653,12 +6655,11 @@ export function driverContract(
           now: number,
           probe: DemandReadProbe,
         ): Promise<DemandCounts> {
-          const slot = driver as unknown as Record<symbol, unknown>;
-          slot[DEMAND_READ_PROBE] = probe;
+          setDemandReadProbe(driver, probe);
           try {
             return await demand(q, now);
           } finally {
-            delete slot[DEMAND_READ_PROBE];
+            setDemandReadProbe(driver, undefined);
           }
         }
 

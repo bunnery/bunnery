@@ -10,6 +10,7 @@
  *
  * Checked by the tests typecheck in CLAUDE.md, not by `bun test`.
  */
+import type { ParsedQuery } from "../lib/utils/queryString";
 import type { StandardSchemaV1 } from "../lib/types/standardSchema";
 import { type } from "arktype";
 import * as v from "valibot";
@@ -154,7 +155,7 @@ adapter.put(
 
 adapter.get("/plain/:id", (_req) => {
   type _p = Expect<Equal<typeof _req.params, { id: string }>>;
-  type _q = Expect<Equal<typeof _req.query, Record<string, unknown>>>;
+  type _q = Expect<Equal<typeof _req.query, ParsedQuery>>;
 });
 
 export {};

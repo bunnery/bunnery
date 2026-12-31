@@ -1,3 +1,4 @@
+import type { JsonObject } from "@bunnery/contract";
 import { describe, expect, it, mock } from "bun:test";
 import { SchemaTree } from "../../../../../app/docs/screens/docs/schema";
 import { fireEvent, render, setupDom, within } from "../../dom";
@@ -5,7 +6,7 @@ import { fireEvent, render, setupDom, within } from "../../dom";
 setupDom();
 
 /** A document exercising refs, a cycle, a union, enums and closed objects. */
-const doc = {
+const doc: JsonObject = {
   components: {
     schemas: {
       Node: {

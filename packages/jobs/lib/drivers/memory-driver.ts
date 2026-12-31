@@ -77,6 +77,7 @@ import {
   tallyRewrite,
 } from "../queue/jobDefaults";
 import { assertWritableStateName } from "../queue/windows";
+import { toJson } from "../shared/json";
 import { RESERVED_QUEUE } from "../shared/keys";
 import { compareCodePoints } from "../shared/strings";
 import {
@@ -137,6 +138,7 @@ import {
   runLogOverflow,
   storeRunLogLine,
 } from "./runLogs";
+import { listenerOfKind } from "./readers";
 
 /**
  * The in-process driver: `Map`s, no I/O, no dependencies.
@@ -1041,11 +1043,11 @@ export class MemoryDriver implements JobsDriver {
     return true;
   }
 
-  async completeJob(
+  async completeJob<TResult>(
     q: QueueRef,
     id: string,
     token: string,
-    result: unknown,
+    result: TResult,
     retention: Retention,
     now: number,
   ): Promise<boolean> {
@@ -1141,10 +1143,10 @@ export class MemoryDriver implements JobsDriver {
     return { ...buried, expiresAt: job.expiresAt };
   }
 
-  async updateProgress(
+  async updateProgress<TProgress>(
     q: QueueRef,
     id: string,
-    progress: unknown,
+    progress: TProgress,
   ): Promise<boolean> {
     const job = this.#queue(q).jobs.get(id);
     if (!job) {
@@ -1257,7 +1259,9 @@ export class MemoryDriver implements JobsDriver {
     if (request.cursor !== null) {
       const cursor = decodeRewriteCursor(request.cursor, states, CURSOR_KEY);
       from = states.indexOf(cursor.state);
-      after = cursor.key as [number, number, number];
+      // The decoder checked each part against `CURSOR_KEY`.
+      const [first, second, third] = cursor.key;
+      after = [Number(first), Number(second), Number(third)];
     }
 
     // The whole call runs without yielding, so it is atomic against claims:
@@ -1886,12 +1890,7 @@ export class MemoryDriver implements JobsDriver {
     for (const interval of intervals) {
       for (const series of targets) {
         buckets.push(
-          this.#bucket(
-            series,
-            interval,
-            now,
-            () => zeroCounters(JOB_COUNTERS) as JobCounters,
-          ),
+          this.#bucket(series, interval, now, () => zeroCounters(JOB_COUNTERS)),
         );
       }
     }
@@ -2264,17 +2263,17 @@ export class MemoryDriver implements JobsDriver {
    * a read per entity per refresh. It is stored as the entity
    * {@link NAMESPACE_ENTITY}, so nothing downstream needs a second code path.
    */
-  #countMetric<C extends Record<keyof C, number>>(
+  #countMetric<K extends string>(
     /** The kind's entities. */
-    entities: Map<string, IntervalBuckets<C>>,
+    entities: Map<string, IntervalBuckets<Record<K, number>>>,
     /** The queue, worker key or runner id. */
     entity: string,
     /** When it happened, epoch ms; floored to each width. */
     at: number,
     /** The deltas; anything absent is zero. */
-    counts: Partial<C>,
+    counts: Partial<Record<K, number>>,
     /** The counters this kind carries. */
-    keys: readonly (keyof C & string)[],
+    keys: readonly K[],
   ): void {
     if (!keys.some((key) => (counts[key] ?? 0) !== 0)) {
       return;
@@ -2290,12 +2289,11 @@ export class MemoryDriver implements JobsDriver {
           interval,
           at,
           // Every counter present, so a merge is a plain addition.
-          () => zeroCounters(keys) as C,
+          () => zeroCounters(keys),
         );
 
         for (const key of keys) {
-          bucket[key] = ((bucket[key] ?? 0) + (counts[key] ?? 0)) as C[keyof C &
-            string];
+          bucket[key] += counts[key] ?? 0;
         }
       }
     }
@@ -2386,21 +2384,17 @@ export class MemoryDriver implements JobsDriver {
     for (const namespace of this.#namespaces.values()) {
       const metrics = namespace.metrics;
 
-      for (const entities of [
-        metrics.jobs,
-        metrics.workerJobs,
-        metrics.busyness,
-        metrics.runs,
-        metrics.durations,
-      ] as Map<string, IntervalBuckets<unknown>>[]) {
-        this.#pruneSeries(entities, now);
-      }
+      this.#pruneSeries(metrics.jobs, now);
+      this.#pruneSeries(metrics.workerJobs, now);
+      this.#pruneSeries(metrics.busyness, now);
+      this.#pruneSeries(metrics.runs, now);
+      this.#pruneSeries(metrics.durations, now);
     }
   }
 
   /** One kind's entities swept: every bucket below its width's cutoff goes. */
-  #pruneSeries(
-    entities: Map<string, IntervalBuckets<unknown>>,
+  #pruneSeries<T>(
+    entities: Map<string, IntervalBuckets<T>>,
     now: number,
   ): void {
     for (const [entity, series] of entities) {
@@ -2622,10 +2616,10 @@ export class MemoryDriver implements JobsDriver {
       : null;
   }
 
-  async setQueueState(
+  async setQueueState<TValue>(
     q: QueueRef,
     name: string,
-    value: unknown,
+    value: TValue,
     expected: number | null,
     options?: { internal?: symbol },
   ): Promise<number | null> {
@@ -2644,7 +2638,8 @@ export class MemoryDriver implements JobsDriver {
     }
 
     const version = (current?.version ?? 0) + 1;
-    state.set(name, { value: jsonClone(value), version });
+    // A value with no JSON form (`undefined`, a function) is stored as `null`.
+    state.set(name, { value: toJson(value) ?? null, version });
     return version;
   }
 
@@ -2784,7 +2779,7 @@ export class MemoryDriver implements JobsDriver {
     // Widened once, here, because everything below works on the envelope
     // rather than on one subsystem's events. The narrowing is the caller's:
     // asking for `"queue"` is what makes their listener see queue events only.
-    const deliver = listener as (event: DriverEvent) => void;
+    const deliver = listenerOfKind(kind, listener);
 
     const namespace = this.#namespace(ns);
     const key = `${kind}:${target}`;

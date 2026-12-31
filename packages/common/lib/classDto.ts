@@ -69,7 +69,11 @@ export interface ClassValidationError {
  */
 export interface ClassValidatorAdapter {
   /** `class-transformer`'s `plainToInstance`. */
-  plainToInstance: (cls: DtoClass, plain: unknown, options?: object) => object;
+  plainToInstance: <T extends object>(
+    cls: DtoClass<T>,
+    plain: unknown,
+    options?: object,
+  ) => T;
   /**
    * `class-validator`'s `validate`. Async; the issues are mapped to Standard
    * Schema issues, one per failed constraint, nested errors under their
@@ -92,7 +96,7 @@ export interface ClassDtoOptions {
    * `query` and `params`, where every value arrives as a string
    * (**measured**: `"42"` → `42` for an `@IsInt()` property).
    */
-  transform?: Record<string, unknown>;
+  transform?: object;
   /**
    * Passed to class-validator's `validate`. Defaults to
    * `{ whitelist: true, forbidNonWhitelisted: false }`.
@@ -101,7 +105,7 @@ export interface ClassDtoOptions {
    * (**measured** on class-validator 0.15.1 — an `extra` key does not
    * survive): pass `validate: { whitelist: false }` to keep them.
    */
-  validate?: Record<string, unknown>;
+  validate?: object;
   /**
    * Converts a DTO class to JSON Schema for the generated document — e.g.
    * `class-validator-jsonschema`'s `targetConstructorToSchema`. Without it a
@@ -115,11 +119,11 @@ export interface ClassDtoOptions {
 }
 
 /** `plainToInstance`'s defaults, when neither the registration nor the call overrides them. */
-const DEFAULT_TRANSFORM: Record<string, unknown> = {
+const DEFAULT_TRANSFORM: object = {
   enableImplicitConversion: true,
 };
 /** `validate`'s defaults, on the same rule. */
-const DEFAULT_VALIDATE: Record<string, unknown> = {
+const DEFAULT_VALIDATE: object = {
   whitelist: true,
   forbidNonWhitelisted: false,
 };
@@ -157,6 +161,11 @@ function adapterFor(where: string): {
   return registered;
 }
 
+/** A converter's JSON Schema (an object of any declared shape) as a plain record of its own members. */
+function jsonSchemaCopy(document: object): JsonSchemaLike {
+  return Object.fromEntries(Object.entries(document));
+}
+
 /** class-validator's nested errors, flattened to Standard Schema issues. */
 function dtoIssues(
   errors: readonly ClassValidationError[],
@@ -166,7 +175,12 @@ function dtoIssues(
   for (const error of errors) {
     const here = [...path, error.property];
     for (const [code, constraint] of Object.entries(error.constraints ?? {})) {
-      issues.push({ message: constraint, path: here, ...({ code } as object) });
+      const found: StandardSchemaV1.Issue & { readonly code: string } = {
+        message: constraint,
+        path: here,
+        code,
+      };
+      issues.push(found);
     }
     issues.push(...dtoIssues(error.children ?? [], here));
   }
@@ -188,7 +202,7 @@ function dtoIssues(
  * @param cls      The DTO class.
  * @param options  Per-class overrides of the registration's options.
  */
-export function fromDto<T>(
+export function fromDto<T extends object>(
   cls: DtoClass<T>,
   options?: ClassDtoOptions,
 ): StandardSchemaV1<unknown, T> {
@@ -206,10 +220,10 @@ export function fromDto<T>(
       version: 1,
       vendor: DTO_VENDOR,
       validate: async (value: unknown): Promise<StandardSchemaV1.Result<T>> => {
-        const instance = adapter.plainToInstance(cls, value, transform);
+        const instance = adapter.plainToInstance<T>(cls, value, transform);
         const errors = await adapter.validate(instance, validateOptions);
         return errors.length === 0
-          ? { value: instance as T }
+          ? { value: instance }
           : { issues: dtoIssues(errors) };
       },
       types: undefined,
@@ -217,8 +231,8 @@ export function fromDto<T>(
         ? {}
         : {
             jsonSchema: {
-              input: () => toJsonSchema(cls) as JsonSchemaLike,
-              output: () => toJsonSchema(cls) as JsonSchemaLike,
+              input: () => jsonSchemaCopy(toJsonSchema(cls)),
+              output: () => jsonSchemaCopy(toJsonSchema(cls)),
             },
           }),
     },
@@ -267,7 +281,7 @@ export function useClassDtos(
     const produce = registered?.options.toJsonSchema;
     return cls === undefined || produce === undefined
       ? undefined
-      : (produce(cls) as JsonSchemaLike);
+      : jsonSchemaCopy(produce(cls));
   });
 }
 

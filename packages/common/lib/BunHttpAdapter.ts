@@ -1,5 +1,5 @@
 import { readError } from "@bunnery/contract/lib/readError";
-import type { WebSocketHandler } from "bun";
+import type { TLSOptions, WebSocketHandler } from "bun";
 import type { Server as NodeServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { EtagOption, SocketFreeExchange } from "./BunResponse";
@@ -32,6 +32,7 @@ import type {
 import type { LoggerLike } from "./logging";
 import type { RequestFailure } from "./requestFailure";
 import type { TrustProxyOption } from "./trustProxy";
+import { readTrustProxyOption } from "./trustProxy";
 import type {
   ResponseSchemas,
   ResponseOutputMode,
@@ -97,6 +98,10 @@ import {
 } from "./utils/native";
 import { loadEventEmitter, loadServeStatic } from "./utils/lazyDeps";
 import { loggedError } from "./utils/errorLog";
+import { isPromiseLike } from "./utils/promiseLike";
+import type { RouteCallback } from "./utils/route";
+import type { Thrown } from "./utils/thrown";
+import type { ViewLocal } from "./utils/viewLocal";
 import { serverMode } from "./utils/serverMode";
 import { BunViews } from "./views";
 
@@ -116,14 +121,17 @@ export type ResolvedBunRequestOptions = NonNullable<BunRequestOptions>;
  * @typeParam customWebsocketDataType The adapter's WebSocket data type, which
  * the `listening` server is typed with.
  */
-export interface BunHttpAdapterEvents<customWebsocketDataType = unknown> {
+export interface BunHttpAdapterEvents<
+  customWebsocketDataType extends object | undefined = object | undefined,
+> {
   /** `listen` bound a server; its argument is that `Bun.serve` server. */
   listening: [server: BunServer<WebSocketClientData<customWebsocketDataType>>];
   /** `close` stopped the server (emitted once the server has stopped). */
   close: [];
 }
-export type WebsocketOptions<customWebsocketDataType = unknown> =
-  ConstructorParameters<typeof BunWebSocket<customWebsocketDataType>>[0];
+export type WebsocketOptions<
+  customWebsocketDataType extends object | undefined = object | undefined,
+> = ConstructorParameters<typeof BunWebSocket<customWebsocketDataType>>[0];
 export type BunRouterOptions = ConstructorParameters<typeof BunRouter>[0];
 
 /**
@@ -131,16 +139,35 @@ export type BunRouterOptions = ConstructorParameters<typeof BunRouter>[0];
  * picks it: `err.status`, else `err.statusCode`, when it is a number from 400
  * to 599; otherwise `500`.
  */
-export function errorStatusCode(error: unknown): number {
-  for (const key of ["status", "statusCode"] as const) {
-    const value: unknown = isObject(error)
-      ? get(error, key, undefined)
-      : undefined;
-    if (typeof value === "number" && value >= 400 && value < 600) {
-      return value;
+export function errorStatusCode(error: Thrown): number {
+  if (isObject(error)) {
+    for (const key of ["status", "statusCode"] as const) {
+      const status = readErrorStatus(get(error, key, undefined));
+      if (status !== undefined) {
+        return status;
+      }
     }
   }
   return 500;
+}
+
+/** `value` as an error's 4xx/5xx status, or `undefined` when it is not one. */
+function readErrorStatus(value: unknown): number | undefined {
+  return typeof value === "number" && value >= 400 && value < 600
+    ? value
+    : undefined;
+}
+
+/** An error's `headers` member as name and value pairs, each value a string; none when it is not an object. */
+function readErrorHeaders(value: unknown): [string, string][] {
+  if (!isObject(value)) {
+    return [];
+  }
+  const fields: [string, string][] = [];
+  each(value, (field, key) => {
+    fields.push([String(key), String(field)]);
+  });
+  return fields;
 }
 
 /** HTML-escapes the few characters `finalhandler`'s `escape-html` does. */
@@ -177,11 +204,7 @@ export interface FinalErrorResponseOptions {
    * always called when given — gating it (the adapters skip it under
    * `NODE_ENV=test`) is the caller's choice. Absent: nothing is logged.
    */
-  log?: (
-    message: string,
-    error: unknown,
-    context: FinalErrorLogContext,
-  ) => void;
+  log?: (message: string, error: Thrown, context: FinalErrorLogContext) => void;
 }
 
 /**
@@ -202,7 +225,7 @@ export interface FinalErrorResponseOptions {
  * called as `(message, error, { status, method, path })`.
  */
 export function finalErrorResponse(
-  error: unknown,
+  error: Thrown,
   options: FinalErrorResponseOptions = {},
 ): Response {
   const status = errorStatusCode(error);
@@ -215,13 +238,12 @@ export function finalErrorResponse(
   });
 
   const headers = new Headers();
-  const errorHeaders: unknown = isObject(error)
-    ? get(error, "headers", undefined)
-    : undefined;
-  if (isObject(errorHeaders)) {
-    each(errorHeaders as Record<string, unknown>, (value, key) => {
-      headers.set(key, String(value));
-    });
+  if (isObject(error)) {
+    for (const [key, value] of readErrorHeaders(
+      get(error, "headers", undefined),
+    )) {
+      headers.set(key, value);
+    }
   }
 
   const message = STATUS_CODES[status] ?? String(status);
@@ -250,7 +272,7 @@ const timedOutRequests = new WeakMap<
 
 /** Records `method` and `path` as the request `error` timed out, once. */
 function noteTimedOutRequest(
-  error: unknown,
+  error: Thrown,
   method: string,
   path: string,
 ): void {
@@ -271,10 +293,10 @@ function noteTimedOutRequest(
  * security hook's or CORS's, reach the error's answer).
  */
 function pipelineError(
-  error: unknown,
+  error: Thrown,
   req: BunRequest,
   res?: BunResponse,
-): unknown {
+): Thrown {
   if (isRequestTimeoutError(error)) {
     noteTimedOutRequest(error, req.method, req.path);
     return error;
@@ -389,7 +411,9 @@ function isRefusedResponseOwnHeader(name: string): boolean {
  * @typeParam customWebsocketDataType The adapter's WebSocket data type, which
  * the server is typed with.
  */
-export type BeforeReadHook<customWebsocketDataType = unknown> = (
+export type BeforeReadHook<
+  customWebsocketDataType extends object | undefined = object | undefined,
+> = (
   request: Request,
   server: BunServer<WebSocketClientData<customWebsocketDataType>>,
 ) => Response | void | PromiseLike<Response | void>;
@@ -452,20 +476,62 @@ export type BeforeWriteHook = (
   context: BeforeWriteContext,
 ) => Response | void | PromiseLike<Response | void>;
 
-/** Whether `value` is a promise or another thenable. */
-function isThenable(value: unknown): value is PromiseLike<unknown> {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    typeof (value as { then?: unknown }).then === "function"
-  );
-}
-
-/** The error a hook's result that is neither a `Response` nor nothing becomes. */
-function badHookResult(kind: string, value: unknown): TypeError {
+/**
+ * The error a hook's result that is neither a `Response` nor nothing becomes:
+ * what the types allow there, a JavaScript hook may still return.
+ */
+function badHookResult(
+  kind: string,
+  value: Response | void | PromiseLike<Response | void>,
+): TypeError {
   return new TypeError(
     `A ${kind} hook must return a Response or nothing, or a promise of either; got ${typeof value}`,
   );
+}
+
+/** The settings `BunHttpAdapter.set()` applies, each with a value type of its own. */
+type AdapterSetting =
+  "trust proxy" | "views" | "view engine" | "view cache" | "view options";
+
+/** The emitter methods the Node server stand-in forwards to the adapter's emitter. */
+const FORWARDED_EMITTER_METHODS = [
+  "emit",
+  "on",
+  "once",
+  "addListener",
+  "off",
+  "removeListener",
+  "eventNames",
+  "listeners",
+  "listenerCount",
+  "removeAllListeners",
+] as const;
+
+/** One of {@link FORWARDED_EMITTER_METHODS}. */
+type ForwardedEmitterMethod = (typeof FORWARDED_EMITTER_METHODS)[number];
+
+/** Whether `prop` names one of {@link FORWARDED_EMITTER_METHODS}. */
+function isForwardedEmitterMethod(
+  prop: string | symbol,
+): prop is ForwardedEmitterMethod {
+  return FORWARDED_EMITTER_METHODS.some((name) => name === prop);
+}
+
+/** `value` as a socket address (`{ address, family, port }`), or `undefined` when it is not one. */
+function readAddressInfo(value: unknown): AddressInfo | undefined {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("address" in value) ||
+    typeof value.address !== "string" ||
+    !("family" in value) ||
+    typeof value.family !== "string" ||
+    !("port" in value) ||
+    typeof value.port !== "number"
+  ) {
+    return undefined;
+  }
+  return { address: value.address, family: value.family, port: value.port };
 }
 
 /** Cancels `response`'s body, if it has one, ignoring a body already locked or cancelled. */
@@ -495,7 +561,7 @@ class WriteCheck implements BeforeWriteContext {
 }
 
 export class BunHttpAdapter<
-  customWebsocketDataType = unknown,
+  customWebsocketDataType extends object | undefined = object | undefined,
   routesType extends string = never,
 > extends BunRouter {
   /** The merged request options; see {@link requestOpts}. */
@@ -791,6 +857,7 @@ export class BunHttpAdapter<
     this.etagEnabled = normalizeEtagOption(options?.etag);
     this.logger = logger;
     this.serverOptions = options?.server || {};
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the adapter's own WebSocket data type: it built its server, its responses and its BunWebSocket with it
     this.webSocketAdapter = new BunWebSocket<customWebsocketDataType>({
       router: this,
       newInstance: false,
@@ -840,7 +907,6 @@ export class BunHttpAdapter<
     const served = this.#serve(nativeRequest, server);
     return served instanceof Promise
       ? served.catch((error: unknown) => {
-          // eslint-disable-next-line @typescript-eslint/only-throw-error -- rethrows what the pipeline threw, unchanged
           throw releaseError(error);
         })
       : served;
@@ -1018,7 +1084,7 @@ export class BunHttpAdapter<
       if (verdict instanceof Response) {
         return this.#answerEarly(nativeRequest, verdict);
       }
-      if (isThenable(verdict)) {
+      if (isPromiseLike(verdict)) {
         return this.#withinRequestTimeout(
           this.#holdBeforeRead(hooks, i, verdict, nativeRequest, server),
         );
@@ -1110,7 +1176,7 @@ export class BunHttpAdapter<
         check.response = verdict;
         continue;
       }
-      if (isThenable(verdict)) {
+      if (isPromiseLike(verdict)) {
         return this.#withinRequestTimeout(
           this.#holdBeforeWrite(hooks, i, verdict, check),
         );
@@ -1166,7 +1232,7 @@ export class BunHttpAdapter<
   }
 
   /** Logs a refusal {@link #checkQuietly} does not apply; answers the response as it stands. */
-  #refusedQuietly(check: WriteCheck, error: unknown): Response {
+  #refusedQuietly(check: WriteCheck, error: Thrown): Response {
     this.logger.error(
       `A before-write hook refused a response in phase "${check.phase}"; it is sent as it stood`,
       { error: readError(error), status: check.response.status },
@@ -1227,7 +1293,7 @@ export class BunHttpAdapter<
    * handling: with the request, unless it is a hold's timeout, which is
    * answered as a timed-out handler is, without it.
    */
-  #refuse(check: WriteCheck, req: BunRequest, error: unknown): Promise<never> {
+  #refuse(check: WriteCheck, req: BunRequest, error: Thrown): Promise<never> {
     // The stream first, so the handler writing to it finds it destroyed
     // (cancelling its body first would end it as a client leaving does).
     if (check.res?.isStreamOpen) {
@@ -1259,7 +1325,7 @@ export class BunHttpAdapter<
    * one may have been raised for others.
    */
   async #answerError(
-    thrown: unknown,
+    thrown: Thrown,
     nativeRequest: Request | undefined,
   ): Promise<Response> {
     const failure = toFailure(thrown);
@@ -1412,9 +1478,11 @@ export class BunHttpAdapter<
       const req = options.request;
       const produced = this.#respond(
         req,
+        // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the adapter's own WebSocket data type: it built its server, its responses and its BunWebSocket with it
         options.response as BunResponse<customWebsocketDataType>,
         routeUsed,
         req.request,
+        // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the adapter's own WebSocket data type: it built its server, its responses and its BunWebSocket with it
         req.server as BunServer<WebSocketClientData<customWebsocketDataType>>,
       );
       return this.#beforeWriteHooks === undefined
@@ -1590,7 +1658,6 @@ export class BunHttpAdapter<
           : handled;
     } catch (error) {
       if (exchange.callerGone) {
-        // eslint-disable-next-line @typescript-eslint/only-throw-error -- rejects with the caller's own abort reason
         throw releaseError(error);
       }
       return exchange.deliver(
@@ -1641,7 +1708,7 @@ export class BunHttpAdapter<
    * many requests the same error object reaches; an override that passes
    * `error` on to `super` keeps it.
    */
-  protected async handleRequestError(error: unknown): Promise<Response> {
+  protected async handleRequestError(error: Thrown): Promise<Response> {
     const { req, res: carried } = currentFailure(error);
     // One already sent is past answering on: its error handlers ran in the
     // pipeline. A fresh response then, as before one existed. One refused
@@ -1663,7 +1730,7 @@ export class BunHttpAdapter<
       return this.finalErrorResponse(error, req, usable, kept);
     }
 
-    let currentError: unknown = error;
+    let currentError: Thrown = error;
     try {
       const response = usable ?? this.#freshErrorResponse(req, kept);
       for (const handler of this._errorHandlers) {
@@ -1744,7 +1811,7 @@ export class BunHttpAdapter<
    * headers set over them.
    */
   protected finalErrorResponse(
-    error: unknown,
+    error: Thrown,
     req?: BunRequest,
     res?: BunResponse,
     /** Headers to keep when `res` is absent: a refused response's request-wide ones. */
@@ -1936,8 +2003,7 @@ export class BunHttpAdapter<
     if (this.isServerListening && this._serverInstance) {
       hostname = this._serverInstance.hostname ?? hostname;
       port = Number(this._serverInstance.port);
-      address = get(this._serverInstance, "address", undefined) as
-        AddressInfo | undefined;
+      address = readAddressInfo(Reflect.get(this._serverInstance, "address"));
     }
 
     if (address) {
@@ -1967,7 +2033,7 @@ export class BunHttpAdapter<
    * {@link BunRouter.ws}. `TCustom`, the type of `ws.data.custom`, defaults to
    * the adapter's own WebSocket data type, so handlers read it without a cast.
    */
-  override ws<TCustom = customWebsocketDataType>(
+  override ws<TCustom extends object | undefined = customWebsocketDataType>(
     path: string,
     handler: WebSocketHandler<WebSocketClientData<TCustom>>,
     options?: WebSocketRouteOptions<TCustom>,
@@ -1978,7 +2044,7 @@ export class BunHttpAdapter<
    *
    * @deprecated Pass `{ onUpgrade }` returning `{ custom }` instead.
    */
-  override ws<TCustom = customWebsocketDataType>(
+  override ws<TCustom extends object | undefined = customWebsocketDataType>(
     path: string,
     handler: WebSocketHandler<WebSocketClientData<TCustom>>,
     customDataToWsClientFn: WebSocketCustomDataFn<TCustom>,
@@ -1987,7 +2053,7 @@ export class BunHttpAdapter<
    * BunRouter.ws's) --- */
   override ws<
     TPath extends string,
-    TCustom = customWebsocketDataType,
+    TCustom extends object | undefined = customWebsocketDataType,
     TShape = EmptyShape,
   >(
     path: TPath,
@@ -1997,7 +2063,7 @@ export class BunHttpAdapter<
   ): this;
   override ws<
     TPath extends string,
-    TCustom = customWebsocketDataType,
+    TCustom extends object | undefined = customWebsocketDataType,
     TShape = EmptyShape,
   >(
     path: TPath,
@@ -2008,7 +2074,7 @@ export class BunHttpAdapter<
   ): this;
   override ws<
     TPath extends string,
-    TCustom = customWebsocketDataType,
+    TCustom extends object | undefined = customWebsocketDataType,
     TShape = EmptyShape,
   >(
     path: TPath,
@@ -2020,7 +2086,7 @@ export class BunHttpAdapter<
   ): this;
   override ws<
     TPath extends string,
-    TCustom = customWebsocketDataType,
+    TCustom extends object | undefined = customWebsocketDataType,
     TShape = EmptyShape,
   >(
     path: TPath,
@@ -2033,7 +2099,7 @@ export class BunHttpAdapter<
   ): this;
   override ws<
     TPath extends string,
-    TCustom = customWebsocketDataType,
+    TCustom extends object | undefined = customWebsocketDataType,
     TShape = EmptyShape,
   >(
     path: TPath,
@@ -2047,7 +2113,7 @@ export class BunHttpAdapter<
   ): this;
   override ws<
     TPath extends string,
-    TCustom = customWebsocketDataType,
+    TCustom extends object | undefined = customWebsocketDataType,
     TShape = EmptyShape,
   >(
     path: TPath,
@@ -2062,7 +2128,7 @@ export class BunHttpAdapter<
   ): this;
   override ws<
     TPath extends string,
-    TCustom = customWebsocketDataType,
+    TCustom extends object | undefined = customWebsocketDataType,
     TShape = EmptyShape,
   >(
     path: TPath,
@@ -2078,7 +2144,7 @@ export class BunHttpAdapter<
   ): this;
   override ws<
     TPath extends string,
-    TCustom = customWebsocketDataType,
+    TCustom extends object | undefined = customWebsocketDataType,
     TShape = EmptyShape,
   >(
     path: TPath,
@@ -2095,7 +2161,7 @@ export class BunHttpAdapter<
   ): this;
   override ws<
     TPath extends string,
-    TCustom = customWebsocketDataType,
+    TCustom extends object | undefined = customWebsocketDataType,
     TShape = EmptyShape,
   >(
     path: TPath,
@@ -2113,7 +2179,7 @@ export class BunHttpAdapter<
   ): this;
   override ws<
     TPath extends string,
-    TCustom = customWebsocketDataType,
+    TCustom extends object | undefined = customWebsocketDataType,
     TShape = EmptyShape,
   >(
     path: TPath,
@@ -2130,7 +2196,7 @@ export class BunHttpAdapter<
     wsHandler: WebSocketHandler<WebSocketClientData<TCustom>>,
     options?: WebSocketRouteOptions<TCustom>,
   ): this;
-  override ws<TCustom = customWebsocketDataType>(
+  override ws<TCustom extends object | undefined = customWebsocketDataType>(
     path: string,
     ...chain:
       | [
@@ -2144,13 +2210,14 @@ export class BunHttpAdapter<
             WebSocketRouteOptions<TCustom> | WebSocketCustomDataFn<TCustom>,
         ]
   ): this;
-  override ws<TCustom = customWebsocketDataType>(
+  override ws<TCustom extends object | undefined = customWebsocketDataType>(
     path: string,
-    ...args: unknown[]
+    ...args: (RouteCallback | object | undefined)[]
   ): this {
     // The base re-parses the chain; the cast is its wide overload's tuple.
     return super.ws(
       path,
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- ws()'s arguments by position, as its overloads type them; the router's BunWebSocket serves each route under that route's custom data
       ...(args as [
         ...middleware: RouterHandler[],
         handler: WebSocketHandler<WebSocketClientData<TCustom>>,
@@ -2225,6 +2292,7 @@ export class BunHttpAdapter<
     const current = this.instance.getBunWebsocket() ?? this.getBunWebsocket();
 
     return (
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the adapter's own WebSocket data type: it built its server, its responses and its BunWebSocket with it
       (current as BunWebSocket<customWebsocketDataType> | undefined) ??
       this.webSocketAdapter
     );
@@ -2249,9 +2317,9 @@ export class BunHttpAdapter<
    * dispatch, not the socket settings the server was bound with.
    */
   private buildServerWebSocketHandler(): BunWebSocketHandlerType<customWebsocketDataType> {
-    const handler = {
+    const handler: BunWebSocketHandlerType<customWebsocketDataType> = {
       ...this.resolveWebSocketAdapter().wsHandler,
-    } as BunWebSocketHandlerType<customWebsocketDataType>;
+    };
 
     // Each callback forwards its arguments, unchanged, to the adapter active at
     // call time. Spelled out per event rather than looped: TypeScript cannot
@@ -2496,7 +2564,7 @@ export class BunHttpAdapter<
    *
    * @internal
    */
-  async [REBIND_LISTENER](tls: unknown): Promise<void> {
+  async [REBIND_LISTENER](tls: TLSOptions | TLSOptions[]): Promise<void> {
     const old = this._serverInstance;
     if (old === undefined || !this.isServerListening) {
       throw new ConfigError(
@@ -2509,7 +2577,7 @@ export class BunHttpAdapter<
       );
     }
     const previous = this.serverOptions.tls;
-    this.serverOptions.tls = tls as typeof previous;
+    this.serverOptions.tls = tls;
     let next: BunServer<WebSocketClientData<customWebsocketDataType>>;
     try {
       next = this.#bind(Number(this._listeningPort), this._listeningHost);
@@ -2546,7 +2614,7 @@ export class BunHttpAdapter<
    *   `127.0.0.1` is reachable only from inside the container and that
    *   `listen(port, "0.0.0.0")` accepts connections from outside it.
    */
-  public async listen(
+  public async listen<TReturn>(
     port: string | number,
     /**
      * Called with the listening server, and awaited. Its return value is
@@ -2554,9 +2622,9 @@ export class BunHttpAdapter<
      */
     callback?: (
       server: BunServer<WebSocketClientData<customWebsocketDataType>>,
-    ) => unknown,
+    ) => TReturn,
   ): Promise<BunServer<WebSocketClientData<customWebsocketDataType>>>;
-  public async listen(
+  public async listen<TReturn>(
     port: string | number,
     /** Hostname to bind; `127.0.0.1` when empty. */
     hostname: string,
@@ -2566,24 +2634,24 @@ export class BunHttpAdapter<
      */
     callback?: (
       server: BunServer<WebSocketClientData<customWebsocketDataType>>,
-    ) => unknown,
+    ) => TReturn,
   ): Promise<BunServer<WebSocketClientData<customWebsocketDataType>>>;
-  public async listen(
+  public async listen<TReturn>(
     port: number | string,
     hostname?:
       | string
       | ((
           server: BunServer<WebSocketClientData<customWebsocketDataType>>,
-        ) => unknown),
+        ) => TReturn),
     callback?: (
       server: BunServer<WebSocketClientData<customWebsocketDataType>>,
-    ) => unknown,
+    ) => TReturn,
   ): Promise<BunServer<WebSocketClientData<customWebsocketDataType>>> {
-    callback = isFunction(hostname)
+    const onListening = isFunction(hostname)
       ? hostname
       : isFunction(callback)
         ? callback
-        : () => undefined;
+        : undefined;
 
     // Anything `Bun.serve` accepts — an IP literal, `"localhost"`, a name.
     const hostnameGiven = isString(hostname) && hostname !== "";
@@ -2603,7 +2671,7 @@ export class BunHttpAdapter<
         (port === 0 || Number(this._serverInstance.port) === port);
 
       if (sameAddress) {
-        await callback(this._serverInstance);
+        await onListening?.(this._serverInstance);
         return this._serverInstance;
       }
 
@@ -2645,7 +2713,7 @@ export class BunHttpAdapter<
     // Nobody can be listening to an emitter not made yet.
     this.#eventEmitter?.emit("listening", serverInstance);
 
-    await callback(this._serverInstance);
+    await onListening?.(this._serverInstance);
 
     return this._serverInstance;
   }
@@ -2700,7 +2768,7 @@ export class BunHttpAdapter<
   public render(
     response: BunResponse,
     view: string,
-    options?: Record<string, unknown> | null,
+    options?: Record<string, ViewLocal> | null,
   ) {
     return response.render(view, options ?? undefined);
   }
@@ -2821,7 +2889,7 @@ export class BunHttpAdapter<
    * Sets an application-wide view local — Express's `app.locals[key] =
    * value`, which `setLocal()` does on `@nestjs/platform-express`.
    */
-  public setLocal(key: string, value: unknown) {
+  public setLocal(key: string, value: ViewLocal) {
     this.views.locals[key] = value;
     return this;
   }
@@ -2834,9 +2902,26 @@ export class BunHttpAdapter<
    * `view options`; see `BunViews.set`). Any other is accepted and has no
    * effect on this adapter, which logs a warning naming it once.
    */
-  public set(setting: string, value: unknown) {
+  public set(setting: "trust proxy", value: TrustProxyOption): this;
+  /** `views`: the directory, or directories, views are looked up in. */
+  public set(setting: "views", value: string | string[]): this;
+  /** `view engine`: the extension a view named without one is given. */
+  public set(setting: "view engine", value: string | undefined): this;
+  /** `view cache`: whether resolved views are cached. */
+  public set(setting: "view cache", value: boolean): this;
+  /** `view options`: passed to every engine as `settings["view options"]`. */
+  public set(
+    setting: "view options",
+    value: Readonly<Record<string, ViewLocal>> | undefined,
+  ): this;
+  /** Any other setting: accepted, with no effect on this adapter (warned about once). */
+  public set<S extends string>(
+    setting: S & (S extends AdapterSetting ? never : S),
+    value: ViewLocal,
+  ): this;
+  public set(setting: string, value: ViewLocal): this {
     if (setting === "trust proxy") {
-      this.trustProxy = value as TrustProxyOption;
+      this.trustProxy = readTrustProxyOption(value);
       return this;
     }
     if (
@@ -2970,30 +3055,12 @@ export class BunHttpAdapter<
     }
 
     // Bypass event handlers added to httpServer and call of address
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a Node http.Server stand-in for NestJS: it forwards the emitter's methods and the Bun server's members by name
     this.#nodeHttpServer = new Proxy({} as NodeServer, {
       get: (_, prop) => {
         switch (true) {
-          case [
-            "emit",
-            "on",
-            "once",
-            "addListener",
-            "off",
-            "removeListener",
-            "eventNames",
-            "listeners",
-            "listenerCount",
-            "removeAllListeners",
-          ].includes(prop as string): {
-            let method = get(this.eventEmitter, prop as string) as
-              CallableFunction | undefined;
-
-            if (method) {
-              method = method.bind(this.eventEmitter);
-              return method;
-            }
-
-            return () => null;
+          case isForwardedEmitterMethod(prop): {
+            return this.eventEmitter[prop].bind(this.eventEmitter);
           }
 
           case prop === "then": {
@@ -3013,6 +3080,7 @@ export class BunHttpAdapter<
               this._serverInstance &&
               Reflect.has(this._serverInstance, prop)
             ) {
+              // eslint-disable-next-line @typescript-eslint/no-unsafe-return -- a Node http.Server stand-in for NestJS: it forwards the emitter's methods and the Bun server's members by name
               return Reflect.get(
                 this._serverInstance,
                 prop,

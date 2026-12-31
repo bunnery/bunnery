@@ -32,7 +32,7 @@ describe("resolveShell", () => {
     for (const value of [null, "", "Tabs", "header", 0, {}]) {
       let thrown: unknown;
       try {
-        resolveShell(value, fail);
+        resolveShell(value as never, fail);
       } catch (error) {
         thrown = error;
       }

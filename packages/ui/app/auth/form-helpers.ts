@@ -20,10 +20,21 @@ export function focusFirstWrong(
 ): void {
   if (form === null || wrong.length === 0) return;
   for (const element of Array.from(form.elements)) {
-    const name = (element as HTMLInputElement).name;
-    if (name !== "" && wrong.includes(name)) {
-      (element as HTMLElement).focus();
+    const name = element.getAttribute("name") ?? "";
+    if (name !== "" && wrong.includes(name) && element instanceof HTMLElement) {
+      element.focus();
       return;
     }
   }
+}
+
+/** Whether the browser answered a passkey with a public-key credential (its `response` to send back). */
+export function isPublicKeyCredential(
+  credential: Credential,
+): credential is PublicKeyCredential {
+  return (
+    credential.type === "public-key" &&
+    "response" in credential &&
+    "rawId" in credential
+  );
 }

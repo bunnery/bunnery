@@ -272,8 +272,8 @@ type _signed = Expect<
     Record<string, JsonValue> | undefined
   >
 >;
-// Unvalidated client input stays `unknown`.
-type _field = Expect<Equal<MultiPartFieldRecord["value"], unknown>>;
+// Unvalidated client input: the raw string or the JSON it inflated to.
+type _field = Expect<Equal<MultiPartFieldRecord["value"], JsonValue>>;
 
 export const sendFileOptions: SendFileOptions = {
   dotfiles: "deny",
@@ -300,8 +300,8 @@ export const badFastPathLimit: BodyParserOptions = {
 };
 
 export const typePredicate: BodyParserOptions = {
-  // Truthy parses, as body-parser's `type` function.
-  type: (req) => req.headers["content-type"],
+  // `true` parses: a predicate answers a boolean.
+  type: (req) => req.headers["content-type"] !== undefined,
 };
 
 /* --- RouterVerbMethod: a verb chosen at runtime needs no cast ------------ */

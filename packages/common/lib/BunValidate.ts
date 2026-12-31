@@ -18,11 +18,16 @@ import type {
   ResponseValidationMode,
   RouterResponseSettings,
 } from "./responseValidation";
-import type { NextFunction, RouterHandler } from "./types/general";
+import type {
+  DefaultRequestBody,
+  NextFunction,
+  RouterHandler,
+} from "./types/general";
 import type { InferResponses } from "./types/responseTyping";
+import type { ParsedQuery } from "./utils/queryString";
 import type { EmptyShape } from "./types/routeTyping";
 import type { StandardSchemaV1 } from "./types/standardSchema";
-import type { JsonValue } from "./utils/native";
+import type { JsonObject, JsonValue } from "./utils/native";
 import { exemptResponseFromGate, installResponseGate } from "./BunResponse";
 import { fromDto, isDtoClass } from "./classDto";
 import { httpTransport } from "./contract/http";
@@ -32,12 +37,13 @@ import { checkProtoKeyRule } from "./contract/protoKeys";
 import { documented, markImplicit, toConverter } from "./contract/schemas";
 import { attachContract, isSchema, makeContract } from "./contract/transport";
 import { resolveLogger } from "./logging";
+import type { Unchecked } from "./utils/unchecked";
 import {
   declaresVariants,
   mergeOutboundDefs,
   RESPONSE_BINDING,
   ResponseContractGate,
-  toOutboundDef,
+  readOutboundDef,
 } from "./responseValidation";
 
 /**
@@ -185,7 +191,7 @@ type TargetResult<
  * present, decides that target's type, because its return value is what gets
  * written onto the request.
  */
-export type InferValidatedShape<S extends ValidationSchemas, H = unknown> = {
+export type InferValidatedShape<S extends ValidationSchemas, H = undefined> = {
   [
     K in keyof S & ValidationTarget as S[K] extends StandardSchemaV1 | DtoClass
       ? K
@@ -211,7 +217,7 @@ export type InferValidatedShape<S extends ValidationSchemas, H = unknown> = {
  */
 export type ValidatedShapeFor<
   S extends ValidationSchemas,
-  H = unknown,
+  H = undefined,
   R extends boolean = true,
   RS = undefined,
 > = [RS] extends [ResponseSchemas<never>]
@@ -280,7 +286,11 @@ export class ValidationError extends Error {
  * All three default to `unknown` so a bare `TargetHooks` stays the widest
  * hook; inside `hooks` they are filled in from the schemas.
  */
-export interface TargetHooks<In = unknown, Out = unknown, TResult = unknown> {
+export interface TargetHooks<
+  In = Unchecked,
+  Out = Unchecked,
+  TResult = Unchecked,
+> {
   /**
    * Runs **before** validation, to reshape raw input into what the schema
    * expects — trimming strings, splitting a comma-separated query value,
@@ -289,7 +299,7 @@ export interface TargetHooks<In = unknown, Out = unknown, TResult = unknown> {
    * Returns `unknown` on purpose: whatever it produces is untrusted input that
    * the schema then validates.
    */
-  normalize?: (value: In, req: BunRequest) => unknown;
+  normalize?: (value: In, req: BunRequest) => Unchecked;
   /**
    * Runs **after** a successful validation, to derive the final value the
    * handler sees. Use for enrichment that a schema cannot express. Its return
@@ -475,7 +485,7 @@ export interface BunValidateOptions<
  * options, and a typo (`"Generic"`) would otherwise leave messages as they
  * were, silently.
  */
-function issueFormat(
+function readIssueFormat(
   messages: unknown,
   redactPaths: unknown,
 ): IssueFormat | undefined {
@@ -528,22 +538,28 @@ function readTarget(
 function writeTarget(
   req: BunRequest,
   target: ValidationTarget,
+  // eslint-disable-next-line no-restricted-syntax -- a request's typed view: the route's validator or path names this type, and BunValidate stored the value it checked
   value: unknown,
 ): void {
   switch (target) {
     case "params":
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a request's typed view: the route's validator or path names this type, and BunValidate stored the value it checked
       req.params = value as Record<string, string>;
       break;
     case "query":
-      req.query = value as Record<string, unknown>;
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a request's typed view: the route's validator or path names this type, and BunValidate stored the value it checked
+      req.query = value as ParsedQuery;
       break;
     case "body":
-      req.body = value as never;
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a request's typed view: the route's validator or path names this type, and BunValidate stored the value it checked
+      req.body = value as DefaultRequestBody;
       break;
     case "cookies":
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a request's typed view: the route's validator or path names this type, and BunValidate stored the value it checked
       req.cookies = value as Record<string, JsonValue>;
       break;
     case "signedCookies":
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a request's typed view: the route's validator or path names this type, and BunValidate stored the value it checked
       req.signedCookies = value as Record<string, JsonValue>;
       break;
     default:
@@ -554,6 +570,11 @@ function writeTarget(
   }
 }
 
+/** Whether `key` names a validation target. */
+function isValidationTarget(key: string): key is ValidationTarget {
+  return VALIDATION_TARGETS.some((target) => target === key);
+}
+
 /**
  * Records a parsed part on `req.valid`, allocating it when a stub request
  * (a test's plain object) has none.
@@ -561,9 +582,9 @@ function writeTarget(
 function recordValid(
   req: BunRequest,
   target: ValidationTarget,
-  value: unknown,
+  value: Unchecked,
 ): void {
-  const holder = req as { valid?: Record<string, unknown> };
+  const holder: { valid?: Partial<Record<ValidationTarget, Unchecked>> } = req;
   (holder.valid ??= {})[target] = value;
 }
 
@@ -571,7 +592,7 @@ function recordValid(
  * The body `onFailure: "respond"` sends by default, documented as JSON
  * Schema for the implicit status it adds to the contract (plan §4.12 m5).
  */
-const RESPOND_BODY_JSON_SCHEMA: Record<string, unknown> = {
+const RESPOND_BODY_JSON_SCHEMA: JsonObject = {
   type: "object",
   properties: {
     error: { const: "Validation failed" },
@@ -597,7 +618,7 @@ const RESPOND_BODY_JSON_SCHEMA: Record<string, unknown> = {
  * success, `{ issues }` on failure.
  */
 export type StandardValidateFunction<TOutput> = (
-  value: unknown,
+  value: Unchecked,
 ) =>
   StandardSchemaV1.Result<TOutput> | Promise<StandardSchemaV1.Result<TOutput>>;
 
@@ -646,7 +667,7 @@ export interface ToStandardSchemaOptions {
 export function toStandardSchema<TOutput>(
   validate: StandardValidateFunction<TOutput>,
   options?: ToStandardSchemaOptions,
-): StandardSchemaV1<unknown, TOutput>;
+): StandardSchemaV1<Unchecked, TOutput>;
 export function toStandardSchema<TInput, TOutput>(
   validate: StandardValidateFunction<TOutput>,
   options?: ToStandardSchemaOptions,
@@ -706,7 +727,7 @@ export class BunValidate<
    * what the targets, the contract and the handler run against.
    * `#options.schemas` keeps what the caller passed.
    */
-  readonly #schemas: ValidationSchemas;
+  readonly #schemas: Partial<Record<ValidationTarget, StandardSchemaV1>>;
   /** The options given, with every behavioural default filled in. */
   readonly #options: Required<
     Pick<BunValidateOptions<S, H, R, RS>, "onFailure" | "status" | "abortEarly">
@@ -742,7 +763,7 @@ export class BunValidate<
     // A key the request has no target for would be ignored at runtime, and a
     // type cannot catch it once `S` is inferred, so it fails here.
     for (const key of Object.keys(options.schemas)) {
-      if (!VALIDATION_TARGETS.includes(key as ValidationTarget)) {
+      if (!isValidationTarget(key)) {
         throw new TypeError(
           `validate(): unknown target "${key}"; the targets are ${VALIDATION_TARGETS.join(", ")}`,
         );
@@ -780,12 +801,11 @@ export class BunValidate<
     // ConfigError naming useClassDtos — deliberate, where a bare class used
     // to die at request time with a TypeError. DTO validation is always
     // async (class-validator's API), which the handler already tolerates.
-    const schemas: ValidationSchemas = { ...options.schemas };
+    const schemas: Partial<Record<ValidationTarget, StandardSchemaV1>> = {};
     for (const target of VALIDATION_TARGETS) {
-      const given = schemas[target];
-      if (isDtoClass(given)) {
-        schemas[target] = fromDto(given);
-      }
+      const given = options.schemas[target];
+      if (given === undefined) continue;
+      schemas[target] = isDtoClass(given) ? fromDto(given) : given;
     }
     this.#schemas = schemas;
 
@@ -824,7 +844,7 @@ export class BunValidate<
         `validate(): unknownKeys must be "strip", "warn" or "reject"`,
       );
     }
-    this.#format = issueFormat(options.messages, options.redactPaths);
+    this.#format = readIssueFormat(options.messages, options.redactPaths);
     const rule = checkProtoKeyRule("validate()", options.stripProtoKeys);
     // The request targets always strip, by Nest 12's rule unless told
     // otherwise: `validateStandard` strips only when given a rule.
@@ -836,7 +856,7 @@ export class BunValidate<
     this.#responses =
       options.responses === undefined
         ? undefined
-        : toOutboundDef(options.responses, "validate(): responses");
+        : readOutboundDef(options.responses, "validate(): responses");
 
     // `"respond"` answers failures itself, so its status is part of the
     // route's contract: added, and marked implicit (plan §4.12 m5), unless
@@ -975,6 +995,7 @@ export class BunValidate<
     // Erased for the loop, which handles every target through one code path:
     // each hook only ever receives its own target's raw value and its own
     // schema's output, which is what `ValidationHooks<S>` promised the caller.
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the hooks erased for the one loop over targets: each receives only its own target's raw value and its schema's output, as ValidationHooks<S> promised
     const hooks = this.#options.hooks as
       | {
           [K in ValidationTarget]?: TargetHooks<
@@ -994,9 +1015,9 @@ export class BunValidate<
      */
     const checkDropped = (
       target: ValidationTarget,
-      input: unknown,
-      outcome: StandardOutcome<unknown, ValidationTarget>,
-    ): StandardOutcome<unknown, ValidationTarget> => {
+      input: Unchecked,
+      outcome: StandardOutcome<Unchecked, ValidationTarget>,
+    ): StandardOutcome<Unchecked, ValidationTarget> => {
       if (
         !outcome.ok ||
         unknownKeys === "strip" ||
@@ -1039,7 +1060,7 @@ export class BunValidate<
       /** Records one target's outcome; `true` when validation should stop. */
       const settle = (
         target: ValidationTarget,
-        outcome: StandardOutcome<unknown, ValidationTarget>,
+        outcome: StandardOutcome<Unchecked, ValidationTarget>,
       ): boolean => {
         if (!outcome.ok) {
           issues.push(...outcome.issues);
@@ -1059,7 +1080,7 @@ export class BunValidate<
       };
 
       /** Answers once every target has run (or one stopped the rest). */
-      const finish = (): unknown => {
+      const finish = (): ReturnType<RouterHandler> => {
         if (issues.length === 0) {
           if (gate !== undefined) {
             installResponseGate(res, gate);
@@ -1094,11 +1115,11 @@ export class BunValidate<
       };
 
       /** Validates targets from index `from` on. */
-      const run = (from: number): unknown => {
+      const run = (from: number): ReturnType<RouterHandler> => {
         for (let i = from; i < targets.length; i++) {
           const target = targets[i];
           // Wrapped at construction: no DtoClass survives into the run.
-          const schema = schemas[target] as StandardSchemaV1 | undefined;
+          const schema = schemas[target];
           if (!schema) {
             continue;
           }
@@ -1162,6 +1183,7 @@ export class BunValidate<
   ): SchemaCarrying<ValidatedShapeFor<S, H, R, RS>, DeclaredSchemas<S, RS, O>> {
     // The instance types `responseOutput` as the whole union; this narrows
     // the phantom to the literal the caller passed (types only).
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the validator's phantom narrowed to the responseOutput literal the caller passed (types only)
     return new BunValidate<S, H, R, RS>(options).middleware() as SchemaCarrying<
       ValidatedShapeFor<S, H, R, RS>,
       DeclaredSchemas<S, RS, O>
@@ -1234,6 +1256,7 @@ export function validate<
 ): SchemaCarrying<ValidatedShapeFor<S, H, R, RS>, DeclaredSchemas<S, RS, O>> {
   // The instance types `responseOutput` as the whole union; this narrows the
   // phantom to the literal the caller passed (types only).
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the validator's phantom narrowed to the responseOutput literal the caller passed (types only)
   return new BunValidate<S, H, R, RS>({
     ...options,
     schemas,

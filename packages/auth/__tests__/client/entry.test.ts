@@ -32,7 +32,12 @@ import { afterAll, describe, expect, it } from "bun:test";
 const ROOT = resolve(import.meta.dir, "../..");
 
 /** The packages each entry may load at run time (bare specifiers, by package). */
-const ROOT_ENTRY = ["@bunnery/common", "better-auth", "node:module"];
+const ROOT_ENTRY = [
+  "@bunnery/common",
+  "@bunnery/contract",
+  "better-auth",
+  "node:module",
+];
 const SERVE = ["@bunnery/common", "better-auth", "node:module"];
 const SQL = [
   "@bunnery/common",
@@ -47,7 +52,12 @@ const CLIENT = ["@bunnery/client"];
  * `./security` requires @bunnery/security and @bunnery/cache by name when its functions
  * are called (`lib/security/load.ts`, through `node:module`), never at load.
  */
-const SECURITY = ["@bunnery/common", "better-auth", "node:module"];
+const SECURITY = [
+  "@bunnery/common",
+  "@bunnery/contract",
+  "better-auth",
+  "node:module",
+];
 /** `./ui` describes an instance it is handed: nothing of better-auth at run time. */
 const UI = ["@bunnery/common"];
 /** `./fields` builds better-auth's field validators and a plugin with its hook. */

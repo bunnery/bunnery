@@ -27,6 +27,7 @@ import {
 } from "@bunnery/sql/dialect";
 import { ConfigError } from "../../shared/errors";
 import { JOBS_SQL } from "./seam";
+import type { SqlBind } from "./values";
 
 export type { AlterColumn, KeysetCursor, SqlAdapter };
 export { declaredCollation, isTransientLockError, withLockRetry };
@@ -118,7 +119,7 @@ export interface ClaimStatementOptions {
    * Appends a value to the statement's parameters and returns its
    * placeholder. Called in the order the values appear in the statement.
    */
-  bind: (value: unknown) => string;
+  bind: SqlBind;
   /** The namespace to claim from. */
   ns: string;
   /** The queue to claim from. */

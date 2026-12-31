@@ -1,4 +1,5 @@
 import type {
+  LogValue,
   BunHttpAdapter,
   BunWebSocketCreateServerOptions,
   BunWebsocketHandlerFor,
@@ -8,8 +9,11 @@ import type {
   WebSocketClient,
 } from "@bunnery/common";
 import type { BunWebSocketEvents } from "@bunnery/common/lib/BunWebSocket";
+import type { Thrown } from "@bunnery/common/lib/utils/thrown";
 import type { WebSocketAdapter, WsMessageHandler } from "@nestjs/common";
-import type { Observable, Unsubscribable } from "rxjs";
+import type { JsonObject, JsonValue } from "@bunnery/common/contract";
+import type { Observable, Subscribable, Unsubscribable } from "rxjs";
+import { parseJson, readError } from "@bunnery/common/contract";
 import { Buffer } from "node:buffer";
 import {
   BunWebSocket,
@@ -31,6 +35,15 @@ import {
 } from "./gatewayEncryption";
 import { gatewayRoute } from "./gatewayRoute";
 import { watchGateways, wiredServer } from "./gatewayWiring";
+import {
+  fieldOf,
+  hasMethods,
+  isObjectLike,
+  methodOf,
+  readList,
+  readObject,
+  readValue,
+} from "./reflection";
 import { ACK_ID, withAckId, withAckIdOf } from "./wsAckId";
 
 /**
@@ -47,28 +60,25 @@ const ADAPTER_EMIT = Symbol.for("@bunnery/nest/ws-emit");
  */
 const ADAPTER_EMIT_STRICT = Symbol.for("@bunnery/nest/ws-emit-strict");
 
-/** What carries the {@link ADAPTER_EMIT} marker. */
-interface AdapterEmitMarked {
-  /** Present (`true`) on this adapter's `emit`, and on a patched prototype. */
-  [ADAPTER_EMIT]?: true;
-  /** On this adapter's `emit`: sends, throwing what `JSON.stringify` threw. */
-  [ADAPTER_EMIT_STRICT]?: (event: string, payload: unknown) => void;
+/**
+ * A value a gateway hands the adapter, or one a client sent: an ack's or an
+ * event's arguments, a handler's answer and what Nest's transform emits. The
+ * adapter only JSON-encodes it, so nothing here can name its type.
+ */
+// eslint-disable-next-line no-restricted-syntax -- a value a gateway hands the adapter, or one the client sent, which the adapter only JSON-encodes
+type WsValue = unknown;
+
+/** Whether `owner` carries the {@link ADAPTER_EMIT} marker: this adapter's `emit`, or a patched prototype. */
+function isMarked(owner: object): boolean {
+  return fieldOf(owner, ADAPTER_EMIT, (mark) => mark === true);
 }
 
-/** The part of Nest 12's `BaseWsExceptionFilter.prototype` patched below. */
-interface WsExceptionFilterPrototype extends AdapterEmitMarked {
-  /**
-   * Nest 12: sends an `exception` to a client, through `client.send` for a
-   * native WebSocket, else `client.emit`. Absent on Nest 11.
-   */
-  emitMessage?: (client: unknown, event: string, payload: unknown) => void;
-  /**
-   * Nest 11.2.8 and later, and 12.2.0 and later: sends an `exception`, and again
-   * without its `cause` when that throws. On 11 it calls `client.emit` itself.
-   */
-  emitErrorPayload?: (client: unknown, payload: unknown) => void;
-  /** Answers a thrown error; wrapped so the event's ack id is in force while it emits. */
-  catch?: (exception: unknown, host: unknown) => unknown;
+/** `@nestjs/websockets`' `BaseWsExceptionFilter.prototype`, the part patched below; `undefined` when it does not load. */
+function readFilterPrototype(module: unknown): object | undefined {
+  const websockets = readObject(module);
+  const filter =
+    websockets && fieldOf(websockets, "BaseWsExceptionFilter", readObject);
+  return filter && fieldOf(filter, "prototype", readObject);
 }
 
 /**
@@ -112,83 +122,82 @@ function routeWsExceptionsThroughEmit(): void {
     return;
   }
   wsExceptionsRouted = true;
-  let proto: WsExceptionFilterPrototype | undefined;
+  // Nest 12's `emitMessage(client, event, payload)` sends an `exception`
+  // through `client.send` for a native WebSocket, else `client.emit` (absent
+  // on Nest 11); `emitErrorPayload(client, payload)` (11.2.8 and later,
+  // 12.2.0 and later) sends one again without its `cause` when that throws.
+  let proto: object | undefined;
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const websockets = require("@nestjs/websockets") as {
-      BaseWsExceptionFilter?: { prototype: WsExceptionFilterPrototype };
-    };
-    proto = websockets.BaseWsExceptionFilter?.prototype;
+    proto = readFilterPrototype(require("@nestjs/websockets"));
   } catch {
+    return;
+  }
+  if (proto === undefined || isMarked(proto)) {
     return;
   }
   // Nest 11 and 12: the filter's `catch` runs with the event's arguments,
   // so the ack id is in force while it emits (see `wsAckId.ts`).
-  const originalCatch = proto?.catch;
-  if (proto && isFunction(originalCatch) && !proto[ADAPTER_EMIT]) {
-    proto.catch = function catchWithAckId(
-      this: unknown,
-      exception: unknown,
-      host: unknown,
-    ) {
-      const args = (host as { getArgs?: () => unknown[] } | undefined)?.getArgs;
-      return withAckIdOf(isFunction(args) ? args.call(host) : [], () =>
-        originalCatch.call(this, exception, host),
-      );
-    };
+  const originalCatch = methodOf(proto, "catch");
+  if (originalCatch !== undefined) {
+    Reflect.set(
+      proto,
+      "catch",
+      function catchWithAckId(this: object, exception: Thrown, host: LogValue) {
+        const args = isObjectLike(host) ? methodOf(host, "getArgs") : undefined;
+        return withAckIdOf(args ? readList(args.call(host)) : [], () =>
+          originalCatch.call(this, exception, host),
+        );
+      },
+    );
   }
-  const original = proto?.emitMessage;
-  const retrying = proto?.emitErrorPayload;
-  if (
-    proto &&
-    !isFunction(original) &&
-    isFunction(retrying) &&
-    !proto[ADAPTER_EMIT]
-  ) {
-    proto.emitErrorPayload = function emitErrorPayload(
-      this: unknown,
-      client: unknown,
-      payload: unknown,
-    ) {
-      const emit: unknown = isObject(client)
-        ? (client as { emit?: unknown }).emit
-        : undefined;
-      const strict = isFunction(emit)
-        ? (emit as AdapterEmitMarked)[ADAPTER_EMIT_STRICT]
-        : undefined;
-      retrying.call(
-        this,
-        isFunction(strict) ? { emit: strict } : client,
-        payload,
-      );
-    };
+  const original = methodOf(proto, "emitMessage");
+  const retrying = methodOf(proto, "emitErrorPayload");
+  if (original === undefined && retrying !== undefined) {
+    Reflect.set(
+      proto,
+      "emitErrorPayload",
+      function emitErrorPayload(
+        this: object,
+        client: LogValue,
+        payload: LogValue,
+      ) {
+        const emit = isObjectLike(client)
+          ? methodOf(client, "emit")
+          : undefined;
+        const strict = emit && methodOf(emit, ADAPTER_EMIT_STRICT);
+        retrying.call(this, strict ? { emit: strict } : client, payload);
+      },
+    );
     defineHidden(proto, ADAPTER_EMIT, true);
     return;
   }
-  if (!proto || !isFunction(original) || proto[ADAPTER_EMIT]) {
+  if (original === undefined) {
     return;
   }
-  proto.emitMessage = function emitMessage(
-    this: unknown,
-    client: unknown,
-    event: string,
-    payload: unknown,
-  ) {
-    const emit: unknown = isObject(client)
-      ? (client as { emit?: unknown }).emit
-      : undefined;
-    if (isFunction(emit) && (emit as AdapterEmitMarked)[ADAPTER_EMIT]) {
-      // A copy of this package without the strict send has only `emit`.
-      const strict = (emit as AdapterEmitMarked)[ADAPTER_EMIT_STRICT];
-      if (isFunction(strict)) {
-        strict(event, payload);
-      } else {
-        Reflect.apply(emit, client, [event, payload]);
+  Reflect.set(
+    proto,
+    "emitMessage",
+    function emitMessage(
+      this: object,
+      client: LogValue,
+      event: string,
+      payload: LogValue,
+    ) {
+      const emit = isObjectLike(client) ? methodOf(client, "emit") : undefined;
+      if (emit !== undefined && isMarked(emit)) {
+        // A copy of this package without the strict send has only `emit`.
+        const strict = methodOf(emit, ADAPTER_EMIT_STRICT);
+        if (strict !== undefined) {
+          strict(event, payload);
+        } else {
+          Reflect.apply(emit, client, [event, payload]);
+        }
+        return;
       }
-      return;
-    }
-    original.call(this, client, event, payload);
-  };
+      original.call(this, client, event, payload);
+    },
+  );
   defineHidden(proto, ADAPTER_EMIT, true);
 }
 
@@ -207,7 +216,7 @@ function routeWsExceptionsThroughEmit(): void {
  * handler does **not** take `@Ack()` (`isAckHandledManually` is `false`), it
  * is sent as `ACK [value]`. With `@Ack()` only the handler's own call acks.
  */
-export interface WsResponse<T = unknown> {
+export interface WsResponse<T = WsValue> {
   /** The event name the client receives, `data[0]` of the packet. */
   event: string;
   /** The payload, `data[1]` of the packet. Binary payloads travel as base64. */
@@ -221,7 +230,7 @@ export interface WsResponse<T = unknown> {
  */
 // `data` is whatever a gateway handler returned (NestJS types it `any`), and
 // the emissions are forwarded untouched, so neither side can be narrowed.
-export type WsResponseTransform = (data: unknown) => Observable<unknown>;
+export type WsResponseTransform = (data: WsValue) => Observable<WsValue>;
 
 /**
  * Event name → argument tuple, describing what may be emitted to (or
@@ -234,7 +243,7 @@ export type WsResponseTransform = (data: unknown) => Observable<unknown>;
  * client.emit("message", "hi");
  * ```
  */
-export type WsEventMap = Record<string, unknown[]>;
+export type WsEventMap = { [event in string]: unknown[] };
 
 /**
  * One argument as it travels in a binary packet: bytes (any typed array, a
@@ -268,7 +277,7 @@ export type WsEncodedArgs<TArgs extends unknown[]> = {
  * `TArgs` is the tuple the handler answers with, `unknown[]` when undeclared
  * (the adapter itself sends whatever it is given).
  */
-export type WsAckFunction<TArgs extends unknown[] = unknown[]> = (
+export type WsAckFunction<TArgs extends unknown[] = WsValue[]> = (
   ...args: TArgs
 ) => void;
 
@@ -296,7 +305,7 @@ export type WsEmitFunction<TEvents extends WsEventMap = WsEventMap> = <
  * the `onUpgrade` hook returned as `custom`); `TEvents` optionally types `emit`.
  */
 export type BunNestWebSocketClient<
-  customWebsocketDataType = unknown,
+  customWebsocketDataType extends object | undefined = object | undefined,
   TEvents extends WsEventMap = WsEventMap,
 > = WebSocketClient<customWebsocketDataType> & {
   /** Sends `[event, ...args]` to this client as an `EVENT`/`BINARY_EVENT` packet. */
@@ -333,7 +342,7 @@ export interface MessageDisConnectType {
  */
 export interface MessageEventType<
   TEvent extends string = string,
-  TArgs extends unknown[] = unknown[],
+  TArgs extends unknown[] = WsValue[],
 > {
   /** Packet discriminant. */
   type: MessageEventTypes.EVENT;
@@ -358,7 +367,7 @@ export interface MessageEventType<
  */
 export interface MessageBinaryEventType<
   TEvent extends string = string,
-  TArgs extends unknown[] = unknown[],
+  TArgs extends unknown[] = WsValue[],
 > {
   /** Packet discriminant. */
   type: MessageEventTypes.BINARY_EVENT;
@@ -382,7 +391,7 @@ export interface MessageBinaryEventType<
 }
 
 /** An `ACK` packet answering an event; `TArgs` is what the ack was called with. */
-export interface MessageAckType<TArgs extends unknown[] = unknown[]> {
+export interface MessageAckType<TArgs extends unknown[] = WsValue[]> {
   /** Packet discriminant. */
   type: MessageEventTypes.ACK;
   /** The namespace the packet names. */
@@ -403,7 +412,7 @@ export interface MessageErrorType {
 }
 
 /** A `BINARY_ACK` packet: an {@link MessageAckType} with `TArgs` encoded. */
-export interface MessageBinaryAckType<TArgs extends unknown[] = unknown[]> {
+export interface MessageBinaryAckType<TArgs extends unknown[] = WsValue[]> {
   /** Packet discriminant. */
   type: MessageEventTypes.BINARY_ACK;
   /** The namespace the packet names. */
@@ -422,7 +431,7 @@ export interface MessageBinaryAckType<TArgs extends unknown[] = unknown[]> {
  */
 export interface MessagePacketMap<
   TEvent extends string = string,
-  TArgs extends unknown[] = unknown[],
+  TArgs extends unknown[] = WsValue[],
 > {
   /** `CONNECT` (0). */
   [MessageEventTypes.CONNECT]: MessageConnectType;
@@ -448,14 +457,14 @@ export interface MessagePacketMap<
 export type MessagePacket<
   TType extends MessageEventTypes,
   TEvent extends string = string,
-  TArgs extends unknown[] = unknown[],
+  TArgs extends unknown[] = WsValue[],
 > = MessagePacketMap<TEvent, TArgs>[TType];
 
 /** Any packet, as it arrives before its `type` is inspected. */
 export type MessageFormat = MessagePacket<MessageEventTypes>;
 
 export type BunWebsocketHttpAdapter<
-  customWebsocketDataType = unknown,
+  customWebsocketDataType extends object | undefined = object | undefined,
   routesType extends string = never,
 > = Pick<
   InstanceType<typeof BunHttpAdapter<customWebsocketDataType, routesType>>,
@@ -505,7 +514,7 @@ export interface BunWebSocketAdapterFlowOptions {
 }
 
 export interface BunWebSocketAdapterOptionsFromHttpAdapter<
-  customWebsocketDataType = unknown,
+  customWebsocketDataType extends object | undefined = object | undefined,
   routesType extends string = never,
 > extends BunWebSocketAdapterFlowOptions {
   /**
@@ -527,7 +536,7 @@ export interface BunWebSocketAdapterOptionsFromHttpAdapter<
 }
 
 export type BunWebSocketAdapterNormalOptions<
-  customWebsocketDataType = unknown,
+  customWebsocketDataType extends object | undefined = object | undefined,
   routesType extends string = never,
 > = BunWebSocketOptions<customWebsocketDataType, routesType> &
   BunWebSocketAdapterFlowOptions & {
@@ -542,7 +551,7 @@ export type BunWebSocketAdapterNormalOptions<
   };
 
 export type BunWebSocketAdapterOptions<
-  customWebsocketDataType = unknown,
+  customWebsocketDataType extends object | undefined = object | undefined,
   routesType extends string = never,
 > =
   | BunWebSocketAdapterOptionsFromHttpAdapter<
@@ -556,7 +565,9 @@ export type BunWebSocketAdapterOptions<
  * `@WebSocketGateway()` metadata, plus the `server` it adds when creating a
  * namespace on an existing one.
  */
-export interface BunWebSocketGatewayOptions<customWebsocketDataType = unknown> {
+export interface BunWebSocketGatewayOptions<
+  customWebsocketDataType extends object | undefined = object | undefined,
+> {
   /** Gateway namespace, served as a URL path below {@link path}. */
   namespace?: string;
   /** Gateway URL path (default `"/"`). */
@@ -567,11 +578,11 @@ export interface BunWebSocketGatewayOptions<customWebsocketDataType = unknown> {
   server?: BunWebSocketServerType<customWebsocketDataType> | undefined;
   // Any other `@WebSocketGateway()` option (`cors`, custom keys, ...): NestJS
   // forwards the metadata as it was written, so its values are not knowable.
-  [key: string]: unknown;
+  [key: string]: LogValue;
 }
 
 /** One `bindClientConnect` registration, kept so `close()` can detach it. */
-interface ConnectBinding<customWebsocketDataType> {
+interface ConnectBinding<customWebsocketDataType extends object | undefined> {
   /** The server NestJS passed (what `create()` returned for the gateway). */
   server: BunWebSocketServerType<customWebsocketDataType> | undefined;
   /** The `connect` listener registered for the gateway. */
@@ -579,7 +590,7 @@ interface ConnectBinding<customWebsocketDataType> {
 }
 
 /** The route a server-creating `create()` call registered, per server. */
-interface ServerRoute<customWebsocketDataType> {
+interface ServerRoute<customWebsocketDataType extends object | undefined> {
   /** What `create()` returned. */
   server: BunWebSocketServerType<customWebsocketDataType> | undefined;
   /** The URL path the gateway serves, from its `path` option (default `"/"`). */
@@ -595,7 +606,7 @@ interface ServerRoute<customWebsocketDataType> {
  * `dispose()` can unregister it, as `@nestjs/platform-ws` removes its
  * `upgrade` listener on dispose (Nest 12.0.2, 9847b5443).
  */
-interface GatewayRoute<customWebsocketDataType> {
+interface GatewayRoute<customWebsocketDataType extends object | undefined> {
   /** What `create()` returned: the server the gateway was created for. */
   server: BunWebSocketServerType<customWebsocketDataType> | undefined;
   /** The route pattern `create()` passed to `router.ws()`. */
@@ -604,8 +615,48 @@ interface GatewayRoute<customWebsocketDataType> {
    * The `BunWebSocket` the route was registered on: the router's at
    * `create()` time, normally the adapter itself.
    */
-  owner: BunWebSocket<customWebsocketDataType>;
+  owner: Pick<BunWebSocket<customWebsocketDataType>, "removeRouteHandler">;
 }
+
+/**
+ * An argument list as this adapter sends it in a binary packet, each binary
+ * argument as its base64 string: what {@link WsEncodedArgs} describes, read
+ * per element, since a loop cannot carry a tuple's positions.
+ */
+type EncodedArgs<TArgs extends unknown[]> = (TArgs[number] | string)[];
+
+/** A `BINARY_EVENT` packet as this adapter builds it (see {@link EncodedArgs}). */
+type OutgoingBinaryEvent<TEvent extends string, TArgs extends unknown[]> = Omit<
+  MessageBinaryEventType<TEvent, TArgs>,
+  "data"
+> & { data: [eventName: TEvent, ...eventData: EncodedArgs<TArgs>] };
+
+/**
+ * An `ACK` packet as this adapter builds it: its `id` is the one the event
+ * carried, echoed as the JSON it was.
+ */
+type OutgoingAck<TArgs extends unknown[]> = Omit<
+  MessageAckType<TArgs>,
+  "id"
+> & {
+  id: JsonValue;
+};
+
+/** A `BINARY_ACK` packet as this adapter builds it (see {@link EncodedArgs}, {@link OutgoingAck}). */
+type OutgoingBinaryAck<TArgs extends unknown[]> = Omit<
+  MessageBinaryAckType<TArgs>,
+  "data" | "id"
+> & { id: JsonValue; data: EncodedArgs<TArgs> };
+
+/** Whether a parsed packet is a JSON object, the only shape a packet has. */
+function isJsonObject(value: JsonValue): value is JsonObject {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** The arguments of any of a `BunWebSocket`'s events: each starts with the client. */
+type EventArgs<D extends object | undefined> = Parameters<
+  BunWebSocketEvents<D>[keyof BunWebSocketEvents<D>]
+>;
 
 /** Whether `value` is bytes: any typed array, a `DataView` or an `ArrayBuffer`. */
 function isBinary(value: unknown): value is ArrayBufferView | ArrayBuffer {
@@ -627,17 +678,18 @@ function toBase64(value: ArrayBufferView | ArrayBuffer): string {
  */
 function encodeArgs<TArgs extends unknown[]>(
   args: TArgs,
-): { binary: number[]; encoded: WsEncodedArgs<TArgs> } {
+): { binary: number[]; encoded: EncodedArgs<TArgs> } {
   const binary: number[] = [];
-  const encoded = args.map((arg, index) => {
-    if (!isBinary(arg)) {
-      return arg;
+  const encoded: EncodedArgs<TArgs> = [];
+  for (const [index, arg] of args.entries()) {
+    if (isBinary(arg)) {
+      binary.push(index);
+      encoded.push(toBase64(arg));
+    } else {
+      encoded.push(arg);
     }
-    binary.push(index);
-    return toBase64(arg);
-  });
-  // `map` cannot carry a tuple's element types; this is the mapping it did.
-  return { binary, encoded: encoded as WsEncodedArgs<TArgs> };
+  }
+  return { binary, encoded };
 }
 
 /**
@@ -646,7 +698,10 @@ function encodeArgs<TArgs extends unknown[]>(
  * without one is taken to carry only binary arguments, so every string is
  * decoded. Anything else is left as it is.
  */
-function decodeArgs(args: unknown[], positions: unknown): unknown[] {
+function decodeArgs(
+  args: JsonValue[],
+  positions: JsonValue | undefined,
+): (JsonValue | Buffer)[] {
   const marked = Array.isArray(positions)
     ? new Set(positions.filter((position) => Number.isInteger(position)))
     : undefined;
@@ -662,7 +717,7 @@ function decodeArgs(args: unknown[], positions: unknown): unknown[] {
  * maps them: the one argument, an array when there are several, `undefined`
  * when there are none.
  */
-function argsToPayload(args: unknown[]): unknown {
+function argsToPayload<T>(args: T[]): T | T[] | undefined {
   return args.length <= 1 ? args[0] : args;
 }
 
@@ -882,7 +937,7 @@ function bufferedAmount(client: FlowControlledSocket): number {
  *   is never seen. Whatever is then written to it is encrypted, or refused.
  */
 export class BunWebSocketAdapter<
-  customWebsocketDataType = unknown,
+  customWebsocketDataType extends object | undefined = object | undefined,
   routesType extends string = never,
 >
   extends BunWebSocket<customWebsocketDataType>
@@ -961,7 +1016,8 @@ export class BunWebSocketAdapter<
   >();
 
   /** The clients of encrypted gateways, once there was one. */
-  private _encrypted: EncryptedClients | undefined = undefined;
+  private _encrypted: EncryptedClients<customWebsocketDataType> | undefined =
+    undefined;
 
   /** Whether to report another client that was closed on arrival. */
   private readonly _mayReport = seldom();
@@ -1025,13 +1081,15 @@ export class BunWebSocketAdapter<
     event: E,
     ...args: Parameters<BunWebSocketEvents<customWebsocketDataType>[E]>
   ): boolean {
-    const client = args[0] as WebSocketClient<customWebsocketDataType>;
+    const call: EventArgs<customWebsocketDataType> = args;
+    const client = call[0];
     if (event === "connect") this.encryptClient(client);
     const encrypted = this._encrypted;
     if (encrypted === undefined || !encrypted.has(client))
       return super.emit(event, ...args);
 
     if (event === "message") {
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the `message` event's second argument: the frame Bun handed over
       const said = encrypted.open(client, args[1] as WsFrameData);
       return said === undefined ? false : super.emit("message", client, said);
     }
@@ -1060,12 +1118,11 @@ export class BunWebSocketAdapter<
     });
     if (encryption === undefined) return;
     this._encrypted ??= new EncryptedClients({
-      accepted: (accepted) => {
-        const ready = accepted as WebSocketClient<customWebsocketDataType>;
+      accepted: (ready) => {
         super.emit("connect", ready);
         super.emit("open", ready);
       },
-      serverOf: (one) => this.serverOf(one as typeof client) as never,
+      serverOf: (one) => this.serverOf(one),
       publishToSelf: () => this.wsHandler.publishToSelf === true,
       failed: (error) => {
         wsLogger.error("A client's hello could not be opened");
@@ -1202,13 +1259,17 @@ export class BunWebSocketAdapter<
     client: WebSocketClient<customWebsocketDataType>,
   ): BunNestWebSocketClient<customWebsocketDataType> {
     routeWsExceptionsThroughEmit();
-    const target = client as BunNestWebSocketClient<customWebsocketDataType>;
-    if (isFunction(target.emit)) {
-      return target;
+    if (
+      hasMethods<Pick<BunNestWebSocketClient<customWebsocketDataType>, "emit">>(
+        client,
+        ["emit"],
+      )
+    ) {
+      return client;
     }
     const emit: WsEmitFunction = (event, ...args) =>
       this.sendPacket(
-        target,
+        client,
         this.eventPacket(
           client?.data?.path ?? "/",
           String(event),
@@ -1219,9 +1280,9 @@ export class BunWebSocketAdapter<
     defineHidden(
       emit,
       ADAPTER_EMIT_STRICT,
-      (event: string, payload: unknown) => {
+      (event: string, payload: LogValue) => {
         this.sendPacket(
-          target,
+          client,
           this.eventPacket(client?.data?.path ?? "/", event, [
             withAckId(event, payload),
           ]),
@@ -1229,8 +1290,7 @@ export class BunWebSocketAdapter<
         );
       },
     );
-    target.emit = emit;
-    return target;
+    return Object.assign(client, { emit });
   }
 
   /**
@@ -1243,7 +1303,7 @@ export class BunWebSocketAdapter<
    */
   private sendPacket(
     client: WebSocketClient<customWebsocketDataType>,
-    packet: unknown,
+    packet: LogValue,
     /** Throw what `JSON.stringify` threw, rather than log it and answer `false`. */
     rethrow = false,
   ): boolean {
@@ -1425,8 +1485,8 @@ export class BunWebSocketAdapter<
     const route = gatewayRoute(options?.path, options?.namespace);
     // `router.ws()` registers on the router's `BunWebSocket`: kept, so the
     // route is unregistered from that same one.
-    const owner = (this.router.getBunWebsocket() ??
-      this) as BunWebSocket<customWebsocketDataType>;
+    const owner: GatewayRoute<customWebsocketDataType>["owner"] =
+      this.router.getBunWebsocket() ?? this;
     this.router.ws(route, this.wsHandler);
     const server = this.getOrCreateWebsocketServer(port);
     this._gatewayRoutes.push({ server, route, owner });
@@ -1568,7 +1628,7 @@ export class BunWebSocketAdapter<
     namespace: string,
     event: TEvent,
     args: TArgs,
-  ): MessageEventType<TEvent, TArgs> | MessageBinaryEventType<TEvent, TArgs> {
+  ): MessageEventType<TEvent, TArgs> | OutgoingBinaryEvent<TEvent, TArgs> {
     const { binary, encoded } = encodeArgs(args);
     // Which of the two depends on the values, not their types: a binary
     // argument's slot holds its base64 string either way.
@@ -1582,16 +1642,16 @@ export class BunWebSocketAdapter<
       : {
           type: MessageEventTypes.EVENT,
           namespace,
-          data: [event, ...(encoded as unknown[] as TArgs)],
+          data: [event, ...args],
         };
   }
 
   /** An `ACK` packet, or a `BINARY_ACK` when any argument is binary. */
   private ackPacket<TArgs extends unknown[]>(
     namespace: string,
-    id: string | number,
+    id: JsonValue,
     args: TArgs,
-  ): MessageAckType<TArgs> | MessageBinaryAckType<TArgs> {
+  ): OutgoingAck<TArgs> | OutgoingBinaryAck<TArgs> {
     const { binary, encoded } = encodeArgs(args);
     return binary.length > 0
       ? {
@@ -1605,7 +1665,7 @@ export class BunWebSocketAdapter<
           type: MessageEventTypes.ACK,
           id,
           namespace,
-          data: encoded as unknown[] as TArgs,
+          data: args,
         };
   }
 
@@ -1621,7 +1681,7 @@ export class BunWebSocketAdapter<
   private sendHandlerResponse(
     client: WebSocketClient<customWebsocketDataType>,
     namespace: string,
-    response: unknown,
+    response: WsValue,
     autoAck?: WsAckFunction,
   ) {
     if (isUndefined(response) || isNull(response)) {
@@ -1630,8 +1690,11 @@ export class BunWebSocketAdapter<
 
     // `IoAdapter` tests `response.event` for truthiness, so `{ event: "" }`
     // is an ack value rather than an event.
-    if (isObject(response) && (response as Partial<WsResponse>).event) {
-      const { event, data } = response as WsResponse;
+    const event = isObject(response)
+      ? fieldOf(response, "event", readValue)
+      : undefined;
+    if (isObject(response) && event) {
+      const data = fieldOf(response, "data", readValue);
       this.sendPacket(
         client,
         this.eventPacket(namespace, String(event), [data]),
@@ -1646,7 +1709,7 @@ export class BunWebSocketAdapter<
   private sendError(
     client: WebSocketClient<customWebsocketDataType>,
     namespace: string,
-    error: unknown,
+    error: Thrown,
   ) {
     const packet: MessageErrorType = {
       type: MessageEventTypes.ERROR,
@@ -1674,7 +1737,7 @@ export class BunWebSocketAdapter<
    */
   private invokeHandler(
     handler: WsMessageHandler<string>,
-    payload: unknown,
+    payload: LogValue,
     client: WebSocketClient<customWebsocketDataType>,
     namespace: string,
     transform?: WsResponseTransform,
@@ -1683,20 +1746,20 @@ export class BunWebSocketAdapter<
   ) {
     const settle = scope?.track();
     const autoAck = handler.isAckHandledManually ? undefined : ack;
-    const onNext = (response: unknown) =>
+    const onNext = (response: WsValue) =>
       this.sendHandlerResponse(client, namespace, response, autoAck);
     // A result that errors is answered with an `ERROR` packet carrying its
     // message, with or without Nest. (Under Nest, which turns every handler
     // error into an `exception` event first, only an exception filter that
     // threw gets here; Nest's own adapters log that instead.)
-    const onError = (error: unknown) => {
+    const onError = (error: Thrown) => {
       try {
         this.sendError(client, namespace, error);
       } finally {
         settle?.();
       }
     };
-    const subscribe = (observable: Observable<unknown>) => {
+    const subscribe = (observable: Subscribable<WsValue>) => {
       let subscription: Unsubscribable | undefined;
       let ended = false;
       const end = () => {
@@ -1708,7 +1771,7 @@ export class BunWebSocketAdapter<
       };
       subscription = observable.subscribe({
         next: onNext,
-        error: (error: unknown) => {
+        error: (error: Thrown) => {
           try {
             onError(error);
           } finally {
@@ -1726,7 +1789,9 @@ export class BunWebSocketAdapter<
       // Pass the payload as the call argument (NestJS pre-binds the socket as
       // arg 0 → `@ConnectedSocket`, so payload lands at arg 1 → `@MessageBody`);
       // an `ack` becomes the first function arg → `@Ack`.
-      const result = ack
+      // Nest declares the handler's result `any`: whatever the gateway's
+      // method answered.
+      const result: LogValue = ack
         ? handler.callback(payload, ack)
         : handler.callback(payload);
 
@@ -1735,8 +1800,8 @@ export class BunWebSocketAdapter<
         return;
       }
 
-      if (isObject(result) && isFunction((result as { then?: unknown }).then)) {
-        (result as Promise<unknown>).then((value) => {
+      if (hasMethods<PromiseLike<LogValue>>(result, ["then"])) {
+        result.then((value) => {
           try {
             onNext(value);
           } finally {
@@ -1746,11 +1811,8 @@ export class BunWebSocketAdapter<
         return;
       }
 
-      if (
-        isObject(result) &&
-        isFunction((result as { subscribe?: unknown }).subscribe)
-      ) {
-        subscribe(result as Observable<unknown>);
+      if (hasMethods<Subscribable<LogValue>>(result, ["subscribe"])) {
+        subscribe(result);
         return;
       }
 
@@ -1769,7 +1831,7 @@ export class BunWebSocketAdapter<
   private dispatchToHandlers(
     handlers: WsMessageHandler<string>[],
     eventName: string,
-    payload: unknown,
+    payload: LogValue,
     client: WebSocketClient<customWebsocketDataType>,
     namespace: string,
     transform?: WsResponseTransform,
@@ -1805,26 +1867,28 @@ export class BunWebSocketAdapter<
       let namespace = "/";
 
       try {
-        const parsedData = JSON.parse(
+        const parsed = parseJson(
           (Buffer.isBuffer(data) ? data : Buffer.from(data)).toString("utf-8"),
-        ) as MessageFormat;
-        const type = parsedData.type;
-        namespace = parsedData.namespace || "/";
+        );
+        // A packet is an object; anything else has no `type`, and is no packet.
+        const packet = isJsonObject(parsed) ? parsed : undefined;
+        const type = packet?.type;
+        const named = packet?.namespace;
+        namespace = typeof named === "string" && named !== "" ? named : "/";
+        const body = packet?.data;
         let handled = true;
 
         switch (type) {
           case MessageEventTypes.ACK:
           case MessageEventTypes.BINARY_ACK: {
-            this.sendPacket(wsClient, parsedData);
+            this.sendPacket(wsClient, packet);
             break;
           }
 
           case MessageEventTypes.EVENT:
           case MessageEventTypes.BINARY_EVENT: {
-            const eventName = isArray(parsedData.data)
-              ? parsedData.data[0]
-              : undefined;
-            if (isUndefined(eventName)) {
+            const eventName = isArray(body) ? body[0] : undefined;
+            if (isUndefined(eventName) || !Array.isArray(body)) {
               handled = false;
               break;
             }
@@ -1832,14 +1896,11 @@ export class BunWebSocketAdapter<
             // A BINARY_EVENT's binary arguments are base64: decode each one
             // it marks back to the exact bytes, then map the arguments to a
             // payload as socket.io does.
-            const args = parsedData.data.slice(1);
+            const args = body.slice(1);
             const eventData = argsToPayload(
               type === MessageEventTypes.EVENT
                 ? args
-                : decodeArgs(
-                    args,
-                    "binary" in parsedData ? parsedData.binary : undefined,
-                  ),
+                : decodeArgs(args, packet?.binary),
             );
 
             // socket.io-style event packets may carry an ack `id`; when present
@@ -1847,7 +1908,7 @@ export class BunWebSocketAdapter<
             // One callback per packet, shared by every matching handler and
             // the automatic ack, and — like socket.io's `Socket.ack(id)` —
             // it sends only on its first call.
-            const ackId = parsedData.id;
+            const ackId = packet?.id;
             let ackSent = false;
             const ack: WsAckFunction | undefined = isUndefined(ackId)
               ? undefined
@@ -1913,7 +1974,7 @@ export class BunWebSocketAdapter<
             this.dispatchToHandlers(
               handlers,
               "error",
-              parsedData.data,
+              body,
               wsClient,
               namespace,
               transform,
@@ -1937,7 +1998,7 @@ export class BunWebSocketAdapter<
         this.dispatchToHandlers(
           handlers,
           "error",
-          e,
+          readError(e),
           wsClient,
           namespace,
           transform,
@@ -1991,7 +2052,7 @@ export class BunWebSocketAdapter<
       // `handleConnection`) is dropped, as platform-ws 12.2.0 drops it; and
       // nothing more is read from a client over `maxSendBufferSize`. A client
       // with no numeric `readyState` (a stand-in, not Bun's socket) is read.
-      const state: unknown = client.readyState;
+      const state: LogValue = client.readyState;
       if (
         (typeof state === "number" && state !== OPEN_STATE) ||
         !this.ensureSendBufferWithinLimit(client)
@@ -2185,7 +2246,7 @@ export class BunWebSocketAdapter<
  * true` + `listen`, `newInstance: false` + `getServer`, or `httpAdapter`.
  */
 function resolveAdapterOptions<
-  customWebsocketDataType,
+  customWebsocketDataType extends object | undefined,
   routesType extends string,
 >(
   options: BunWebSocketAdapterOptions<customWebsocketDataType, routesType>,
@@ -2251,7 +2312,7 @@ function resolveAdapterOptions<
 }
 
 export class BunNestWebsocketAdapter<
-  customWebsocketDataType = unknown,
+  customWebsocketDataType extends object | undefined = object | undefined,
   routesType extends string = never,
 > extends BunWebSocketAdapter<customWebsocketDataType, routesType> {}
 

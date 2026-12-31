@@ -15,6 +15,15 @@ import { BUN_PARTNERS, PARTNER_ROUTE_METADATA } from "./security.constants";
 /** A component name: a lower-case field name or a derived component. */
 const COMPONENT = /^(?:@[a-z-]{1,32}|[\da-z!#$%&'*+.^_`|~-]{1,64})$/;
 
+/** Whether `name` is a component a signature may be asked to cover (JavaScript callers may pass anything). */
+function isComponent(name: unknown): name is string {
+  return (
+    typeof name === "string" &&
+    COMPONENT.test(name) &&
+    name !== "@signature-params"
+  );
+}
+
 /**
  * Requires more of partner calls on a handler or a controller (the
  * handler's wins): `components` every call's signature must cover there,
@@ -36,19 +45,14 @@ export function PartnerRoute(options: {
   if (
     !Array.isArray(components) ||
     components.length > 16 ||
-    components.some(
-      (name: unknown) =>
-        typeof name !== "string" ||
-        !COMPONENT.test(name) ||
-        name === "@signature-params",
-    )
+    !components.every(isComponent)
   ) {
     throw new TypeError(
       '@PartnerRoute(): components must be a list of at most 16 lower-case field names or derived components such as "@authority" (not "@signature-params")',
     );
   }
   const metadata: PartnerRouteMetadata = Object.freeze({
-    components: Object.freeze([...new Set(components as string[])]),
+    components: Object.freeze([...new Set(components)]),
   });
   return SetMetadata(PARTNER_ROUTE_METADATA, metadata);
 }
@@ -66,7 +70,7 @@ export function PartnerRoute(options: {
  * ```
  */
 export const Partner: () => ParameterDecorator = createParamDecorator(
-  (_data: unknown, context: ExecutionContext): VerifiedPartner => {
+  (_data: undefined, context: ExecutionContext): VerifiedPartner => {
     const verified = partnerOf(context.switchToHttp().getRequest<BunRequest>());
     if (verified === undefined) {
       throw new ConfigError(

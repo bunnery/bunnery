@@ -1,4 +1,5 @@
 /** The security app's query keys. */
+import type { QueryKey } from "@tanstack/react-query";
 import { META_KEY } from "../queryClient";
 
 /** Every key the app uses, by what it reads. */
@@ -13,4 +14,4 @@ export const queryKeys = {
   scopes: () => ["scopes"] as const,
   /** The OpenAPI document. */
   openapi: () => ["docs", "openapi"] as const,
-} satisfies Record<string, (...args: never[]) => readonly unknown[]>;
+} satisfies Record<string, (...args: never[]) => QueryKey>;

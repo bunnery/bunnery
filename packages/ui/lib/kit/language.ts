@@ -17,6 +17,7 @@
  * `"off"` none.
  */
 import type { BunRequest, BunResponse } from "@bunnery/common";
+import { parseJson } from "@bunnery/common";
 import type { UiI18nConfig } from "./browser/i18n/types";
 import type { UiLanguageSource } from "./options";
 import { internalsOf } from "@bunnery/i18n/lib/internals";
@@ -269,10 +270,10 @@ export function createUiLanguage(
 }
 
 /** Resolves once `work` settles or `ms` milliseconds pass, whichever is first; never rejects. */
-function settledWithin(work: Promise<unknown>, ms: number): Promise<void> {
+function settledWithin<T>(work: Promise<T>, ms: number): Promise<void> {
   return new Promise<void>((done) => {
     const timer = setTimeout(done, ms);
-    (timer as { unref?: () => void }).unref?.();
+    timer.unref();
     const finish = (): void => {
       clearTimeout(timer);
       done();
@@ -348,35 +349,54 @@ function mediaType(value: string | null): string {
 }
 
 /**
- * The body a page sends, read as JSON: `over` when it declares or holds more
- * than {@link MAX_WANTED_BODY_BYTES}, and `body` `undefined` when it is not
- * JSON (or is over).
+ * The keys a page's body names, read as JSON `{ keys: string[] }`: `over`
+ * when it declares or holds more than {@link MAX_WANTED_BODY_BYTES}, and
+ * `keys` `undefined` when it is not JSON of that shape (or is over).
  */
 async function readWantedBody(
   req: BunRequest,
-): Promise<{ over: boolean; body: unknown }> {
+): Promise<{ over: boolean; keys: string[] | undefined }> {
   const declared = Number(req.get("content-length") ?? Number.NaN);
   if (Number.isFinite(declared) && declared > MAX_WANTED_BODY_BYTES) {
-    return { over: true, body: undefined };
+    return { over: true, keys: undefined };
   }
   if (!req.isBodyParsed) {
     try {
       await req.parseBody();
     } catch {
-      return { over: false, body: undefined };
+      return { over: false, keys: undefined };
     }
   }
   const raw = req.buffer;
   if (raw !== undefined && raw.length > MAX_WANTED_BODY_BYTES) {
-    return { over: true, body: undefined };
+    return { over: true, keys: undefined };
   }
-  if (req.body !== undefined) return { over: false, body: req.body };
-  if (raw === undefined) return { over: false, body: undefined };
+  if (req.body !== undefined) {
+    return { over: false, keys: readWantedKeys(req.body) };
+  }
+  if (raw === undefined) return { over: false, keys: undefined };
   try {
-    return { over: false, body: JSON.parse(raw.toString()) as unknown };
+    return { over: false, keys: readWantedKeys(parseJson(raw.toString())) };
   } catch {
-    return { over: false, body: undefined };
+    return { over: false, keys: undefined };
   }
+}
+
+/** The `keys` of a body `{ keys: string[] }`, or `undefined` for any other value. */
+function readWantedKeys(body: unknown): string[] | undefined {
+  if (
+    typeof body !== "object" ||
+    body === null ||
+    Array.isArray(body) ||
+    !("keys" in body)
+  ) {
+    return undefined;
+  }
+  const { keys } = body;
+  return Array.isArray(keys) &&
+    keys.every((key): key is string => typeof key === "string")
+    ? keys
+    : undefined;
 }
 
 /**
@@ -446,13 +466,8 @@ export async function sendWanted(
     );
     return;
   }
-  const keys =
-    typeof read.body === "object" &&
-    read.body !== null &&
-    !Array.isArray(read.body)
-      ? (read.body as { keys?: unknown }).keys
-      : undefined;
-  if (!Array.isArray(keys) || !keys.every((key) => typeof key === "string")) {
+  const { keys } = read;
+  if (keys === undefined) {
     problem(
       400,
       "BAD_REQUEST",
@@ -470,7 +485,7 @@ export async function sendWanted(
     );
     return;
   }
-  for (const key of keys as string[]) {
+  for (const key of keys) {
     if (!language.knows(key)) {
       problem(
         400,
@@ -481,7 +496,7 @@ export async function sendWanted(
       return;
     }
   }
-  const messages = await language.wanted(tag, [...new Set(keys as string[])]);
+  const messages = await language.wanted(tag, [...new Set(keys)]);
   res.status(200);
   res.setHeader("Content-Type", "application/json; charset=utf-8");
   res.setHeader("Cache-Control", "no-store");

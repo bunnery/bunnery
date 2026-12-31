@@ -62,7 +62,10 @@ describe("resolveEncryption", () => {
       { publicKeys: " " },
       { publicKeys: [publicKey] },
     ]) {
-      expect(() => resolveEncryption(bad, fail), JSON.stringify(bad)).toThrow(
+      expect(
+        () => resolveEncryption(bad as never, fail),
+        JSON.stringify(bad),
+      ).toThrow(
         'encryption must be { publicKeys: "bxp1.…" }, the public key of the decryptor the API opens requests with',
       );
     }
@@ -83,7 +86,11 @@ describe("resolveEncryption", () => {
     ).toEqual({ publicKeys: publicKey, audience: "acme-admin" });
     for (const bad of ["", 3, "x".repeat(257)]) {
       expect(
-        () => resolveEncryption({ publicKeys: publicKey, audience: bad }, fail),
+        () =>
+          resolveEncryption(
+            { publicKeys: publicKey, audience: bad as never },
+            fail,
+          ),
         JSON.stringify(bad),
       ).toThrow(
         "encryption.audience must be a string of 1 to 256 characters, the same on both sides",

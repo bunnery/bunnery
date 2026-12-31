@@ -18,6 +18,14 @@ import { ConfigError } from "@bunnery/common";
 import { Inject, Module } from "@nestjs/common";
 import { APP_GUARD, HttpAdapterHost, ModuleRef, Reflector } from "@nestjs/core";
 import { rawBodyOn } from "../rawBody";
+import {
+  fieldOf,
+  guardsOf,
+  hasMethods,
+  readContainer,
+  readGlobalGuards,
+  readObject,
+} from "../reflection";
 import { PartnerGuard } from "./partner.guard";
 import {
   BUN_PARTNERS,
@@ -28,46 +36,35 @@ import {
 import { SecurityGuard } from "./security.guard";
 import { SecurityService, securityRouteStage } from "./security.service";
 
-/** Nest's `GUARDS_METADATA` (`@nestjs/common/constants`), by value: where `@UseGuards()` writes. */
-const NEST_GUARDS_METADATA = "__guards__";
-
-/** The parts of Nest's (internal) `NestContainer` the self-test reads. */
-interface ContainerView {
-  readonly applicationConfig?: {
-    getGlobalGuards?: () => readonly unknown[];
-    getGlobalRequestGuards?: () => readonly { metatype?: unknown }[];
-  };
-  getModules?: () => Map<
-    string,
-    { controllers: Map<unknown, { metatype?: unknown }> }
-  >;
-}
-
 /** Whether `value` is a `SecurityGuard` (or a subclass), as an instance or a class. */
-function isSecurityGuard(value: unknown): boolean {
+function isSecurityGuard(value: object | null): boolean {
   if (value instanceof SecurityGuard) return true;
   return (
     typeof value === "function" &&
     (value === SecurityGuard ||
-      (value as { prototype?: unknown }).prototype instanceof SecurityGuard)
+      fieldOf(
+        value,
+        "prototype",
+        (prototype) => prototype instanceof SecurityGuard,
+      ))
   );
 }
 
 /** `partners` checked: a `partnerVerification()` result, or none. */
-function partnersOf(partners: unknown): PartnerVerification | undefined {
+function readPartners(partners: unknown): PartnerVerification | undefined {
   if (partners === undefined) return undefined;
-  const made = partners as Partial<PartnerVerification> | null;
   if (
-    typeof made !== "object" ||
-    made === null ||
-    typeof made.requests !== "function" ||
-    typeof made.authenticateClient !== "function"
+    typeof partners !== "object" ||
+    !hasMethods<PartnerVerification>(partners, [
+      "requests",
+      "authenticateClient",
+    ])
   ) {
     throw new ConfigError(
       "SecurityModule: partners must be what partnerVerification() returns",
     );
   }
-  return made as PartnerVerification;
+  return partners;
 }
 
 /** The module's providers around its options provider. */
@@ -114,7 +111,7 @@ function moduleOf(
       {
         provide: BUN_PARTNERS,
         useFactory: (settings: SecurityModuleSettings) =>
-          partnersOf(settings.partners),
+          readPartners(settings.partners),
         inject: [BUN_SECURITY_OPTIONS],
       },
       {
@@ -200,9 +197,7 @@ export class SecurityModule
     return moduleOf(
       {
         provide: BUN_SECURITY_OPTIONS,
-        useFactory: options.useFactory as (
-          ...args: unknown[]
-        ) => SecuritySource & SecurityModuleSettings,
+        useFactory: options.useFactory,
         inject: [...(options.inject ?? [])],
       },
       options.imports,
@@ -239,35 +234,33 @@ export class SecurityModule
 
   /** Whether a `SecurityGuard` is a global guard or on some controller or route. */
   #guardInstalled(): boolean {
-    const container = Reflect.get(this.moduleRef, "container") as
-      ContainerView | undefined;
-    const config = container?.applicationConfig;
+    const container = readContainer(this.moduleRef);
+    const config =
+      container === undefined ? undefined : readGlobalGuards(container);
     if (
-      config?.getGlobalGuards?.().some(isSecurityGuard) === true ||
+      config?.getGlobalGuards().some(isSecurityGuard) === true ||
       config
-        ?.getGlobalRequestGuards?.()
+        ?.getGlobalRequestGuards()
         .some((wrapper) => isSecurityGuard(wrapper.metatype)) === true
     ) {
       return true;
     }
-    for (const module of container?.getModules?.()?.values() ?? []) {
+    for (const module of container?.getModules().values() ?? []) {
       for (const wrapper of module.controllers.values()) {
         const controller = wrapper.metatype;
         if (typeof controller !== "function") continue;
-        const guarded = (target: object) =>
-          (
-            (Reflect.getMetadata(NEST_GUARDS_METADATA, target) ??
-              []) as unknown[]
-          ).some(isSecurityGuard);
+        const guarded = (target: object): boolean =>
+          guardsOf(target).some(isSecurityGuard);
         if (guarded(controller)) return true;
-        const prototype = (controller as { prototype: object }).prototype;
+        const prototype = fieldOf(controller, "prototype", readObject);
+        if (prototype === undefined) continue;
         for (const name of Object.getOwnPropertyNames(prototype)) {
-          const method = (prototype as Record<string, unknown>)[name];
+          const method = fieldOf(prototype, name, readObject);
           if (typeof method === "function" && guarded(method)) return true;
         }
       }
     }
     // A Nest whose container cannot be read: the check cannot run.
-    return container?.applicationConfig?.getGlobalGuards === undefined;
+    return config === undefined;
   }
 }

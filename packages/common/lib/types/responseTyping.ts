@@ -142,7 +142,7 @@ type HeaderArg<D> = [D] extends [never]
 export type HeaderValueFor<M, N extends string> =
   Declared<M> extends true
     ? HeaderArg<DeclaredValue<M, "headers", Lowercase<N>>>
-    : string | string[];
+    : string | readonly string[];
 
 /**
  * The object `set(fields)` takes: each header name with the value

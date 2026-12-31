@@ -68,7 +68,7 @@ export function InjectBunJobs(
  * @throws ConfigError on a class with no `@Processor`.
  */
 export function InjectWorker(
-  target: string | (abstract new (...args: never[]) => unknown),
+  target: string | (abstract new (...args: never[]) => object),
   context?: string,
 ): PropertyDecorator & ParameterDecorator {
   if (typeof target === "string") {

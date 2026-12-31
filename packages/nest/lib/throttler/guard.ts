@@ -26,6 +26,7 @@ import type {
   BunThrottlerLimitDetail,
   BunThrottlerModuleConfig,
   Resolvable,
+  TtlFunction,
 } from "./options";
 import {
   ConfigError,
@@ -39,9 +40,10 @@ import {
   Logger,
   ServiceUnavailableException,
 } from "@nestjs/common";
+import { fieldOf } from "../reflection";
 import { skipThrottleMetadataOf, throttleMetadataOf } from "./decorators";
 import { throttlerMessage, ThrottlerException } from "./exception";
-import { BunThrottlerService, checkLimit, ttlToMs } from "./options";
+import { BunThrottlerService, checkLimit, checkTtl } from "./options";
 
 /** One throttler as it applies to one route. */
 export interface ThrottlePlanEntry {
@@ -52,7 +54,7 @@ export interface ThrottlePlanEntry {
   /** Its limit (a function is resolved per request). */
   readonly limit: Resolvable<number>;
   /** Its window, ms, or a function resolved per request. */
-  readonly ttl: number | ((context: ExecutionContext) => unknown);
+  readonly ttl: number | TtlFunction;
   /** Whether a window under a second is allowed. */
   readonly allowSubSecond: boolean;
   /** Its skip test (its own, else the module's). */
@@ -74,10 +76,10 @@ export interface ThrottlePlanEntry {
 }
 
 /** A class or method name for messages, `anonymous` when it has none. */
-function nameOf(target: { name?: unknown } | undefined): string {
-  return typeof target?.name === "string" && target.name !== ""
-    ? target.name
-    : "anonymous";
+function nameOf(target: object): string {
+  return fieldOf(target, "name", (name) =>
+    typeof name === "string" && name !== "" ? name : "anonymous",
+  );
 }
 
 /**
@@ -131,8 +133,8 @@ export function throttlePlanFor(
       givenTtl === undefined
         ? base?.ttl
         : typeof givenTtl === "function"
-          ? (givenTtl as (context: ExecutionContext) => unknown)
-          : ttlToMs(givenTtl, `${at}: ttl`, allowSubSecond);
+          ? givenTtl
+          : checkTtl(givenTtl, `${at}: ttl`, allowSubSecond);
     if (limit === undefined || ttl === undefined) {
       throw new ConfigError(
         `${at}: BunThrottlerModule defines no throttler "${name}", so @Throttle() declares one for this route and must give both limit and ttl (on the route or its controller); it gives no ${limit === undefined ? "limit" : "ttl"}`,
@@ -163,14 +165,14 @@ export function throttlePlanFor(
       ...(generateKey === undefined ? {} : { generateKey }),
       algorithm: base?.algorithm ?? options.algorithm,
       headers: base?.headers ?? options.headers,
-      skipSuccessfulRequests: flag(
+      skipSuccessfulRequests: checkFlag(
         method.skipSuccessfulRequests ??
           cls.skipSuccessfulRequests ??
           base?.skipSuccessfulRequests ??
           options.skipSuccessfulRequests,
         `${at}: skipSuccessfulRequests`,
       ),
-      skipFailedRequests: flag(
+      skipFailedRequests: checkFlag(
         method.skipFailedRequests ??
           cls.skipFailedRequests ??
           base?.skipFailedRequests ??
@@ -181,8 +183,8 @@ export function throttlePlanFor(
   });
 }
 
-/** A boolean option, checked: anything else is a `ConfigError` at startup. */
-function flag(value: unknown, what: string): boolean {
+/** A boolean option, checked (JavaScript callers may pass anything): anything else is a `ConfigError` at startup. */
+function checkFlag(value: boolean, what: string): boolean {
   if (typeof value !== "boolean") {
     throw new ConfigError(`${what} must be a boolean`);
   }
@@ -405,8 +407,8 @@ export class BunThrottlerGuard implements CanActivate {
 
   /** The route's plan, cached until the service's throttlers change. */
   #planFor(context: ExecutionContext): readonly ThrottlePlanEntry[] {
-    const controller = context.getClass() as object;
-    const handler = context.getHandler() as object;
+    const controller: object = context.getClass();
+    const handler: object = context.getHandler();
     let byHandler = this.#plans.get(controller);
     if (byHandler === undefined) {
       byHandler = new WeakMap();
@@ -436,7 +438,7 @@ export class BunThrottlerGuard implements CanActivate {
         : entry.limit;
     const ttl =
       typeof entry.ttl === "function"
-        ? ttlToMs(
+        ? checkTtl(
             await entry.ttl(context),
             `${where}: ttl`,
             entry.allowSubSecond,
@@ -498,6 +500,16 @@ export class BunThrottlerGuard implements CanActivate {
   }
 }
 
+/**
+ * What a throttle failed with, as {@link run} settles on it: an `Error` or a
+ * string as it is, `null` as none, anything else wrapped in an `Error`.
+ */
+function readFailure(error: unknown): Error | string | undefined {
+  if (error === undefined || error === null) return undefined;
+  if (error instanceof Error || typeof error === "string") return error;
+  return new Error("throttle failed", { cause: error });
+}
+
 /** Runs a built throttle for one request: the refusing result, or `undefined` when it let the request through. */
 function run(
   built: BuiltThrottle,
@@ -507,7 +519,7 @@ function run(
 ): Promise<ThrottleResult | undefined> {
   return new Promise<ThrottleResult | undefined>((resolve, reject) => {
     built.keys.set(req, key);
-    const settle = (error?: unknown) => {
+    const settle = (error: Error | string | undefined): void => {
       built.keys.delete(req);
       if (error instanceof Limited) resolve(error.info.limited[0]);
       else if (error instanceof ThrottleStoreError) {
@@ -518,7 +530,7 @@ function run(
             cause: error,
           }),
         );
-      } else if (error !== undefined && error !== null && error !== "") {
+      } else if (error !== undefined && error !== "") {
         reject(
           error instanceof Error
             ? error
@@ -527,19 +539,17 @@ function run(
       } else resolve(undefined);
     };
     try {
-      const outcome: unknown = built.handler(req, res, (error) => {
-        settle(error);
+      const outcome = built.handler(req, res, (error) => {
+        settle(readFailure(error));
         return undefined;
       });
-      if (
-        typeof outcome === "object" &&
-        outcome !== null &&
-        typeof (outcome as Promise<unknown>).then === "function"
-      ) {
-        (outcome as Promise<unknown>).then(undefined, settle);
+      if (outcome instanceof Promise) {
+        outcome.then(undefined, (error: unknown) => {
+          settle(readFailure(error));
+        });
       }
     } catch (error) {
-      settle(error);
+      settle(readFailure(error));
     }
   });
 }

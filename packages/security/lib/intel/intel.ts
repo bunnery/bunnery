@@ -17,7 +17,12 @@
  * addresses); a lookup that hits returns the same frozen record, so the
  * hot path allocates nothing for a cached address.
  */
-import { ConfigError, createLogger, resolveLogger } from "@bunnery/common";
+import {
+  ConfigError,
+  createLogger,
+  isArray,
+  resolveLogger,
+} from "@bunnery/common";
 import type { Logger, LoggerLike } from "@bunnery/common";
 import {
   isWholeFamilyRange,
@@ -119,10 +124,9 @@ const EMPTY: IntelRecord = Object.freeze({ classes: Object.freeze([]) });
 /** A field of a map value, if the value is a map. */
 function get(value: MmdbValue | undefined, key: string): MmdbValue | undefined {
   return typeof value === "object" &&
-    value !== null &&
-    !Array.isArray(value) &&
+    !isArray(value) &&
     !(value instanceof Uint8Array)
-    ? (value as Record<string, MmdbValue>)[key]
+    ? value[key]
     : undefined;
 }
 

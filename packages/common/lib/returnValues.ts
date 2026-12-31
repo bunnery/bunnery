@@ -8,7 +8,7 @@
  * a handler that has not finished, so an unmarked route costs one check of
  * the marker.
  */
-import type { BunResponse } from "./BunResponse";
+import type { BunResponse, BunResponseBody } from "./BunResponse";
 import type { DtoClass } from "./classDto";
 import type {
   OutboundDef,
@@ -24,6 +24,12 @@ import type {
   UndeclaredErrorStatuses,
 } from "./types/returnTyping";
 import type { StandardSchemaV1 } from "./types/standardSchema";
+import type {
+  RouterErrorMiddlewareHandler,
+  RouterHandler,
+} from "./types/general";
+import type { RouteCallback } from "./utils/route";
+import { isErrorCallback, isHandlerCallback } from "./utils/route";
 import { installResponseGate } from "./BunResponse";
 import { isDtoClass } from "./classDto";
 import { httpTransport } from "./contract/http";
@@ -40,7 +46,7 @@ import {
   mergeOutboundDefs,
   RESPONSE_BINDING,
   ResponseContractGate,
-  toOutboundDef,
+  readOutboundDef,
 } from "./responseValidation";
 import { isNodeReadableStream } from "./utils/general";
 import {
@@ -58,8 +64,28 @@ const RETURNS_TABLE: unique symbol = Symbol("bunnery.returnsTable");
 /** On the wrapper that checks a `returns()` table: the handler it wraps. */
 const RETURNS_HANDLER: unique symbol = Symbol("bunnery.returnsHandler");
 
-/** A function {@link returns} has marked. */
-interface MarkedHandler {
+/** What a handler returns, its promise's value awaited. */
+type HandlerValue = BunResponseBody | void;
+
+/** Any {@link Reply}, whatever its body, headers, media type and variant. */
+type AnyReply = Reply<
+  number,
+  HandlerValue | Error,
+  Readonly<Record<string, string | readonly string[]>> | undefined,
+  string | undefined,
+  string | undefined
+>;
+
+/** Whether `value` is a {@link Reply}. */
+function isReply(value: HandlerValue): value is AnyReply {
+  return value instanceof Reply;
+}
+
+/** Any route or error handler {@link returns} can mark. */
+type AnyHandler = RouteCallback;
+
+/** A function, as {@link returns} marks it: every marker is optional. */
+type MarkedHandler = AnyHandler & {
   /** Set by {@link returns}. */
   [RETURNS_VALUE]?: true;
   /** The table `returns(table, handler)` declared, in contract form. */
@@ -67,11 +93,13 @@ interface MarkedHandler {
   /** How the router binds the table to its settings. */
   [RESPONSE_BINDING]?: ResponseBinding;
   /** On the wrapper that checks the table: the handler it wraps. */
-  [RETURNS_HANDLER]?: (...args: never[]) => unknown;
-}
+  [RETURNS_HANDLER]?: AnyHandler;
+};
 
-/** Any route or error handler {@link returns} can mark. */
-type AnyHandler = (...args: never[]) => unknown;
+/** Whether `value` is a function {@link returns} can mark: any function. */
+function isMarkable(value: unknown): value is MarkedHandler {
+  return typeof value === "function";
+}
 
 /**
  * Marks a route handler (or an error handler) so that what it returns is
@@ -173,28 +201,28 @@ export function returns<
   handler: ((...args: A) => R) & DeclaredErrorsOnly<R, T>,
 ): TableChecked<R, T, A>;
 export function returns(
-  tableOrHandler: unknown,
-  handler?: unknown,
-): (...args: never[]) => unknown {
+  tableOrHandler: ReturnsTable | AnyHandler,
+  handler?: AnyHandler,
+): AnyHandler {
   if (handler === undefined) {
-    if (typeof tableOrHandler !== "function") {
+    if (!isMarkable(tableOrHandler)) {
       throw new TypeError("returns(): expected a handler function");
     }
-    (tableOrHandler as MarkedHandler)[RETURNS_VALUE] = true;
-    return tableOrHandler as (...args: never[]) => unknown;
+    tableOrHandler[RETURNS_VALUE] = true;
+    return tableOrHandler;
   }
-  if (typeof handler !== "function") {
+  if (!isMarkable(handler)) {
     throw new TypeError(
       "returns(): expected a handler function after the responses table",
     );
   }
-  const table = toOutboundDef(
+  const table = readOutboundDef(
     isSchema(tableOrHandler) || isDtoClass(tableOrHandler)
       ? { 200: tableOrHandler }
-      : (tableOrHandler as ResponseSchemas),
+      : tableOrHandler,
     "returns(): the responses table",
   );
-  const marked = handler as MarkedHandler & ((...args: never[]) => unknown);
+  const marked = handler;
   marked[RETURNS_VALUE] = true;
   marked[RETURNS_TABLE] = table;
   marked[RESPONSE_BINDING] = tableBinding(marked, table);
@@ -257,7 +285,7 @@ type TableChecked<R, T, A extends unknown[]> = ((...args: A) => R) & {
  * handler.
  */
 function tableBinding(
-  handler: MarkedHandler & ((...args: never[]) => unknown),
+  handler: MarkedHandler,
   table: OutboundDef,
 ): ResponseBinding {
   const binding: ResponseBinding = {
@@ -291,45 +319,52 @@ function tableBinding(
  * `describe()` records one, is the handler's.
  */
 function gatedHandler(
-  handler: MarkedHandler & ((...args: never[]) => unknown),
+  handler: MarkedHandler,
   table: OutboundDef,
   gate: ResponseContractGate,
   binding: ResponseBinding,
-): (...args: never[]) => unknown {
-  const call = handler as (...args: unknown[]) => unknown;
-  const bound =
-    handler.length === 4
-      ? function returnsTableErrorHandler(
-          this: unknown,
-          error: unknown,
-          req: unknown,
-          res: BunResponse,
-          next: unknown,
-        ): unknown {
-          installResponseGate(res, gate);
-          return call.call(this, error, req, res, next);
-        }
-      : function returnsTableHandler(
-          this: unknown,
-          req: unknown,
-          res: BunResponse,
-          next: unknown,
-        ): unknown {
-          installResponseGate(res, gate);
-          return call.call(this, req, res, next);
-        };
-  Object.defineProperty(bound, "length", { value: handler.length });
-  Object.defineProperty(bound, "name", { value: handler.name });
-  const marked = bound as MarkedHandler & typeof bound;
+): AnyHandler {
+  const marked = gatedCall(handler, gate);
+  Object.defineProperty(marked, "length", { value: handler.length });
+  Object.defineProperty(marked, "name", { value: handler.name });
   marked[RETURNS_VALUE] = true;
   marked[RETURNS_TABLE] = table;
   // An outer router binds the route again, from the handler as written.
   marked[RESPONSE_BINDING] = binding;
   marked[RETURNS_HANDLER] = handler;
-  aliasRouteDoc(bound, handler);
+  aliasRouteDoc(marked, handler);
   const contract = getContract(handler);
-  if (contract !== undefined) attachContract(bound, contract);
-  return bound;
+  if (contract !== undefined) attachContract(marked, contract);
+  return marked;
+}
+
+/**
+ * The call {@link gatedHandler} wraps around `handler`: as an error handler
+ * for one of four parameters, as a route handler otherwise, `this` passed on.
+ */
+function gatedCall(
+  handler: MarkedHandler,
+  gate: ResponseContractGate,
+): MarkedHandler {
+  if (isErrorCallback(handler)) {
+    return function returnsTableErrorHandler(
+      this: void,
+      error,
+      req,
+      res,
+      next,
+    ) {
+      installResponseGate(res, gate);
+      return handler.call(this, error, req, res, next);
+    } satisfies RouterErrorMiddlewareHandler;
+  }
+  if (isHandlerCallback(handler)) {
+    return function returnsTableHandler(this: void, req, res, next) {
+      installResponseGate(res, gate);
+      return handler.call(this, req, res, next);
+    } satisfies RouterHandler;
+  }
+  return handler;
 }
 
 /**
@@ -338,9 +373,9 @@ function gatedHandler(
  *
  * @internal
  */
-export function unwrapReturnsHandler(callback: unknown): unknown {
+export function unwrapReturnsHandler(callback: MarkedHandler): AnyHandler {
   return typeof callback === "function"
-    ? ((callback as MarkedHandler)[RETURNS_HANDLER] ?? callback)
+    ? (callback[RETURNS_HANDLER] ?? callback)
     : callback;
 }
 
@@ -350,10 +385,10 @@ export function unwrapReturnsHandler(callback: unknown): unknown {
  *
  * @internal
  */
-export function returnsTableOf(callback: unknown): OutboundDef | undefined {
-  return typeof callback === "function"
-    ? (callback as MarkedHandler)[RETURNS_TABLE]
-    : undefined;
+export function returnsTableOf(
+  callback: MarkedHandler,
+): OutboundDef | undefined {
+  return typeof callback === "function" ? callback[RETURNS_TABLE] : undefined;
 }
 
 /**
@@ -361,8 +396,8 @@ export function returnsTableOf(callback: unknown): OutboundDef | undefined {
  *
  * @internal
  */
-export function returnsValue(callback: unknown): boolean {
-  return (callback as MarkedHandler | undefined)?.[RETURNS_VALUE] === true;
+export function returnsValue(callback: MarkedHandler | undefined): boolean {
+  return callback?.[RETURNS_VALUE] === true;
 }
 
 /**
@@ -403,31 +438,22 @@ function isNativeBody(value: object): boolean {
  */
 export function sendReturnValue(
   /** What the handler returned (awaited). */
-  value: unknown,
+  value: HandlerValue,
   /** The request's response. */
   response: BunResponse,
   /** The request's method, for an error's message. */
   method: string,
   /** The route's path as registered, for an error's message. */
-  path: string,
+  path: string | null | undefined,
 ): ReturnOutcome {
   if (value === undefined || value === null || value === response) {
     return "none";
   }
-  if (value instanceof Reply) {
+  if (isReply(value)) {
     return sendReply(value, response, method, path);
   }
   return sendBody(value, response);
 }
-
-/** Any {@link Reply}, whatever its body, headers, media type and variant. */
-type AnyReply = Reply<
-  number,
-  unknown,
-  unknown,
-  string | undefined,
-  string | undefined
->;
 
 /**
  * Sends a {@link Reply}: its status, its headers, media type and variant,
@@ -438,7 +464,7 @@ function sendReply(
   answer: AnyReply,
   response: BunResponse,
   method: string,
-  path: string,
+  path: string | null | undefined,
 ): ReturnOutcome {
   const body = answer.body;
   if (body instanceof Response) {
@@ -452,8 +478,7 @@ function sendReply(
   if (body !== undefined && body !== null && !isSendable(body)) {
     return "unsendable";
   }
-  const headers = answer.headers as
-    Readonly<Record<string, string | readonly string[]>> | undefined;
+  const headers = answer.headers;
   if (isRedirectReply(answer)) {
     response.redirect(answer.status, String(headers?.location));
     return "sent";
@@ -461,7 +486,7 @@ function sendReply(
   response.status(answer.status);
   if (headers !== undefined) {
     for (const name of Object.keys(headers)) {
-      response.set(name, headers[name] as string | string[]);
+      response.set(name, headers[name]);
     }
   }
   if (answer.type !== undefined) response.type(answer.type);
@@ -474,7 +499,7 @@ function sendReply(
 }
 
 /** Whether `value` can be a body: not a function (an async generator function aside), a symbol or a bigint. */
-function isSendable(value: unknown): boolean {
+function isSendable(value: HandlerValue | Error): boolean {
   switch (typeof value) {
     case "function":
       return isAsyncGeneratorFunction(value);
@@ -487,7 +512,10 @@ function isSendable(value: unknown): boolean {
 }
 
 /** Sends one returned value (not `undefined`, `null`, a `Reply` or the response) by its kind. */
-function sendBody(value: unknown, response: BunResponse): ReturnOutcome {
+function sendBody(
+  value: HandlerValue | Error,
+  response: BunResponse,
+): ReturnOutcome {
   if (value === null) {
     return "none";
   }
@@ -504,14 +532,14 @@ function sendBody(value: unknown, response: BunResponse): ReturnOutcome {
         return "error";
       }
       if (isNativeBody(value)) {
-        response.send(value as Parameters<BunResponse["send"]>[0]);
+        response.send(value);
       } else {
-        response.json(value as Parameters<BunResponse["json"]>[0]);
+        response.json(value);
       }
       return "sent";
     case "function":
       if (isAsyncGeneratorFunction(value)) {
-        response.send(value as Parameters<BunResponse["send"]>[0]);
+        response.send(value);
         return "sent";
       }
       return "unsendable";
@@ -521,9 +549,9 @@ function sendBody(value: unknown, response: BunResponse): ReturnOutcome {
 }
 
 /** A returned value, described for a warning. */
-function describeValue(value: unknown): string {
-  if (value instanceof Reply) {
-    const body: unknown = value.body;
+function describeValue(value: HandlerValue | Error): string {
+  if (isReply(value)) {
+    const body = value.body;
     return body === undefined || body === null || isSendable(body)
       ? `a reply(${value.status})`
       : `a reply(${value.status}) holding ${describeValue(body)}`;
@@ -566,7 +594,7 @@ export function returnValueWarning(
   /** `METHOD path`, the path as registered. */
   route: string,
   /** What the handler returned. */
-  value: unknown,
+  value: HandlerValue,
   /** Why it was not sent. */
   reason: "unsendable" | "after-send",
 ): string {
@@ -584,7 +612,7 @@ export function returnValueWarning(
  */
 export function isStrayReturn(
   /** What the handler returned. */
-  value: unknown,
+  value: HandlerValue,
   /** The request's response. */
   response: BunResponse,
   /** Whether the handler called `next()`. */

@@ -27,6 +27,7 @@ import {
   URL_EXAMPLE,
 } from "./partnerModel";
 import { PARTNERS_LIST_TEXT, PARTNERS_TOOL_TEXT } from "./text";
+import { readError } from "@bunnery/contract";
 
 /** Props of {@link SignatureBaseTool}. */
 export interface SignatureBaseToolProps {
@@ -49,7 +50,7 @@ export function SignatureBaseTool({ scope }: SignatureBaseToolProps) {
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
-  const [failure, setFailure] = useState<unknown>(null);
+  const [failure, setFailure] = useState<Error | null>(null);
   const parsed = headersOf(headers);
   const problems = {
     method: isMethod(method.trim()) ? undefined : t("methodInvalid"),
@@ -85,7 +86,7 @@ export function SignatureBaseTool({ scope }: SignatureBaseToolProps) {
       );
     } catch (error) {
       setResult(null);
-      setFailure(error);
+      setFailure(readError(error));
     } finally {
       setBusy(false);
     }

@@ -23,6 +23,10 @@
  * - **Caps.** 60 headers, 512 characters a value.
  */
 
+import { parseJson } from "@bunnery/contract";
+import type { JsonObject, JsonValue } from "@bunnery/contract";
+import { isJsonObject } from "../policy/unchecked";
+
 /** What replaces a redacted value. */
 export const REDACTED = "[redacted]";
 
@@ -129,7 +133,7 @@ export interface SampleInput {
     /** Its text, for JSON and form bodies; never kept as text. */
     readonly text?: string;
     /** Its parsed value, when the app parsed it (JSON, or a form as an object). */
-    readonly parsed?: unknown;
+    readonly parsed?: JsonValue | object;
   };
   /** How it was answered. */
   readonly answer?: {
@@ -145,13 +149,14 @@ export interface SampleInput {
 }
 
 /** A redacted request: an event's `sample`. */
-export interface RequestSample {
+// eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- a type literal on purpose: a sample is stored as a JSON value, and an interface has no index signature to match one
+export type RequestSample = {
   /** The method. */
   readonly method: string;
   /** The route template, or the path with credential-looking segments redacted. */
   readonly path: string;
   /** The query's fields, redacted. */
-  readonly query?: Readonly<Record<string, unknown>>;
+  readonly query?: Readonly<JsonObject>;
   /** The headers, lower-cased and redacted. */
   readonly headers: Readonly<Record<string, string>>;
   /** The body: its type and length, and its fields for JSON and forms. */
@@ -161,7 +166,7 @@ export interface RequestSample {
     /** Its length in bytes, when known. */
     readonly length?: number;
     /** Its fields, redacted (names only on a sensitive profile). */
-    readonly fields?: unknown;
+    readonly fields?: JsonValue;
     /** Whether a budget cut it. */
     readonly truncated?: boolean;
   };
@@ -174,7 +179,7 @@ export interface RequestSample {
     /** The engine's own body, capped; never the app's. */
     readonly body?: string;
   };
-}
+};
 
 /** Measures a body's text in bytes. */
 const encoder = new TextEncoder();
@@ -234,6 +239,11 @@ function capValue(value: string): string {
     : `${value.slice(0, REDACTION_LIMITS.value - 1)}…`;
 }
 
+/** A redacted object as one, or `undefined` (a walk always answers an object for one). */
+function objectOrUndefined(value: JsonValue): JsonObject | undefined {
+  return isJsonObject(value) ? value : undefined;
+}
+
 /** The redactor for `options`; see the module's description. */
 export function createRedactor(options: RedactionOptions = {}): Redactor {
   const words = [...SENSITIVE_KEY_WORDS, ...(options.keys ?? [])].map((word) =>
@@ -258,14 +268,14 @@ export function createRedactor(options: RedactionOptions = {}): Redactor {
    * A JSON value redacted within a byte budget: sensitive keys and
    * credential-looking values replaced, `namesOnly` replacing every leaf.
    */
-  const fields = (
-    value: unknown,
+  const fields = <TValue>(
+    value: TValue,
     budget: number,
     namesOnly: boolean,
-  ): { value: unknown; truncated: boolean } => {
+  ): { value: JsonValue; truncated: boolean } => {
     let left = budget;
     let truncated = false;
-    const spend = (out: unknown): unknown => {
+    const spend = (out: JsonValue): JsonValue => {
       const size = JSON.stringify(out)?.length ?? 4;
       if (size > left) {
         truncated = true;
@@ -274,12 +284,9 @@ export function createRedactor(options: RedactionOptions = {}): Redactor {
       left -= size;
       return out;
     };
-    const walk = (node: unknown, depth: number): unknown => {
-      if (
-        node === null ||
-        typeof node === "boolean" ||
-        typeof node === "number"
-      ) {
+    const walk = <TNode>(node: TNode, depth: number): JsonValue => {
+      if (node === null) return spend(namesOnly ? REDACTED : null);
+      if (typeof node === "boolean" || typeof node === "number") {
         return spend(namesOnly ? REDACTED : node);
       }
       if (typeof node === "string")
@@ -289,7 +296,7 @@ export function createRedactor(options: RedactionOptions = {}): Redactor {
         return TRUNCATED;
       }
       if (Array.isArray(node)) {
-        const out: unknown[] = [];
+        const out: JsonValue[] = [];
         for (const item of node) {
           if (left <= 0) {
             truncated = true;
@@ -300,7 +307,7 @@ export function createRedactor(options: RedactionOptions = {}): Redactor {
         return out;
       }
       if (typeof node === "object") {
-        const out: Record<string, unknown> = {};
+        const out: JsonObject = {};
         for (const [key, item] of Object.entries(node)) {
           if (left <= 0) {
             truncated = true;
@@ -378,12 +385,12 @@ export function createRedactor(options: RedactionOptions = {}): Redactor {
     const json = type === "application/json" || type.endsWith("+json");
     const form = type === "application/x-www-form-urlencoded";
     if (!json && !form) return base;
-    let value: unknown = body.parsed;
+    let value: JsonValue | object | undefined = body.parsed;
     if (value === undefined && body.text !== undefined) {
       if (form) value = formFields(body.text);
       else {
         try {
-          value = JSON.parse(body.text) as unknown;
+          value = parseJson(body.text);
         } catch {
           return { ...base, truncated: true };
         }
@@ -404,11 +411,13 @@ export function createRedactor(options: RedactionOptions = {}): Redactor {
     const query =
       input.query === undefined || input.query === ""
         ? undefined
-        : (fields(
-            formFields(input.query.replace(/^\?/, "")),
-            REDACTION_LIMITS.query,
-            false,
-          ).value as Record<string, unknown>);
+        : objectOrUndefined(
+            fields(
+              formFields(input.query.replace(/^\?/, "")),
+              REDACTION_LIMITS.query,
+              false,
+            ).value,
+          );
     const body = bodyOf(input);
     const answer = input.answer;
     return Object.freeze({

@@ -28,6 +28,7 @@ import {
 } from "../lib/index";
 import { testNamespace, UNDER_LOAD_TIMEOUT } from "./helpers";
 import { crossProcessBackends } from "./helpers/backends";
+import type { JsonValue } from "@bunnery/common/contract";
 
 // Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
 setDefaultTimeout(UNDER_LOAD_TIMEOUT);
@@ -837,8 +838,10 @@ describe("jobs list cursor: drivers that cannot seek", () => {
   }
 
   /** A queue on a driver, closed at the end. */
-  async function queueOn(driver: JobsDriver): Promise<BunQueue> {
-    const queue = new BunQueue("fallback", {
+  async function queueOn(
+    driver: JobsDriver,
+  ): Promise<BunQueue<JsonValue, JsonValue>> {
+    const queue = new BunQueue<JsonValue, JsonValue>("fallback", {
       namespace: testNamespace("jlc-fb"),
       driver,
     });

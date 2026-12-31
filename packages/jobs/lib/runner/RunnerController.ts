@@ -1,7 +1,9 @@
+import type { JsonValue } from "@bunnery/common/contract";
+import { parseJson } from "@bunnery/common/contract";
 import type { JobsDriver, RunHistoryQuery } from "../drivers/index";
 import type { RunnerControlAction } from "../shared/events";
 import type { Logger, LoggerLike } from "../shared/logger";
-import type { RunnerSchedule, ScheduleInput } from "../shared/schedule";
+import type { ScheduleInput } from "../shared/schedule";
 import type { BunRunner } from "./BunRunner";
 import type { ClearHistoryOptions, ClearHistoryResult } from "./clearHistory";
 import type {
@@ -14,6 +16,7 @@ import type {
   TypedRunRecord,
 } from "./types";
 import { readHistoryPage } from "../drivers/runHistory";
+import { isJsonObject } from "../remote/json";
 import { DEFAULT_LOCK_TTL, DEFAULT_MAX_QUEUED_RUNS } from "../shared/constants";
 import { ConfigError, RunnerNotFoundError } from "../shared/errors";
 import { runnerEvent } from "../shared/events";
@@ -22,6 +25,7 @@ import { assertNamespace, assertSegment, runnerKey } from "../shared/keys";
 import { createJobsLogger } from "../shared/logger";
 import { nextFireDate, normalizeSchedule } from "../shared/schedule";
 import { clearRunnerHistory } from "./clearHistory";
+import { readTypedRunRecord } from "./declared";
 import {
   describeRunnerConfig,
   normalizeExecutionMode,
@@ -30,7 +34,9 @@ import {
   isRunMode,
   isScheduleScope,
   ownerHasScheduleScope,
+  readStoredLastError,
   readStoredRunnerConfig,
+  readStoredSchedule,
   runnerConfigFields,
   runnerConfigResetFields,
   writeRunnerConfig,
@@ -55,17 +61,6 @@ export interface RunnerControllerOptions<TArgs = unknown, TResult = unknown> {
   /** Logger for publish failures, or anything `resolveLogger` accepts. Defaults to the console, at `info`. */
   logger?: LoggerLike;
 }
-
-/** The counters a runner keeps in its state, without the `stat:` prefix. */
-const STAT_FIELDS = [
-  "success",
-  "failed",
-  "timeout",
-  "killed",
-  "skipped",
-  "queued",
-  "total",
-] as const;
 
 /**
  * Controls a runner registered by **any** process sharing the driver and
@@ -404,13 +399,15 @@ export class RunnerController<TArgs = unknown, TResult = unknown> {
     // The stored result is whatever the handler returned — the declared
     // result type — or the marker `maxResultBytes` put in its place.
     if (this.#local) {
-      return (await this.#local.history(limit)) as TypedRunRecord<TResult>[];
+      return (await this.#local.history(limit)).map((record) =>
+        readTypedRunRecord<TResult>(record),
+      );
     }
 
     await this.#assertKnown();
     return normalizeRunRecords(
       await this.driver.listHistory(this.namespace, this.#key, limit),
-    ) as TypedRunRecord<TResult>[];
+    ).map((record) => readTypedRunRecord<TResult>(record));
   }
 
   /**
@@ -425,9 +422,13 @@ export class RunnerController<TArgs = unknown, TResult = unknown> {
     opts: RunHistoryQuery,
   ): Promise<TypedRunHistoryPage<TResult>> {
     if (this.#local) {
-      return (await this.#local.historyPage(
-        opts,
-      )) as TypedRunHistoryPage<TResult>;
+      const local = await this.#local.historyPage(opts);
+      return {
+        ...local,
+        records: local.records.map((record) =>
+          readTypedRunRecord<TResult>(record),
+        ),
+      };
     }
 
     await this.#assertKnown();
@@ -439,8 +440,10 @@ export class RunnerController<TArgs = unknown, TResult = unknown> {
     );
     return {
       ...page,
-      records: normalizeRunRecords(page.records),
-    } as TypedRunHistoryPage<TResult>;
+      records: normalizeRunRecords(page.records).map((record) =>
+        readTypedRunRecord<TResult>(record),
+      ),
+    };
   }
 
   /**
@@ -500,14 +503,18 @@ export class RunnerController<TArgs = unknown, TResult = unknown> {
     ]);
 
     const local = this.#local;
-    const schedule = state.schedule
-      ? (JSON.parse(state.schedule) as RunnerSchedule)
-      : (local?.schedule ?? null);
+    const stored = state.schedule
+      ? readStoredSchedule(state.schedule)
+      : undefined;
+    const schedule = stored === undefined ? (local?.schedule ?? null) : stored;
     const lockTtl =
       Number(state.lockTtl) || local?.options.lockTtl || DEFAULT_LOCK_TTL;
     const owner = lock ? parseToken(lock.token) : null;
+    const lastError = state.lastError
+      ? readStoredLastError(state.lastError)
+      : undefined;
     const lastRun = history[0]
-      ? (normalizeRunRecord(history[0]) as TypedRunRecord<TResult>)
+      ? readTypedRunRecord<TResult>(normalizeRunRecord(history[0]))
       : undefined;
 
     return {
@@ -572,14 +579,7 @@ export class RunnerController<TArgs = unknown, TResult = unknown> {
       queuedTriggers,
       stats: readStats(state),
       ...(lastRun ? { lastRun } : {}),
-      ...(state.lastError
-        ? {
-            lastError: JSON.parse(state.lastError) as {
-              name: string;
-              message: string;
-            },
-          }
-        : {}),
+      ...(lastError ? { lastError } : {}),
       ...(state.updatedAt ? { updatedAt: Number(state.updatedAt) } : {}),
       ...(local
         ? {
@@ -677,11 +677,34 @@ export class RunnerController<TArgs = unknown, TResult = unknown> {
 
 /** Reads the `stat:*` counters out of a runner's state. */
 function readStats(state: Record<string, string>): RunnerStats {
-  const stats = {} as RunnerStats;
-  for (const field of STAT_FIELDS) {
-    stats[field] = Number(state[`stat:${field}`] ?? 0) || 0;
-  }
-  return stats;
+  const read = (field: keyof RunnerStats): number =>
+    Number(state[`stat:${field}`] ?? 0) || 0;
+  return {
+    success: read("success"),
+    failed: read("failed"),
+    timeout: read("timeout"),
+    killed: read("killed"),
+    skipped: read("skipped"),
+    queued: read("queued"),
+    total: read("total"),
+  };
+}
+
+/**
+ * Whether a stored `remote` value is what a remote runner's owner records
+ * about its executor: its required fields are checked, and the optional ones
+ * are taken as the owner wrote them.
+ */
+function isRemoteInfo(
+  value: JsonValue,
+): value is JsonValue & NonNullable<SharedRunnerInfo["remote"]> {
+  return (
+    isJsonObject(value) &&
+    typeof value.binding === "string" &&
+    typeof value.protocol === "number" &&
+    typeof value.lastSeenAt === "number" &&
+    typeof value.failures === "number"
+  );
 }
 
 /**
@@ -696,9 +719,9 @@ function remoteOf(
   let remote: SharedRunnerInfo["remote"];
   if (state.remote !== undefined) {
     try {
-      const parsed: unknown = JSON.parse(state.remote);
-      if (parsed !== null && typeof parsed === "object") {
-        remote = parsed as SharedRunnerInfo["remote"];
+      const parsed = parseJson(state.remote);
+      if (isRemoteInfo(parsed)) {
+        remote = parsed;
       }
     } catch {
       // A damaged or hand-edited value: nothing to report.

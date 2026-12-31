@@ -1,3 +1,4 @@
+import type { JsonObject, JsonValue } from "@bunnery/contract";
 import type { SpecDocument } from "../../../api/docs";
 import { DEFAULT_EXTENSION_PREFIXES } from "../../../../../lib/docs/browser/config.ts";
 import { resolveRef } from "../schema/resolve";
@@ -23,8 +24,11 @@ const text = getText(WS_MODEL_TEXT);
  * other prefix is ignored.
  */
 
-/** A JSON object, loosely. */
-type Json = Record<string, unknown>;
+/** A JSON object. */
+type Json = JsonObject;
+
+/** A value a document holds, or `undefined` where a field is absent. */
+type Value = JsonValue | undefined;
 
 /** Whether a value is a plain JSON object. */
 function isObject(value: unknown): value is Json {
@@ -32,12 +36,12 @@ function isObject(value: unknown): value is Json {
 }
 
 /** A string field, or `undefined`. */
-function str(value: unknown): string | undefined {
+function str(value: Value): string | undefined {
   return typeof value === "string" ? value : undefined;
 }
 
 /** A number field, or `undefined`. */
-function num(value: unknown): number | undefined {
+function num(value: Value): number | undefined {
   return typeof value === "number" && Number.isFinite(value)
     ? value
     : undefined;
@@ -62,7 +66,7 @@ interface FoundExtension {
   /** The full key, e.g. `x-bun-jobs-limits`. */
   key: string;
   /** Its value. */
-  value: unknown;
+  value: Value;
 }
 
 /** Reads the `<prefix>-<name>` extension of a node from the first prefix carrying it. */
@@ -84,7 +88,7 @@ function extensionOf(
 }
 
 /** The last segment of a local `$ref` (`#/channels/queue` → `queue`), unescaped. */
-export function refName(ref: unknown): string | undefined {
+export function refName(ref: Value): string | undefined {
   const pointer = isObject(ref) ? str(ref.$ref) : undefined;
   if (pointer === undefined || !pointer.startsWith("#/")) {
     return undefined;
@@ -192,7 +196,7 @@ export interface WsMessage {
   /** Its content type. */
   contentType: string | undefined;
   /** The payload schema as written (often a `$ref`). */
-  payload: unknown;
+  payload: JsonValue | undefined;
   /** Its examples, when the document gives any. */
   examples: {
     /** The example's name. */
@@ -200,7 +204,7 @@ export interface WsMessage {
     /** Its summary. */
     summary: string | undefined;
     /** Its payload. */
-    payload: unknown;
+    payload: JsonValue | undefined;
   }[];
   /**
    * For an event message — one whose key is `<kind>.<type>`
@@ -420,7 +424,7 @@ function schemeDetail(scheme: Json): string | undefined {
 }
 
 /** Reads a requirement object (`{ bearer: [], key: ["read"] }`). */
-function readRequirement(requirement: unknown): WsRequirement | null {
+function readRequirement(requirement: Value): WsRequirement | null {
   if (!isObject(requirement)) {
     return null;
   }
@@ -434,7 +438,7 @@ function readRequirement(requirement: unknown): WsRequirement | null {
 
 /** Reads a native `server.security` entry: a `$ref`, or an inline scheme with `scopes`. */
 function readNativeRequirement(
-  entry: unknown,
+  entry: Value,
   schemes: Json,
 ): WsRequirement | null {
   const name = refName(entry);
@@ -464,7 +468,7 @@ function readNativeRequirement(
 }
 
 /** The ids of a list of message `$ref`s. */
-function messageIds(list: unknown): string[] {
+function messageIds(list: Value): string[] {
   const entries = Array.isArray(list)
     ? list
     : isObject(list)
@@ -483,7 +487,7 @@ function eventOf(key: string): WsMessage["event"] {
 }
 
 /** Reads the numeric limits and the replay setting. */
-function readLimits(raw: unknown): WsLimits | null {
+function readLimits(raw: Value): WsLimits | null {
   if (!isObject(raw)) {
     return null;
   }
@@ -523,8 +527,8 @@ export function readWsDoc(
   const serverKey = isObject(servers.api)
     ? "api"
     : Object.keys(servers).find((key) => isObject(servers[key]));
-  const rawServer =
-    serverKey === undefined ? undefined : (servers[serverKey] as Json);
+  const serverEntry = serverKey === undefined ? undefined : servers[serverKey];
+  const rawServer = isObject(serverEntry) ? serverEntry : undefined;
   let server: WsServer | null = null;
   let requirements: WsRequirement[] = [];
   let nativeCount = 0;
@@ -634,7 +638,8 @@ export function readWsDoc(
     })
     .sort((a, b) => Number(b.isConnection) - Number(a.isConnection));
   const connection = channels.find((channel) => channel.isConnection);
-  const rawConnection = connection ? (rawChannels[connection.key] as Json) : {};
+  const connectionEntry = connection ? rawChannels[connection.key] : undefined;
+  const rawConnection = isObject(connectionEntry) ? connectionEntry : {};
 
   // Operations.
   const rawOperations = isObject(doc.operations) ? doc.operations : {};
@@ -1158,10 +1163,10 @@ export function channelSubscribable(channel: WsChannel): boolean {
  * its envelope (resolving `$ref`s on the way), or `undefined`.
  */
 export function eventPayloadSchema(
-  payload: unknown,
+  payload: JsonValue | undefined,
   root: SpecDocument,
-): unknown {
-  const deref = (value: unknown): unknown => {
+): JsonValue | undefined {
+  const deref = (value: Value): Value => {
     let current = value;
     for (let i = 0; i < 16 && isObject(current) && str(current.$ref); i++) {
       current = resolveRef(root, str(current.$ref)!);
@@ -1182,7 +1187,9 @@ export function eventPayloadSchema(
  * An event example's `event.payload` (what the event says), or `undefined`
  * when the frame has none: the part of an event frame the pane shows first.
  */
-export function exampleEventPayload(frame: unknown): unknown {
+export function exampleEventPayload(
+  frame: JsonValue | undefined,
+): JsonValue | undefined {
   const event = isObject(frame) ? frame.event : undefined;
   return isObject(event) ? event.payload : undefined;
 }

@@ -1,3 +1,4 @@
+import type { JsonValue } from "@bunnery/contract";
 import type {
   JobsApiClientMessage,
   JobsApiServerMessage,
@@ -111,6 +112,14 @@ export class FakeSocket implements LiveSocket {
 
   /** The server sends a frame. */
   receive(frame: JobsApiServerMessage): void {
+    this.onmessage?.({ data: JSON.stringify(frame) });
+  }
+
+  /**
+   * The server sends a frame this client's types may not describe: a newer
+   * server's value, or a malformed member.
+   */
+  receiveJson(frame: JsonValue): void {
     this.onmessage?.({ data: JSON.stringify(frame) });
   }
 

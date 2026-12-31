@@ -1,3 +1,4 @@
+import type { JsonValue } from "../lib/utils/native";
 import { Buffer } from "node:buffer";
 import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "bun:test";
@@ -87,7 +88,7 @@ const CASES: Case[] = [
         contentTypes: {
           json: {
             opts: {
-              reviver: (_key: string, value: unknown) =>
+              reviver: (_key: string, value: JsonValue) =>
                 typeof value === "number" ? value * 10 : value,
             },
           },

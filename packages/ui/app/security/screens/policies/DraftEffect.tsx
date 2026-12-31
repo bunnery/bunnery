@@ -9,6 +9,7 @@
  * notice with **Try again**, not as an error, and is never retried by
  * itself (each try spends the budget).
  */
+import type { JsonValue } from "@bunnery/contract";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "../../../kit/components/Button";
 import { ProblemBanner } from "../../components/ProblemBanner";
@@ -31,7 +32,7 @@ export interface DraftEffectProps {
 }
 
 /** A value in a change, for people. */
-function shown(value: unknown): string {
+function shown(value: JsonValue | undefined): string {
   return JSON.stringify(value);
 }
 

@@ -1,6 +1,7 @@
 /** The bans screens' query keys and filters (URL parameters). */
 import { when as sharedWhen } from "../../components/urlParams";
 import type { Routes } from "../../api/routes.gen";
+import { oneOf } from "../../json";
 
 /** A ban as the API returns it. */
 export type BanDto = Routes["GET /bans"]["responses"][200]["items"][number];
@@ -43,9 +44,7 @@ export function filtersOf(search: string): BanFilters {
     fallback: T,
   ): T => {
     const value = params.get(name);
-    return value !== null && (allowed as readonly string[]).includes(value)
-      ? (value as T)
-      : fallback;
+    return oneOf(allowed, value) ?? fallback;
   };
   return {
     state: pick("state", ["active", "past", "all"], "active"),

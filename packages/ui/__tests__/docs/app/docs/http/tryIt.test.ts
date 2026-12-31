@@ -1,3 +1,4 @@
+import type { JsonValue } from "@bunnery/contract";
 import type { SpecDocument } from "../../../../../app/docs/api/docs";
 import type { DocOperation } from "../../../../../app/docs/screens/docs/http/model";
 import type { TryItRequest } from "../../../../../app/docs/screens/docs/http/tryIt";
@@ -34,7 +35,7 @@ function op(id: string): DocOperation {
 function build(
   id: string,
   values: Record<string, string | string[]>,
-  body?: unknown,
+  body?: JsonValue,
 ): TryItRequest {
   const result = buildRequest(op(id), doc, values, body);
   if (!result.ok) {

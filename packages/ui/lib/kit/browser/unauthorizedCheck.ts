@@ -8,13 +8,16 @@
  */
 import type {
   UiUnauthorized,
-  UiUnauthorizedStatus,
   UnauthorizedConfigError,
+  UnauthorizedOptions,
 } from "./unauthorized";
 import {
   DEFAULT_RETURN_PARAM,
   DEFAULT_UNAUTHORIZED_STATUSES,
 } from "./unauthorized";
+
+/** The refusal of an `unauthorized` that is not an object. */
+const NOT_AN_OBJECT = "unauthorized must be an object with a `redirectTo`";
 
 /** Any origin, used to parse a path target as a URL and print it back as a path. */
 const PATH_ORIGIN = "http://unauthorized.invalid";
@@ -44,7 +47,7 @@ function isWithin(path: string, base: string): boolean {
  * target when it reports, since it knows the page's origin).
  */
 function resolveRedirectTarget(
-  redirectTo: unknown,
+  redirectTo: string,
   basePath: string | null,
   fail: UnauthorizedConfigError,
 ): string {
@@ -116,7 +119,7 @@ function resolveRedirectTarget(
  * @param fail Builds the caller's own error.
  */
 export function resolveUnauthorized(
-  value: unknown,
+  value: UnauthorizedOptions | undefined,
   basePath: string | null,
   fail: UnauthorizedConfigError,
 ): UiUnauthorized | null {
@@ -124,11 +127,9 @@ export function resolveUnauthorized(
     return null;
   }
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw fail("unauthorized must be an object with a `redirectTo`", {
-      value,
-    });
+    throw fail(NOT_AN_OBJECT, { value });
   }
-  const option = value as Record<string, unknown>;
+  const option = value;
   const redirectTo = resolveRedirectTarget(option.redirectTo, basePath, fail);
 
   let returnParam: string | null = DEFAULT_RETURN_PARAM;
@@ -149,9 +150,9 @@ export function resolveUnauthorized(
 
   let statuses = DEFAULT_UNAUTHORIZED_STATUSES;
   if (option.statuses !== undefined) {
-    const list: unknown = option.statuses;
+    const list = option.statuses;
     if (
-      !Array.isArray(list) ||
+      !isList(list) ||
       list.length === 0 ||
       !list.every((status) => status === 401 || status === 403)
     ) {
@@ -160,9 +161,7 @@ export function resolveUnauthorized(
         { statuses: list },
       );
     }
-    statuses = Object.freeze(
-      [...new Set(list as UiUnauthorizedStatus[])].sort((a, b) => a - b),
-    );
+    statuses = Object.freeze([...new Set(list)].sort((a, b) => a - b));
   }
   return Object.freeze({ redirectTo, returnParam, statuses });
 }
@@ -181,19 +180,28 @@ export function resolveUnauthorized(
  * @throws A `TypeError` naming `fn` and the field.
  */
 export function resolveMountUnauthorized(
-  value: unknown,
+  value: UnauthorizedOptions | UiUnauthorized | null | undefined,
   fn: string,
 ): UiUnauthorized | null {
   if (value === null || value === undefined) return null;
-  const given =
-    typeof value === "object" &&
-    !Array.isArray(value) &&
-    (value as { returnParam?: unknown }).returnParam === null
-      ? { ...value, returnParam: false }
-      : value;
-  return resolveUnauthorized(
-    given,
-    null,
-    (message) => new TypeError(`${fn}: ${message}`),
-  );
+  const fail: UnauthorizedConfigError = (message) =>
+    new TypeError(`${fn}: ${message}`);
+  // Only an object can carry the resolved form's `returnParam: null`.
+  if (typeof value !== "object" || isList(value)) {
+    throw fail(NOT_AN_OBJECT, { value });
+  }
+  return resolveUnauthorized(asOptions(value), null, fail);
+}
+
+/** Whether `value` is an array, its declared type kept (`Array.isArray` would read it as `any[]`). */
+function isList<T>(value: T): boolean {
+  return Array.isArray(value);
+}
+
+/** A mount's `unauthorized` whose `returnParam` is not `null`: the server function's input shape, unchanged. */
+function asOptions(
+  value: UnauthorizedOptions | UiUnauthorized,
+): UnauthorizedOptions {
+  const { returnParam } = value;
+  return { ...value, returnParam: returnParam === null ? false : returnParam };
 }

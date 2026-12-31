@@ -2218,7 +2218,7 @@ describe("BunRouter: req.route and req.subdomains", () => {
   it("sets req.route to the matched route on entering a route handler", async () => {
     const router = new BunRouter();
     let inMiddleware: unknown = "unset";
-    let inHandler: { path?: string; method?: string } | undefined;
+    let inHandler: { path?: string | null; method?: string } | undefined;
     router.use((req, _res, next) => {
       inMiddleware = req.route;
       next();

@@ -27,6 +27,7 @@ import { ProblemBanner } from "../../components/ProblemBanner";
 import { useText } from "../../../kit/i18n";
 import { dataOf } from "../../api/client";
 import { isApiError } from "../../api/errors";
+import { stringsOf } from "../../json";
 import { useSecurityClient } from "../../context";
 import { scopeLabel } from "../../scope/scope";
 import { withStepUp } from "../../stepUp";
@@ -129,7 +130,7 @@ function OpenPublishDialog({
       if (isApiError(error) && error.code === "confirmation_required") {
         setTypedConfirm(true);
         const why = error.context.dangerous;
-        setDangerous(Array.isArray(why) ? (why as string[]) : []);
+        setDangerous(stringsOf(why) ?? []);
       } else if (isConflict(error)) {
         onConflict();
         return;

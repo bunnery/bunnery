@@ -60,8 +60,7 @@ const BODILESS = new Set(["GET", "HEAD"]);
 function azureAdapter(streaming: boolean) {
   return defineRuntimeAdapter<
     [request: AzureHttpRequest],
-    AzureHttpResponseInit,
-    undefined
+    AzureHttpResponseInit
   >({
     name: "@bunnery/jobs/adapters/azure",
     version: "0.1.0",

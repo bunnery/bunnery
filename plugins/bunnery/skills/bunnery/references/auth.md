@@ -256,6 +256,14 @@ The silent ones come first, then the loud ones.
     `describeAuth` then sets `account.changeEmail: false`, so @bunnery/ui's
     account page leaves the change out, and warns
     `change-email-without-sender`. Give it a sender. (`lib/ui/describe.ts`)
+21. **A fake auth instance in a test must look like better-auth's.**
+    `AuthInstance.api.getSession` answers `Promise<object | null>`, and the
+    security hooks call better-auth's own methods by name
+    (`internalAdapter.listSessions`, `adapter.findOne`, `api.signOut`, …):
+    a stand-in missing one throws a `TypeError` naming the helper and the
+    method (`authSessions(): better-auth has no listSessions() here`), rather
+    than reading nothing. A value of another kind than better-auth's (a
+    non-string id or token) reads as absent. (`lib/read.ts`)
 
 ## Testing
 
@@ -307,7 +315,8 @@ Bun 1.4.2 or later; Bun only. `better-auth` `>=1.7.8 <2` and
 install. 1.7.6 is the first release with what `./sql` and `./password` use,
 and 1.7.8 the first whose own declarations type-check with the admin and
 organization plugins under `skipLibCheck: false` (1.7.6 and 1.7.7 report
-`TS2536` inside better-auth). Its one runtime dependency is `@bunnery/common`.
+`TS2536` inside better-auth). Its runtime dependencies are `@bunnery/common`
+and `@bunnery/contract`.
 `@bunnery/jobs`, `@bunnery/security`, `@bunnery/sql`,
 `@bunnery/client` and `@bunnery/cache` are optional peers, each
 needed only by the entry that names it. The one browser entry, `./client`, needs only @bunnery/client.

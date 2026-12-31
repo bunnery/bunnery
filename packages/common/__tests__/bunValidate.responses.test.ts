@@ -11,7 +11,10 @@
  * and every good body answers normally under `error`.
  */
 import type { LogEvent } from "../lib/logging";
-import type { RouterErrorMiddlewareHandler } from "../lib/types/general";
+import type {
+  RouterHandler as HandlerFn,
+  RouterErrorMiddlewareHandler,
+} from "../lib/types/general";
 import type { StandardSchemaV1 } from "../lib/types/standardSchema";
 import { Buffer } from "node:buffer";
 import { describe, expect, it } from "bun:test";
@@ -31,6 +34,9 @@ import {
   setCookieView,
 } from "../lib/responseValidation";
 import { makeRequest } from "./helpers";
+
+/** What a route handler may return. */
+type HandlerResult = ReturnType<HandlerFn>;
 
 type Mode = "off" | "warn" | "error";
 const MODES: readonly Mode[] = ["off", "warn", "error"];
@@ -104,9 +110,9 @@ interface KindCase {
   /** The responses, per vendor. */
   responses: Record<"zod" | "yup", Record<number, unknown>>;
   /** Sends a body that breaks the contract (carrying the token `LEAK`). */
-  bad: (res: BunResponse) => unknown;
+  bad: (res: BunResponse) => HandlerResult;
   /** Sends a body that keeps it. */
-  good: (res: BunResponse) => unknown;
+  good: (res: BunResponse) => HandlerResult;
   /** What `error` reports, as `part.path`. */
   issue: string;
 }
@@ -436,7 +442,7 @@ describe("validate() responses: every buffered body kind", () => {
 /** Runs one handler under each of `warn` and `error`, with a refusal renderer. */
 async function underModes(
   responses: Record<number, unknown>,
-  handler: (res: BunResponse) => unknown,
+  handler: (res: BunResponse) => HandlerResult,
 ): Promise<{
   warn: { status: number; warned: number };
   error: { status: number; issues: string[] };
@@ -1337,14 +1343,14 @@ describe("zero cost without responses", () => {
     expect(RESPONSE_BINDING in middleware).toBe(false);
     const router = new BunRouter({ responseValidation: "error" });
     router.get("/x", middleware, (_req, res) => res.end());
-    expect(router.routes()[0].callbacks[0]).toBe(middleware);
+    expect(Object.is(router.routes()[0].callbacks[0], middleware)).toBe(true);
   });
 
   it("responses under 'off' register the validator as it is: nothing is installed", () => {
     const middleware = validate({}, { responses: { 200: N_ZOD } });
     const router = new BunRouter();
     router.get("/x", middleware, (_req, res) => res.json({ n: 1 }));
-    expect(router.routes()[0].callbacks[0]).toBe(middleware);
+    expect(Object.is(router.routes()[0].callbacks[0], middleware)).toBe(true);
     // Under a checking router it is bound to its settings.
     const checking = new BunRouter({ responseValidation: "error" });
     checking.get("/x", middleware, (_req, res) => res.json({ n: 1 }));

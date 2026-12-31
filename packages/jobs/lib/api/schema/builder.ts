@@ -1,4 +1,8 @@
-import type { StandardSchemaV1 } from "@bunnery/common";
+import type {
+  JsonValue,
+  StandardJSONSchemaV1,
+  StandardSchemaV1,
+} from "@bunnery/common";
 import type { JsonSchema, JsonSchemaType } from "./validate";
 import { ConfigError } from "../../shared/errors";
 import { compilePattern, registerEnumHints, validateJson } from "./validate";
@@ -85,31 +89,57 @@ type InferIn<S> = S extends StandardSchemaV1
  * Standard JSON Schema spec names them. `s` supports `"draft-2020-12"` and
  * `"draft-07"`.
  */
-export type StandardJsonSchemaTarget =
-  "draft-2020-12" | "draft-07" | "openapi-3.0" | (string & {});
+export type StandardJsonSchemaTarget = StandardJSONSchemaV1.Target;
 
-/** The options `~standard.jsonSchema.input()` and `.output()` take (the spec's `Options`). */
-export interface StandardJsonSchemaOptions {
-  /** The dialect wanted; an unsupported one throws a `ConfigError`. */
-  readonly target: StandardJsonSchemaTarget;
-  /** Vendor-specific options; `s` takes none and ignores them. */
-  readonly libraryOptions?: Record<string, unknown> | undefined;
-}
+/**
+ * The options `~standard.jsonSchema.input()` and `.output()` take (the
+ * spec's `Options`): `target`, the dialect wanted (an unsupported one throws
+ * a `ConfigError`), and `libraryOptions`, which `s` takes none of and
+ * ignores.
+ */
+export type StandardJsonSchemaOptions = StandardJSONSchemaV1.Options;
 
-/** A Standard JSON Schema converter: one JSON Schema for a schema's input, one for its output. */
-export interface StandardJsonSchemaConverter {
-  /** The JSON Schema of what validation accepts. */
-  readonly input: (
-    options: StandardJsonSchemaOptions,
-  ) => Record<string, unknown>;
-  /** The JSON Schema of what validation produces. */
-  readonly output: (
-    options: StandardJsonSchemaOptions,
-  ) => Record<string, unknown>;
-}
+/** A Standard JSON Schema converter (the spec's `Converter`): one JSON Schema for a schema's input, one for its output. */
+export type StandardJsonSchemaConverter = StandardJSONSchemaV1.Converter;
+
+/**
+ * Any schema the builder takes, whatever it validates into and accepts:
+ * what the builder reads of a schema it is handed.
+ */
+export type AnySchema = StandardSchemaV1 & {
+  /** The Standard Schema properties, with the JSON Schema converter; see {@link Schema}. */
+  readonly "~standard": StandardSchemaV1.Props & {
+    /** The schema's JSON Schema, per the Standard JSON Schema spec. */
+    readonly jsonSchema: StandardJsonSchemaConverter;
+  };
+  /** The JSON Schema; see {@link Schema.json}. */
+  readonly json: JsonSchema;
+  /** The component name; see {@link Schema.ref}. */
+  readonly ref?: string;
+  /** Whether string input is coerced; see {@link Schema.coerce}. */
+  readonly coerce: boolean;
+};
+
+/**
+ * A schema as the builder makes it: the {@link HAS_DEFAULT} marker is never
+ * set, so the value fits a {@link DefaultedSchema} as well as a {@link Schema}.
+ */
+export type Made<TOut, TIn> = Schema<TOut, TIn> & {
+  /** Never set; see {@link Schema}. */
+  readonly [HAS_DEFAULT]?: never;
+};
+
+/**
+ * A schema with its {@link HAS_DEFAULT} marker as given: what `s.named`,
+ * `s.documented` and `s.query` return, so a {@link DefaultedSchema} stays one.
+ */
+export type Marked<TOut, TIn, TMark extends boolean> = Schema<TOut, TIn> & {
+  /** Type-only; see {@link Schema}. */
+  readonly [HAS_DEFAULT]?: TMark;
+};
 
 /** Wraps a property schema to make the property optional in `s.object`. */
-export interface Optional<S extends Schema<any, any>> {
+export interface Optional<S extends AnySchema> {
   /** Discriminates an optional wrapper from a schema. */
   readonly optional: true;
   /** The property's schema. */
@@ -117,7 +147,7 @@ export interface Optional<S extends Schema<any, any>> {
 }
 
 /** Anything `s.object` accepts as a property. */
-export type PropertySchema = Schema<any, any> | Optional<Schema<any, any>>;
+export type PropertySchema = AnySchema | Optional<AnySchema>;
 
 /** Flattens an intersection into one object type, so equality checks see a plain shape. */
 type Simplify<T> = { [K in keyof T]: T[K] } & {};
@@ -148,7 +178,7 @@ export type ObjectOut<P extends Record<string, PropertySchema>> = Simplify<
  * a default (it is filled in when absent).
  */
 type InputOptionalKeys<P> = {
-  [K in keyof P]: P[K] extends Optional<Schema<any, any>>
+  [K in keyof P]: P[K] extends Optional<AnySchema>
     ? K
     : P[K] extends { readonly [HAS_DEFAULT]?: true }
       ? K
@@ -239,7 +269,7 @@ export interface ObjectOptions extends BaseOptions {
    * What to do with properties not listed. `false` (the default) rejects them,
    * `true` passes them through untouched, a schema validates each one.
    */
-  additionalProperties?: boolean | Schema<any, any>;
+  additionalProperties?: boolean | AnySchema;
 }
 
 /** Schema names are OpenAPI component keys, which allow only these characters. */
@@ -261,15 +291,58 @@ function deepFreeze<T>(value: T): T {
  * as a keyword; the keys keep their order. A copy rather than `delete`, which
  * changes the node's shape for a compiled build.
  */
-function compact(node: Record<string, unknown>): JsonSchema {
-  const out: Record<string, unknown> = {};
+function compact(node: JsonSchema): JsonSchema {
+  const out: WritableSchema = {};
   for (const key of Object.keys(node)) {
-    const value = node[key];
-    if (value !== undefined) {
-      out[key] = value;
+    if (isSchemaKey(key) && node[key] !== undefined) {
+      copyKeyword(out, node, key);
     }
   }
   return out;
+}
+
+/** A JSON Schema node being built: {@link JsonSchema} with its keywords writable. */
+type WritableSchema = { -readonly [K in keyof JsonSchema]: JsonSchema[K] };
+
+/**
+ * Every keyword a {@link JsonSchema} has: `satisfies` makes the list whole
+ * (a keyword left out, or one that is not a keyword, does not compile).
+ */
+const SCHEMA_KEYWORDS = Object.freeze({
+  type: true,
+  description: true,
+  default: true,
+  const: true,
+  enum: true,
+  minimum: true,
+  maximum: true,
+  minLength: true,
+  maxLength: true,
+  pattern: true,
+  format: true,
+  items: true,
+  minItems: true,
+  maxItems: true,
+  properties: true,
+  required: true,
+  additionalProperties: true,
+  anyOf: true,
+  $ref: true,
+  deprecated: true,
+} satisfies Record<keyof JsonSchema, true>);
+
+/** Whether a key is one of {@link SCHEMA_KEYWORDS}. */
+function isSchemaKey(key: string): key is keyof JsonSchema {
+  return Object.hasOwn(SCHEMA_KEYWORDS, key);
+}
+
+/** Copies one keyword from a node to a node being built. */
+function copyKeyword<K extends keyof JsonSchema>(
+  out: WritableSchema,
+  node: JsonSchema,
+  key: K,
+): void {
+  out[key] = node[key];
 }
 
 /** Checks a numeric bound given to a builder is a finite number. */
@@ -290,7 +363,7 @@ function assertCount(value: number | undefined, what: string): void {
 function make<TOut, TIn = TOut>(
   json: JsonSchema,
   extra?: { ref?: string; coerce?: boolean },
-): Schema<TOut, TIn> {
+): Made<TOut, TIn> {
   const frozen = deepFreeze(json);
   const coerce = extra?.coerce ?? false;
   // Compile any pattern now, so a bad one fails where it is written rather
@@ -299,14 +372,15 @@ function make<TOut, TIn = TOut>(
     compilePattern(frozen);
   }
 
-  const schema: Schema<TOut, TIn> = {
+  const schema: Made<TOut, TIn> = {
     json: frozen,
     coerce,
     ...(extra?.ref === undefined ? {} : { ref: extra.ref }),
     "~standard": {
       version: 1,
       vendor: "bun-jobs",
-      validate: (value: unknown) =>
+      validate: (value) =>
+        // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the schema builder's one bridge: the JSON Schema interpreter checks the value against the node this schema was built from, and TOut is the type the builder states for that node; TypeScript cannot relate an interpreted node to it
         validateJson(frozen, value, {
           coerce,
         }) as StandardSchemaV1.Result<TOut>,
@@ -330,7 +404,15 @@ const NAMED = new WeakMap<JsonSchema, string>();
  * Keywords emitted into the documents but not validated, by JSON node: see
  * {@link s.documented}.
  */
-const DOCUMENTED = new WeakMap<JsonSchema, Readonly<Record<string, unknown>>>();
+const DOCUMENTED = new WeakMap<JsonSchema, Readonly<DocumentedKeywords>>();
+
+/** The keywords {@link s.documented} adds to the documents. */
+interface DocumentedKeywords {
+  /** A pattern the route enforces itself, with its own error. */
+  pattern?: string;
+  /** Marks the property deprecated in the documents; still sent and accepted. */
+  deprecated?: boolean;
+}
 
 /** The component name registered for a JSON node, if any. */
 export function namedSchemaOf(json: JsonSchema): string | undefined {
@@ -339,19 +421,19 @@ export function namedSchemaOf(json: JsonSchema): string | undefined {
 
 /** Resolves a property entry to its schema. */
 function unwrap(entry: PropertySchema): {
-  schema: Schema<any, any>;
+  schema: AnySchema;
   optional: boolean;
 } {
-  return "optional" in entry && entry.optional === true
-    ? { schema: entry.schema, optional: true }
-    : { schema: entry as Schema<any, any>, optional: false };
+  return "~standard" in entry
+    ? { schema: entry, optional: false }
+    : { schema: entry.schema, optional: true };
 }
 
 /** Builds the JSON node for a scalar type, with a description and default. */
 function scalar(
   type: JsonSchemaType,
-  options: BaseOptions & { default?: unknown },
-  keywords: Record<string, unknown>,
+  options: BaseOptions & { default?: JsonValue },
+  keywords: JsonSchema,
 ): JsonSchema {
   return compact({
     type,
@@ -359,6 +441,22 @@ function scalar(
     description: options.description,
     default: options.default,
   });
+}
+
+/**
+ * Any value (`{}`): nothing is checked, and the value passes through as it
+ * came, taken to be a JSON value, which is what a request body or query can
+ * hold.
+ */
+function unknownSchema(options?: BaseOptions): Schema<JsonValue>;
+/**
+ * Any value (`{}`): nothing is checked, and the value passes through as it
+ * came, taken to be a `T`: a response field that carries a job's payload or
+ * result names the record's type (`s.unknown<JobRecord["data"]>()`).
+ */
+function unknownSchema<T>(options?: BaseOptions): Schema<T>;
+function unknownSchema<T>(options?: BaseOptions): Schema<T> {
+  return make<T>(compact({ description: options?.description }));
 }
 
 /** The builder. */
@@ -389,7 +487,7 @@ export const s = {
         pattern,
         format: o.format,
       }),
-    ) as never;
+    );
   },
 
   /** A whole number. */
@@ -401,7 +499,7 @@ export const s = {
     assertBound(o.maximum, "maximum");
     return make(
       scalar("integer", o, { minimum: o.minimum, maximum: o.maximum }),
-    ) as never;
+    );
   },
 
   /** A finite number. */
@@ -413,7 +511,7 @@ export const s = {
     assertBound(o.maximum, "maximum");
     return make(
       scalar("number", o, { minimum: o.minimum, maximum: o.maximum }),
-    ) as never;
+    );
   },
 
   /** `true` or `false`. */
@@ -422,7 +520,7 @@ export const s = {
   ): O extends { default: boolean }
     ? DefaultedSchema<boolean>
     : Schema<boolean> {
-    return make(scalar("boolean", options ?? {}, {})) as never;
+    return make(scalar("boolean", options ?? {}, {}));
   },
 
   /** Exactly one value. */
@@ -458,15 +556,17 @@ export const s = {
         values: [...values],
       });
     }
-    const schema = make(scalar("string", options ?? {}, { enum: [...values] }));
+    const schema = make<T[number]>(
+      scalar("string", options ?? {}, { enum: [...values] }),
+    );
     if (options?.hints) {
       registerEnumHints(schema.json, options.hints);
     }
-    return schema as never;
+    return schema;
   },
 
   /** A list of one item type. */
-  array<S extends Schema<any, any>>(
+  array<S extends AnySchema>(
     item: S,
     options?: ArrayOptions,
   ): Schema<Infer<S>[], InferIn<S>[]> {
@@ -514,7 +614,7 @@ export const s = {
   },
 
   /** An object whose keys are free and whose values share one schema. */
-  record<S extends Schema<any, any>>(
+  record<S extends AnySchema>(
     value: S,
     options?: BaseOptions,
   ): Schema<Record<string, Infer<S>>, Record<string, InferIn<S>>> {
@@ -528,12 +628,12 @@ export const s = {
   },
 
   /** Marks an `s.object` property optional. */
-  optional<S extends Schema<any, any>>(schema: S): Optional<S> {
+  optional<S extends AnySchema>(schema: S): Optional<S> {
     return Object.freeze({ optional: true as const, schema });
   },
 
   /** Also accepts `null`. */
-  nullable<S extends Schema<any, any>>(
+  nullable<S extends AnySchema>(
     schema: S,
   ): Schema<Infer<S> | null, InferIn<S> | null> {
     return make(compact({ anyOf: [schema.json, { type: "null" }] }));
@@ -543,23 +643,23 @@ export const s = {
    * Any one of several schemas (`anyOf`). The first member that accepts the
    * value produces the output, so list the most specific first.
    */
-  union<const S extends readonly [Schema<any, any>, ...Schema<any, any>[]]>(
+  union<const S extends readonly [AnySchema, ...AnySchema[]]>(
     ...members: S
   ): Schema<Infer<S[number]>, InferIn<S[number]>> {
     return make(compact({ anyOf: members.map((member) => member.json) }));
   },
 
-  /** Anything at all (`{}`). */
-  unknown(options?: BaseOptions): Schema<unknown> {
-    return make(compact({ description: options?.description }));
-  },
+  unknown: unknownSchema,
 
   /**
    * Registers a schema as a named component: the specs emit it once under
    * `components.schemas.<name>` and reference it with `$ref` everywhere else.
    * Returns a new schema; the one passed in is unchanged.
    */
-  named<S extends Schema<any, any>>(name: string, schema: S): S {
+  named<TOut, TIn, TMark extends boolean = boolean>(
+    name: string,
+    schema: Marked<TOut, TIn, TMark>,
+  ): Marked<TOut, TIn, TMark> {
     if (!COMPONENT_NAME.test(name)) {
       throw new ConfigError(
         `Schema name "${name}" may only contain letters, digits, "_", "." and "-"`,
@@ -570,7 +670,7 @@ export const s = {
     // shared schema twice must not make one of the names disappear.
     const json = deepFreeze({ ...schema.json });
     NAMED.set(json, name);
-    return make(json, { ref: name, coerce: schema.coerce }) as S;
+    return make(json, { ref: name, coerce: schema.coerce });
   },
 
   /**
@@ -583,15 +683,10 @@ export const s = {
    * that describe the field rather than constrain it. Returns a new schema;
    * the one passed in is unchanged.
    */
-  documented<S extends Schema<any, any>>(
-    schema: S,
-    keywords: {
-      /** A pattern the route enforces itself, with its own error. */
-      pattern?: string;
-      /** Marks the property deprecated in the documents; still sent and accepted. */
-      deprecated?: boolean;
-    },
-  ): S {
+  documented<TOut, TIn, TMark extends boolean = boolean>(
+    schema: Marked<TOut, TIn, TMark>,
+    keywords: DocumentedKeywords,
+  ): Marked<TOut, TIn, TMark> {
     if (keywords.pattern !== undefined) {
       // Compiled now, so a bad pattern fails where it is written.
       compilePattern({ pattern: keywords.pattern });
@@ -602,7 +697,7 @@ export const s = {
       NAMED.set(json, name);
     }
     DOCUMENTED.set(json, Object.freeze({ ...keywords }));
-    return make(json, { ref: schema.ref, coerce: schema.coerce }) as S;
+    return make(json, { ref: schema.ref, coerce: schema.coerce });
   },
 
   /**
@@ -611,10 +706,26 @@ export const s = {
    * comma-separated value or a single value into an array. Use for `query` and
    * `params`, whose values always arrive as strings.
    */
-  query<S extends Schema<any, any>>(schema: S): S {
-    return make(schema.json, { ref: schema.ref, coerce: true }) as S;
+  query<TOut, TIn, TMark extends boolean = boolean>(
+    schema: Marked<TOut, TIn, TMark>,
+  ): Marked<TOut, TIn, TMark> {
+    return make(schema.json, { ref: schema.ref, coerce: true });
   },
 };
+
+/**
+ * What {@link recursiveSchema}'s `build` returns: a schema whose output is
+ * `T`, whatever its input. A `Schema<T, TIn>` of any `TIn` is one.
+ */
+interface BodyOf<T> {
+  /** The body's JSON Schema. */
+  readonly json: JsonSchema;
+  /** Its Standard Schema properties, read for the output type alone. */
+  readonly "~standard": {
+    /** The output type it validates into. */
+    readonly types?: { readonly output: T } | undefined;
+  };
+}
 
 /**
  * A named schema that holds itself — a tree node whose `children` are nodes
@@ -631,7 +742,7 @@ export const s = {
  */
 export function recursiveSchema<T>(
   name: string,
-  build: (self: Schema<T>) => Schema<T, any>,
+  build: (self: Schema<T>) => BodyOf<T>,
 ): Schema<T> {
   if (!COMPONENT_NAME.test(name)) {
     throw new ConfigError(
@@ -666,7 +777,7 @@ export function recursiveSchema<T>(
     return found;
   };
 
-  const root: Record<string, unknown> = {};
+  const root: WritableSchema = {};
   // Only the nodes leading to the stand-in are copied; everything else keeps
   // its identity, so the components and enum hints registered on it survive.
   const rebuild = (node: JsonSchema): JsonSchema => {
@@ -676,7 +787,7 @@ export function recursiveSchema<T>(
     if (!reaches(node)) {
       return node;
     }
-    const copy: Record<string, unknown> = { ...node };
+    const copy: WritableSchema = { ...node };
     if (node.properties) {
       copy.properties = Object.fromEntries(
         Object.entries(node.properties).map(([key, child]) => [
@@ -697,7 +808,7 @@ export function recursiveSchema<T>(
     return copy;
   };
   Object.assign(root, rebuild(body));
-  const json = deepFreeze(root) as JsonSchema;
+  const json: JsonSchema = deepFreeze(root);
   NAMED.set(json, name);
   return make<T>(json, { ref: name });
 }
@@ -728,7 +839,7 @@ export interface ToJsonSchemaOptions {
  * objects, safe to hand to a caller.
  */
 export function toJsonSchema(
-  schema: Schema<any, any> | JsonSchema,
+  schema: AnySchema | JsonSchema,
   options?: ToJsonSchemaOptions,
 ): JsonSchema {
   const prefix = options?.refPrefix ?? "#/components/schemas/";
@@ -753,7 +864,7 @@ export function toJsonSchema(
       return { $ref: `${prefix}${name}` };
     }
 
-    const out: Record<string, unknown> = {
+    const out: WritableSchema = {
       ...node,
       ...DOCUMENTED.get(node),
     };
@@ -777,10 +888,11 @@ export function toJsonSchema(
     if (node.anyOf) {
       out.anyOf = node.anyOf.map((member) => emit(member, false));
     }
-    for (const key of ["required", "enum"] as const) {
-      if (Array.isArray(node[key])) {
-        out[key] = [...(node[key] as unknown[])];
-      }
+    if (node.required) {
+      out.required = [...node.required];
+    }
+    if (node.enum) {
+      out.enum = [...node.enum];
     }
     return out;
   };
@@ -819,89 +931,92 @@ const DIALECTS: Readonly<
   },
 });
 
-/** Whether a value is a JSON object node (not an array). */
-function isNode(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+/** The children of a node: its properties, items, `anyOf` members and additional-properties schema. */
+function childrenOf(node: JsonSchema): JsonSchema[] {
+  return [
+    ...Object.values(node.properties ?? {}),
+    ...(node.items ? [node.items] : []),
+    ...(node.anyOf ?? []),
+    ...(typeof node.additionalProperties === "object"
+      ? [node.additionalProperties]
+      : []),
+  ];
 }
 
 /** Whether `node` or anything below it is the reference `ref`. */
-function refersTo(node: unknown, ref: string): boolean {
-  if (Array.isArray(node)) {
-    return node.some((child) => refersTo(child, ref));
-  }
-  if (!isNode(node)) {
-    return false;
-  }
+function refersTo(node: JsonSchema, ref: string): boolean {
   return (
-    node.$ref === ref ||
-    Object.values(node).some((child) => refersTo(child, ref))
+    node.$ref === ref || childrenOf(node).some((child) => refersTo(child, ref))
   );
 }
 
 /**
- * Turns an input document into the output one, in place: every property
- * whose schema has a default is filled when absent, so it is `required` in
- * what validation produces (plan §4.12 m11). Walks the root and every
- * definition, following a `$ref` into the definitions to read its default.
+ * A copy of a node for the output document: every property whose schema has
+ * a default is filled when absent, so it is `required` in what validation
+ * produces. `resolve` follows a `$ref` into the definitions, to read its
+ * default.
  */
 function requireDefaulted(
-  document: Record<string, unknown>,
-  defsKey: string,
-  refPrefix: string,
-): void {
-  const defs = isNode(document[defsKey]) ? document[defsKey] : {};
-  const resolve = (node: unknown): unknown =>
-    isNode(node) &&
-    typeof node.$ref === "string" &&
-    node.$ref.startsWith(refPrefix)
-      ? defs[node.$ref.slice(refPrefix.length)]
-      : node;
-  const visit = (node: unknown): void => {
-    if (!isNode(node)) {
-      return;
+  node: JsonSchema,
+  resolve: (node: JsonSchema) => JsonSchema | undefined,
+): JsonSchema {
+  const out: WritableSchema = { ...node };
+  if (node.properties) {
+    const required = new Set<string>(node.required ?? []);
+    const filled = Object.entries(node.properties)
+      .filter(
+        ([key, child]) =>
+          required.has(key) || resolve(child)?.default !== undefined,
+      )
+      .map(([key]) => key);
+    if (filled.length > 0) {
+      out.required = filled;
     }
-    if (isNode(node.properties)) {
-      const required = new Set(
-        Array.isArray(node.required) ? (node.required as unknown[]) : [],
-      );
-      const filled = Object.entries(node.properties)
-        .filter(([key, child]) => {
-          const target = resolve(child);
-          return (
-            required.has(key) ||
-            (isNode(target) && target.default !== undefined)
-          );
-        })
-        .map(([key]) => key);
-      if (filled.length > 0) {
-        node.required = filled;
-      }
-      Object.values(node.properties).forEach(visit);
-    }
-    visit(node.items);
-    if (Array.isArray(node.anyOf)) {
-      node.anyOf.forEach(visit);
-    }
-    visit(node.additionalProperties);
-  };
-  visit(document);
-  Object.values(defs).forEach(visit);
+    out.properties = Object.fromEntries(
+      Object.entries(node.properties).map(([key, child]) => [
+        key,
+        requireDefaulted(child, resolve),
+      ]),
+    );
+  }
+  if (node.items) {
+    out.items = requireDefaulted(node.items, resolve);
+  }
+  if (node.anyOf) {
+    out.anyOf = node.anyOf.map((member) => requireDefaulted(member, resolve));
+  }
+  if (typeof node.additionalProperties === "object") {
+    out.additionalProperties = requireDefaulted(
+      node.additionalProperties,
+      resolve,
+    );
+  }
+  return out;
 }
+
+/** A `~standard.jsonSchema` document: a root node with `$schema` and the target's definitions. */
+type JsonSchemaDocument = JsonSchema & {
+  /** The dialect's URI. */
+  readonly $schema: string;
+  /** The definitions, under draft 2020-12. */
+  readonly $defs?: Readonly<Record<string, JsonSchema>>;
+  /** The definitions, under draft-07. */
+  readonly definitions?: Readonly<Record<string, JsonSchema>>;
+};
 
 /**
  * One `~standard.jsonSchema` document: the node emitted as {@link toJsonSchema}
  * emits it for the API's documents (named components as `$ref`s into the
  * target's definitions, documented keywords included), with `$schema` set,
  * as a fresh object. A recursive root that refers to itself is both inlined
- * and defined.
+ * and defined. The output document requires every property a default fills.
  */
 function jsonSchemaDocument(
   root: JsonSchema,
   options: StandardJsonSchemaOptions,
   direction: "input" | "output",
-): Record<string, unknown> {
-  const target = (options as Partial<StandardJsonSchemaOptions> | undefined)
-    ?.target;
+): JsonSchemaDocument {
+  const target: StandardJsonSchemaTarget | undefined = options?.target;
   const dialect =
     typeof target === "string" && Object.hasOwn(DIALECTS, target)
       ? DIALECTS[target]
@@ -923,15 +1038,23 @@ function jsonSchemaDocument(
   ) {
     components.set(name, structuredClone(body));
   }
-  const document: Record<string, unknown> = {
+  const defs = Object.fromEntries(components);
+  const resolve = (node: JsonSchema): JsonSchema | undefined =>
+    node.$ref?.startsWith(refPrefix)
+      ? defs[node.$ref.slice(refPrefix.length)]
+      : node;
+  const shape = (node: JsonSchema): JsonSchema =>
+    direction === "output" ? requireDefaulted(node, resolve) : node;
+  const shapedDefs = Object.fromEntries(
+    Object.entries(defs).map(([key, node]) => [key, shape(node)]),
+  );
+  return {
     $schema: dialect.uri,
-    ...body,
-    ...(components.size > 0
-      ? { [dialect.defs]: Object.fromEntries(components) }
-      : {}),
+    ...shape(body),
+    ...(components.size === 0
+      ? {}
+      : dialect.defs === "$defs"
+        ? { $defs: shapedDefs }
+        : { definitions: shapedDefs }),
   };
-  if (direction === "output") {
-    requireDefaulted(document, dialect.defs, refPrefix);
-  }
-  return document;
 }

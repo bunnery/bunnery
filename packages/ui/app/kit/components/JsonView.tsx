@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { cx } from "./classNames";
-import { safeStringify } from "./copy";
+import { isList, safeStringify } from "./copy";
 import { CopyButton } from "./CopyButton";
 import { useText } from "../i18n/context";
 import { defineMessages } from "../i18n/define";
@@ -33,10 +33,10 @@ interface ViewLimits {
   maxChildren: number;
 }
 
-/** Props of {@link JsonView}. */
-export interface JsonViewProps {
+/** Props of {@link JsonView}, for a value of type `TValue`. */
+export interface JsonViewProps<TValue> {
   /** Any value: JSON, `undefined`, a `Date`, a `bigint`, even a circular object. */
-  value: unknown;
+  value: TValue;
   /** Accessible name of the tree, e.g. "Job data". Defaults to `"JSON"`. */
   label?: string;
   /** Levels expanded on first render; `0` starts collapsed. Defaults to `1`. */
@@ -63,11 +63,11 @@ type Kind =
   | "other";
 
 /** Classifies a value for rendering. */
-function kindOf(value: unknown): Kind {
+function kindOf<T>(value: T): Kind {
   if (value === null) {
     return "null";
   }
-  if (Array.isArray(value)) {
+  if (isList(value)) {
     return "array";
   }
   switch (typeof value) {
@@ -88,7 +88,7 @@ function kindOf(value: unknown): Kind {
 }
 
 /** A primitive's (or opaque value's) text. */
-function scalarText(value: unknown): string {
+function scalarText<T>(value: T): string {
   if (typeof value === "bigint") {
     return `${value}n`;
   }
@@ -101,17 +101,33 @@ function scalarText(value: unknown): string {
   return String(value);
 }
 
-/** The first `limit` entries of a container, arrays keyed by index; never touches the rest. */
-function entriesOf(value: object, limit: number): [string, unknown][] {
-  if (Array.isArray(value)) {
-    return value
-      .slice(0, limit)
-      .map((item: unknown, index) => [String(index), item]);
+/** One child of a container of type `T`: its key or index, and its value. */
+type Entry<T> = [string, T[Extract<keyof T, string>]];
+
+/** The first `limit` own entries of an object; never touches the rest. */
+function entriesOf<T extends object>(value: T, limit: number): Entry<T>[] {
+  const entries: Entry<T>[] = [];
+  if (limit <= 0) return entries;
+  for (const key in value) {
+    if (!Object.hasOwn(value, key)) continue;
+    entries.push([key, value[key]]);
+    if (entries.length >= limit) break;
   }
-  const record = value as Record<string, unknown>;
-  return Object.keys(record)
+  return entries;
+}
+
+/** The first `limit` items of a list, keyed by index; never touches the rest. */
+function itemsOf<T extends readonly unknown[]>(
+  value: T,
+  limit: number,
+): [string, T[number]][] {
+  // `map` skips a sparse list's holes, as the rendering below does.
+  return value
     .slice(0, limit)
-    .map((key) => [key, record[key]]);
+    .map((item: T[number], index): [string, T[number]] => [
+      String(index),
+      item,
+    ]);
 }
 
 /**
@@ -121,7 +137,7 @@ function entriesOf(value: object, limit: number): [string, unknown][] {
  * `maxStringLength`, and a reference back to an ancestor renders as
  * `[Circular]` instead of recursing.
  */
-export function JsonView({
+export function JsonView<TValue>({
   value,
   label = "JSON",
   expandDepth = 1,
@@ -129,7 +145,7 @@ export function JsonView({
   maxChildren = 100,
   copyable = true,
   className,
-}: JsonViewProps) {
+}: JsonViewProps<TValue>) {
   const t = useText(JSON_VIEW_TEXT);
   const limits: ViewLimits = { expandDepth, maxStringLength, maxChildren };
   return (
@@ -159,11 +175,11 @@ export function JsonView({
 }
 
 /** Props of {@link JsonNode}. */
-interface JsonNodeProps {
+interface JsonNodeProps<TValue> {
   /** The key or index, or `null` at the root. */
   name: string | null;
   /** The value at this node. */
-  value: unknown;
+  value: TValue;
   /** Nesting level, root = 0. */
   depth: number;
   /** The containers above this node, for the circular check. */
@@ -173,25 +189,38 @@ interface JsonNodeProps {
 }
 
 /** One key/value row, expandable when the value is a non-empty container. */
-function JsonNode({ name, value, depth, ancestors, limits }: JsonNodeProps) {
+function JsonNode<TValue>({
+  name,
+  value,
+  depth,
+  ancestors,
+  limits,
+}: JsonNodeProps<TValue>) {
   const t = useText(JSON_VIEW_TEXT);
   const kind = kindOf(value);
   const key = name === null ? null : <span className="json-key">{name}: </span>;
 
-  if (kind !== "object" && kind !== "array") {
+  if (
+    (kind !== "object" && kind !== "array") ||
+    typeof value !== "object" ||
+    value === null
+  ) {
     return (
       <li className="json-row">
         {key}
-        <JsonScalar
-          value={value}
-          kind={kind}
-          maxLength={limits.maxStringLength}
-        />
+        {typeof value === "string" ? (
+          <JsonString
+            text={value}
+            maxLength={limits.maxStringLength}
+          />
+        ) : (
+          <span className={`json-${kind}`}>{scalarText(value)}</span>
+        )}
       </li>
     );
   }
 
-  const container = value as object;
+  const container = value;
   if (ancestors.includes(container)) {
     return (
       <li className="json-row">
@@ -204,7 +233,6 @@ function JsonNode({ name, value, depth, ancestors, limits }: JsonNodeProps) {
     <JsonContainer
       nameNode={key}
       value={container}
-      isArray={kind === "array"}
       depth={depth}
       ancestors={ancestors}
       limits={limits}
@@ -213,13 +241,11 @@ function JsonNode({ name, value, depth, ancestors, limits }: JsonNodeProps) {
 }
 
 /** Props of {@link JsonContainer}. */
-interface JsonContainerProps {
+interface JsonContainerProps<TValue extends object> {
   /** The rendered key, or `null` at the root. */
   nameNode: ReactNode;
   /** The object or array. */
-  value: object;
-  /** Whether it is an array. */
-  isArray: boolean;
+  value: TValue;
   /** Nesting level. */
   depth: number;
   /** The containers above it. */
@@ -229,22 +255,20 @@ interface JsonContainerProps {
 }
 
 /** An object or array: a disclosure button, and its children once expanded. */
-function JsonContainer({
+function JsonContainer<TValue extends object>({
   nameNode,
   value,
-  isArray,
   depth,
   ancestors,
   limits,
-}: JsonContainerProps) {
+}: JsonContainerProps<TValue>) {
   const t = useText(JSON_VIEW_TEXT);
   const [expanded, setExpanded] = useState(depth < limits.expandDepth);
   const [shown, setShown] = useState(limits.maxChildren);
   // Object.keys is O(n) but cheap next to rendering; children are only
   // materialised while expanded.
-  const size = isArray
-    ? (value as unknown[]).length
-    : Object.keys(value).length;
+  const isArray = isList(value);
+  const size = isList(value) ? value.length : Object.keys(value).length;
   const open = isArray ? "[" : "{";
   const close = isArray ? "]" : "}";
   const summary = isArray
@@ -263,7 +287,11 @@ function JsonContainer({
     );
   }
 
-  const children = expanded ? entriesOf(value, shown) : [];
+  const children = !expanded
+    ? []
+    : isList(value)
+      ? itemsOf(value, shown)
+      : entriesOf(value, shown);
   const nextAncestors = expanded ? [...ancestors, value] : ancestors;
   return (
     <li className="json-row json-container">
@@ -323,43 +351,37 @@ function JsonContainer({
   );
 }
 
-/** Props of {@link JsonScalar}. */
-interface JsonScalarProps {
-  /** The value. */
-  value: unknown;
-  /** Its kind. */
-  kind: Kind;
+/** Props of {@link JsonString}. */
+interface JsonStringProps {
+  /** The string. */
+  text: string;
   /** String length before truncation. */
   maxLength: number;
 }
 
-/** A leaf value, colour-coded; long strings truncate with "show more". */
-function JsonScalar({ value, kind, maxLength }: JsonScalarProps) {
+/** A string value; a long one truncates with "show more". */
+function JsonString({ text, maxLength }: JsonStringProps) {
   const t = useText(JSON_VIEW_TEXT);
   const [full, setFull] = useState(false);
-  if (kind === "string") {
-    const text = value as string;
-    const cut = !full && text.length > maxLength;
-    return (
-      <>
-        <span className="json-string">
-          {QUOTE}
-          {cut ? text.slice(0, maxLength) : text}
-          {cut ? "…" : ""}
-          {QUOTE}
-        </span>
-        {text.length > maxLength && (
-          <button
-            type="button"
-            className="json-more"
-            aria-expanded={full}
-            onClick={() => setFull((current) => !current)}
-          >
-            {full ? t("showLess") : t("showMoreChars", { count: text.length })}
-          </button>
-        )}
-      </>
-    );
-  }
-  return <span className={`json-${kind}`}>{scalarText(value)}</span>;
+  const cut = !full && text.length > maxLength;
+  return (
+    <>
+      <span className="json-string">
+        {QUOTE}
+        {cut ? text.slice(0, maxLength) : text}
+        {cut ? "…" : ""}
+        {QUOTE}
+      </span>
+      {text.length > maxLength && (
+        <button
+          type="button"
+          className="json-more"
+          aria-expanded={full}
+          onClick={() => setFull((current) => !current)}
+        >
+          {full ? t("showLess") : t("showMoreChars", { count: text.length })}
+        </button>
+      )}
+    </>
+  );
 }

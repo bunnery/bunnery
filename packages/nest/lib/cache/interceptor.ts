@@ -43,11 +43,19 @@ import type {
   Type,
 } from "@nestjs/common";
 import type { Observable } from "rxjs";
-import type { BunBeforeWriteContext } from "../BunHttpAdapter";
+import type { BunHttpAdapter } from "../BunHttpAdapter";
+import type { MetadataPlace, ShapeCheck } from "../reflection";
 import { cacheResponse } from "@bunnery/cache/http";
 import { Inject, Injectable, mixin, SetMetadata } from "@nestjs/common";
 import { HttpAdapterHost, ModuleRef } from "@nestjs/core";
 import { of } from "rxjs";
+import {
+  hasMethods,
+  isString,
+  isStringList,
+  methodOf,
+  readMetadata,
+} from "../reflection";
 import { CacheNotReadyError } from "./errors";
 import { getCacheToken } from "./tokens";
 
@@ -224,6 +232,7 @@ const MAX_INSTANCES = 32;
 const classOptions = new WeakMap<object, BunCacheInterceptorOptions>();
 
 /** A probe standing in for a cache while `with()` checks options: `cacheResponse()` reads none of it then. */
+// eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a stand-in for a cache that does not exist yet, which throws on any read: cacheResponse() checks its options without reading its cache
 const NO_CACHE_YET = new Proxy(
   {},
   {
@@ -234,6 +243,40 @@ const NO_CACHE_YET = new Proxy(
     },
   },
 ) as Cache;
+
+/**
+ * How metadata this package does not write is read (`@nestjs/cache-manager`'s
+ * keys, and `@NoCache()`'s, which counts only when `true`): a value of
+ * another shape is absent. This package's own keys are refused instead.
+ */
+const FOREIGN_KEY = { mismatch: "ignore" } as const;
+
+/** Reads one metadata key of a route, the handler's first, then the controller's. */
+type MetadataRead = <T>(
+  check: ShapeCheck<T>,
+  key: string,
+  place?: MetadataPlace,
+) => T | undefined;
+
+/** Whether `value` is a boolean. */
+function isBoolean(value: unknown): value is boolean {
+  return typeof value === "boolean";
+}
+
+/** Whether `value` is what `@CacheKey()` records (it checked the key). */
+function isCacheKeyValue(value: unknown): value is CacheKeyValue {
+  return typeof value === "string" || typeof value === "function";
+}
+
+/** Whether `value` is what `@CacheTTL()` (or `@nestjs/cache-manager`'s) records. */
+function isCacheTtlValue(value: unknown): value is CacheTtlValue {
+  return typeof value === "number" || typeof value === "function";
+}
+
+/** Whether `value` is what `@CacheTags()` records. */
+function isCacheTagsValue(value: unknown): value is CacheTagsValue {
+  return isStringList(value) || typeof value === "function";
+}
 
 /* ------------------------------------------------------------------ *
  * The interceptor
@@ -252,12 +295,9 @@ interface RequestState {
 }
 
 /** Whether `res` is @bunnery/common's `BunResponse` (@bunnery/nest's adapter's response), structurally. */
-function isBunResponse(res: unknown): res is BunResponse {
+function isBunResponse(res: object | undefined): res is BunResponse {
   return (
-    typeof res === "object" &&
-    res !== null &&
-    typeof (res as { addResponseTransform?: unknown }).addResponseTransform ===
-      "function"
+    res !== undefined && methodOf(res, "addResponseTransform") !== undefined
   );
 }
 
@@ -338,27 +378,27 @@ export class BunCacheInterceptor implements NestInterceptor {
     this.#options = classOptions.get(new.target) ?? {};
   }
 
-  async intercept(
+  async intercept<T>(
     context: ExecutionContext,
-    next: CallHandler,
-  ): Promise<Observable<unknown>> {
+    next: CallHandler<T>,
+  ): Promise<Observable<T | undefined>> {
     if (context.getType() !== "http") {
       return next.handle();
     }
     const handler = context.getHandler();
     const classRef = context.getClass();
-    const read = <T>(key: string): T | undefined =>
-      (Reflect.getMetadata(key, handler) ??
-        Reflect.getMetadata(key, classRef)) as T | undefined;
+    const read: MetadataRead = (check, key, place) =>
+      readMetadata(check, key, handler, place) ??
+      readMetadata(check, key, classRef, place);
     if (
-      read<boolean>(NO_CACHE_METADATA) === true ||
+      read(isBoolean, NO_CACHE_METADATA, FOREIGN_KEY) === true ||
       Reflect.getMetadata(SSE_METADATA, handler) === true
     ) {
       return next.handle();
     }
     const http = context.switchToHttp();
     const req = http.getRequest<BunRequest>();
-    const res = http.getResponse<unknown>();
+    const res = http.getResponse<object | undefined>();
     if (!isBunResponse(res)) {
       throw new TypeError(
         `BunCacheInterceptor (${routeName(context)}) needs @bunnery/nest's BunHttpAdapter: the response is not a BunResponse`,
@@ -368,9 +408,9 @@ export class BunCacheInterceptor implements NestInterceptor {
     this.#hook();
 
     const key =
-      read<CacheKeyValue>(KEY_METADATA) ??
-      read<string>(NEST_CACHE_MANAGER_METADATA.key);
-    const tags = read<CacheTagsValue>(TAGS_METADATA);
+      read(isCacheKeyValue, KEY_METADATA) ??
+      read(isString, NEST_CACHE_MANAGER_METADATA.key, FOREIGN_KEY);
+    const tags = read(isCacheTagsValue, TAGS_METADATA);
     const method = req.method;
     const safe = method === "GET" || method === "HEAD";
 
@@ -415,12 +455,12 @@ export class BunCacheInterceptor implements NestInterceptor {
   /** The route's TTL: `@CacheTTL`, else `@nestjs/cache-manager`'s, else the interceptor's `ttl`. */
   async #ttl(
     context: ExecutionContext,
-    read: <T>(key: string) => T | undefined,
+    read: MetadataRead,
   ): Promise<number | "headers" | "headers-or-cache"> {
     const value =
-      read<CacheTtlValue>(TTL_METADATA) ??
-      read<CacheTtlValue>(NEST_CACHE_MANAGER_METADATA.ttl);
-    if (value === undefined || value === null) {
+      read(isCacheTtlValue, TTL_METADATA) ??
+      read(isCacheTtlValue, NEST_CACHE_MANAGER_METADATA.ttl, FOREIGN_KEY);
+    if (value === undefined) {
       return this.#options.ttl ?? "headers-or-cache";
     }
     const ttl = typeof value === "function" ? await value(context) : value;
@@ -499,12 +539,11 @@ export class BunCacheInterceptor implements NestInterceptor {
     } catch {
       return undefined;
     }
-    const adapter = host?.httpAdapter as
-      { fetch?: (request: Request) => Promise<Response> } | undefined;
-    if (typeof adapter?.fetch !== "function") {
+    const adapter = host?.httpAdapter;
+    if (!hasMethods<Pick<BunHttpAdapter, "fetch">>(adapter, ["fetch"])) {
       return undefined;
     }
-    return { fetch: (request) => adapter.fetch!(request) };
+    return { fetch: (request) => adapter.fetch(request) };
   }
 
   /** A keyed request's key, from its `@CacheKey`. */
@@ -556,14 +595,12 @@ export class BunCacheInterceptor implements NestInterceptor {
     } catch {
       return;
     }
-    const adapter = host?.httpAdapter as
-      | {
-          addBeforeWriteHook?: (
-            hook: (write: BunBeforeWriteContext) => void,
-          ) => () => void;
-        }
-      | undefined;
-    if (typeof adapter?.addBeforeWriteHook !== "function") {
+    const adapter = host?.httpAdapter;
+    if (
+      !hasMethods<Pick<BunHttpAdapter, "addBeforeWriteHook">>(adapter, [
+        "addBeforeWriteHook",
+      ])
+    ) {
       return;
     }
     adapter.addBeforeWriteHook((write) => {

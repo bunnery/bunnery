@@ -22,10 +22,8 @@ export function isServedEncryptionOrNull(
 ): value is ServedEncryption | null {
   if (value === null) return true;
   if (typeof value !== "object" || Array.isArray(value)) return false;
-  const { publicKeys, audience } = value as {
-    publicKeys?: unknown;
-    audience?: unknown;
-  };
+  const publicKeys = "publicKeys" in value ? value.publicKeys : undefined;
+  const audience = "audience" in value ? value.audience : undefined;
   return (
     typeof publicKeys === "string" &&
     publicKeys !== "" &&

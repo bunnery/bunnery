@@ -7,10 +7,13 @@ import type {
   BunRequest,
   BunResponse,
   BunRouter,
+  LogFields,
   Logger,
   NextFunction,
   RouterHandler,
 } from "@bunnery/common";
+import { isArray, isObject } from "@bunnery/common/lib/utils/native";
+import { readError } from "@bunnery/contract/lib/readError";
 import { webRequestSource } from "@bunnery/common/lib/webRequest";
 import { ConfigError } from "@bunnery/common/lib/errors";
 import { createDoubleCaptchaCheck, doubleCaptchaWarning } from "./captcha";
@@ -59,7 +62,7 @@ interface MountState {
   readonly warn: (
     kind: WarningKind,
     message: string,
-    fields?: Record<string, unknown>,
+    fields?: LogFields,
     once?: string,
   ) => void;
   /** Whether better-auth throws its internal errors (`onAPIError.throw`). */
@@ -139,7 +142,7 @@ function handlerFor(auth: AuthInstance, mount: MountState): RouterHandler {
     } catch (error) {
       // With onAPIError: { throw: true }, better-auth's internal errors land
       // here, for the app's error handlers and its logger.
-      next(error as Error);
+      next(readError(error));
       return;
     }
     reportServerError(options.logger, request, response, mount.throws);
@@ -189,11 +192,21 @@ export function authHandler(
 /** Request options of an adapter, if `app` is one (`BunHttpAdapter#requestOpts`). */
 function adapterBodyOptions(
   app: BunRouter,
-): { retainBuffer?: boolean; deferBody?: boolean } | undefined {
-  const opts = (
-    app as { requestOpts?: { retainBuffer?: boolean; deferBody?: boolean } }
-  ).requestOpts;
-  return typeof opts === "object" && opts !== null ? opts : undefined;
+):
+  | { retainBuffer: boolean | undefined; deferBody: boolean | undefined }
+  | undefined {
+  const opts = "requestOpts" in app ? app.requestOpts : undefined;
+  if (!isObject(opts)) return undefined;
+  return {
+    retainBuffer:
+      "retainBuffer" in opts && typeof opts.retainBuffer === "boolean"
+        ? opts.retainBuffer
+        : undefined,
+    deferBody:
+      "deferBody" in opts && typeof opts.deferBody === "boolean"
+        ? opts.deferBody
+        : undefined,
+  };
 }
 
 /**
@@ -248,13 +261,13 @@ export function mountAuth(
 ): void {
   const { before = [], ...rest } = options ?? {};
   if (
-    !Array.isArray(before as unknown) ||
+    !isArray(before) ||
     before.some((handler) => typeof handler !== "function")
   ) {
     throw new ConfigError(
       "mountAuth(): before must be an array of middleware functions",
       {
-        before: Array.isArray(before as unknown)
+        before: isArray(before)
           ? before.map((handler) => typeof handler)
           : typeof before,
       },

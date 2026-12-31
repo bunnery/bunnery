@@ -134,7 +134,7 @@ export function SignIn() {
     if ("twoFactorRedirect" in answer && answer.twoFactorRedirect === true) {
       const named =
         "twoFactorMethods" in answer && Array.isArray(answer.twoFactorMethods)
-          ? (answer.twoFactorMethods as unknown[]).filter(
+          ? answer.twoFactorMethods.filter(
               (method): method is string => typeof method === "string",
             )
           : null;

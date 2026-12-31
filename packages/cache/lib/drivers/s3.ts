@@ -45,6 +45,13 @@
  * - **No bus** (`bus: "none"`, §7.10): give the cache `redisBus` or `pgBus`
  *   for an L1.
  */
+import { parseJson } from "@bunnery/common";
+import { readError } from "../core/read-error";
+import {
+  errorCode as codeOfError,
+  readLockBody,
+  readStampBody,
+} from "../core/wire";
 import process from "node:process";
 import { S3Client } from "bun";
 import type { S3Options } from "bun";
@@ -175,12 +182,8 @@ interface MemoEntry {
 }
 
 /** Whether `error` is S3's answer for a missing object. */
-function isNoSuchKey(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    (error as { code?: unknown }).code === "NoSuchKey"
-  );
+function isNoSuchKey<TError>(error: TError): boolean {
+  return codeOfError(error) === "NoSuchKey";
 }
 
 /** The S3 error code in a failed response's XML body, if any. */
@@ -779,8 +782,8 @@ export class S3CacheDriver implements CacheDriver {
         return undefined;
       }
       try {
-        const stamp = JSON.parse(DECODER.decode(bytes)) as StampBody;
-        return stamp.until > now ? stamp.at : undefined;
+        const stamp = readStampBody(parseJson(DECODER.decode(bytes)));
+        return stamp !== undefined && stamp.until > now ? stamp.at : undefined;
       } catch {
         return undefined;
       }
@@ -840,7 +843,7 @@ export class S3CacheDriver implements CacheDriver {
       let held: StampBody | undefined;
       if (read !== undefined) {
         try {
-          held = JSON.parse(DECODER.decode(read.bytes)) as StampBody;
+          held = readStampBody(parseJson(DECODER.decode(read.bytes)));
         } catch {
           // Not a stamp this driver wrote: replace it.
         }
@@ -925,7 +928,7 @@ export class S3CacheDriver implements CacheDriver {
           }
         } catch (error) {
           for (const call of batch) {
-            call.reject(error);
+            call.reject(readError(error));
           }
         }
       }
@@ -1065,7 +1068,7 @@ export class S3CacheDriver implements CacheDriver {
         }
         let held: LockBody | undefined;
         try {
-          held = JSON.parse(DECODER.decode(read.bytes)) as LockBody;
+          held = readLockBody(parseJson(DECODER.decode(read.bytes)));
         } catch {
           // Not a lock this driver wrote: nothing holds it.
         }
@@ -1096,8 +1099,8 @@ export class S3CacheDriver implements CacheDriver {
         return false;
       }
       try {
-        const held = JSON.parse(DECODER.decode(read.bytes)) as LockBody;
-        if (held.owner !== owner) {
+        const held = readLockBody(parseJson(DECODER.decode(read.bytes)));
+        if (held?.owner !== owner) {
           return false;
         }
       } catch {

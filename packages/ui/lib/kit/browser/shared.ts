@@ -148,16 +148,25 @@ export const MIN_UI_MAX_WIDTH = 320;
  * each UI's app checks before applying it (`app/kit/layout.ts`).
  */
 export function isUiLayout(value: unknown): value is UiLayout {
-  if (typeof value !== "object" || value === null) return false;
-  const layout = value as Record<string, unknown>;
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("align" in value) ||
+    !("scope" in value) ||
+    !("maxWidth" in value) ||
+    !("density" in value)
+  ) {
+    return false;
+  }
   return (
-    (layout.align === "left" ||
-      layout.align === "center" ||
-      layout.align === "right") &&
-    (layout.scope === "content" || layout.scope === "page") &&
-    Number.isInteger(layout.maxWidth) &&
-    (layout.maxWidth as number) >= MIN_UI_MAX_WIDTH &&
-    (layout.density === "compact" || layout.density === "comfortable")
+    (value.align === "left" ||
+      value.align === "center" ||
+      value.align === "right") &&
+    (value.scope === "content" || value.scope === "page") &&
+    typeof value.maxWidth === "number" &&
+    Number.isInteger(value.maxWidth) &&
+    value.maxWidth >= MIN_UI_MAX_WIDTH &&
+    (value.density === "compact" || value.density === "comfortable")
   );
 }
 

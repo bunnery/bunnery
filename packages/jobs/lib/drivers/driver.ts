@@ -1,4 +1,5 @@
 import type { LogLevel, SerializedError } from "@bunnery/common";
+import type { JsonObject, JsonValue } from "@bunnery/common/contract";
 import type { JobDefaultKey, JobListSort } from "../api/contract/constants";
 import type { ConnectionOptions } from "../shared/connection";
 import type { RunLogStream } from "../shared/constants";
@@ -133,11 +134,11 @@ export interface LockInfo {
 }
 
 /** A trigger parked while another run holds the lock. */
-export interface QueuedTrigger {
+export interface QueuedTrigger<TArgs = unknown> {
   /** Identifies the trigger, so a drain can be traced back to its request. */
   id: string;
   /** Arguments the queued run should receive. */
-  args?: unknown;
+  args?: TArgs;
   /** Whether the schedule or a caller asked for it. */
   source: "schedule" | "manual";
   /** When it was queued, in epoch milliseconds. */
@@ -184,7 +185,7 @@ export type ExecutionMode =
 export type RunStatus = "running" | "success" | "failed" | "timeout" | "killed";
 
 /** One entry in a runner's history. */
-export interface RunRecord {
+export interface RunRecord<TResult = unknown> {
   /** Identifies the run. */
   runId: string;
   /** The runner that produced it. */
@@ -219,7 +220,7 @@ export interface RunRecord {
   /** The failure, flattened for storage. */
   error?: SerializedError;
   /** The handler's return value, bounded by `maxResultBytes`. */
-  result?: unknown;
+  result?: TResult;
   /**
    * Set when a timed-out in-process run could not actually be stopped: the
    * handler ignored its abort signal and is still running somewhere.
@@ -897,7 +898,7 @@ export interface JobRef {
  * Kept as one value on the record so every driver stores it the same way:
  * one column, field or hash entry rather than one per detail.
  */
-export interface JobFlow {
+export interface JobFlow<TResult = JsonValue> {
   /** The job this one is a child of, when it is one. */
   parent: JobRef | null;
   /** The jobs this one waits on, when it is a parent. */
@@ -905,7 +906,7 @@ export interface JobFlow {
   /** How many of `children` have not settled yet. */
   pending: number;
   /** Results of children that completed, keyed `queue:id`. */
-  values: Record<string, unknown>;
+  values: Record<string, TResult>;
   /** Failures of children marked `ignoreFailure`, keyed `queue:id`. */
   failures: Record<string, SerializedError>;
   /**
@@ -917,12 +918,12 @@ export interface JobFlow {
 }
 
 /** How a child ended, as recorded on its parent. */
-export type ChildOutcome =
+export type ChildOutcome<TResult = JsonValue> =
   | {
       /** The child completed. */
       completed: true;
       /** What its processor returned. */
-      value: unknown;
+      value: TResult;
     }
   | {
       /** The child failed for good. */
@@ -1154,13 +1155,13 @@ export interface PendingOptionsRewriteResult {
 }
 
 /** A job as stored. */
-export interface JobRecord {
+export interface JobRecord<TData = JsonValue, TResult = JsonValue> {
   /** Identifies the job; also its idempotency key. */
   id: string;
   /** The job's name, chosen by the producer. */
   name: string;
   /** The producer's payload. JSON only. */
-  data: unknown;
+  data: TData;
   /** Options after defaults, with the explicit mask when the job has one. */
   opts: StoredJobOptions;
   /** Where the job is. */
@@ -1194,10 +1195,10 @@ export interface JobRecord {
    * key with the attempt it replaces.
    */
   attemptResets?: number;
-  /** Latest progress value reported by the processor. */
-  progress: unknown;
+  /** Latest progress value reported by the processor, as stored: JSON, `null` before any. */
+  progress: JsonValue;
   /** The processor's return value, once complete. */
-  returnValue: unknown;
+  returnValue: TResult;
   /** The most recent failure. */
   failedReason: SerializedError | null;
   /** Recent failures, newest first, capped by `keepStacktraces`. */
@@ -1257,7 +1258,7 @@ export interface JobWorkerRef {
 /** A value stored on a queue, and the version a write must name to replace it. */
 export interface QueueStateEntry {
   /** The value, as it was written. JSON only. */
-  value: unknown;
+  value: JsonValue;
   /** Increases with every write, so a compare-and-set can tell it changed. */
   version: number;
 }
@@ -1297,9 +1298,9 @@ export interface ClaimOptions {
 }
 
 /** What {@link QueueDriver.updateJob} changes. Anything left out stays as it is. */
-export interface JobPatch {
+export interface JobPatch<TData = JsonValue> {
   /** The new payload. JSON only; `undefined` leaves the payload alone. */
-  data?: unknown;
+  data?: TData;
   /** The new priority. Lower runs first. */
   priority?: number;
   /** When the job becomes claimable. Only a `waiting` or `delayed` job moves. */
@@ -1313,13 +1314,13 @@ export type FailOutcome =
   { retry: true; runAt: number } | { retry: false; retention: Retention };
 
 /** A repeatable job's definition. */
-export interface RepeatRecord {
+export interface RepeatRecord<TData = JsonValue> {
   /** Identifies the series within its queue. */
   key: string;
   /** Name given to each instance. */
   name: string;
   /** Payload given to each instance. */
-  data: unknown;
+  data: TData;
   /** Options given to each instance. */
   opts: ResolvedJobOptions;
   /** Cron expression driving the series, when it is cron-driven. */
@@ -2053,11 +2054,11 @@ export interface QueueDriver {
    * `buryJob`, the batched completion), it clears the lock and `workerId`
    * and keeps `processedBy`.
    */
-  completeJob: (
+  completeJob: <TResult>(
     q: QueueRef,
     id: string,
     token: string,
-    result: unknown,
+    result: TResult,
     retention: Retention,
     now: number,
   ) => Promise<boolean>;
@@ -2075,10 +2076,10 @@ export interface QueueDriver {
    * lock and is someone else's to finish, exactly as `false` from the singular
    * form means.
    */
-  completeJobs?: (
+  completeJobs?: <TResult>(
     q: QueueRef,
     token: string,
-    completions: { id: string; result: unknown; retention: Retention }[],
+    completions: { id: string; result: TResult; retention: Retention }[],
     now: number,
   ) => Promise<string[]>;
   /** Fails an attempt, for its lock holder only. */
@@ -2127,10 +2128,10 @@ export interface QueueDriver {
     now: number,
   ) => Promise<JobRecord | null>;
   /** Records progress reported by a processor. */
-  updateProgress: (
+  updateProgress: <TProgress>(
     q: QueueRef,
     id: string,
-    progress: unknown,
+    progress: TProgress,
   ) => Promise<boolean>;
   /**
    * Changes a stored job's data, priority or due time, and answers with the
@@ -2792,10 +2793,10 @@ export interface QueueDriver {
    * a deleted then re-created entry starts again from `1`. Purging the
    * namespace removes every entry.
    */
-  setQueueState?: (
+  setQueueState?: <TValue>(
     q: QueueRef,
     name: string,
-    value: unknown,
+    value: TValue,
     expected: number | null,
     /**
      * Carries this package's private token on a write to one of its own
@@ -3099,7 +3100,7 @@ export type DriverConfig = {
        * reach a spawned child, and that type admits functions, streams and
        * TLS buffers which would not. Pass those to the constructor instead.
        */
-      clientOptions?: Record<string, unknown>;
+      clientOptions?: JsonObject;
       /** How often a wait re-checks for work. Defaults to 50ms. */
       pollInterval?: number;
       /** How long a stored event is kept, in milliseconds. `0` keeps everything. */

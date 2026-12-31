@@ -5,6 +5,7 @@
  * `@ts-expect-error` doubles as a regression guard: if the error ever stops
  * appearing, the build fails on the unused directive.
  */
+import type { ParsedQuery } from "../lib/utils/queryString";
 import { z } from "zod";
 import type { RouteDef, RoutesOf } from "../lib/defineRoutes";
 import { BunRouter } from "../lib/BunRouter";
@@ -32,7 +33,7 @@ const users = defineRoutes("/users", (r) => ({
     (req, res) => {
       // params from the validator, query the untyped parser output.
       type _p = Expect<Equal<typeof req.params, { id: string }>>;
-      type _q = Expect<Equal<typeof req.query, Record<string, unknown>>>;
+      type _q = Expect<Equal<typeof req.query, ParsedQuery>>;
       res.status(200).json({ id: req.params.id, name: "a" });
       // @ts-expect-error an undeclared status, when responses are declared
       res.status(404).json({ id: "x", name: "b" });
@@ -111,9 +112,7 @@ type _pingParams = Expect<
 
 // query: the validator's parsed query, else the untyped parser output.
 type _listQuery = Expect<Equal<Api["GET /users/"]["query"], { page: number }>>;
-type _getQuery = Expect<
-  Equal<Api["GET /users/:id"]["query"], Record<string, unknown>>
->;
+type _getQuery = Expect<Equal<Api["GET /users/:id"]["query"], ParsedQuery>>;
 
 // body: the parsed body, else undefined.
 type _postBodyName = Expect<Equal<Api["POST /users/"]["body"]["name"], string>>;

@@ -37,15 +37,21 @@ import process from "node:process";
 import { describe, expect, test } from "bun:test";
 import { AUDIT_GENESIS_HASH, banId } from "../store/shared";
 import { analyticsConformance } from "./analyticsConformance";
-import { raceBans, raceStore } from "./race";
+import { headOf, raceBans, raceStore } from "./race";
+import { isArray } from "@bunnery/common";
+import { parseJson } from "@bunnery/contract";
+import type { JsonValue } from "@bunnery/contract";
+import type { StoreCrossProcessJob } from "./crossprocess-worker";
+import { isJsonObject } from "../policy/unchecked";
 import type { StoreCrossProcessResult } from "./race";
+import { wrongInput } from "./wrong";
 
 /** What the factory answers. */
 export interface StoreConformanceInstance {
   /** The store under test, empty. */
   readonly store: SecurityStoreDriver;
   /** Run after the case, once the store is closed: removes its data. */
-  readonly cleanup?: () => unknown;
+  readonly cleanup?: () => PromiseLike<void> | void;
 }
 
 /** The store's factory: called once per case. */
@@ -61,9 +67,10 @@ export interface StoreConformanceCrossProcess {
   /**
    * What the child's factory is called with: it must open the same store
    * the parent's factory opened for the case. Called per case with the
-   * parent's store, so it can name the case's file or prefix.
+   * parent's store, so it can name the case's file or prefix. It reaches
+   * the child as JSON, so it is JSON data.
    */
-  readonly options: (store: SecurityStoreDriver) => unknown;
+  readonly options: (store: SecurityStoreDriver) => JsonValue;
 }
 
 /** `runSecurityStoreConformance`'s options. */
@@ -97,7 +104,9 @@ async function withStore(
 }
 
 /** Whether `promise` rejects. */
-async function rejects(promise: () => Promise<unknown>): Promise<boolean> {
+async function rejects<TAnswer>(
+  promise: () => Promise<TAnswer>,
+): Promise<boolean> {
   try {
     await promise();
     return false;
@@ -124,9 +133,35 @@ async function walk(
   throw new Error("the walk never ended");
 }
 
+/** Reads the race's result line: what the child won. */
+function readRaceResult(value: JsonValue): StoreCrossProcessResult {
+  const numbers = (list: JsonValue | undefined): number[] =>
+    isArray(list) ? list.filter((item) => typeof item === "number") : [];
+  const strings = (list: JsonValue | undefined): string[] =>
+    isArray(list) ? list.filter((item) => typeof item === "string") : [];
+  if (!isJsonObject(value)) {
+    throw new TypeError("the cross-process worker answered no result");
+  }
+  return {
+    revisions: numbers(value.revisions),
+    versions: strings(value.versions),
+    audit: numbers(value.audit),
+  };
+}
+
+/** Reads the ban race's result line: how many bans the child wrote. */
+function readBanResult(value: JsonValue): { written: number } {
+  const written = isJsonObject(value) ? value.written : undefined;
+  if (typeof written !== "number") {
+    throw new TypeError("the cross-process worker answered no ban count");
+  }
+  return { written };
+}
+
 /** Spawns the worker for one side of the two-process race; resolves once it is ready. */
-async function startWorker<T = StoreCrossProcessResult>(
-  job: Record<string, unknown>,
+async function startWorker<T>(
+  job: StoreCrossProcessJob,
+  read: (value: JsonValue) => T,
 ): Promise<{
   go: () => void;
   result: Promise<T>;
@@ -167,10 +202,8 @@ async function startWorker<T = StoreCrossProcessResult>(
     );
   };
   const ready = await nextLine();
-  if (
-    ready === undefined ||
-    (JSON.parse(ready) as { ready?: unknown }).ready !== true
-  ) {
+  const greeting = ready === undefined ? undefined : parseJson(ready);
+  if (!isJsonObject(greeting) || greeting.ready !== true) {
     return await failed();
   }
   return {
@@ -181,7 +214,7 @@ async function startWorker<T = StoreCrossProcessResult>(
       const line = await nextLine();
       const code = await child.exited;
       if (code !== 0 || line === undefined) return await failed();
-      return JSON.parse(line) as T;
+      return read(parseJson(line));
     })(),
   };
 }
@@ -340,23 +373,23 @@ export async function runSecurityStoreConformance(
             c: "é ✓",
             e: 1.5,
           });
-          for (const [id, value] of [
+          const scalars: [string, JsonValue][] = [
             ["s", "text"],
             ["n", 42],
             ["z", null],
             ["l", [1]],
-          ] as const) {
+          ];
+          for (const [id, value] of scalars) {
             await store.put("approval", id, value, null);
             expect((await store.get("approval", id))?.doc).toEqual(value);
           }
           // A read is a copy: changing it changes nothing stored.
-          const doc = (await store.get("operator", "u"))!.doc as {
-            a: unknown[];
-          };
-          doc.a.push("mutated");
-          expect(
-            ((await store.get("operator", "u"))!.doc as { a: unknown[] }).a,
-          ).toHaveLength(4);
+          const doc = (await store.get("operator", "u"))!.doc;
+          const list = isJsonObject(doc) ? doc.a : undefined;
+          if (!isArray(list)) throw new Error("the stored list is missing");
+          list.push("mutated");
+          const again = (await store.get("operator", "u"))!.doc;
+          expect(isJsonObject(again) ? again.a : undefined).toHaveLength(4);
         });
       });
 
@@ -415,7 +448,7 @@ export async function runSecurityStoreConformance(
           expect(await rejects(() => store.delete("policy", "p", 1))).toBe(
             true,
           );
-          expect(await rejects(() => store.get("nope" as never, "a"))).toBe(
+          expect(await rejects(() => store.get(wrongInput("nope"), "a"))).toBe(
             true,
           );
           expect(await rejects(() => store.get("service", ""))).toBe(true);
@@ -425,9 +458,11 @@ export async function runSecurityStoreConformance(
           expect(await rejects(() => store.put("service", "a", {}, 0))).toBe(
             true,
           );
-          expect(await rejects(() => store.put("service", "a", 1n, null))).toBe(
-            true,
-          );
+          expect(
+            await rejects(() =>
+              store.put("service", "a", wrongInput(1n), null),
+            ),
+          ).toBe(true);
           expect(await rejects(() => store.list("service", { limit: 0 }))).toBe(
             true,
           );
@@ -436,7 +471,7 @@ export async function runSecurityStoreConformance(
           ).toBe(true);
           expect(
             await rejects(() =>
-              store.list("service", { limit: 1, sort: "name" as never }),
+              store.list("service", { limit: 1, sort: wrongInput("name") }),
             ),
           ).toBe(true);
         });
@@ -758,7 +793,7 @@ export async function runSecurityStoreConformance(
       test(`racing publishers never fork the head (${raceSize} rounds)`, async () => {
         await withStore(factory, async (store) => {
           await store.appendVersion("p", { id: "v0", policy: {} }, null);
-          let head = "v0";
+          let head: string | null = "v0";
           for (let round = 1; round <= raceSize; round++) {
             const results = await Promise.all(
               Array.from(
@@ -773,8 +808,7 @@ export async function runSecurityStoreConformance(
             );
             const winners = results.filter((result) => result.ok);
             expect(winners).toHaveLength(1);
-            head = ((await store.get("policy", "p"))!.doc as { head: string })
-              .head;
+            head = headOf(await store.get("policy", "p"));
           }
           const all = await store.listVersions("p", { limit: 1_000 });
           expect(all.items.map((v) => v.number)).toEqual(
@@ -824,7 +858,11 @@ export async function runSecurityStoreConformance(
           ).toBe(true);
           expect(
             await rejects(() =>
-              store.putBundle("svc", { version: 6, bundle: undefined }, 5),
+              store.putBundle(
+                "svc",
+                { version: 6, bundle: wrongInput(undefined) },
+                5,
+              ),
             ),
           ).toBe(true);
         });
@@ -920,7 +958,7 @@ export async function runSecurityStoreConformance(
           expect(group.count).toBe(1);
           expect(
             await rejects(() =>
-              store.upsertBan({ ...banInput("x"), action: "drop" } as never),
+              store.upsertBan(wrongInput({ ...banInput("x"), action: "drop" })),
             ),
           ).toBe(true);
           expect(
@@ -1174,7 +1212,7 @@ export async function runSecurityStoreConformance(
                 store.upsertBan(
                   banInput("192.0.2.63", {
                     action: "captcha",
-                    profiles: profiles as readonly string[],
+                    profiles: wrongInput(profiles),
                   }),
                 ),
               ),
@@ -1297,7 +1335,7 @@ export async function runSecurityStoreConformance(
             { source: "auto", before, limit: 0 },
             { source: "auto", before: 1.5, limit: 1 },
           ]) {
-            expect(await rejects(() => store.purgeBans(bad as never))).toBe(
+            expect(await rejects(() => store.purgeBans(wrongInput(bad)))).toBe(
               true,
             );
           }
@@ -1428,7 +1466,7 @@ export async function runSecurityStoreConformance(
           ]) {
             expect(
               await rejects(() =>
-                store.listBans({ limit: 1, ...bad } as never),
+                store.listBans(wrongInput({ limit: 1, ...bad })),
               ),
             ).toBe(true);
           }
@@ -2027,13 +2065,18 @@ export async function runSecurityStoreConformance(
           }
           await withStore(factory, async (store) => {
             const job = { docId: "xp", policyId: "xp", count: raceSize };
-            const worker = await startWorker({
-              module: harness.module,
-              export: harness.export,
-              options: harness.options(store),
-              ...job,
-              side: "child",
-            });
+            const worker = await startWorker(
+              {
+                module: harness.module,
+                ...(harness.export === undefined
+                  ? {}
+                  : { export: harness.export }),
+                options: harness.options(store),
+                ...job,
+                side: "child",
+              },
+              readRaceResult,
+            );
             worker.go();
             const [mine, theirs] = await Promise.all([
               raceStore(store, { ...job, side: "parent" }),
@@ -2084,16 +2127,21 @@ export async function runSecurityStoreConformance(
           await withStore(factory, async (store) => {
             const subjects = ["192.0.2.100", "192.0.2.101", "192.0.2.102"];
             const rounds = Math.max(1, Math.ceil(raceSize / 4));
-            const worker = await startWorker<{ written: number }>({
-              module: harness.module,
-              export: harness.export,
-              options: harness.options(store),
-              docId: "xp-bans",
-              policyId: "xp-bans",
-              count: 0,
-              side: "child",
-              bans: { subjects, profile: "otp", rounds },
-            });
+            const worker = await startWorker(
+              {
+                module: harness.module,
+                ...(harness.export === undefined
+                  ? {}
+                  : { export: harness.export }),
+                options: harness.options(store),
+                docId: "xp-bans",
+                policyId: "xp-bans",
+                count: 0,
+                side: "child",
+                bans: { subjects, profile: "otp", rounds },
+              },
+              readBanResult,
+            );
             worker.go();
             const [mine, theirs] = await Promise.all([
               raceBans(store, { subjects, profile: "login", rounds }),

@@ -30,7 +30,9 @@ import type {
 } from "../engine/security";
 
 /** What {@link securityWebSocket} takes beside the engine and the handlers. */
-export interface SecurityWebSocketOptions<TCustom = unknown> {
+export interface SecurityWebSocketOptions<
+  TCustom extends object | undefined = object | undefined,
+> {
   /**
    * Who is calling on this connection (from `ws.data.user`, `ws.data.custom`),
    * for message limits keyed on a user, session, tenant or API key. Called
@@ -55,11 +57,12 @@ interface Guarded {
 }
 
 /** The facts of a connection's upgrade, from `ws.data`. */
-function socketFacts<TCustom>(
+function socketFacts<TCustom extends object | undefined>(
   ws: WebSocketClient<TCustom>,
   identity: SecurityIdentity | undefined,
 ): RequestFacts {
-  const data = ws.data as Partial<WebSocketClient<TCustom>["data"]> | undefined;
+  // A socket this package did not upgrade may carry none of its data.
+  const data: Partial<WebSocketClient<TCustom>["data"]> | undefined = ws.data;
   const peer = ws.remoteAddress ?? "";
   const rawPath = typeof data?.path === "string" ? data.path : "/";
   const bounded = boundedHeaders(
@@ -90,7 +93,9 @@ function socketFacts<TCustom>(
  * `message`; see the module's description. Its other
  * handlers and settings are kept as they are.
  */
-export function securityWebSocket<TCustom = unknown>(
+export function securityWebSocket<
+  TCustom extends object | undefined = object | undefined,
+>(
   security: Pick<Security<never>, "socket">,
   handler: BunWebSocketHandlerType<TCustom>,
   options: SecurityWebSocketOptions<TCustom> = {},

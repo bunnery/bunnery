@@ -12,11 +12,7 @@ import type {
   ThroughputBucket,
   WorkerInfo,
 } from "../drivers/index";
-import type {
-  QueueDriverEvent,
-  QueueEventName,
-  QueueEventPayloads,
-} from "../shared/events";
+import type { QueueDriverEvent, QueueEventMessage } from "../shared/events";
 import type { Policy } from "@bunnery/common";
 import type { DateParser } from "../shared/humanTime";
 import type { Logger } from "../shared/logger";
@@ -108,7 +104,7 @@ import {
   QueueClosedError,
   RepeatExhaustedError,
 } from "../shared/errors";
-import { queueEvent } from "../shared/events";
+import { queueEventFrom } from "../shared/events";
 import { fitName } from "../shared/fit";
 import { assertDateParser, parseDuration } from "../shared/humanTime";
 import { newId, newToken } from "../shared/ids";
@@ -116,7 +112,7 @@ import { assertJsonSafe } from "../shared/json";
 import { assertNamespace, assertSegment } from "../shared/keys";
 import { createJobsLogger } from "../shared/logger";
 import { noteScheduled } from "./delayedHints";
-import { Job } from "./Job";
+import { Job, typedJob, typedMaker } from "./Job";
 import { JobBuilder } from "./JobBuilder";
 import {
   describeJobDefaults,
@@ -141,7 +137,12 @@ import {
   ownPolicies,
   QUEUE_CHECKS,
 } from "./jobSchema";
-import { LIMITS_STATE, normalizeLimits, QueueLimiter } from "./limits";
+import {
+  LIMITS_STATE,
+  normalizeLimits,
+  QueueLimiter,
+  readStoredLimits,
+} from "./limits";
 import {
   assertJobId,
   assertRepeatKey,
@@ -168,11 +169,14 @@ import { retryJob } from "./retry";
 import {
   DEBOUNCE_PREFIX,
   debounceIsPending,
+  readDebouncePointer,
+  readThrottlePointer,
   setReservedState,
   sweepWindows,
   THROTTLE_PREFIX,
   throttleIsPending,
 } from "./windows";
+import type { JsonValue } from "@bunnery/common/contract";
 
 /**
  * The queue a typed {@link BunJobs} context hands back for its registry queue:
@@ -290,14 +294,13 @@ export function splitDefinitionDefaults(defaults: JobOptions): {
   /** Everything else, to merge under the call's own options. */
   rest: JobOptions;
 } {
-  const definition: Record<string, unknown> = {};
-  const rest: Record<string, unknown> = {};
+  const definition: JobOptions = {};
+  const rest: JobOptions = { ...defaults };
 
-  for (const [key, value] of Object.entries(defaults)) {
-    if (isJobDefaultKey(key)) {
-      definition[key] = value;
-    } else {
-      rest[key] = value;
+  for (const key of JOB_DEFAULT_KEYS) {
+    if (key in defaults) {
+      copyOption(definition, defaults, key);
+      delete rest[key];
     }
   }
 
@@ -305,13 +308,13 @@ export function splitDefinitionDefaults(defaults: JobOptions): {
 }
 
 /** Set by `BunQueue`'s static block: its private add, reachable from {@link addDefinedJob}. */
-let addWithDefinition: (
-  queue: BunQueue<unknown, unknown, string>,
+let addWithDefinition: <TData, TResult>(
+  queue: BunQueue<TData, TResult, string>,
   name: string,
-  data: unknown,
+  data: TData | undefined,
   options: JobOptions | undefined,
   definition: JobOptions,
-) => Promise<Job<unknown, unknown>>;
+) => Promise<Job<TData, TResult>>;
 
 /**
  * Adds a job to `queue` with a `define()` definition's editable options as
@@ -327,19 +330,11 @@ let addWithDefinition: (
 export async function addDefinedJob<TData, TResult>(
   queue: BunQueue<TData, TResult, string>,
   name: string,
-  data: TData,
+  data: TData | undefined,
   options: JobOptions | undefined,
   definition: JobOptions,
 ): Promise<Job<TData, TResult>> {
-  // The queue's own type parameters only constrain its public overloads;
-  // the private add underneath takes any payload.
-  return (await addWithDefinition(
-    queue as unknown as BunQueue<unknown, unknown, string>,
-    name,
-    data,
-    options,
-    definition,
-  )) as Job<TData, TResult>;
+  return await addWithDefinition(queue, name, data, options, definition);
 }
 
 /** One node of a flow once it has been checked, with its queue and id fixed. */
@@ -388,6 +383,16 @@ function settleChecks(pending: Promise<void>[]): Promise<void> | undefined {
  * its payload, and reads and events answer with a `TypedJob`. The default,
  * `JobMap`, means none, and every signature is as it was.
  */
+/** The builder a queue's verb answers for a name its job map defines. */
+type QueueVerbBuilder<
+  TJobs extends JobMapOf<TJobs>,
+  TVerbName extends TypedJobName<TJobs>,
+> = JobBuilder<
+  JobDataOf<TJobs, TVerbName>,
+  JobResultOf<TJobs, TVerbName>,
+  TypedJob<TJobs, TVerbName>
+>;
+
 export class BunQueue<
   TData = unknown,
   TResult = unknown,
@@ -707,16 +712,19 @@ export class BunQueue<
     data: TData,
     options?: JobOptions,
   ): Promise<Job<TData, TResult>>;
-  // The overloads above are the public surface; `any` here is the usual
-  // implementation-signature widening, invisible to callers. The arguments
-  // after the name are a plain rest because the checked overloads' are a
-  // tuple TypeScript cannot relate to fixed parameters while it is generic.
-  async add(name: string, ...args: unknown[]): Promise<Job<any, any>> {
-    const [data, options] = args as [unknown, JobOptions | undefined];
-
-    // Inside, the queue's own names for these two. Which overload was taken
-    // has already decided that they agree.
-    return await this.#add(name as TName, data as TData, options);
+  // The overloads above are the public surface. The implementation is
+  // generic over the name as the typed overload is, its arguments a union of
+  // the checked tuple and the plain one: TypeScript cannot relate that tuple
+  // to fixed parameters while it is generic.
+  async add<TAddName extends TypedJobName<TJobs>, TAdHoc = never>(
+    name: TAddName | string,
+    ...args:
+      | JobAddArgs<JobDataOf<TJobs, TAddName>>
+      | JobAddArgs<TAdHoc>
+      | [data: TData, options?: JobOptions]
+  ): Promise<TypedJob<TJobs, TAddName> | Job<TData, TResult> | Job> {
+    const [data, options] = args;
+    return await this.#add(name, data, readAddOptions(options));
   }
 
   /**
@@ -725,9 +733,9 @@ export class BunQueue<
    * rather than through the overloads, whose name parameters cannot be
    * resolved while `TJobs` is still a type parameter.
    */
-  async #add(
-    jobName: TName,
-    payload: TData,
+  async #add<TPayload>(
+    jobName: string,
+    payload: TPayload,
     options?: JobOptions,
     /** A `define()` definition's editable options, as their own layer; see `addDefinedJob`. */
     definition?: JobOptions,
@@ -799,9 +807,9 @@ export class BunQueue<
    * id it derived, without that id going back through the caller-facing check
    * at the top of `add` and being refused for looking like what it is.
    */
-  async #addSimple(
-    name: TName,
-    data: TData,
+  async #addSimple<TPayload>(
+    name: string,
+    data: TPayload,
     options?: JobOptions,
     /** A `define()` definition's editable options, as their own layer. */
     definition?: JobOptions,
@@ -821,7 +829,7 @@ export class BunQueue<
 
     if (!added) {
       this.safeEmitScoped("duplicate", job.name, view);
-      await this.#publish("duplicate", { id: job.id });
+      await this.#publish({ type: "duplicate", payload: { id: job.id } });
       return view;
     }
 
@@ -829,16 +837,19 @@ export class BunQueue<
     if (this[LOCAL_ADD_HOOKS] !== undefined) {
       this.#runAddHooks(view);
     }
-    await this.#publish("added", { id: job.id });
+    await this.#publish({ type: "added", payload: { id: job.id } });
 
     // Which of the two it is depends on whether it is claimable now, and a
     // remote listener has no way to work that out from `added` alone.
     if (job.state === "waiting") {
       this.safeEmitScoped("waiting", job.name, view);
-      await this.#publish("waiting", { id: job.id });
+      await this.#publish({ type: "waiting", payload: { id: job.id } });
     } else {
       this.safeEmitScoped("delayed", job.name, view, job.runAt);
-      await this.#publish("delayed", { id: job.id, runAt: job.runAt });
+      await this.#publish({
+        type: "delayed",
+        payload: { id: job.id, runAt: job.runAt },
+      });
     }
 
     return view;
@@ -849,11 +860,13 @@ export class BunQueue<
     entries: BulkEntriesOf<TData, TName, TJobs, TNames>,
   ): Promise<BulkJobsOf<TData, TResult, TJobs, TNames>> {
     const added = await this.#addBulk(
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a typed view of a stored job: the queue, builder or registry that made it declares its data, result and children types, which its schemas check when given
       entries as { name: TName; data: TData; opts?: JobOptions }[],
     );
 
     // The same objects in the same order; only the declared map can say what
     // each entry's name implies, and the signature is where it says it.
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a typed view of a stored job: the queue, builder or registry that made it declares its data, result and children types, which its schemas check when given
     return added as BulkJobsOf<TData, TResult, TJobs, TNames>;
   }
 
@@ -862,8 +875,8 @@ export class BunQueue<
    * registry-bound queue the entries were checked name by name at the call;
    * that check is a conditional type this generic body cannot resolve.
    */
-  async #addBulk(
-    entries: { name: TName; data: TData; opts?: JobOptions }[],
+  async #addBulk<TPayload>(
+    entries: { name: string; data: TPayload; opts?: JobOptions }[],
   ): Promise<Job<TData, TResult>[]> {
     await this.connect();
 
@@ -995,8 +1008,8 @@ export class BunQueue<
    * `"warn"` warnings come back unlogged: the caller logs them once the
    * bulk's writes have succeeded.
    */
-  #checkBulk(
-    entries: readonly { name: TName; data: TData; opts?: JobOptions }[],
+  #checkBulk<TPayload>(
+    entries: readonly { name: string; data: TPayload; opts?: JobOptions }[],
   ):
     | { settle: Promise<void> | undefined; warnings: (() => void)[] }
     | undefined {
@@ -1092,8 +1105,15 @@ export class BunQueue<
     name: UntypedJobName<TJobs> & TName,
     data?: TData,
   ): JobBuilder<TData, TResult>;
-  // Implementation-signature widening; callers only ever see the two above.
-  schedule(name: string, data?: unknown): JobBuilder<any, any, any> {
+  // The implementation, generic over the name as the typed overload is;
+  // callers only ever see the two above.
+  schedule<TVerbName extends TypedJobName<TJobs>>(
+    name: TVerbName | (UntypedJobName<TJobs> & TName),
+    data?: JobDataOf<TJobs, TVerbName> | TData,
+  ):
+    | QueueVerbBuilder<TJobs, TVerbName>
+    | JobBuilder<TData, TResult>
+    | JobBuilder {
     return this.#builder(name, data);
   }
 
@@ -1111,8 +1131,15 @@ export class BunQueue<
     name: UntypedJobName<TJobs> & TName,
     data?: TData,
   ): JobBuilder<TData, TResult>;
-  // Implementation-signature widening; callers only ever see the two above.
-  run(name: string, data?: unknown): JobBuilder<any, any, any> {
+  // The implementation, generic over the name as the typed overload is;
+  // callers only ever see the two above.
+  run<TVerbName extends TypedJobName<TJobs>>(
+    name: TVerbName | (UntypedJobName<TJobs> & TName),
+    data?: JobDataOf<TJobs, TVerbName> | TData,
+  ):
+    | QueueVerbBuilder<TJobs, TVerbName>
+    | JobBuilder<TData, TResult>
+    | JobBuilder {
     return this.#builder(name, data);
   }
 
@@ -1136,9 +1163,13 @@ export class BunQueue<
     name: UntypedJobName<TJobs> & TName,
     ...args: JobAddArgs<TData>
   ): Promise<Job<TData, TResult>>;
-  // Implementation-signature widening; callers only ever see the two above.
-  async now(name: string, ...args: unknown[]): Promise<Job<any, any>> {
-    const [data, options] = args as [unknown, JobOptions | undefined];
+  // The implementation, generic over the name as the typed overload is;
+  // callers only ever see the two above.
+  async now<TVerbName extends TypedJobName<TJobs>>(
+    name: TVerbName | (UntypedJobName<TJobs> & TName),
+    ...args: JobAddArgs<JobDataOf<TJobs, TVerbName>> | JobAddArgs<TData>
+  ): Promise<TypedJob<TJobs, TVerbName> | Job<TData, TResult> | Job> {
+    const [data, options] = args;
     const builder = this.#builder(name, data);
     return await (options ? builder.withOptions(options) : builder).start();
   }
@@ -1161,8 +1192,19 @@ export class BunQueue<
     name: UntypedJobName<TJobs> & TName,
     data?: TData,
   ): JobDraft<TData, TResult>;
-  // Implementation-signature widening; callers only ever see the two above.
-  create(name: string, data?: unknown): JobDraft<any, any, any> {
+  // The implementation, generic over the name as the typed overload is;
+  // callers only ever see the two above.
+  create<TVerbName extends TypedJobName<TJobs>>(
+    name: TVerbName | (UntypedJobName<TJobs> & TName),
+    data?: JobDataOf<TJobs, TVerbName> | TData,
+  ):
+    | JobDraft<
+        JobDataOf<TJobs, TVerbName>,
+        JobResultOf<TJobs, TVerbName>,
+        TypedJob<TJobs, TVerbName>
+      >
+    | JobDraft<TData, TResult>
+    | JobDraft {
     return new JobDraft(this.#builder(name, data), name);
   }
 
@@ -1170,9 +1212,9 @@ export class BunQueue<
    * The builder behind every verb: bound for this queue, and routed through
    * the creating context's rules when there is one.
    */
-  #builder(name: string, data: unknown): JobBuilder<unknown, unknown> {
-    const builder = new JobBuilder<unknown, unknown>(
-      this as unknown as BunQueue<unknown, unknown, string>,
+  #builder<TPayload>(name: string, data: TPayload): JobBuilder {
+    const builder: JobBuilder = new JobBuilder(
+      typedMaker<BunQueue>(this),
       name,
       data,
     );
@@ -1204,7 +1246,7 @@ export class BunQueue<
    * — only a map can say what its name implies, and this is where it does.
    */
   #typed(job: Job<TData, TResult>): QueueJobOf<TData, TResult, TJobs> {
-    return job as QueueJobOf<TData, TResult, TJobs>;
+    return typedJob<QueueJobOf<TData, TResult, TJobs>>(job);
   }
 
   /**
@@ -1432,10 +1474,7 @@ export class BunQueue<
       );
     }
 
-    if (
-      sort !== undefined &&
-      !(JOB_LIST_SORTS as readonly unknown[]).includes(sort)
-    ) {
+    if (sort !== undefined && !JOB_LIST_SORTS.some((each) => each === sort)) {
       throw new ConfigError(
         `sort must be one of ${JOB_LIST_SORTS.map((each) => `"${each}"`).join(", ")}`,
         { sort },
@@ -1678,7 +1717,7 @@ export class BunQueue<
 
     if (removed) {
       this.safeEmit("removed", id);
-      await this.#publish("removed", { id });
+      await this.#publish({ type: "removed", payload: { id } });
     }
 
     return removed;
@@ -1767,11 +1806,13 @@ export class BunQueue<
   > {
     // On a registry-bound queue the node was checked name by name at the call;
     // the plan reads it as the plain shape it is at runtime.
+    /* eslint-disable @typescript-eslint/consistent-type-assertions -- a typed view of a stored job: the queue, builder or registry that made it declares its data, result and children types, which its schemas check when given */
     return (await this[ADD_FLOW](node as FlowNode, undefined)) as FlowResult<
       TData,
       TResult,
       QueueJobOf<TData, TResult, TJobs, TTop>
     >;
+    /* eslint-enable @typescript-eslint/consistent-type-assertions */
   }
 
   /**
@@ -1787,7 +1828,7 @@ export class BunQueue<
   async [ADD_FLOW](
     node: FlowNode,
     across: QueueCheckLookup | undefined,
-  ): Promise<FlowResult> {
+  ): Promise<FlowResult<JsonValue, JsonValue>> {
     await this.connect();
     this.#requireDriver(
       "addFlow()",
@@ -1944,7 +1985,7 @@ export class BunQueue<
   async #addFlowNode(
     plan: PlannedFlowNode,
     parent: JobRef | null,
-  ): Promise<FlowResult> {
+  ): Promise<FlowResult<JsonValue, JsonValue>> {
     const { node, queue, id, children } = plan;
     const ref: QueueRef = { ns: this.namespace, queue };
 
@@ -1953,7 +1994,7 @@ export class BunQueue<
     if (node.opts?.jobId !== undefined) {
       const existing = await this.driver.getJob(ref, id);
       if (existing) {
-        const view = new Job(
+        const view = new Job<JsonValue, JsonValue>(
           this.driver,
           ref,
           existing,
@@ -1965,7 +2006,7 @@ export class BunQueue<
       }
     }
 
-    const results: FlowResult[] = [];
+    const results: FlowResult<JsonValue, JsonValue>[] = [];
     for (const child of children) {
       results.push(await this.#addFlowNode(child, { queue, id }));
     }
@@ -1977,7 +2018,7 @@ export class BunQueue<
     const override = read instanceof Promise ? await read : read;
     const base = this.#buildRecord(
       node.name,
-      node.data as TData,
+      node.data,
       { ...node.opts, jobId: id },
       undefined,
       { override },
@@ -2000,7 +2041,8 @@ export class BunQueue<
 
     const { job, added } = await this.driver.addJob(ref, record);
     this.#noteIfScheduled(ref, job);
-    const view = new Job(
+    // A node's view is the stored one: its queue's types are not this one's.
+    const view = new Job<JsonValue, JsonValue>(
       this.driver,
       ref,
       job,
@@ -2017,20 +2059,28 @@ export class BunQueue<
    * emitter when it is in this queue, and published on its own queue either
    * way, so a listener there hears about it too.
    */
-  async #announceAdded(view: Job<any, any>, added: boolean): Promise<void> {
+  async #announceAdded(
+    view: Job<JsonValue, JsonValue>,
+    added: boolean,
+  ): Promise<void> {
     const queue = view.queue.queue;
     const local = queue === this.name;
-    const job = view as Job<TData, TResult>;
 
     if (!added) {
       if (local) {
-        this.safeEmitScoped("duplicate", view.name, job);
+        this.safeEmitScoped("duplicate", view.name, this.#view(view.toJSON()));
       }
-      await this.#publish("duplicate", { id: view.id }, queue);
+      await this.#publish(
+        { type: "duplicate", payload: { id: view.id } },
+        queue,
+      );
       return;
     }
 
-    if (local) {
+    // A node on this queue is heard by its listeners as this queue's job:
+    // a view of the same record, in this queue's types.
+    const job = local ? this.#view(view.toJSON(), added) : undefined;
+    if (job !== undefined) {
       this.safeEmitScoped("added", view.name, job);
       // Only a job this queue owns: the hooks are this queue's, and another
       // queue's own instance (if any) is not reached from here.
@@ -2038,18 +2088,21 @@ export class BunQueue<
         this.#runAddHooks(view);
       }
     }
-    await this.#publish("added", { id: view.id }, queue);
+    await this.#publish({ type: "added", payload: { id: view.id } }, queue);
 
     if (view.state === "waiting") {
-      if (local) {
+      if (job !== undefined) {
         this.safeEmitScoped("waiting", view.name, job);
       }
-      await this.#publish("waiting", { id: view.id }, queue);
+      await this.#publish({ type: "waiting", payload: { id: view.id } }, queue);
     } else if (view.state === "delayed") {
-      if (local) {
+      if (job !== undefined) {
         this.safeEmitScoped("delayed", view.name, job, view.runAt);
       }
-      await this.#publish("delayed", { id: view.id, runAt: view.runAt }, queue);
+      await this.#publish(
+        { type: "delayed", payload: { id: view.id, runAt: view.runAt } },
+        queue,
+      );
     }
   }
 
@@ -2095,6 +2148,7 @@ export class BunQueue<
     // On a registry-bound queue `name` and `filter` were checked against each
     // other at the call; that check is a conditional type this generic body
     // cannot resolve, and at runtime the options are the plain shape.
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a typed view of a stored job: the queue, builder or registry that made it declares its data, result and children types, which its schemas check when given
     const selection = (options ?? {}) as RetryAllOptions<TData, TResult>;
 
     const limit = selection.limit ?? Number.POSITIVE_INFINITY;
@@ -2327,7 +2381,7 @@ export class BunQueue<
 
     if (promoted) {
       this.safeEmit("promoted", id);
-      await this.#publish("promoted", { id });
+      await this.#publish({ type: "promoted", payload: { id } });
     }
 
     return promoted;
@@ -2387,7 +2441,7 @@ export class BunQueue<
       this.ref,
       LIMITS_STATE,
     );
-    return (entry?.value as StoredLimits | undefined) ?? null;
+    return readStoredLimits(entry?.value);
   }
 
   /** The driver, checked to be able to store limits. */
@@ -2568,7 +2622,7 @@ export class BunQueue<
 
     const values: JobDefaultsPatch = {};
     for (const key of keys) {
-      (values as Record<string, unknown>)[key] = stored.values[key];
+      copyDefault(values, stored.values, key);
     }
 
     const dryRun = options.dryRun ?? false;
@@ -2731,7 +2785,7 @@ export class BunQueue<
     await this.connect();
     await this.driver.pauseQueue(this.ref);
     this.safeEmit("paused");
-    await this.#publish("paused", {});
+    await this.#publish({ type: "paused", payload: {} });
   }
 
   /** Lets workers claim again. */
@@ -2739,7 +2793,7 @@ export class BunQueue<
     await this.connect();
     await this.driver.resumeQueue(this.ref);
     this.safeEmit("resumed");
-    await this.#publish("resumed", {});
+    await this.#publish({ type: "resumed", payload: {} });
   }
 
   /** Whether claiming is paused. */
@@ -2757,7 +2811,7 @@ export class BunQueue<
     );
 
     this.safeEmit("drained", removed);
-    await this.#publish("drained", { count: removed });
+    await this.#publish({ type: "drained", payload: { count: removed } });
     return removed;
   }
 
@@ -2787,7 +2841,10 @@ export class BunQueue<
 
     if (removed.length > 0) {
       this.safeEmit("cleaned", removed, state);
-      await this.#publish("cleaned", { ids: removed, state });
+      await this.#publish({
+        type: "cleaned",
+        payload: { ids: removed, state },
+      });
     }
 
     return removed;
@@ -2863,7 +2920,7 @@ export class BunQueue<
       await checking;
     }
 
-    const data = assertJsonSafe(patch.data, "job data");
+    const data = assertJsonSafe(patch.data, "job data") ?? null;
     const now = Date.now();
     // Read again just before the write, so the pointer and count written back
     // are the latest a worker left, not the ones `findRepeat` saw.
@@ -2981,9 +3038,12 @@ export class BunQueue<
       if (next?.nextRunAt != null) {
         const shown = displayRepeatKey(definition.key);
         this.safeEmit("repeatScheduled", shown, next.nextRunAt);
-        await this.#publish("repeatScheduled", {
-          key: shown,
-          nextRunAt: next.nextRunAt,
+        await this.#publish({
+          type: "repeatScheduled",
+          payload: {
+            key: shown,
+            nextRunAt: next.nextRunAt,
+          },
         });
       }
     }
@@ -3049,9 +3109,9 @@ export class BunQueue<
    * leaves a pointer to a job that does not exist, which the next add treats
    * exactly like a finished one; the reverse order could leave a second job.
    */
-  async #addWindowed(
-    name: TName,
-    data: TData,
+  async #addWindowed<TPayload>(
+    name: string,
+    data: TPayload,
     options: JobOptions,
     /** A `define()` definition's editable options, as their own layer. */
     definition?: JobOptions,
@@ -3121,10 +3181,12 @@ export class BunQueue<
     for (let attempt = 0; attempt < WINDOW_ATTEMPTS; attempt++) {
       const now = Date.now();
       const pointer = await driver.getQueueState!(this.ref, pointerName);
-      const current = pointer?.value as
-        (DebouncePointer & { until?: number }) | undefined;
+      const current =
+        kind === "debounce" ? readDebouncePointer(pointer?.value) : undefined;
+      const throttle =
+        kind === "throttle" ? readThrottlePointer(pointer?.value) : undefined;
 
-      if (current && kind === "debounce") {
+      if (current) {
         const updated = await driver.updateJob!(
           this.ref,
           current.jobId,
@@ -3140,7 +3202,10 @@ export class BunQueue<
           this.#noteIfScheduled(this.ref, updated);
           const view = this.#view(updated, false);
           this.safeEmitScoped("debounced", name, view);
-          await this.#publish("debounced", { id: updated.id });
+          await this.#publish({
+            type: "debounced",
+            payload: { id: updated.id },
+          });
           return view;
         }
 
@@ -3171,13 +3236,16 @@ export class BunQueue<
         }
       }
 
-      if (current && kind === "throttle" && (current.until ?? 0) > now) {
-        const existing = await this.driver.getJob(this.ref, current.jobId);
+      if (throttle && throttle.until > now) {
+        const existing = await this.driver.getJob(this.ref, throttle.jobId);
 
         if (existing) {
           const view = this.#view(existing, false);
           this.safeEmitScoped("throttled", name, view);
-          await this.#publish("throttled", { id: existing.id });
+          await this.#publish({
+            type: "throttled",
+            payload: { id: existing.id },
+          });
           return view;
         }
 
@@ -3187,7 +3255,7 @@ export class BunQueue<
         // backend add two jobs in one window, so wait a beat and read again,
         // as a debounce does. A confirmed window whose job has gone (it ran
         // and was removed) falls through as it always did.
-        if (throttleIsPending({ ...current, until: current.until! }, now)) {
+        if (throttleIsPending(throttle, now)) {
           await sleep(WINDOW_RETRY_MS, { unref: true }).catch(() => undefined);
           continue;
         }
@@ -3403,14 +3471,20 @@ export class BunQueue<
         if (own) {
           this.safeEmit(event.type, event.id);
         }
-        await this.#publish(event.type, { id: event.id }, queue);
+        await this.#publish(
+          { type: event.type, payload: { id: event.id } },
+          queue,
+        );
         return;
 
       case "retried":
         if (own) {
           this.safeEmit("retried", [event.id]);
         }
-        await this.#publish("retried", { ids: [event.id] }, queue);
+        await this.#publish(
+          { type: "retried", payload: { ids: [event.id] } },
+          queue,
+        );
         return;
 
       case "buried": {
@@ -3421,8 +3495,14 @@ export class BunQueue<
           this.safeEmitScoped("failed", record.name, job, failure);
           this.safeEmitScoped("dead", record.name, job, failure);
         }
-        await this.#publish("failed", { id: record.id, error }, queue);
-        await this.#publish("dead", { id: record.id, error }, queue);
+        await this.#publish(
+          { type: "failed", payload: { id: record.id, error } },
+          queue,
+        );
+        await this.#publish(
+          { type: "dead", payload: { id: record.id, error } },
+          queue,
+        );
       }
     }
   }
@@ -3434,7 +3514,7 @@ export class BunQueue<
     }
 
     this.safeEmit("retried", ids);
-    await this.#publish("retried", { ids });
+    await this.#publish({ type: "retried", payload: { ids } });
   }
 
   /**
@@ -3445,9 +3525,9 @@ export class BunQueue<
    * this queue's `defaultJobOptions`, the built-ins — and record which of
    * the editable ones the call passed itself (`opts.explicit`).
    */
-  #buildRecord(
+  #buildRecord<TPayload>(
     name: string,
-    data: TData,
+    data: TPayload,
     options: JobOptions | undefined,
     overrides?: Partial<JobRecord>,
     layers?: {
@@ -3482,7 +3562,8 @@ export class BunQueue<
       name,
       // Checked here, at the boundary, so an unserialisable payload is
       // reported by the call that supplied it rather than by a driver later.
-      data: assertJsonSafe(data, "job data"),
+      // No payload is stored as null on every driver: JSON has no undefined.
+      data: assertJsonSafe(data, "job data") ?? null,
       opts,
       state: runAt > now ? "delayed" : "waiting",
       priority: opts.priority,
@@ -3514,9 +3595,9 @@ export class BunQueue<
    * is safe to call from any number of producers: the second one adds
    * nothing.
    */
-  async #addRepeatable(
-    name: TName,
-    data: TData,
+  async #addRepeatable<TPayload>(
+    name: string,
+    data: TPayload,
     options: JobOptions,
     /** A `define()` definition's editable options, as their own layer. */
     definition?: JobOptions,
@@ -3543,7 +3624,7 @@ export class BunQueue<
     const series = toRepeatRecord(
       this.ref,
       name,
-      data,
+      assertJsonSafe(data, "job data") ?? null,
       opts,
       repeat,
       now,
@@ -3660,9 +3741,12 @@ export class BunQueue<
     // storage, not contract.
     const shown = displayRepeatKey(merged.key);
     this.safeEmit("repeatScheduled", shown, firstRunAt);
-    await this.#publish("repeatScheduled", {
-      key: shown,
-      nextRunAt: firstRunAt,
+    await this.#publish({
+      type: "repeatScheduled",
+      payload: {
+        key: shown,
+        nextRunAt: firstRunAt,
+      },
     });
 
     const view = this.#view(job, added);
@@ -3676,13 +3760,13 @@ export class BunQueue<
   /**
    * Publishes an event for other processes, when anything is listening.
    *
-   * `type` selects the payload's shape, so a mismatched pair is a compile
-   * error here rather than a surprise in a subscriber three processes away.
-   * `target` is the queue the event is about; a flow can add jobs to others.
+   * The message's `type` selects its payload's shape, so a mismatched pair
+   * is a compile error here rather than a surprise in a subscriber three
+   * processes away. `target` is the queue the event is about; a flow can add
+   * jobs to others.
    */
-  async #publish<Name extends QueueEventName>(
-    type: Name,
-    payload: QueueEventPayloads[Name],
+  async #publish(
+    message: QueueEventMessage,
     target: string = this.name,
   ): Promise<void> {
     if (!this.#publishes) {
@@ -3693,18 +3777,16 @@ export class BunQueue<
 
     try {
       await this.driver.publish(
-        queueEvent(
-          {
-            ns: this.namespace,
-            target,
-            type,
-            origin: this.#origin,
-          },
-          payload,
+        queueEventFrom(
+          { ns: this.namespace, target, origin: this.#origin },
+          message,
         ),
       );
     } catch (error) {
-      this.#logger.warn("Could not publish a queue event", { error, type });
+      this.#logger.warn("Could not publish a queue event", {
+        error,
+        type: message.type,
+      });
     }
   }
 
@@ -3737,8 +3819,8 @@ export class BunQueue<
    * fetched without deciding to, so the question is asked the other way round:
    * is anyone listening for *any* qualification of this event.
    */
-  #wants(type: string): boolean {
-    if (this.listenerCount(type as never) > 0) {
+  #wants(type: QueueDriverEvent["type"]): boolean {
+    if (this.listenerCount(type) > 0) {
       return true;
     }
 
@@ -3832,6 +3914,7 @@ export class BunQueue<
           "completed",
           job.name,
           job,
+          // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a typed view of a stored job: the queue, builder or registry that made it declares its data, result and children types, which its schemas check when given
           event.payload.returnValue as TResult,
         );
         return;
@@ -3901,4 +3984,43 @@ function listBound(
   }
 
   return ms;
+}
+
+/** Copies one key of a job-defaults patch from `source` to `target`. */
+function copyDefault<K extends EditableJobOptionKey>(
+  target: JobDefaultsPatch,
+  source: JobDefaultsPatch,
+  key: K,
+): void {
+  target[key] = source[key];
+}
+
+/** Copies one option from `source` to `target`. */
+function copyOption<K extends keyof JobOptions>(
+  target: JobOptions,
+  source: JobOptions,
+  key: K,
+): void {
+  target[key] = source[key];
+}
+
+/**
+ * The options argument of an immediate add (`add()`, `now()`), as the call
+ * gave it: `undefined`, or an object. The overloads type it; this refuses
+ * anything else from an untyped caller rather than let it reach the queue.
+ * Internal: not re-exported from the package.
+ *
+ * @throws {ConfigError} for a value that is not an object.
+ */
+export function readAddOptions(value: unknown): JobOptions | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new ConfigError("A job's options must be an object", {
+      type:
+        value === null ? "null" : Array.isArray(value) ? "array" : typeof value,
+    });
+  }
+  return value;
 }

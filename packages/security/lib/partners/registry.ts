@@ -8,7 +8,10 @@
  * text, which a store built with `sealedFields()` seals.
  */
 import type { Logger } from "@bunnery/common";
+import { readError } from "@bunnery/contract";
+import { isOneOf, isRecord } from "../policy/unchecked";
 import type { SecurityStoreDriver, StoredDoc } from "../store/types";
+import { bodyOf } from "../store/bodies";
 import type { ForwardedCertificatePreset } from "@bunnery/common/mtls";
 import type {
   PartnerChange,
@@ -23,6 +26,7 @@ import {
   ConfigError,
   compileTrustProxy,
   createLogger,
+  isArray,
   resolveLogger,
 } from "@bunnery/common";
 import { partnerClientError, validatePartnerClient } from "./validate";
@@ -57,16 +61,20 @@ const MAX_BY = 200;
 /** The longest `reason`. */
 const MAX_REASON = 500;
 
+/** The kinds of credential a key id names, as messages say them. */
+const CREDENTIAL_KINDS = [
+  "a client secret",
+  "a client assertion key",
+  "a client certificate",
+  "an HMAC signing secret",
+  "an Ed25519 signing key",
+] as const;
+
 /** The kind of credential a key id names, as messages say it. */
-type CredentialKind =
-  | "a client secret"
-  | "a client assertion key"
-  | "a client certificate"
-  | "an HMAC signing secret"
-  | "an Ed25519 signing key";
+type CredentialKind = (typeof CREDENTIAL_KINDS)[number];
 
 /** The members the store adds to a client: who changed it, why, and every key id it ever had. */
-interface StoredMeta {
+export interface StoredMeta {
   /** Who made the last change. */
   readonly changedBy: string;
   /** Why. */
@@ -75,8 +83,37 @@ interface StoredMeta {
   readonly keyIds: Readonly<Record<string, CredentialKind>>;
 }
 
+/** A client's HMAC request signing. */
+type HmacSigning = Extract<
+  PartnerClient["requestSigning"],
+  { readonly alg: "hmac-sha256" }
+>;
+
+/** A client's request signing as stored: its HMAC secrets as base64url text. */
+export type StoredRequestSigning =
+  | Exclude<PartnerClient["requestSigning"], HmacSigning>
+  | (Omit<HmacSigning, "secrets"> & {
+      /** The live secrets, each as base64url text. */
+      readonly secrets: readonly (Omit<
+        HmacSigning["secrets"][number],
+        "secret"
+      > & {
+        /** The secret's bytes, base64url, unpadded. */
+        readonly secret: string;
+      })[];
+    });
+
 /** A client's body in the store: no `revision` (the store's is used), its HMAC secrets as base64url text, and {@link StoredMeta}. */
-type StoredClient = Record<string, unknown> & StoredMeta;
+export type StoredClient = Omit<
+  PartnerClient,
+  "revision" | "requestSigning"
+> & {
+  /** How its calls are signed, its secrets as text. */
+  readonly requestSigning: StoredRequestSigning;
+} & StoredMeta;
+
+/** The gateway settings' body in the store: the settings, and who changed them and why. */
+export type StoredSettings = PartnerSettings & Partial<StoredMeta>;
 
 /**
  * A sealed field that did not open, as `./sealing`'s `SealedFieldError`
@@ -95,28 +132,28 @@ function isUnreadable(error: unknown): error is SealedFailure {
   return (
     error instanceof Error &&
     error.name === "SealedFieldError" &&
-    ((error as Partial<SealedFailure>).reason === "unknown-key" ||
-      (error as Partial<SealedFailure>).reason === "auth")
+    "reason" in error &&
+    (error.reason === "unknown-key" || error.reason === "auth")
   );
 }
 
-/** Whether `value` is a plain object. */
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
+/** One of a client's credential lists, its entries still to be read. */
+type CredentialList = Parameters<typeof isRecord>[0][];
 
 /** Each credential's key id in `client`, and its kind. */
-function credentialKinds(client: unknown): Map<string, CredentialKind> {
+function credentialKinds<TClient>(
+  client: TClient,
+): Map<string, CredentialKind> {
   const kinds = new Map<string, CredentialKind>();
-  if (!isObject(client)) return kinds;
-  const add = (list: unknown, kind: CredentialKind): void => {
-    if (!Array.isArray(list)) return;
-    for (const entry of list as unknown[])
-      if (isObject(entry) && typeof entry.keyId === "string")
+  if (!isRecord(client)) return kinds;
+  const add = <TList>(list: TList, kind: CredentialKind): void => {
+    if (!isArray(list)) return;
+    for (const entry of list)
+      if (isRecord(entry) && typeof entry.keyId === "string")
         kinds.set(entry.keyId, kind);
   };
   const auth = client.clientAuth;
-  if (isObject(auth)) {
+  if (isRecord(auth)) {
     if (auth.method === "client_secret") add(auth.secrets, "a client secret");
     else if (auth.method === "private_key_jwt")
       add(auth.keys, "a client assertion key");
@@ -124,7 +161,7 @@ function credentialKinds(client: unknown): Map<string, CredentialKind> {
       add(auth.thumbprints, "a client certificate");
   }
   const signing = client.requestSigning;
-  if (isObject(signing)) {
+  if (isRecord(signing)) {
     if (signing.alg === "hmac-sha256")
       add(signing.secrets, "an HMAC signing secret");
     else if (signing.alg === "ed25519")
@@ -134,11 +171,11 @@ function credentialKinds(client: unknown): Map<string, CredentialKind> {
 }
 
 /** Each credential list of a client (sign-in and signing), whatever its kind. */
-function credentialLists(client: unknown): unknown[][] {
-  if (!isObject(client)) return [];
-  const lists: unknown[][] = [];
+function credentialLists<TClient>(client: TClient): CredentialList[] {
+  if (!isRecord(client)) return [];
+  const lists: CredentialList[] = [];
   const auth = client.clientAuth;
-  if (isObject(auth)) {
+  if (isRecord(auth)) {
     const list =
       auth.method === "client_secret"
         ? auth.secrets
@@ -147,17 +184,17 @@ function credentialLists(client: unknown): unknown[][] {
           : auth.method === "tls_client_auth"
             ? auth.thumbprints
             : undefined;
-    if (Array.isArray(list)) lists.push(list as unknown[]);
+    if (isArray(list)) lists.push(list);
   }
   const signing = client.requestSigning;
-  if (isObject(signing)) {
+  if (isRecord(signing)) {
     const list =
       signing.alg === "hmac-sha256"
         ? signing.secrets
         : signing.alg === "ed25519"
           ? signing.keys
           : undefined;
-    if (Array.isArray(list)) lists.push(list as unknown[]);
+    if (isArray(list)) lists.push(list);
   }
   return lists;
 }
@@ -166,11 +203,13 @@ function credentialLists(client: unknown): unknown[][] {
  * When each credential a stored client holds was first stored, by key id:
  * `undefined` for one stored before that was recorded.
  */
-function registrationsOf(stored: unknown): Map<string, number | undefined> {
+function registrationsOf<TStored>(
+  stored: TStored,
+): Map<string, number | undefined> {
   const out = new Map<string, number | undefined>();
   for (const list of credentialLists(stored))
     for (const entry of list)
-      if (isObject(entry) && typeof entry.keyId === "string")
+      if (isRecord(entry) && typeof entry.keyId === "string")
         out.set(
           entry.keyId,
           typeof entry.registeredAt === "number"
@@ -191,13 +230,12 @@ function registered<
   list: readonly T[],
   before: ReadonlyMap<string, number | undefined>,
   at: number,
-): T[] {
+): (Omit<T, "registeredAt"> & { readonly registeredAt?: number })[] {
   return list.map((entry) => {
-    if (!before.has(entry.keyId))
-      return { ...entry, registeredAt: entry.registeredAt ?? at };
-    const { registeredAt: _given, ...rest } = entry;
+    const { registeredAt: given, ...rest } = entry;
+    if (!before.has(entry.keyId)) return { ...rest, registeredAt: given ?? at };
     const was = before.get(entry.keyId);
-    return (was === undefined ? rest : { ...rest, registeredAt: was }) as T;
+    return was === undefined ? rest : { ...rest, registeredAt: was };
   });
 }
 
@@ -224,7 +262,7 @@ function withRegistrations<
 
 /** Checks a change's `ifRevision`, `by` and `reason`; throws a `ConfigError`. */
 function checkChange(change: PartnerChange, what: string): void {
-  if (!isObject(change))
+  if (!isRecord(change))
     throw new ConfigError(
       `partnerRegistry(): ${what}: the change must be { ifRevision, by, reason }`,
     );
@@ -269,26 +307,26 @@ export const CERTIFICATE_PRESETS: readonly ForwardedCertificatePreset[] =
 /** A header name, lower-case. */
 const HEADER_NAME = /^[a-z0-9!#$%&'*+.^_`|~-]{1,100}$/;
 
-/** Checks the settings' certificate source. */
-function checkCertificate(
-  certificate: unknown,
+/** The settings' certificate source, checked; `fail` is called on one that is not. */
+function checkCertificate<TCertificate>(
+  certificate: TCertificate,
   fail: (message: string) => never,
-): void {
-  const from = isObject(certificate) ? certificate.from : undefined;
+): NonNullable<PartnerSettings["certificate"]> {
+  const from = isRecord(certificate) ? certificate.from : undefined;
   if (
-    !isObject(certificate) ||
+    !isRecord(certificate) ||
     Object.keys(certificate).some((key) => key !== "from")
   )
     fail("certificate must be { from }");
   if (typeof from === "string") {
-    if (!(CERTIFICATE_PRESETS as readonly string[]).includes(from))
+    if (!isOneOf(from, CERTIFICATE_PRESETS))
       fail(
         `certificate.from must be one of ${CERTIFICATE_PRESETS.join(", ")} or { header }, not ${JSON.stringify(from)}`,
       );
-    return;
+    else return { from };
   }
   if (
-    !isObject(from) ||
+    !isRecord(from) ||
     typeof from.header !== "string" ||
     !HEADER_NAME.test(from.header) ||
     (from.thumbprint !== undefined && from.thumbprint !== true) ||
@@ -297,6 +335,26 @@ function checkCertificate(
     fail(
       "certificate.from must be a preset or { header, thumbprint? }, the header's name in lower case",
     );
+  return {
+    from: {
+      header: from.header,
+      ...(from.thumbprint === true ? { thumbprint: true } : {}),
+    },
+  };
+}
+
+/**
+ * The settings' certificate source as a request gave it, checked as
+ * `putSettings()` checks it, throwing its `ConfigError`.
+ *
+ * @internal
+ */
+export function readCertificateSource(
+  certificate: unknown,
+): NonNullable<PartnerSettings["certificate"]> {
+  return checkCertificate(certificate, (message) => {
+    throw new ConfigError(`partnerRegistry(): settings: ${message}`);
+  });
 }
 
 /**
@@ -309,7 +367,7 @@ export function checkSettings(settings: PartnerSettings): void {
   const fail = (message: string): never => {
     throw new ConfigError(`partnerRegistry(): settings: ${message}`);
   };
-  if (!isObject(settings)) fail("must be an object");
+  if (!isRecord(settings)) fail("must be an object");
   for (const key of Object.keys(settings))
     if (
       key !== "publicOrigin" &&
@@ -356,7 +414,7 @@ export function checkSettings(settings: PartnerSettings): void {
       try {
         compileTrustProxy(Array.from(proxies));
       } catch (error) {
-        fail(`proxies: ${(error as Error).message}`);
+        fail(`proxies: ${readError(error).message}`);
       }
     }
   }
@@ -398,11 +456,11 @@ export function checkSettings(settings: PartnerSettings): void {
 export function partnerRegistry(
   options: PartnerRegistryOptions,
 ): PartnerRegistry {
-  if (!isObject(options))
+  if (!isRecord(options))
     throw new ConfigError("partnerRegistry(): options are required");
   const store: SecurityStoreDriver = options.store;
   if (
-    !isObject(store) ||
+    !isRecord(store) ||
     typeof store.get !== "function" ||
     typeof store.changesSince !== "function"
   )
@@ -421,7 +479,7 @@ export function partnerRegistry(
   const security = options.security;
   if (
     security !== undefined &&
-    (!isObject(security) ||
+    (!isRecord(security) ||
       (security.reportWarning !== undefined &&
         typeof security.reportWarning !== "function"))
   )
@@ -590,17 +648,17 @@ export function partnerRegistry(
     clientId: string,
     error: SealedFailure,
   ): StoredClient => {
-    const body = raw.doc as StoredClient;
+    const body = bodyOf("partnerClient", raw);
     const signing = body.requestSigning;
     if (
-      !isObject(signing) ||
+      !isRecord(signing) ||
       signing.alg !== "hmac-sha256" ||
       !Array.isArray(signing.secrets)
     )
       throw error;
-    const secrets = (signing.secrets as unknown[]).map((entry) => {
+    const secrets = signing.secrets.map((entry) => {
       const keyId =
-        isObject(entry) && typeof entry.keyId === "string" ? entry.keyId : "";
+        isRecord(entry) && typeof entry.keyId === "string" ? entry.keyId : "";
       noteUnreadable(clientId, keyId, error);
       return {
         keyId,
@@ -619,31 +677,24 @@ export function partnerRegistry(
       changedBy: _by,
       changeReason: _reason,
       keyIds: _keyIds,
+      requestSigning: signing,
       ...fields
     } = body;
-    const signing = fields.requestSigning;
-    if (
-      !isObject(signing) ||
-      signing.alg !== "hmac-sha256" ||
-      !Array.isArray(signing.secrets)
-    )
-      return { ...fields, revision } as unknown as PartnerClient;
+    if (signing.alg !== "hmac-sha256")
+      return { ...fields, revision, requestSigning: signing };
     return {
       ...fields,
       revision,
       requestSigning: {
         ...signing,
-        secrets: (signing.secrets as Record<string, unknown>[]).map(
-          (entry) => ({
-            ...entry,
-            secret:
-              typeof entry.secret === "string"
-                ? Uint8Array.fromBase64(entry.secret, { alphabet: "base64url" })
-                : entry.secret,
+        secrets: signing.secrets.map((entry) => ({
+          ...entry,
+          secret: Uint8Array.fromBase64(entry.secret, {
+            alphabet: "base64url",
           }),
-        ),
+        })),
       },
-    } as unknown as PartnerClient;
+    };
   };
 
   /** Forgets the unreadable secrets noted for `clientId`. */
@@ -659,7 +710,7 @@ export function partnerRegistry(
     try {
       stored = await store.get("partnerClient", clientId);
       if (stored === undefined) return null;
-      body = stored.doc as StoredClient;
+      body = bodyOf("partnerClient", stored);
       forgetUnreadable(clientId);
     } catch (error) {
       if (!isUnreadable(error)) throw error;
@@ -698,7 +749,7 @@ export function partnerRegistry(
           cache.delete(clientId);
           missing.add(clientId);
           if (missing.size > MISSING_MAX)
-            missing.delete(missing.values().next().value as string);
+            missing.delete(missing.values().next().value!);
         },
         () => {
           if (cache.get(clientId) === started) cache.delete(clientId);
@@ -716,7 +767,7 @@ export function partnerRegistry(
       changedBy: _by,
       changeReason: _reason,
       ...settings
-    } = stored.doc as PartnerSettings & Partial<StoredMeta>;
+    } = bodyOf("partnerSettings", stored);
     return settings;
   };
 
@@ -733,7 +784,7 @@ export function partnerRegistry(
 
   const put: PartnerRegistry["put"] = async (client, change) => {
     const id =
-      isObject(client) && typeof client.id === "string" ? client.id : "";
+      isRecord(client) && typeof client.id === "string" ? client.id : "";
     const what = `put(${JSON.stringify(id)})`;
     checkChange(change, what);
     // The revision is the store's: the rest is checked with a stand-in.
@@ -750,13 +801,11 @@ export function partnerRegistry(
     )
       return { ok: false, revision: before?.revision };
     // A key id names one kind of credential for good (RFC 9421 §7.3.6).
-    const kept =
-      before !== undefined &&
-      isObject(before.doc) &&
-      isObject(before.doc.keyIds)
-        ? (Object.entries(before.doc.keyIds) as [string, CredentialKind][])
-        : [];
-    const history = new Map<string, CredentialKind>(kept);
+    const keyIds = isRecord(before?.doc) ? before.doc.keyIds : undefined;
+    const history = new Map<string, CredentialKind>();
+    if (isRecord(keyIds))
+      for (const [keyId, kind] of Object.entries(keyIds))
+        if (isOneOf(kind, CREDENTIAL_KINDS)) history.set(keyId, kind);
     for (const [keyId, kind] of credentialKinds(client)) {
       const was = history.get(keyId);
       if (was !== undefined && was !== kind)
@@ -768,7 +817,7 @@ export function partnerRegistry(
       history.set(keyId, kind);
     }
     while (history.size > KEY_ID_HISTORY_MAX)
-      history.delete(history.keys().next().value as string);
+      history.delete(history.keys().next().value!);
     // When each credential was first stored, kept from the client's last save.
     const stamped = withRegistrations(
       client,

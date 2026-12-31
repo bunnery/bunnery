@@ -92,7 +92,7 @@ export const JOB_EVENTS: readonly QueueEventName[] = QUEUE_EVENT_TYPES.filter(
  */
 export function isRunProgress(
   value: unknown,
-): value is number | Record<string, unknown> {
+): value is NonNullable<JobDto["progress"]> {
   return (
     (typeof value === "number" && Number.isFinite(value)) ||
     (typeof value === "object" && value !== null && !Array.isArray(value))

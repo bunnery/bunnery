@@ -15,14 +15,14 @@
  *   ids; each is keyed before it leaves the control plane. So are the diffs
  *   of audit entries written then.
  */
+import { isArray } from "@bunnery/common";
+import type { JsonObject, JsonValue } from "@bunnery/contract";
 import { boundKey } from "../engine/identity";
+import { isJsonObject, isRecord } from "../policy/unchecked";
 import { ACCOUNT_ID_RE, ACCOUNT_KEY_RE } from "../policy/schema";
 import type { Keyring } from "../sensitive/keys";
 import type { EnteredListEntryDto } from "./contract/types";
 import { ApiProblem } from "./problems";
-
-/** A JSON object. */
-type JsonObject = Record<string, unknown>;
 
 /** How a control plane keys account ids. */
 export interface ListKeying {
@@ -46,11 +46,6 @@ const ACCOUNT_FIELDS = [
   { raw: "apiKey", keyed: "apiKeyHash" },
 ] as const;
 
-/** Whether `value` is a plain JSON object. */
-function isObject(value: unknown): value is JsonObject {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 /** `id`'s key under `keys`, as the engines key the kind's subject. */
 function keyOf(keys: Keyring, kind: "user" | "apiKey", id: string): string {
   return kind === "user" ? keys.user(boundKey(id)) : keys.apiKey(boundKey(id));
@@ -61,7 +56,7 @@ function replaced(
   entry: JsonObject,
   raw: string,
   keyed: string,
-  key: unknown,
+  key: JsonValue,
 ): JsonObject {
   const out: JsonObject = {};
   for (const [field, value] of Object.entries(entry)) {
@@ -87,8 +82,8 @@ export function keyListsForWrite(
 ): KeyedPolicy {
   if (!Array.isArray(policy.lists)) return { policy, entered: [] };
   const entered: EnteredListEntryDto[] = [];
-  const lists = policy.lists.map((entry: unknown, index: number) => {
-    if (!isObject(entry)) return entry;
+  const lists = policy.lists.map((entry, index): JsonValue => {
+    if (!isJsonObject(entry)) return entry;
     const named = (
       ["user", "userHash", "apiKey", "apiKeyHash"] as const
     ).filter((field) => entry[field] !== undefined);
@@ -148,19 +143,19 @@ export function keyListsForRead(
 }
 
 /** `entries` with each raw account id keyed; the same array when none was. */
-function keyedEntries(entries: readonly unknown[], keys: Keyring): unknown[] {
+function keyedEntries(entries: JsonValue[], keys: Keyring): JsonValue[] {
   let changed = false;
   const out = entries.map((entry) => {
     const keyed = keyedEntry(entry, keys);
     if (keyed !== entry) changed = true;
     return keyed;
   });
-  return changed ? out : (entries as unknown[]);
+  return changed ? out : entries;
 }
 
 /** One entry with its raw account id keyed; the same value when it has none. */
-function keyedEntry(entry: unknown, keys: Keyring): unknown {
-  if (!isObject(entry)) return entry;
+function keyedEntry(entry: JsonValue, keys: Keyring): JsonValue {
+  if (!isJsonObject(entry)) return entry;
   for (const { raw, keyed } of ACCOUNT_FIELDS) {
     const id = entry[raw];
     if (typeof id === "string")
@@ -170,11 +165,11 @@ function keyedEntry(entry: unknown, keys: Keyring): unknown {
 }
 
 /** Whether `policy`'s lists still name an account by its id. */
-export function holdsAccountIds(policy: unknown): boolean {
-  if (!isObject(policy) || !Array.isArray(policy.lists)) return false;
+export function holdsAccountIds(policy: JsonValue | object): boolean {
+  if (!isRecord(policy) || !isArray(policy.lists)) return false;
   return policy.lists.some(
-    (entry: unknown) =>
-      isObject(entry) &&
+    (entry) =>
+      isRecord(entry) &&
       (entry.user !== undefined || entry.apiKey !== undefined),
   );
 }
@@ -190,25 +185,24 @@ const DEFAULT_KEY = /^id=(user|apiKey):([^|]*)((?:\|.*)?)$/;
  * path (`lists[id=user:<id>]` → `lists[id=user:<key>]`, `.user` →
  * `.userHash`) and in its values (an entry, a list of entries, an id).
  */
-function keyedChange(change: JsonObject, keys: Keyring): JsonObject {
-  const path = change.path as string;
-  let out = change;
-  const set = (field: string, value: unknown) => {
+function keyedChange(
+  change: JsonObject & { readonly path: string },
+  keys: Keyring,
+): JsonObject {
+  const path = change.path;
+  let out: JsonObject = change;
+  const set = (field: string, value: JsonValue) => {
     if (out === change) out = { ...change };
     out[field] = value;
   };
   let rest = path === "lists" ? "" : undefined;
   const match = ENTRY_PATH.exec(path);
   if (match !== null) {
-    const [, bracket, tail] = match as unknown as [string, string, string];
+    const [, bracket = "", tail = ""] = match;
     const named = DEFAULT_KEY.exec(bracket);
-    if (named !== null) {
-      const [, kind, id, paths] = named as unknown as [
-        string,
-        "user" | "apiKey",
-        string,
-        string,
-      ];
+    const kind = named?.[1];
+    if (named !== null && (kind === "user" || kind === "apiKey")) {
+      const [, , id = "", paths = ""] = named;
       // A key (32 hex) is left alone: it cannot be told from an id that looks like one.
       if (!ACCOUNT_KEY_RE.test(id))
         set(
@@ -235,8 +229,9 @@ function keyedChange(change: JsonObject, keys: Keyring): JsonObject {
     }
   }
   if (rest === ".user" || rest === ".apiKey") {
-    const at = (out.path as string).lastIndexOf(".");
-    set("path", `${(out.path as string).slice(0, at)}${rest}Hash`);
+    const now = typeof out.path === "string" ? out.path : path;
+    const at = now.lastIndexOf(".");
+    set("path", `${now.slice(0, at)}${rest}Hash`);
   }
   return out;
 }
@@ -253,7 +248,7 @@ export function keyAuditBody(
   keys: Keyring | undefined,
 ): JsonObject {
   if (keys === undefined) return body;
-  const walk = (value: unknown): unknown => {
+  const walk = (value: JsonValue): JsonValue => {
     if (Array.isArray(value)) {
       let changed = false;
       const out = value.map((item) => {
@@ -263,10 +258,11 @@ export function keyAuditBody(
       });
       return changed ? out : value;
     }
-    if (!isObject(value)) return value;
+    if (!isJsonObject(value)) return value;
     let out = value;
-    if (typeof value.path === "string" && value.path.startsWith("lists")) {
-      out = keyedChange(value, keys);
+    const path = value.path;
+    if (typeof path === "string" && path.startsWith("lists")) {
+      out = keyedChange({ ...value, path }, keys);
     }
     for (const [field, child] of Object.entries(out)) {
       const next =
@@ -280,7 +276,16 @@ export function keyAuditBody(
     }
     return out;
   };
-  return walk(body) as JsonObject;
+  return walkObject(body, walk);
+}
+
+/** `body` passed through `walk`, still an object: `walk` answers an object for one. */
+function walkObject(
+  body: JsonObject,
+  walk: (value: JsonValue) => JsonValue,
+): JsonObject {
+  const out = walk(body);
+  return isJsonObject(out) ? out : body;
 }
 
 // ── Canaries and request-rule conditions (the user's decision, 2026-11-17) ──
@@ -299,33 +304,34 @@ function refusedAt(at: string, message: string): ApiProblem {
 }
 
 /** The ids a whole-value matcher names (`equals`: one, `in`: each); `undefined` for any other matcher. */
-function exactIds(matcher: unknown): string[] | undefined {
-  if (!isObject(matcher) || Object.keys(matcher).length !== 1) return undefined;
+function exactIds(matcher: JsonValue | undefined): string[] | undefined {
+  if (!isJsonObject(matcher) || Object.keys(matcher).length !== 1)
+    return undefined;
   if (typeof matcher.equals === "string") return [matcher.equals];
-  if (
-    Array.isArray(matcher.in) &&
-    matcher.in.length > 0 &&
-    matcher.in.every((id) => typeof id === "string")
-  ) {
-    return matcher.in as string[];
+  const list = matcher.in;
+  if (!Array.isArray(list) || list.length === 0) return undefined;
+  const ids: string[] = [];
+  for (const id of list) {
+    if (typeof id !== "string") return undefined;
+    ids.push(id);
   }
-  return undefined;
+  return ids;
 }
 
 /** `condition` (a rule's `when`) with every node passed through `node`, children first; the same object when nothing changed. */
 function mapCondition(
-  condition: unknown,
+  condition: JsonValue | undefined,
   at: string,
   node: (value: JsonObject, at: string) => JsonObject,
-): unknown {
-  if (!isObject(condition)) return condition;
+): JsonValue | undefined {
+  if (!isJsonObject(condition)) return condition;
   let out = condition;
   for (const op of ["all", "any"] as const) {
     const children = condition[op];
     if (!Array.isArray(children)) continue;
     let changed = false;
-    const mapped = children.map((child: unknown, i: number) => {
-      const next = mapCondition(child, `${at}.${op}[${i}]`, node);
+    const mapped = children.map((child, i): JsonValue => {
+      const next = mapCondition(child, `${at}.${op}[${i}]`, node) ?? child;
       if (next !== child) changed = true;
       return next;
     });
@@ -333,7 +339,8 @@ function mapCondition(
   }
   if (condition.not !== undefined) {
     const next = mapCondition(condition.not, `${at}.not`, node);
-    if (next !== condition.not) out = { ...out, not: next };
+    if (next !== undefined && next !== condition.not)
+      out = { ...out, not: next };
   }
   return node(out, at);
 }
@@ -343,26 +350,26 @@ function mapRuleConditions(
   policy: JsonObject,
   node: (value: JsonObject, at: string, index: number) => JsonObject,
 ): JsonObject {
-  const rules = isObject(policy.requestRules)
-    ? policy.requestRules.rules
-    : undefined;
+  const section = policy.requestRules;
+  if (!isJsonObject(section)) return policy;
+  const rules = section.rules;
   if (!Array.isArray(rules)) return policy;
   let changed = false;
-  const mapped = rules.map((rule: unknown, index: number) => {
-    if (!isObject(rule)) return rule;
+  const mapped = rules.map((rule, index): JsonValue => {
+    if (!isJsonObject(rule)) return rule;
     const when = mapCondition(
       rule.when,
       `requestRules.rules[${index}].when`,
       (value, at) => node(value, at, index),
     );
-    if (when === rule.when) return rule;
+    if (when === undefined || when === rule.when) return rule;
     changed = true;
     return { ...rule, when };
   });
   return changed
     ? {
         ...policy,
-        requestRules: { ...(policy.requestRules as JsonObject), rules: mapped },
+        requestRules: { ...section, rules: mapped },
       }
     : policy;
 }
@@ -372,13 +379,13 @@ function mapCanaries(
   policy: JsonObject,
   fn: (canary: JsonObject, index: number) => JsonObject,
 ): JsonObject {
-  const canaries = isObject(policy.deception)
-    ? policy.deception.canaries
-    : undefined;
+  const section = policy.deception;
+  if (!isJsonObject(section)) return policy;
+  const canaries = section.canaries;
   if (!Array.isArray(canaries)) return policy;
   let changed = false;
-  const mapped = canaries.map((canary: unknown, index: number) => {
-    if (!isObject(canary)) return canary;
+  const mapped = canaries.map((canary, index): JsonValue => {
+    if (!isJsonObject(canary)) return canary;
     const next = fn(canary, index);
     if (next !== canary) changed = true;
     return next;
@@ -386,7 +393,7 @@ function mapCanaries(
   return changed
     ? {
         ...policy,
-        deception: { ...(policy.deception as JsonObject), canaries: mapped },
+        deception: { ...section, canaries: mapped },
       }
     : policy;
 }
@@ -408,7 +415,11 @@ function requireKeying(
 }
 
 /** Checks a raw id typed at `at`. */
-function checkTypedId(id: unknown, raw: "user" | "apiKey", at: string): string {
+function checkTypedId(
+  id: JsonValue | undefined,
+  raw: "user" | "apiKey",
+  at: string,
+): string {
   if (!(typeof id === "string" && ACCOUNT_ID_RE.test(id))) {
     throw refusedAt(
       at,
@@ -470,8 +481,8 @@ export function keyOthersForWrite(
         node,
         raw,
         keyed,
-        "equals" in (node[raw] as JsonObject)
-          ? { equals: matched[0] }
+        isJsonObject(node[raw]) && "equals" in node[raw]
+          ? { equals: matched[0]! }
           : { in: matched },
       );
     }
@@ -508,8 +519,8 @@ export function keyOthersForRead(
         node,
         raw,
         keyed,
-        "equals" in (node[raw] as JsonObject)
-          ? { equals: matched[0] }
+        isJsonObject(node[raw]) && "equals" in node[raw]
+          ? { equals: matched[0]! }
           : { in: matched },
       );
     }
@@ -534,8 +545,8 @@ export function redactAccountIds(policy: JsonObject): JsonObject {
   let out = policy;
   if (Array.isArray(out.lists)) {
     let changed = false;
-    const lists = out.lists.map((entry: unknown) => {
-      if (!isObject(entry)) return entry;
+    const lists = out.lists.map((entry): JsonValue => {
+      if (!isJsonObject(entry)) return entry;
       const next = redact(entry);
       if (next !== entry) changed = true;
       return next;
@@ -547,8 +558,8 @@ export function redactAccountIds(policy: JsonObject): JsonObject {
 }
 
 /** Whether `policy`'s canaries or request-rule conditions still name an account by an id the control plane could key. */
-export function othersHoldAccountIds(policy: unknown): boolean {
-  if (!isObject(policy)) return false;
+export function othersHoldAccountIds(policy: JsonValue): boolean {
+  if (!isJsonObject(policy)) return false;
   let found = false;
   mapCanaries(policy, (canary) => {
     if (typeof canary.user === "string" || typeof canary.apiKey === "string")
@@ -583,15 +594,28 @@ const RAW_SEGMENT = /\.(user|apiKey)(?=$|[.[])/;
 /** A list entry's default key in a path naming a raw id (`lists[id=user:<id>…]`), for redaction. */
 const RAW_ENTRY_KEY = /\[id=(user|apiKey):(?![\da-f]{32}[|\]])[^|\]]*/g;
 
+/** `value`'s member `name`, when `value` is an object. */
+function member(
+  value: JsonValue | undefined,
+  name: string,
+): JsonValue | undefined {
+  return isJsonObject(value) ? value[name] : undefined;
+}
+
+/** The first item of `value`, when it is a list that has one. */
+function firstOf(value: JsonValue | undefined): JsonValue | undefined {
+  return Array.isArray(value) ? value[0] : undefined;
+}
+
 /** One diff change of a canary, a rule or a list entry, as shown (see {@link showAuditBody}). */
 function shownChange(
   change: JsonObject,
   keys: Keyring | undefined,
 ): JsonObject {
-  const path = change.path as string;
-  const raw = RAW_SEGMENT.exec(path);
-  const kind = raw?.[1] as "user" | "apiKey" | undefined;
-  const keyedValue = (value: unknown): unknown => {
+  const path = typeof change.path === "string" ? change.path : "";
+  const named = RAW_SEGMENT.exec(path)?.[1];
+  const kind = named === "user" || named === "apiKey" ? named : undefined;
+  const keyedValue = (value: JsonValue): JsonValue => {
     if (typeof value === "string") {
       if (ACCOUNT_KEY_RE.test(value)) return value;
       return keys === undefined || kind === undefined
@@ -601,10 +625,10 @@ function shownChange(
     if (Array.isArray(value)) return value.map(keyedValue);
     return value;
   };
-  const shownValue = (value: unknown): unknown => {
+  const shownValue = (value: JsonValue): JsonValue => {
     if (kind !== undefined) {
       // A value under `.user` / `.apiKey`: an id, a list of ids, or a whole-value matcher.
-      if (isObject(value)) {
+      if (isJsonObject(value)) {
         const ids = exactIds(value);
         if (ids === undefined) return { unkeyed: kind };
         const matched = ids.map((id) => keyedValue(id));
@@ -614,23 +638,25 @@ function shownChange(
     }
     // A whole canary, rule, condition or list entry (or a list of them).
     if (Array.isArray(value)) return value.map(shownValue);
-    if (!isObject(value)) return value;
+    if (!isJsonObject(value)) return value;
     if (path.startsWith("deception.canaries")) {
       const shown = showPolicyWith({ deception: { canaries: [value] } }, keys);
-      return ((shown.deception as JsonObject).canaries as unknown[])[0];
+      return firstOf(member(shown.deception, "canaries")) ?? value;
     }
     if (path.startsWith("requestRules")) {
-      const asRule = isObject(value.when) ? value : { when: value };
-      const shown = (
-        (
+      const asRule = isJsonObject(value.when) ? value : { when: value };
+      const shown = firstOf(
+        member(
           showPolicyWith({ requestRules: { rules: [asRule] } }, keys)
-            .requestRules as JsonObject
-        ).rules as JsonObject[]
-      )[0]!;
-      return isObject(value.when) ? shown : shown.when;
+            .requestRules,
+          "rules",
+        ),
+      );
+      if (!isJsonObject(shown)) return value;
+      return isJsonObject(value.when) ? shown : (shown.when ?? value);
     }
     if (path.startsWith("lists"))
-      return (showPolicyWith({ lists: [value] }, keys).lists as unknown[])[0];
+      return firstOf(showPolicyWith({ lists: [value] }, keys).lists) ?? value;
     return value;
   };
   let out: JsonObject = { ...change };
@@ -658,7 +684,7 @@ export function showAuditBody(
   body: JsonObject,
   keys: Keyring | undefined,
 ): JsonObject {
-  const walk = (value: unknown): unknown => {
+  const walk = (value: JsonValue): JsonValue => {
     if (Array.isArray(value)) {
       let changed = false;
       const out = value.map((item) => {
@@ -668,7 +694,7 @@ export function showAuditBody(
       });
       return changed ? out : value;
     }
-    if (!isObject(value)) return value;
+    if (!isJsonObject(value)) return value;
     let out: JsonObject = value;
     if (
       typeof value.path === "string" &&
@@ -677,8 +703,8 @@ export function showAuditBody(
       out = shownChange(value, keys);
     } else if (
       Array.isArray(value.lists) ||
-      isObject(value.deception) ||
-      isObject(value.requestRules)
+      isJsonObject(value.deception) ||
+      isJsonObject(value.requestRules)
     ) {
       out = showPolicyWith(value, keys);
     }
@@ -701,5 +727,5 @@ export function showAuditBody(
     }
     return out;
   };
-  return walk(keyAuditBody(body, keys)) as JsonObject;
+  return walkObject(keyAuditBody(body, keys), walk);
 }

@@ -3,6 +3,7 @@ import type { Summoner } from "../../summon/types";
 import type { ProviderCallContext } from "../context";
 import type {
   ComputeProvider,
+  ConfiguredProvider,
   ProviderCheck,
   ProviderIdentity,
 } from "../define";
@@ -14,9 +15,10 @@ import { providerSecrets } from "../configure";
 import {
   COMPUTE_PROVIDER,
   CONFIGURED_PROVIDER,
+  configureProvider,
   PROVIDER_KIND,
 } from "../define";
-import { MIN_SECRET_LENGTH } from "../redact";
+import { MIN_SECRET_LENGTH, readLogValue } from "../redact";
 import { COMPUTE_PROVIDER_API } from "../version";
 import {
   capabilityChecks,
@@ -52,6 +54,7 @@ import {
   stopHandles,
 } from "./run";
 import { findSecrets } from "./scan";
+import type { LogValue } from "../../shared/logger";
 
 /**
  * `runProviderConformance` (plugins §12.2, summon only): runs a provider's
@@ -157,13 +160,13 @@ const API_VERSION = /^(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})$/;
 const ROUND_TRIP_MUST_FROM = "0.2";
 
 /** Whether `declared` is a well-formed `"major.minor"` at or above `from`. */
-function declaresAtLeast(declared: unknown, from: string): boolean {
+function declaresAtLeast(declared: string | undefined, from: string): boolean {
   const match =
     typeof declared === "string" ? API_VERSION.exec(declared) : null;
   if (match === null) {
     return false;
   }
-  const [major, minor] = from.split(".").map(Number) as [number, number];
+  const [major = 0, minor = 0] = from.split(".").map(Number);
   const [givenMajor, givenMinor] = [Number(match[1]), Number(match[2])];
   return givenMajor > major || (givenMajor === major && givenMinor >= minor);
 }
@@ -174,45 +177,53 @@ function groupOf(id: string): string {
 }
 
 /** Internal: whether a value is a provider (unconfigured), by its brand. */
-export function isComputeProvider(
-  value: unknown,
-): value is ComputeProvider<unknown, unknown> {
+export function isComputeProvider<TInput, TConfig, TOther extends object>(
+  value: ComputeProvider<TInput, TConfig, boolean, boolean> | TOther,
+): value is ComputeProvider<TInput, TConfig, boolean, boolean> {
   return (
-    typeof value === "function" &&
-    (value as { [COMPUTE_PROVIDER]?: unknown })[COMPUTE_PROVIDER] === true
+    typeof value === "function" && Reflect.get(value, COMPUTE_PROVIDER) === true
   );
 }
 
 /** A copy of `config` with the string at each dotted path replaced by a canary. */
-function seed(
-  config: unknown,
+function seed<TInput>(
+  config: TInput,
   paths: readonly string[],
-): { config: unknown; canaries: string[]; seededPaths: string[] } {
+): { config: TInput; canaries: string[]; seededPaths: string[] } {
   const canaries: string[] = [];
   const seededPaths: string[] = [];
   let root = config;
   paths.forEach((path, index) => {
     const segments = path.split(".");
-    const copy = (value: unknown, depth: number): unknown => {
+    // A copy of the objects on the path alone (a spread, as a reader
+    // would make), with the string at its end replaced.
+    const copy = <TValue>(value: TValue, depth: number): TValue => {
       if (typeof value !== "object" || value === null || Array.isArray(value)) {
         return value;
       }
       const key = segments[depth];
-      const record = value as Record<string, unknown>;
-      if (!(key in record)) {
+      if (!(key in value)) {
         return value;
       }
+      const current = readLogValue(Reflect.get(value, key));
       if (depth === segments.length - 1) {
-        if (typeof record[key] !== "string") {
+        if (typeof current !== "string") {
           return value;
         }
         const canary = `bjcanary${index}x${randomHex(12)}`;
         canaries.push(canary);
         seededPaths.push(path);
-        return { ...record, [key]: canary };
+        const changed = { ...value };
+        Reflect.set(changed, key, canary);
+        return changed;
       }
-      const inner = copy(record[key], depth + 1);
-      return inner === record[key] ? value : { ...record, [key]: inner };
+      const inner = copy(current, depth + 1);
+      if (inner === current) {
+        return value;
+      }
+      const changed = { ...value };
+      Reflect.set(changed, key, inner);
+      return changed;
     };
     root = copy(root, 0);
   });
@@ -220,25 +231,48 @@ function seed(
 }
 
 /** A config error's issue paths, when it carries them. */
-function issuePaths(error: unknown): string[] {
-  const issues = (error as { context?: { issues?: unknown } })?.context?.issues;
+function issuePaths(error: LogValue): string[] {
+  const context =
+    typeof error === "object" && error !== null
+      ? readLogValue(Reflect.get(error, "context"))
+      : undefined;
+  const issues =
+    typeof context === "object" && context !== null
+      ? readLogValue(Reflect.get(context, "issues"))
+      : undefined;
   return Array.isArray(issues)
-    ? issues.map((issue) => String((issue as { path?: unknown }).path ?? ""))
+    ? issues.map((issue) => {
+        const path =
+          typeof issue === "object" && issue !== null
+            ? readLogValue(Reflect.get(issue, "path"))
+            : undefined;
+        return String(path ?? "");
+      })
     : [];
 }
 
 /** Configures `provider` with `config`: the configured provider, or what it threw or `ready` rejected with. */
-async function configureWith(
-  provider: ComputeProvider<unknown, unknown>,
-  config: unknown,
-): Promise<{ ok: true; summoner: Summoner } | { ok: false; error: unknown }> {
+async function configureWith<TInput, TConfig, TGiven>(
+  provider: ComputeProvider<TInput, TConfig, boolean, boolean>,
+  config: TGiven | undefined,
+): Promise<
+  | { ok: true; summoner: ConfiguredProvider<TConfig> }
+  | { ok: false; error: LogValue }
+> {
   try {
-    const configured = (provider as (config: unknown) => Summoner)(config);
+    const configured = configureProvider(provider, config);
     await configured.ready;
     return { ok: true, summoner: configured };
   } catch (error) {
-    return { ok: false, error };
+    return { ok: false, error: readLogValue(error) };
   }
+}
+
+/** Whether a configured provider has the summon facet the kit runs. */
+function isSummoner<TConfig>(
+  configured: ConfiguredProvider<TConfig> | Summoner,
+): configured is Summoner & ConfiguredProvider<TConfig> {
+  return typeof configured.summon?.summon === "function";
 }
 
 /** The identity group. */
@@ -280,9 +314,9 @@ function identityChecks(
       problems.push(`apiVersion.${facet} is ${JSON.stringify(declared)}`);
       continue;
     }
-    const [hostMajor, hostMinor] = COMPUTE_PROVIDER_API[facet]
+    const [hostMajor = 0, hostMinor = 0] = COMPUTE_PROVIDER_API[facet]
       .split(".")
-      .map(Number) as [number, number];
+      .map(Number);
     if (Number(match[1]) !== hostMajor) {
       problems.push(
         `apiVersion.${facet} ${declared} has another major than the host's ${COMPUTE_PROVIDER_API[facet]}`,
@@ -312,13 +346,13 @@ function identityChecks(
 }
 
 /** What {@link runProviderConformance} takes beside the provider. */
-export interface ConformanceOptions<TInput = unknown> {
+export interface ConformanceOptions<TInput = LogValue> {
   /** A config pointing at the fake: its URL, test credentials. Ignored for a `Summoner`. */
   config?: TInput;
   /** Configs the schema must reject, each with the dotted path its issue should name. */
   invalidConfigs?: readonly {
-    /** The config. */
-    config: unknown;
+    /** The config: any value, since it is meant to be refused. */
+    config: LogValue;
     /** The path of the issue it should raise, e.g. `"region"`. */
     path: string;
   }[];
@@ -402,7 +436,7 @@ export async function runProviderConformance<TInput, TConfig>(
 ): Promise<ConformanceReport> {
   // The type requires it; plain JavaScript or a cast can still leave it out,
   // and a run with no fake must be asked for, never fallen into.
-  if ((options.platform as unknown) === undefined) {
+  if (Reflect.get(options, "platform") === undefined) {
     throw new ConfigError(
       'runProviderConformance: platform is required: a fakePlatform() or "none"',
     );
@@ -412,14 +446,14 @@ export async function runProviderConformance<TInput, TConfig>(
   if (options.driver !== undefined) {
     await assertSharedDriver(options.driver);
   }
-  const unconfigured = isComputeProvider(provider)
-    ? (provider as unknown as ComputeProvider<unknown, unknown>)
-    : undefined;
+  const unconfigured = isComputeProvider(provider) ? provider : undefined;
+  /** The summoner given, when it is one rather than a provider. */
+  const givenSummoner = isComputeProvider(provider) ? undefined : provider;
   if (
     unconfigured === undefined &&
     (typeof provider !== "object" ||
       provider === null ||
-      typeof (provider as Partial<Summoner>).summon?.summon !== "function")
+      typeof Reflect.get(provider, "summon")?.summon !== "function")
   ) {
     throw new ConfigError(
       "runProviderConformance needs a provider from defineComputeProvider, or a Summoner",
@@ -489,9 +523,9 @@ export async function runProviderConformance<TInput, TConfig>(
   };
 
   // Identity, and configuring the provider.
-  const identity: ProviderIdentity = unconfigured
-    ? unconfigured.definition
-    : (provider as Summoner).provider;
+  const identity: ProviderIdentity = isComputeProvider(provider)
+    ? provider.definition
+    : provider.provider;
   let summoner: Summoner;
   let fresh: () => Summoner = () => summoner;
   let secrets: string[] = [];
@@ -511,10 +545,7 @@ export async function runProviderConformance<TInput, TConfig>(
     identityChecks(
       set,
       identity,
-      !given.ok ||
-        (given.summoner as { [CONFIGURED_PROVIDER]?: unknown })[
-          CONFIGURED_PROVIDER
-        ] === true,
+      !given.ok || Reflect.get(given.summoner, CONFIGURED_PROVIDER) === true,
     );
     if (!given.ok) {
       set(
@@ -529,7 +560,7 @@ export async function runProviderConformance<TInput, TConfig>(
       }
       return finish(identity);
     }
-    if (typeof given.summoner.summon?.summon !== "function") {
+    if (!isSummoner(given.summoner)) {
       set("summon.config.accepts", "pass");
       skipAll("summon.", "skipped: the provider has no summon facet");
       return finish(identity);
@@ -576,18 +607,23 @@ export async function runProviderConformance<TInput, TConfig>(
       seeded.canaries.length > 0
         ? await configureWith(unconfigured, seeded.config)
         : undefined;
+    /** The same provider configured again, as a summoner: it has the facet, as `given` did. */
+    const again = <TGiven>(config: TGiven): Summoner => {
+      const made = configureProvider(unconfigured, config);
+      if (!isSummoner(made)) {
+        throw new Error("the provider configured again has no summon facet");
+      }
+      return made;
+    };
+    const chosen =
+      canaried?.ok === true && isSummoner(canaried.summoner)
+        ? canaried.summoner
+        : given.summoner;
+    summoner = chosen;
     if (canaried?.ok === true) {
-      summoner = canaried.summoner;
-      fresh = () =>
-        (unconfigured as unknown as (config: unknown) => Summoner)(
-          seeded.config,
-        );
+      fresh = () => again(seeded.config);
     } else {
-      summoner = given.summoner;
-      fresh = () =>
-        (unconfigured as unknown as (config: unknown) => Summoner)(
-          options.config,
-        );
+      fresh = () => again(options.config);
     }
     // The canaries, and every declared secret by its validated value (as
     // the controller and the redactor read it): a secret the schema
@@ -608,16 +644,15 @@ export async function runProviderConformance<TInput, TConfig>(
     }
     if (definition.validate !== undefined) {
       const validateFn = definition.validate;
-      const config = summoner.config;
+      const config = chosen.config;
       validate = async (context) => await validateFn(config, context);
     }
   } else {
-    summoner = provider as Summoner;
+    summoner = givenSummoner!;
     identityChecks(
       set,
       identity,
-      (summoner as { [CONFIGURED_PROVIDER]?: unknown })[CONFIGURED_PROVIDER] ===
-        true,
+      Reflect.get(summoner, CONFIGURED_PROVIDER) === true,
     );
     skipAll(
       "summon.config.",
@@ -874,7 +909,7 @@ function givenSecrets(
   const labels: string[] = [];
   let short = 0;
   let nonString = 0;
-  const add = (value: unknown, label: string): void => {
+  const add = (value: LogValue, label: string): void => {
     if (value === undefined || value === null) {
       return;
     }

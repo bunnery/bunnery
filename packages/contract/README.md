@@ -176,7 +176,7 @@ From `@bunnery/contract` (and `/lib`):
 | Reading contracts | `describeContract`, `mergeContracts`, `documented`, `recordOf` |
 | Channels | `channelContract`, `channelErrorFrame`, `wsTransport` |
 | Errors | `ConfigError`: an option is missing, malformed or contradictory (`message`, and `details`, the offending values). @bunnery/common re-exports the same class from its root and `lib/errors`, so `instanceof` holds across both; @bunnery/ui's browser helpers throw it without loading @bunnery/common. `readError(value)`: whatever a `catch` caught, as an `Error`: an `Error` as it is, anything else wrapped in a new one whose `cause` is the value |
-| JSON types | `JsonValue`, `JsonObject`, `JsonPrimitive`: what `JSON.parse` can produce, types only. @bunnery/common re-exports the same types |
+| JSON | `JsonValue`, `JsonObject`, `JsonPrimitive`: what `JSON.parse` can produce. `parseJson(text, reviver?)`: `JSON.parse` typed to answer a `JsonValue` instead of `any`, at the same cost (it calls `JSON.parse` and nothing else); `JsonReviver`, its reviver, which answers JSON. @bunnery/common re-exports all five |
 | Types | `Contract`, `ContractDef`, `GuardOptions`, `Guard`, `Policy`, `Received`, `Sent`, `WireInput`, `ValidationIssue`, `IssueContext`, `ContractEntry`, `ContractDescription`, the `Channel*` types and the rest of the model |
 | Logging types | `ContractLogger`, `ContractLoggerLike`, `ContractLogSink`, `ContractLogEvent` |
 | Standard Schema | `StandardSchemaV1`, `StandardTypedV1`, `StandardJSONSchemaV1` (vendored, types only) |

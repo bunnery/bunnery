@@ -222,4 +222,31 @@ describe("diffPolicies", () => {
     ]);
     expect(diffPolicies(before, structuredClone(before))).toEqual([]);
   });
+
+  it("reads each policy as the JSON it is written as: a member left undefined is no member", () => {
+    // An array of literals with and without a member is inferred with
+    // `routes?: undefined`: both functions take it as written.
+    const limits = [
+      { id: "a", limit: 1, window: "1m" },
+      { id: "b", limit: 2, window: "1m", routes: ["GET /x"] },
+    ];
+    expect(diffPolicies({ limits }, { limits: [limits[1]] })).toEqual([
+      { path: "limits[id=a]", before: { id: "a", limit: 1, window: "1m" } },
+    ]);
+    expect(diffPolicies({ mode: undefined }, {})).toEqual([]);
+    expect(diffPolicies(undefined, { mode: "dryRun" })).toEqual([
+      { path: "mode", after: "dryRun" },
+    ]);
+  });
+});
+
+describe("mergePolicies reads its layers as JSON", () => {
+  it("drops a member left undefined, as a stored policy has none", () => {
+    const merged = mergePolicies([
+      { scope: "global", policy: { mode: "enforce", limits: [] } },
+      { scope: "service:pay", policy: { mode: undefined } },
+    ]);
+    expect(merged.policy).toEqual({ mode: "enforce", limits: [] });
+    expect(merged.origins.mode).toBe("global");
+  });
 });

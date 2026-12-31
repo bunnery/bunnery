@@ -9,7 +9,6 @@
  * exists) sit in the sticky action bar under the form (layout PR 7), as on
  * every other form.
  */
-import type { JsonObject } from "@bunnery/contract";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { Button } from "../../../kit/components/Button";
@@ -27,8 +26,8 @@ import { Link } from "../../router";
 import { useNavigate } from "../../routing";
 import { isScope, scopeLabel } from "../../scope/scope";
 import type { AlertRuleDto } from "./alertQueries";
-import { alertKeys, ruleCondition } from "./alertQueries";
-import type { ConditionFields, ConditionType } from "./conditionForm";
+import { alertKeys, conditionJson, ruleCondition } from "./alertQueries";
+import type { ConditionFields } from "./conditionForm";
 import {
   CONDITION_LABELS,
   CONDITION_TYPES,
@@ -41,12 +40,19 @@ import {
   ALERT_RULE_FORM_TEXT,
   ALERTS_TEXT,
 } from "./text";
+import { oneOf } from "../../json";
 
 /** The condition's fields typed as free text. */
 type TextField = Exclude<keyof ConditionFields, "type" | "source">;
 
 /** An alert rule's or channel's id. */
 const ALERT_ID = /^[a-z\d][\w.-]{0,63}$/i;
+
+/** The severities, lowest first. */
+const SEVERITIES = ["info", "warning", "critical"] as const;
+
+/** Which bans a ban storm counts: any, automatic or manual. */
+const BAN_SOURCES = ["", "auto", "manual"] as const;
 
 /** Props of {@link AlertRuleForm}. */
 export interface AlertRuleFormProps {
@@ -123,9 +129,10 @@ function RuleEditor({
   const [severity, setSeverity] = useState<"info" | "warning" | "critical">(
     rule?.severity ?? "warning",
   );
-  const [fields, setFields] = useState<ConditionFields>(
-    rule === null ? emptyCondition() : fieldsOf(ruleCondition(rule)),
-  );
+  const [fields, setFields] = useState<ConditionFields>(() => {
+    const stored = rule === null ? undefined : ruleCondition(rule);
+    return stored === undefined ? emptyCondition() : fieldsOf(stored);
+  });
   const [channels, setChannels] = useState<string[]>([
     ...(rule?.channels ?? []),
   ]);
@@ -175,7 +182,7 @@ function RuleEditor({
             title: title.trim(),
             scope: ruleScope,
             severity,
-            condition: condition.condition as unknown as JsonObject,
+            condition: conditionJson(condition.condition),
             channels,
             enabled,
             revision: rule?.revision ?? null,
@@ -296,9 +303,10 @@ function RuleEditor({
                 value={severity}
                 disabled={!canWrite}
                 data-testid="rule-severity"
-                onChange={(e) =>
-                  setSeverity(e.target.value as "info" | "warning" | "critical")
-                }
+                onChange={(e) => {
+                  const next = oneOf(SEVERITIES, e.target.value);
+                  if (next !== undefined) setSeverity(next);
+                }}
               >
                 <option value="info">
                   {ta("severityOption", { severity: "info" })}
@@ -319,12 +327,11 @@ function RuleEditor({
                 value={fields.type}
                 disabled={!canWrite}
                 data-testid="condition-type"
-                onChange={(e) =>
-                  setFields((old) => ({
-                    ...old,
-                    type: e.target.value as ConditionType,
-                  }))
-                }
+                onChange={(e) => {
+                  const type = oneOf(CONDITION_TYPES, e.target.value);
+                  if (type !== undefined)
+                    setFields((old) => ({ ...old, type }));
+                }}
               >
                 {CONDITION_TYPES.map((type) => (
                   <option
@@ -392,9 +399,10 @@ function RuleEditor({
                     value={fields.source}
                     disabled={!canWrite}
                     data-testid="condition-source"
-                    onChange={(e) =>
-                      set("source", e.target.value as "" | "auto" | "manual")
-                    }
+                    onChange={(e) => {
+                      const source = oneOf(BAN_SOURCES, e.target.value);
+                      if (source !== undefined) set("source", source);
+                    }}
                   >
                     <option value="">{ta("any")}</option>
                     <option value="auto">{t("sourceAuto")}</option>

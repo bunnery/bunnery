@@ -21,6 +21,16 @@
  */
 import type { BunRequest, BunResponse } from "@bunnery/common";
 import { assertAuthInstance } from "../options";
+import { hasPlugin, readPluginOptions } from "../plugins";
+import {
+  callMethod,
+  hasMethod,
+  readFlag,
+  readMember,
+  readObject,
+  readObjects,
+  readStringAt,
+} from "../read";
 import { resolveSession } from "../session";
 import type { AuthInstance, AuthSession } from "../types";
 import type { AuthOperator } from "./operator";
@@ -76,67 +86,57 @@ export interface AuthSessions {
 /** A session as better-auth's internal adapter lists it. */
 interface SessionRow {
   /** The session's id. */
-  readonly id?: unknown;
+  readonly id: string | undefined;
   /** Its token, which better-auth deletes it by. */
-  readonly token?: unknown;
+  readonly token: string | undefined;
   /** When it expires (a `Date`, or a string or number from a store). */
-  readonly expiresAt?: unknown;
+  readonly expiresAt: Date | string | number | undefined;
 }
 
-/** What `authSessions` reads of better-auth's resolved context. */
-interface SessionsContext {
-  /** The cookies better-auth keeps a session in. */
-  readonly authCookies: Readonly<
-    Record<
-      "sessionToken" | "sessionData",
-      { readonly name: string } | undefined
-    >
-  >;
-  /** better-auth's adapter over its own tables. */
-  readonly internalAdapter: {
-    /** A user's live sessions, wherever they are stored. */
-    readonly listSessions: (userId: string) => Promise<readonly SessionRow[]>;
-    /** Deletes a session by its token. */
-    readonly deleteSession: (token: string) => Promise<unknown>;
-    /** A user by id, or `null`. */
-    readonly findUserById: (id: string) => Promise<unknown>;
-    /** A user's linked accounts. */
-    readonly findAccounts: (userId: string) => Promise<readonly unknown[]>;
-  };
-  /** The database adapter, for the two-factor table. */
-  readonly adapter: {
-    /** One row of `model` matching `where`, or `null`. */
-    readonly findOne: (query: {
-      model: string;
-      where: { field: string; value: string }[];
-    }) => Promise<unknown>;
-  };
-}
-
-/** The better-auth endpoints `authSessions` calls in process. */
-interface SessionsApi {
-  /** `/verify-password` on the headers' session; throws when it is wrong. */
-  readonly verifyPassword?: (input: {
-    body: { password: string };
-    headers: Headers;
-  }) => Promise<unknown>;
-  /** `/two-factor/verify-totp` (the two-factor plugin's); throws when it is wrong. */
-  readonly verifyTOTP?: (input: {
-    body: { code: string };
-    headers: Headers;
-  }) => Promise<unknown>;
-  /** `/sign-out`, answered as a `Response` so its cookies can be passed on. */
-  readonly signOut?: (input: {
-    headers: Headers;
-    asResponse: true;
-  }) => Promise<Response>;
+/** better-auth refusing what it was given: an error with a `4xx` status. */
+interface Refusal {
+  /** The HTTP status better-auth answers with. */
+  readonly statusCode: number;
 }
 
 /** Whether `error` is better-auth refusing what it was given (a `4xx`), not failing. */
-function isRefusal(error: unknown): boolean {
-  if (typeof error !== "object" || error === null) return false;
-  const status = (error as { statusCode?: unknown }).statusCode;
-  return typeof status === "number" && status >= 400 && status < 500;
+function isRefusal(error: unknown): error is Refusal {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "statusCode" in error &&
+    typeof error.statusCode === "number" &&
+    error.statusCode >= 400 &&
+    error.statusCode < 500
+  );
+}
+
+/** The sessions better-auth's internal adapter listed (none when it answered no list). */
+function readSessionRows(answer: unknown): SessionRow[] {
+  return readObjects(answer).map((row) => ({
+    id: readStringAt(row, "id"),
+    token: readStringAt(row, "token"),
+    expiresAt: readExpiry(Reflect.get(row, "expiresAt")),
+  }));
+}
+
+/** A session's expiry as a store gives it: a `Date`, a string or a number, else `undefined`. */
+function readExpiry(value: unknown): Date | string | number | undefined {
+  return value instanceof Date ||
+    typeof value === "string" ||
+    typeof value === "number"
+    ? value
+    : undefined;
+}
+
+/** A `Response` better-auth answered, or `undefined`. */
+function readResponse(answer: unknown): Response | undefined {
+  return answer instanceof Response ? answer : undefined;
+}
+
+/** What a call answers when its answer is not read. */
+function ignore(): null {
+  return null;
 }
 
 /** Whether `name` is `base` or one of its chunks (`<base>.0`, …). */
@@ -183,24 +183,35 @@ function bodilessHeaders(req: BunRequest): Headers {
  */
 export function authSessions(auth: AuthInstance): AuthSessions {
   assertAuthInstance(auth, "authSessions()");
-  const context = auth.$context as unknown as Promise<SessionsContext>;
-  const api = auth.api as unknown as SessionsApi;
-  const plugins = (auth.options.plugins ?? []) as readonly {
-    readonly id?: unknown;
-    readonly options?: unknown;
-  }[];
-  const twoFactorPlugin = plugins.find((plugin) => plugin.id === "two-factor");
-  const twoFactorOptions = (twoFactorPlugin?.options ?? {}) as {
-    readonly twoFactorTable?: unknown;
-    readonly totpOptions?: { readonly disable?: unknown };
-  };
+  const where = "authSessions()";
+  const api: object = auth.api;
+  const twoFactorOptions = readPluginOptions(auth, "two-factor");
   const totpOffered =
-    twoFactorPlugin !== undefined &&
-    twoFactorOptions.totpOptions?.disable !== true;
+    hasPlugin(auth, "two-factor") &&
+    readFlag(readMember(twoFactorOptions, "totpOptions"), "disable") !== true;
   const twoFactorTable =
-    typeof twoFactorOptions.twoFactorTable === "string"
-      ? twoFactorOptions.twoFactorTable
-      : "twoFactor";
+    readStringAt(twoFactorOptions, "twoFactorTable") ?? "twoFactor";
+
+  /** better-auth's resolved context. */
+  async function contextOf(): Promise<object> {
+    return await auth.$context;
+  }
+
+  /** better-auth's internal adapter over its own tables. */
+  async function internalAdapter(): Promise<object | undefined> {
+    return readMember(await contextOf(), "internalAdapter");
+  }
+
+  /** A user's live sessions, wherever better-auth stores them. */
+  async function listSessions(userId: string): Promise<SessionRow[]> {
+    return callMethod(
+      where,
+      await internalAdapter(),
+      "listSessions",
+      [userId],
+      readSessionRows,
+    );
+  }
 
   /** What the account of `operator` can unlock with. */
   async function factorsOf(
@@ -209,35 +220,50 @@ export function authSessions(auth: AuthInstance): AuthSessions {
     const found = new Set<UnlockFactor>();
     // Whoever acts through the session does not know the account's secrets.
     if (operator.realActor !== undefined) return found;
-    const ctx = await context;
-    const user = (await ctx.internalAdapter.findUserById(operator.id)) as {
-      readonly twoFactorEnabled?: unknown;
-    } | null;
-    if (user === null || user === undefined) return found;
-    const accounts = await ctx.internalAdapter.findAccounts(operator.id);
+    const internal = await internalAdapter();
+    const user = await callMethod(
+      where,
+      internal,
+      "findUserById",
+      [operator.id],
+      readObject,
+    );
+    if (user === undefined) return found;
+    const accounts = await callMethod(
+      where,
+      internal,
+      "findAccounts",
+      [operator.id],
+      readObjects,
+    );
     if (
       accounts.some((account) => {
-        const row = account as {
-          readonly providerId?: unknown;
-          readonly password?: unknown;
-        };
+        const password = readStringAt(account, "password");
         return (
-          row.providerId === "credential" &&
-          typeof row.password === "string" &&
-          row.password !== ""
+          readStringAt(account, "providerId") === "credential" &&
+          password !== undefined &&
+          password !== ""
         );
       })
     ) {
       found.add("password");
     }
-    if (totpOffered && user.twoFactorEnabled === true) {
-      const row = (await ctx.adapter.findOne({
-        model: twoFactorTable,
-        where: [{ field: "userId", value: operator.id }],
-      })) as { readonly verified?: unknown } | null;
+    if (totpOffered && readFlag(user, "twoFactorEnabled") === true) {
+      const row = await callMethod(
+        where,
+        readMember(await contextOf(), "adapter"),
+        "findOne",
+        [
+          {
+            model: twoFactorTable,
+            where: [{ field: "userId", value: operator.id }],
+          },
+        ],
+        readObject,
+      );
       // An authenticator still being set up is not one: a right code for it
       // would finish setting it up (better-auth's verify-totp), not unlock.
-      if (row !== null && row !== undefined && row.verified !== false)
+      if (row !== undefined && readFlag(row, "verified") !== false)
         found.add("totp");
     }
     return found;
@@ -249,8 +275,7 @@ export function authSessions(auth: AuthInstance): AuthSessions {
   ): Promise<SessionRow | undefined> {
     if (operator.sessionId === undefined || operator.sessionId === "")
       return undefined;
-    const ctx = await context;
-    const sessions = await ctx.internalAdapter.listSessions(operator.id);
+    const sessions = await listSessions(operator.id);
     const session = sessions.find((row) => row.id === operator.sessionId);
     if (session === undefined) return undefined;
     const { expiresAt } = session;
@@ -265,11 +290,10 @@ export function authSessions(auth: AuthInstance): AuthSessions {
 
   /** Whether `found`, a request's session, is `operator`'s. */
   function isOperators(found: AuthSession, operator: AuthOperator): boolean {
-    const user = found.user as { readonly id?: unknown };
-    const session = found.session as { readonly id?: unknown };
     return (
-      user.id === operator.id &&
-      (operator.sessionId === undefined || session.id === operator.sessionId)
+      readStringAt(found.user, "id") === operator.id &&
+      (operator.sessionId === undefined ||
+        readStringAt(found.session, "id") === operator.sessionId)
     );
   }
 
@@ -279,10 +303,10 @@ export function authSessions(auth: AuthInstance): AuthSessions {
    * only check the code against the session, never finish another sign-in.
    */
   async function sessionHeaders(req: BunRequest): Promise<Headers> {
-    const { authCookies } = await context;
+    const authCookies = readMember(await contextOf(), "authCookies");
     const names = [
-      authCookies.sessionToken?.name,
-      authCookies.sessionData?.name,
+      readStringAt(readMember(authCookies, "sessionToken"), "name"),
+      readStringAt(readMember(authCookies, "sessionData"), "name"),
     ];
     const headers = bodilessHeaders(req);
     const pairs = (headers.get("cookie") ?? "")
@@ -299,7 +323,9 @@ export function authSessions(auth: AuthInstance): AuthSessions {
   }
 
   /** Runs a better-auth check: `false` when it refuses, rethrowing a failure. */
-  async function passes(check: () => Promise<unknown>): Promise<boolean> {
+  async function passes<TAnswer>(
+    check: () => Promise<TAnswer>,
+  ): Promise<boolean> {
     try {
       await check();
       return true;
@@ -311,23 +337,32 @@ export function authSessions(auth: AuthInstance): AuthSessions {
 
   return Object.freeze({
     async end(operator, exchange) {
-      const ctx = await context;
       if (operator.sessionId !== undefined && operator.sessionId !== "") {
-        const sessions = await ctx.internalAdapter.listSessions(operator.id);
+        const sessions = await listSessions(operator.id);
         const session = sessions.find((row) => row.id === operator.sessionId);
-        if (typeof session?.token === "string" && session.token !== "")
-          await ctx.internalAdapter.deleteSession(session.token);
+        if (session?.token !== undefined && session.token !== "")
+          await callMethod(
+            where,
+            await internalAdapter(),
+            "deleteSession",
+            [session.token],
+            ignore,
+          );
       }
       if (exchange === undefined || exchange.res.headersSent) return;
       // The cookies are cleared only when they are this session's: a request
       // carrying another session is never signed out by it.
       const current = await resolveSession(auth, exchange.req);
       if (current !== null && !isOperators(current, operator)) return;
-      if (typeof api.signOut !== "function") return;
-      const answer = await api.signOut({
-        headers: bodilessHeaders(exchange.req),
-        asResponse: true,
-      });
+      if (!hasMethod(api, "signOut")) return;
+      const answer = await callMethod(
+        where,
+        api,
+        "signOut",
+        [{ headers: bodilessHeaders(exchange.req), asResponse: true }],
+        readResponse,
+      );
+      if (answer === undefined) return;
       const cookies = answer.headers.getSetCookie();
       if (cookies.length > 0) exchange.res.append("Set-Cookie", cookies);
     },
@@ -350,13 +385,20 @@ export function authSessions(auth: AuthInstance): AuthSessions {
         if (
           typeof password !== "string" ||
           !factors.has("password") ||
-          typeof api.verifyPassword !== "function"
+          !hasMethod(api, "verifyPassword")
         )
           return false;
         const headers = await sessionHeaders(req);
-        const verifyPassword = api.verifyPassword;
         if (
-          !(await passes(() => verifyPassword({ body: { password }, headers })))
+          !(await passes(() =>
+            callMethod(
+              where,
+              api,
+              "verifyPassword",
+              [{ body: { password }, headers }],
+              ignore,
+            ),
+          ))
         )
           return false;
       }
@@ -364,12 +406,21 @@ export function authSessions(auth: AuthInstance): AuthSessions {
         if (
           typeof code !== "string" ||
           !factors.has("totp") ||
-          typeof api.verifyTOTP !== "function"
+          !hasMethod(api, "verifyTOTP")
         )
           return false;
         const headers = await sessionHeaders(req);
-        const verifyTOTP = api.verifyTOTP;
-        if (!(await passes(() => verifyTOTP({ body: { code }, headers }))))
+        if (
+          !(await passes(() =>
+            callMethod(
+              where,
+              api,
+              "verifyTOTP",
+              [{ body: { code }, headers }],
+              ignore,
+            ),
+          ))
+        )
           return false;
       }
       return true;

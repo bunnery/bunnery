@@ -1,3 +1,4 @@
+import type { Thrown } from "@bunnery/common/lib/utils/thrown";
 import type {
   CallHandler,
   ExecutionContext,
@@ -20,7 +21,7 @@ import { BunJobsExecutionContext, isBunJobsContext } from "./executionContext";
  */
 export class JobLoggingInterceptor implements NestInterceptor {
   /** Times the attempt, and logs how it ended. */
-  intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
+  intercept<T>(context: ExecutionContext, next: CallHandler<T>): Observable<T> {
     if (!isBunJobsContext(context)) {
       return next.handle();
     }
@@ -42,7 +43,7 @@ export class JobLoggingInterceptor implements NestInterceptor {
             outcome: "completed",
           });
         },
-        error: (error: unknown) => {
+        error: (error: Thrown) => {
           logger.warn(`job ${job.name} failed`, {
             ...fields(),
             outcome: "failed",

@@ -155,6 +155,7 @@ describe("acceptSession: resuming a session", () => {
     const { handle, runs, release } = executor();
     const one = await dial(handle);
     const sid = one.channel.sid;
+    expect(sid, "the session id after the handshake").toBeString();
     const attempt = job({ id: "j1", name: "slow" });
     await one.channel.send(invoke([attempt]) as unknown as FrameMessage);
     await one.next("accepted");
@@ -178,7 +179,7 @@ describe("acceptSession: resuming a session", () => {
     one.pair.drop();
     expect((await one.closed).clean).toBe(false);
     const two = await dial(handle, { channel: one.channel });
-    expect(two.welcome.resumed).toEqual({ sid, received: 1 });
+    expect(two.welcome.resumed).toEqual({ sid: sid ?? null, received: 1 });
     expect(two.welcome.features).toMatchObject({ resume: "v1" });
     expect(two.channel).toBe(one.channel);
     const outcome = await two.next("result");

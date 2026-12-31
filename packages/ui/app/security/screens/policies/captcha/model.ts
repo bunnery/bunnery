@@ -8,8 +8,9 @@
  */
 import type { ConditionNode } from "../../rules/conditionModel";
 import type { ReportedProvider } from "../../../captcha/reported";
-import type { EffectiveView, JsonObject } from "../paths";
-import type { CaptchaTextKey } from "./text";
+import type { EffectiveView, JsonObject, PolicyJson } from "../paths";
+import type { MessageArgsParam, PlainKeys } from "@bunnery/i18n/lib/core/types";
+import type { CAPTCHA_TEXT, CaptchaTextKey } from "./text";
 import {
   conditionJson,
   newMatch,
@@ -18,7 +19,16 @@ import {
 import { parseDuration } from "../../../session/duration";
 
 /** A rule as the policy holds it. */
-export type CaptchaRuleJson = Readonly<Record<string, unknown>>;
+export type CaptchaRuleJson = Readonly<JsonObject>;
+
+/** `value` when it is a JSON object, else `undefined`. */
+function objectOrUndefined(
+  value: PolicyJson | undefined,
+): JsonObject | undefined {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? value
+    : undefined;
+}
 
 /** A rule id, a provider's or a profile's name (the policy's rule). */
 export const NAME_RE = /^[a-z0-9][\w.-]{0,63}$/i;
@@ -109,12 +119,34 @@ export type CaptchaField =
   | "fallback"
   | "remember";
 
-/** A problem: its message and the message's arguments. */
-export interface CaptchaProblem {
+/** The tab's messages. */
+type CaptchaMessages = (typeof CAPTCHA_TEXT)["messages"];
+
+/** A key a problem may name: a message of the tab's without tags. */
+export type CaptchaProblemKey = CaptchaTextKey & PlainKeys<CaptchaMessages>;
+
+/** A problem naming `K`: its message's key, and the arguments that message names. */
+export interface CaptchaProblemOf<K extends CaptchaProblemKey> {
   /** The message's key in the tab's catalogue. */
-  readonly key: CaptchaTextKey;
-  /** Its arguments. */
-  readonly args?: Readonly<Record<string, string | number>>;
+  readonly key: K;
+  /** Its arguments: none, or the one object its message names. */
+  readonly args: MessageArgsParam<CaptchaMessages[K]>;
+}
+
+/** Every problem, by its key: what ties a key to its arguments. */
+export type CaptchaProblemMap = {
+  [K in CaptchaProblemKey]: CaptchaProblemOf<K>;
+};
+
+/** A problem: its message and the message's arguments. */
+export type CaptchaProblem = CaptchaProblemMap[CaptchaProblemKey];
+
+/** A problem naming `key`, with the arguments its message names. */
+function problem<K extends CaptchaProblemKey>(
+  key: K,
+  ...args: MessageArgsParam<CaptchaMessages[K]>
+): CaptchaProblemOf<K> {
+  return { key, args };
 }
 
 /** The problems of a form, by field. */
@@ -149,14 +181,14 @@ export function newCaptchaRule(): CaptchaRuleForm {
 }
 
 /** A value as text: a string or a number as written, anything else empty. */
-export function plainText(value: unknown): string {
+export function plainText(value: PolicyJson | undefined): string {
   return typeof value === "string" || typeof value === "number"
     ? String(value)
     : "";
 }
 
 /** A duration as the form shows it: a string as written, an object in seconds. */
-export function durationText(value: unknown): string {
+export function durationText(value: PolicyJson | undefined): string {
   if (typeof value === "string") return value;
   if (value === null || typeof value !== "object") return "";
   const units: Record<string, number> = {
@@ -175,7 +207,7 @@ export function durationText(value: unknown): string {
 }
 
 /** A number as the form shows it. */
-const numberText = (value: unknown): string =>
+const numberText = (value: PolicyJson | undefined): string =>
   typeof value === "number" ? String(value) : "";
 
 /** A rule's providers, its own first. */
@@ -191,13 +223,10 @@ export function captchaForm(rule: CaptchaRuleJson): CaptchaRuleForm {
   const base = newCaptchaRule();
   const providers = providersOf(rule);
   const require = rule.require;
-  const failures =
-    typeof require === "object" && require !== null
-      ? (require as Record<string, unknown>)
-      : undefined;
+  const failures = objectOrUndefined(require);
   const by = failures?.by;
   const onUnavailable = rule.onUnavailable;
-  const escalate = rule.escalate as Record<string, unknown> | undefined;
+  const escalate = objectOrUndefined(rule.escalate);
   return {
     ...base,
     id: typeof rule.id === "string" ? rule.id : "",
@@ -242,7 +271,7 @@ export function captchaForm(rule: CaptchaRuleJson): CaptchaRuleForm {
           : "closed",
     fallback:
       typeof onUnavailable === "object" && onUnavailable !== null
-        ? plainText((onUnavailable as { fallback?: unknown }).fallback)
+        ? plainText(objectOrUndefined(onUnavailable)?.fallback)
         : "",
     remember: durationText(rule.remember),
     mode: rule.mode === "dryRun" || rule.mode === "off" ? rule.mode : "enforce",
@@ -254,7 +283,7 @@ export function captchaForm(rule: CaptchaRuleJson): CaptchaRuleForm {
 function durationProblem(text: string): CaptchaProblem | undefined {
   const ms = parseDuration(text);
   return ms === null || ms < DURATION_MS.min || ms > DURATION_MS.max
-    ? { key: "errDuration" }
+    ? problem("errDuration")
     : undefined;
 }
 
@@ -288,24 +317,24 @@ export function captchaRuleJson(
   form: CaptchaRuleForm,
   context: CaptchaContext,
   base: CaptchaRuleJson = {},
-): { rule: Record<string, unknown> } | { problems: CaptchaProblems } {
+): { rule: JsonObject } | { problems: CaptchaProblems } {
   const problems: CaptchaProblems = {};
   const id = form.id.trim();
-  if (!NAME_RE.test(id)) problems.id = { key: "errId" };
-  else if (context.takenIds.includes(id)) problems.id = { key: "errIdTaken" };
+  if (!NAME_RE.test(id)) problems.id = problem("errId");
+  else if (context.takenIds.includes(id)) problems.id = problem("errIdTaken");
   const profile = form.profile.trim();
-  if (profile === "" && !form.useWhen) problems.covers = { key: "errCovers" };
+  if (profile === "" && !form.useWhen) problems.covers = problem("errCovers");
   if (profile !== "" && !NAME_RE.test(profile))
-    problems.profile = { key: "errProfile" };
-  let when: unknown;
+    problems.profile = problem("errProfile");
+  let when: JsonObject | undefined;
   if (form.useWhen) {
     const converted = conditionJson(form.when);
     if ("error" in converted)
-      problems.when = { key: "errWhen", args: { problem: converted.error } };
+      problems.when = problem("errWhen", { problem: converted.error });
     else when = converted.json;
   }
   const provider = form.provider.trim();
-  if (!NAME_RE.test(provider)) problems.provider = { key: "errProviderName" };
+  if (!NAME_RE.test(provider)) problems.provider = problem("errProviderName");
   const alternatives = form.alternatives
     .split(",")
     .map((name) => name.trim())
@@ -314,14 +343,13 @@ export function captchaRuleJson(
   const badAlternative = alternatives.find((name) => !NAME_RE.test(name));
   const twice = providers.find((name, i) => providers.indexOf(name) !== i);
   if (badAlternative !== undefined)
-    problems.alternatives = { key: "errProviderName" };
+    problems.alternatives = problem("errProviderName");
   else if (providers.length > MAX_PROVIDERS)
-    problems.alternatives = { key: "errAlternativesMany" };
+    problems.alternatives = problem("errAlternativesMany");
   else if (twice !== undefined && twice !== "")
-    problems.alternatives = {
-      key: "errAlternativesTwice",
-      args: { provider: twice },
-    };
+    problems.alternatives = problem("errAlternativesTwice", {
+      provider: twice,
+    });
   const known = (name: string) =>
     context.reported?.find((p) => p.provider === name);
   const unknown = (name: string): CaptchaProblem | undefined =>
@@ -329,7 +357,7 @@ export function captchaRuleJson(
     context.reported.length > 0 &&
     NAME_RE.test(name) &&
     known(name) === undefined
-      ? { key: "errProviderUnknown", args: { provider: name } }
+      ? problem("errProviderUnknown", { provider: name })
       : undefined;
   if (problems.provider === undefined) {
     const missing = unknown(provider);
@@ -347,40 +375,36 @@ export function captchaRuleJson(
   const first = known(provider);
   const action = form.action.trim();
   if (action !== "") {
-    if (!ACTION_RE.test(action)) problems.action = { key: "errAction" };
+    if (!ACTION_RE.test(action)) problems.action = problem("errAction");
     else if (first !== undefined && !first.action)
-      problems.action = { key: "errActionUnsupported", args: { provider } };
+      problems.action = problem("errActionUnsupported", { provider });
   }
   const minScore = numberIn(form.minScore, 0, 1);
   if (form.minScore.trim() !== "") {
-    if (minScore === undefined) problems.minScore = { key: "errScore" };
+    if (minScore === undefined) problems.minScore = problem("errScore");
     else if (first !== undefined && !first.score)
-      problems.minScore = { key: "errScoreUnsupported", args: { provider } };
+      problems.minScore = problem("errScoreUnsupported", { provider });
   }
   let escalate: { below: number; to: string } | undefined;
   if (form.escalate) {
     const below = numberIn(form.escalateBelow, 0, 1, true);
     const to = form.escalateTo.trim();
     if (below === undefined)
-      problems.escalateBelow = { key: "errEscalateBelow" };
+      problems.escalateBelow = problem("errEscalateBelow");
     else if (minScore !== undefined && below <= minScore)
-      problems.escalateBelow = {
-        key: "errEscalateAboveMin",
-        args: { min: String(minScore) },
-      };
+      problems.escalateBelow = problem("errEscalateAboveMin", {
+        min: String(minScore),
+      });
     else if (first !== undefined && !first.score)
-      problems.escalateBelow = {
-        key: "errScoreUnsupported",
-        args: { provider },
-      };
-    if (!NAME_RE.test(to)) problems.escalateTo = { key: "errProviderName" };
+      problems.escalateBelow = problem("errScoreUnsupported", { provider });
+    if (!NAME_RE.test(to)) problems.escalateTo = problem("errProviderName");
     else {
       const missing = unknown(to);
       if (missing !== undefined) problems.escalateTo = missing;
     }
     if (below !== undefined) escalate = { below, to };
   }
-  let require: unknown;
+  let require: PolicyJson | undefined;
   if (form.require === "afterFailures") {
     const failures = Number(form.afterFailures);
     if (
@@ -389,7 +413,7 @@ export function captchaRuleJson(
       failures > 1000 ||
       form.afterFailures.trim() === ""
     )
-      problems.afterFailures = { key: "errFailures" };
+      problems.afterFailures = problem("errFailures");
     const windowProblem = durationProblem(form.window);
     if (windowProblem !== undefined) problems.window = windowProblem;
     const forProblem = durationProblem(form.forDuration);
@@ -411,12 +435,12 @@ export function captchaRuleJson(
   let riskAt: number | undefined;
   if (form.require === "onRisk") {
     riskAt = numberIn(form.riskAt, 0, 1000, true);
-    if (riskAt === undefined) problems.riskAt = { key: "errRiskAt" };
+    if (riskAt === undefined) problems.riskAt = problem("errRiskAt");
   }
-  let onUnavailable: unknown;
+  let onUnavailable: PolicyJson | undefined;
   if (form.onUnavailable === "fallback") {
     const fallback = form.fallback.trim();
-    if (!NAME_RE.test(fallback)) problems.fallback = { key: "errProviderName" };
+    if (!NAME_RE.test(fallback)) problems.fallback = problem("errProviderName");
     else {
       const missing = unknown(fallback);
       if (missing !== undefined) problems.fallback = missing;
@@ -483,7 +507,7 @@ export interface CaptchaTokenForm {
 
 /** The token settings' form, from the section. */
 export function tokenForm(section: JsonObject | undefined): CaptchaTokenForm {
-  const token = (section?.token ?? {}) as Record<string, unknown>;
+  const token = objectOrUndefined(section?.token) ?? {};
   return {
     header: typeof token.header === "string" ? token.header : "",
     headerOff: token.header === false,
@@ -499,17 +523,15 @@ export function tokenProblems(
 ): Partial<Record<"header" | "jsonField", CaptchaProblem>> {
   const out: Partial<Record<"header" | "jsonField", CaptchaProblem>> = {};
   if (!form.headerOff && form.header !== "" && !HEADER_RE.test(form.header))
-    out.header = { key: "errHeader" };
+    out.header = problem("errHeader");
   if (!form.jsonOff && form.jsonField !== "" && !FIELD_RE.test(form.jsonField))
-    out.jsonField = { key: "errJsonField" };
+    out.jsonField = problem("errJsonField");
   return out;
 }
 
 /** The section's `token`, or `undefined` when every setting is the default. */
-export function tokenJson(
-  form: CaptchaTokenForm,
-): Record<string, unknown> | undefined {
-  const out: Record<string, unknown> = {};
+export function tokenJson(form: CaptchaTokenForm): JsonObject | undefined {
+  const out: JsonObject = {};
   if (form.headerOff) out.header = false;
   else if (form.header !== "") out.header = form.header;
   if (!form.field) out.field = false;
@@ -520,7 +542,7 @@ export function tokenJson(
 
 /** The scope's own rules. */
 export function captchaRulesOf(policy: JsonObject): CaptchaRuleJson[] {
-  const rules = (policy.captcha as { rules?: unknown } | undefined)?.rules;
+  const rules = objectOrUndefined(policy.captcha)?.rules;
   return Array.isArray(rules)
     ? rules.filter(
         (rule): rule is CaptchaRuleJson =>
@@ -533,13 +555,13 @@ export function captchaRulesOf(policy: JsonObject): CaptchaRuleJson[] {
 export function withCaptcha(
   section: JsonObject | undefined,
   rules: readonly CaptchaRuleJson[],
-  token: Record<string, unknown> | undefined,
+  token: JsonObject | undefined,
 ): JsonObject | undefined {
   const { rules: _rules, token: _token, ...rest } = section ?? {};
-  const out: Record<string, unknown> = { ...rest };
-  if (rules.length > 0) out.rules = rules;
+  const out: JsonObject = { ...rest };
+  if (rules.length > 0) out.rules = [...rules];
   if (token !== undefined) out.token = token;
-  return Object.keys(out).length === 0 ? undefined : (out as JsonObject);
+  return Object.keys(out).length === 0 ? undefined : out;
 }
 
 /** `rules` with the one at `index` replaced (or `rule` appended for `null`). */
@@ -583,7 +605,7 @@ export function inheritedCaptchaRules(
   if (effective === undefined) return [];
   const out: InheritedCaptchaRule[] = [];
   for (const rule of captchaRulesOf(effective.policy)) {
-    const path = `captcha.rules[id=${String(rule.id)}]`;
+    const path = `captcha.rules[id=${plainText(rule.id)}]`;
     const origin = effective.origins[path];
     if (origin === undefined || origin === scope) continue;
     out.push({

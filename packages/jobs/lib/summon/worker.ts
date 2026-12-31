@@ -218,11 +218,11 @@ export interface SummonedExit {
  */
 interface SummonedWorkerEvents {
   /** Adds a listener. */
-  on: (event: SummonedWorkerEvent, listener: () => void) => unknown;
+  on: (event: SummonedWorkerEvent, listener: () => void) => void;
   /** Adds a one-shot listener. */
-  once: (event: SummonedWorkerEvent, listener: () => void) => unknown;
+  once: (event: SummonedWorkerEvent, listener: () => void) => void;
   /** Removes a listener. */
-  off: (event: SummonedWorkerEvent, listener: () => void) => unknown;
+  off: (event: SummonedWorkerEvent, listener: () => void) => void;
 }
 
 /** The worker events {@link runSummoned} listens to. */
@@ -401,6 +401,12 @@ export const RUN_SUMMONED_PROBE: unique symbol = Symbol.for(
   "@bunnery/jobs:run-summoned-probe",
 );
 
+/** The options with the test seam a test sets under {@link RUN_SUMMONED_PROBE}. */
+interface ProbedRunSummonedOptions extends RunSummonedOptions {
+  /** The probe, when a test set one. */
+  [RUN_SUMMONED_PROBE]?: RunSummonedProbe;
+}
+
 /**
  * Whether a queue is idle for a summoned worker: nothing in flight here, no
  * demand, none of another worker's jobs left with nobody alive to finish
@@ -465,6 +471,13 @@ function isMode(value: unknown): value is SummonedMode {
   );
 }
 
+/** Whether `runSummoned` was given a set of workers rather than one. */
+function isWorkerList(
+  target: SummonedUnitWorker | readonly SummonedUnitWorker[],
+): target is readonly SummonedUnitWorker[] {
+  return Array.isArray(target);
+}
+
 /**
  * The part of a worker {@link runSummoned} uses: its public surface, the
  * internal {@link HOLD_STARTUP} that stops a starting worker short of
@@ -490,6 +503,16 @@ type SummonedWorker = Pick<
   | "pause"
   | "resume"
 >;
+
+/**
+ * A worker as {@link runSummoned} takes it: what {@link SummonedRun} uses, the
+ * unit checks' summon attempt id and the mode setter, and the events. None of
+ * them depends on the worker's data, result or job map, so a worker of any
+ * types is one.
+ */
+type SummonedUnitWorker = SummonedWorker &
+  Pick<BunQueueWorker, typeof SUMMON_OPTION_ID | typeof SET_SUMMONED_MODE> &
+  SummonedWorkerEvents;
 
 /** A stop, and why. */
 interface SummonedStop {
@@ -550,7 +573,8 @@ function provenanceOf(options: RunSummonedOptions): SummonedArgs | undefined {
   if (
     typeof given !== "object" ||
     given === null ||
-    typeof (given as { id?: unknown }).id !== "string"
+    !("id" in given) ||
+    typeof given.id !== "string"
   ) {
     throw new ConfigError(
       "runSummoned: summon must be what summonedFromArgs() answered, an object with an id",
@@ -562,7 +586,7 @@ function provenanceOf(options: RunSummonedOptions): SummonedArgs | undefined {
 
 /** Resolves and checks the options. Throws a `ConfigError` on a bad one. */
 function resolveOptions(
-  options: RunSummonedOptions,
+  options: ProbedRunSummonedOptions,
   workerLogger: Logger,
 ): ResolvedSummonedOptions {
   const summoned = provenanceOf(options);
@@ -646,9 +670,7 @@ function resolveOptions(
       options.logger === undefined
         ? workerLogger
         : resolveLogger(options.logger),
-    probe: (options as { [RUN_SUMMONED_PROBE]?: RunSummonedProbe })[
-      RUN_SUMMONED_PROBE
-    ],
+    probe: options[RUN_SUMMONED_PROBE],
     readDeadline,
     deadlineIsLive: typeof options.deadline === "function",
   };
@@ -1691,7 +1713,7 @@ function codeFor(reason: SummonedExit["reason"]): 0 | 1 {
  */
 function checkUnit(
   /** The workers, one or one per queue. */
-  workers: readonly BunQueueWorker<unknown, unknown, never>[],
+  workers: readonly SummonedUnitWorker[],
   /** Where the warning goes. */
   logger: Logger,
   /** The unit's provenance, as resolved. */
@@ -1739,7 +1761,7 @@ function checkUnit(
   if (named.length === 0) {
     return;
   }
-  const serves = (worker: BunQueueWorker<unknown, unknown, never>): boolean =>
+  const serves = (worker: SummonedUnitWorker): boolean =>
     named.includes(worker.ref.queue) &&
     (summoned?.namespace === undefined || worker.ref.ns === summoned.namespace);
   const missing = named.filter(
@@ -1878,25 +1900,22 @@ export async function runSummoned<
 ): Promise<SummonedExit>;
 export async function runSummoned(
   /**
-   * The unit's workers, one per queue. None running yet. `any`, as
-   * `BunJobs`' own set of workers is: a worker's type parameters are
-   * invariant (its private fields use them both ways), so workers of
-   * different data and result types share no narrower element type.
+   * The unit's workers, one per queue. None running yet. Workers of
+   * different data, result and job types mix: only members that do not
+   * depend on them are used.
    */
-  workers: readonly BunQueueWorker<any, any, any>[],
+  workers: readonly SummonedUnitWorker[],
   /** How they run and stop. */
   options?: RunSummonedOptions,
 ): Promise<SummonedExit>;
 export async function runSummoned(
-  target:
-    | BunQueueWorker<unknown, unknown, never>
-    | readonly BunQueueWorker<unknown, unknown, never>[],
-  options: RunSummonedOptions = {},
+  target: SummonedUnitWorker | readonly SummonedUnitWorker[],
+  options: ProbedRunSummonedOptions = {},
 ): Promise<SummonedExit> {
-  const single = !Array.isArray(target);
-  const workers: readonly BunQueueWorker<unknown, unknown, never>[] = single
-    ? [target as BunQueueWorker<unknown, unknown, never>]
-    : (target as readonly BunQueueWorker<unknown, unknown, never>[]);
+  const single = !isWorkerList(target);
+  const workers: readonly SummonedUnitWorker[] = isWorkerList(target)
+    ? target
+    : [target];
   if (workers.length === 0) {
     throw new ConfigError(
       "runSummoned needs a worker: it was given an empty set",

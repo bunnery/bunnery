@@ -4,7 +4,7 @@
  * events that carry every field a viewer may not see; a recording
  * transport for the hub.
  */
-import type { LiveTransport } from "../../lib/control/live/hub";
+import type { LiveMessage, LiveTransport } from "../../lib/control/live/hub";
 import type { SecurityApiOptions } from "../../lib/control/index";
 import type { CounterRow, SecurityEvent } from "../../lib/store/index";
 import { testApi } from "./helpers";
@@ -128,8 +128,12 @@ export function recorder(): LiveTransport & {
     sent: [] as { type: string; data: any; id?: string }[],
     closed: undefined as { code: number; reason: string } | undefined,
     bufferedBytes: 0,
-    send: (type: string, data: unknown, id?: string) => {
-      transport.sent.push({ type, data, ...(id === undefined ? {} : { id }) });
+    send: (message: LiveMessage) => {
+      transport.sent.push({
+        type: message.event,
+        data: message.data,
+        ...(message.id === undefined ? {} : { id: message.id }),
+      });
     },
     buffered: () => transport.bufferedBytes,
     close: (code: number, reason: string) => {

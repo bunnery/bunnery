@@ -165,11 +165,13 @@ describe("what scripts/publish.ts requires of a new package (docs/releasing.md)"
 });
 
 describe("this package's dependencies", () => {
-  // Plan §3: @bunnery/common is the one runtime dependency; better-auth is the
-  // app's, a required peer.
-  it("declares bun-common as a runtime dependency on workspace:^, and nothing else", () => {
+  // Plan §3: @bunnery/common is the runtime dependency, with @bunnery/contract
+  // for `readError` alone (@bunnery/common's `./contract` entry loads its
+  // logger set-up with it); better-auth is the app's, a required peer.
+  it("declares bun-common and bun-contract as runtime dependencies on workspace:^, and nothing else", () => {
     expect(manifest.dependencies).toEqual({
       "@bunnery/common": "workspace:^",
+      "@bunnery/contract": "workspace:^",
     });
   });
 

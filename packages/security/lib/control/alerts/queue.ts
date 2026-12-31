@@ -240,8 +240,12 @@ export function memoryDeliveryQueue(
   return Object.freeze(queue);
 }
 
-/** The part of a @bunnery/jobs `BunQueue` the adapter uses (@bunnery/jobs is an optional peer). */
-export interface JobsQueueLike {
+/**
+ * The part of a @bunnery/jobs `BunQueue` the adapter uses (@bunnery/jobs is
+ * an optional peer). `TAdded` is what `add` resolves to, which the adapter
+ * does not read: a job, for a `BunQueue`.
+ */
+export interface JobsQueueLike<TAdded = void> {
   /** Adds a job. */
   readonly add: (
     name: string,
@@ -263,7 +267,7 @@ export interface JobsQueueLike {
       /** The dead-letter queue's name. */
       readonly deadLetter?: string;
     },
-  ) => Promise<unknown>;
+  ) => Promise<TAdded>;
 }
 
 /** The job name deliveries are added under. */
@@ -275,9 +279,9 @@ export const ALERT_DELIVERY_JOB = "bun-security.alert";
  * `deadLetter`. Run a `BunQueueWorker` on the queue with
  * `(job) => alerts.deliver(job.data)` as its processor.
  */
-export function jobsDeliveryQueue(options: {
+export function jobsDeliveryQueue<TAdded>(options: {
   /** The @bunnery/jobs queue. */
-  readonly queue: JobsQueueLike;
+  readonly queue: JobsQueueLike<TAdded>;
   /** The dead-letter queue's name. Default none (@bunnery/jobs keeps dead jobs by its `removeOnFail`). */
   readonly deadLetter?: string;
   /** The clock, epoch ms. */

@@ -36,11 +36,16 @@ import type { SubjectField } from "./banForm";
 import {
   DURATIONS,
   FIELD_LABELS,
+  SUBJECT_FIELDS,
   FIELD_PLACEHOLDERS,
   prefillOf,
   validSubject,
 } from "./banForm";
 import { BAN_FORM_TEXT, BAN_NEW_TEXT } from "./banNewText";
+import { oneOf } from "../../json";
+
+/** What a ban can do, in the select's order. */
+const BAN_ACTIONS = ["ban", "challenge", "captcha"] as const;
 
 /** Props of {@link BanNew}. */
 export interface BanNewProps {
@@ -221,11 +226,13 @@ export function BanNew({ scope }: BanNewProps) {
                 value={field}
                 data-testid="ban-field"
                 onChange={(event) => {
-                  setField(event.target.value as SubjectField);
+                  const next = oneOf(SUBJECT_FIELDS, event.target.value);
+                  if (next === undefined) return;
+                  setField(next);
                   setValue("");
                 }}
               >
-                {(Object.keys(FIELD_LABELS) as SubjectField[]).map((name) => (
+                {SUBJECT_FIELDS.map((name) => (
                   <option
                     key={name}
                     value={name}
@@ -272,9 +279,10 @@ export function BanNew({ scope }: BanNewProps) {
                 className="input input--md"
                 value={action}
                 data-testid="ban-action"
-                onChange={(e) =>
-                  setAction(e.target.value as "ban" | "challenge" | "captcha")
-                }
+                onChange={(e) => {
+                  const next = oneOf(BAN_ACTIONS, e.target.value);
+                  if (next !== undefined) setAction(next);
+                }}
               >
                 <option value="ban">{t("ban")}</option>
                 <option value="challenge">{t("challenge")}</option>
@@ -290,9 +298,10 @@ export function BanNew({ scope }: BanNewProps) {
                 className="input input--md"
                 value={duration}
                 data-testid="ban-duration"
-                onChange={(e) =>
-                  setDuration(e.target.value as (typeof DURATIONS)[number])
-                }
+                onChange={(e) => {
+                  const next = oneOf(DURATIONS, e.target.value);
+                  if (next !== undefined) setDuration(next);
+                }}
               >
                 {DURATIONS.map((option) => (
                   <option

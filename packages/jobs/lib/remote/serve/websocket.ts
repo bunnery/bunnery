@@ -139,7 +139,7 @@ class Inbound {
 
 /** A whole number within bounds, or a `ConfigError`. */
 function sizeOf(
-  value: unknown,
+  value: number | undefined,
   key: string,
   bounds: { min: number; max: number; fallback: number },
 ): number {

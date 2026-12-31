@@ -15,7 +15,7 @@
  *
  * Never rejects: a promise in `others` that rejects counts as settled.
  */
-export async function waitForAny(
+export async function waitForAny<TOther>(
   ms: number,
   options: {
     /** Ends the wait early when aborted. */
@@ -25,7 +25,7 @@ export async function waitForAny(
      * attached until *it* settles, however the wait ended — so never pass a
      * long-lived promise here on every pass of a loop; use `pulse` instead.
      */
-    others?: Iterable<Promise<unknown>>;
+    others?: Iterable<Promise<TOther>>;
     /**
      * Ends the wait at its next `notify()`. Unlike a promise in `others`, the
      * wait unsubscribes when it ends, so a pulse that fires rarely (or never)

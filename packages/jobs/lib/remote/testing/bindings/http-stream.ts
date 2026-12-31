@@ -1,9 +1,10 @@
-import type { ReadStream } from "../client";
 import type {
   ConformanceBinding,
   ConformanceContext,
+  ConformanceNotes,
   ExecutorCheck,
 } from "../run";
+import { isJsonObject } from "../../json";
 import { REMOTE_HEADERS } from "../../constants";
 import {
   NDJSON_CONTENT_TYPE,
@@ -23,15 +24,17 @@ import { expectThat } from "../run";
  * the signed re-attach.
  */
 
-/** The note under which the SSE stream's invoke and frames are kept. */
-const STREAMED = "http-stream.streamed";
-
 /** What the first streamed invoke left for the checks after it. */
-interface Streamed {
-  /** The invoke's id: the stream's `sid`. */
-  readonly id: string;
-  /** The answer, read whole. */
-  readonly stream: ReadStream;
+type Streamed = NonNullable<ConformanceNotes["streamed"]>;
+
+/** What the first streamed invoke left, which every check after it needs. */
+function streamedOf(context: ConformanceContext): Streamed {
+  const streamed = context.notes.streamed;
+  expectThat(
+    streamed !== undefined,
+    "the first streamed invoke left nothing for this check",
+  );
+  return streamed;
 }
 
 /** Sends a streamed invoke of one echo job, asking with `accept`. */
@@ -42,7 +45,7 @@ async function streamedInvoke(
   const envelope = invokeEnvelope(context.client, [
     invokeJob(context.client, context.echoName, { streamed: true }),
   ]);
-  const id = envelope.id as string;
+  const id = envelope.id;
   const response = await context.client.send(
     await post(context.client, envelope, { headers: { accept } }),
   );
@@ -104,7 +107,7 @@ const checks: ExecutorCheck[] = [
         stream.headers.get(REMOTE_HEADERS.signature) === null,
         "the stream carries a bun-jobs-signature: each frame is MAC'd instead",
       );
-      context.notes.set(STREAMED, streamed);
+      context.notes.streamed = streamed;
     },
   },
   {
@@ -112,7 +115,7 @@ const checks: ExecutorCheck[] = [
     level: "must",
     after: [ANSWERS],
     run(context) {
-      const { stream } = context.notes.get(STREAMED) as Streamed;
+      const { stream } = streamedOf(context);
       expectThat(
         stream.text.startsWith(": open"),
         () =>
@@ -125,7 +128,7 @@ const checks: ExecutorCheck[] = [
     level: "must",
     after: [ANSWERS],
     run(context) {
-      const { stream } = context.notes.get(STREAMED) as Streamed;
+      const { stream } = streamedOf(context);
       expectThat(
         stream.refused.length === 0,
         () => `frames that do not verify: ${stream.refused.join("; ")}`,
@@ -174,7 +177,7 @@ const checks: ExecutorCheck[] = [
     level: "should",
     after: [ANSWERS],
     run(context) {
-      const { stream } = context.notes.get(STREAMED) as Streamed;
+      const { stream } = streamedOf(context);
       const cache = stream.headers.get("cache-control") ?? "";
       expectThat(
         cache.includes("no-transform"),
@@ -213,7 +216,7 @@ const checks: ExecutorCheck[] = [
     after: ["http-stream.stream.frames"],
     feature: "stream-resume",
     async run(context) {
-      const { id, stream } = context.notes.get(STREAMED) as Streamed;
+      const { id, stream } = streamedOf(context);
       const response = await reattach(context, id, "1");
       const again = await readStream(context.client, response, id);
       expectThat(
@@ -242,15 +245,15 @@ const checks: ExecutorCheck[] = [
     after: [ANSWERS],
     feature: "stream-resume",
     async run(context) {
-      const { id } = context.notes.get(STREAMED) as Streamed;
+      const { id } = streamedOf(context);
       const answer = await read(
         context.client,
         await reattach(context, id, "0", "1"),
       );
       expectThat(
         answer.status === 401 &&
-          (answer.body as { code?: string } | undefined)?.code ===
-            "SIGNATURE_INVALID",
+          isJsonObject(answer.body) &&
+          answer.body.code === "SIGNATURE_INVALID",
         () =>
           `a re-attach whose last-event-id was changed on the way answered HTTP ${answer.status} ${answer.text.slice(0, 200)}, not 401 SIGNATURE_INVALID`,
       );
@@ -268,8 +271,8 @@ const checks: ExecutorCheck[] = [
       );
       expectThat(
         answer.status === 404 &&
-          (answer.body as { code?: string } | undefined)?.code ===
-            "ATTEMPT_UNKNOWN",
+          isJsonObject(answer.body) &&
+          answer.body.code === "ATTEMPT_UNKNOWN",
         () =>
           `a re-attach of a stream never sent answered HTTP ${answer.status} ${answer.text.slice(0, 200)}, not 404 ATTEMPT_UNKNOWN`,
       );

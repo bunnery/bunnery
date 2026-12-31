@@ -26,6 +26,13 @@ import { BunWebSocket } from "../lib/BunWebSocket";
 import { createTestLogger } from "../lib/logging";
 import { BunViews } from "../lib/views";
 
+declare module "../lib/BunResponse" {
+  interface BunLocals {
+    /** Set by a test layer. */
+    user?: string;
+  }
+}
+
 let root: string;
 let pub: string;
 
@@ -152,6 +159,35 @@ describe("BunHttpAdapter views", () => {
       'set("x-powered-by") has no effect on BunHttpAdapter: only the view settings ("views", "view engine", "view cache", "view options") apply',
       'set("subdomain offset") has no effect on BunHttpAdapter: only the view settings ("views", "view engine", "view cache", "view options") apply',
     ]);
+  });
+  it("refuses a view setting of the wrong type, leaving the setting as it was", () => {
+    const app = new BunHttpAdapter(0);
+    app.set("views", root);
+    app.set("view engine", "tpl");
+    // BunViews.set takes any value, as Express's app.set does; the adapter's
+    // own set() types each setting, so these reach it only untyped.
+    expect(() => app.views.set("views", 42)).toThrow(
+      new TypeError(
+        'The "views" setting is a directory or a list of directories.',
+      ),
+    );
+    expect(() => app.views.set("views", [root, 7])).toThrow(TypeError);
+    expect(() => app.views.set("view engine", true)).toThrow(
+      new TypeError(
+        'The "view engine" setting is an extension, such as "ejs".',
+      ),
+    );
+    expect(() => app.views.set("view options", "?")).toThrow(
+      new TypeError('The "view options" setting is an object.'),
+    );
+    expect(() => app.views.set("trust proxy", 1)).not.toThrow();
+    expect(app.views.root).toBe(root);
+    expect(app.views.defaultEngine).toBe("tpl");
+    expect(app.views.viewOptions).toBeUndefined();
+    // `undefined` clears the engine and the options, as before.
+    app.views.set("view engine", undefined);
+    app.views.set("view options", undefined);
+    expect(app.views.defaultEngine).toBeUndefined();
   });
 });
 

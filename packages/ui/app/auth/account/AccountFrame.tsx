@@ -6,6 +6,7 @@
  * session.
  */
 import type { ReactNode } from "react";
+import type { User } from "../api/routes.gen";
 import { Button } from "../../kit/components/Button";
 import { revealOnLeave } from "../../kit/components/reveal";
 import { useText } from "../../kit/i18n/context";
@@ -27,7 +28,42 @@ export interface AccountUser {
   /** Whether two-factor sign-in is on. */
   readonly twoFactorEnabled?: boolean | null;
   /** The app's own fields, by name. */
-  readonly [field: string]: unknown;
+  readonly [field: string]: FieldValue;
+}
+
+/** A user field's value as the pages read it: a plain value, or nothing. */
+type FieldValue = string | number | boolean | null | undefined;
+
+/** Any value a field can hold before it is checked. */
+type Unchecked = FieldValue | bigint | symbol | object;
+
+/** Whether `value` is an object, whose fields are then whatever they hold. */
+function isFields(
+  value: unknown,
+): value is Readonly<Record<string, Unchecked>> {
+  return typeof value === "object" && value !== null;
+}
+
+/**
+ * The user as the pages read it: better-auth's fields, and the app's own by
+ * name, which better-auth's document leaves out. Only plain values are kept:
+ * an app field is a string, a number or a boolean.
+ */
+function accountUser(user: User): AccountUser {
+  const fields: Record<string, FieldValue> = {};
+  if (isFields(user)) {
+    for (const [name, value] of Object.entries(user)) {
+      if (
+        value === null ||
+        typeof value === "string" ||
+        typeof value === "number" ||
+        typeof value === "boolean"
+      ) {
+        fields[name] = value;
+      }
+    }
+  }
+  return { ...fields, id: user.id, name: user.name, email: user.email };
 }
 
 /** The session in use, as `get-session` answers it. */
@@ -105,8 +141,7 @@ export function AccountFrame({ title, intro, children }: AccountFrameProps) {
 
   // A re-read (after a save, a switch of organisation) keeps the page and
   // its "saved" line: the skeleton and the retry are for the first read.
-  const known = session.state.data as
-    { user: AccountUser; session: AccountSession } | null | undefined;
+  const known = session.state.data;
   if (
     known === undefined &&
     (session.state.status === "idle" || session.state.status === "running")
@@ -163,7 +198,7 @@ export function AccountFrame({ title, intro, children }: AccountFrameProps) {
       intro={intro}
     >
       {nav}
-      {children(data.user, data.session, () => void session.run())}
+      {children(accountUser(data.user), data.session, () => void session.run())}
     </Page>
   );
 }

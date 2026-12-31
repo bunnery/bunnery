@@ -15,6 +15,8 @@ import type {
 } from "../contract/ws";
 import type { EventDescriptor } from "../ws/events";
 import { encodeJobId } from "../contract/constants";
+import { jsonObjectOf } from "../record";
+import type { JsonObject } from "@bunnery/common/contract";
 
 /**
  * One example per AsyncAPI message: every control frame and every event type.
@@ -32,7 +34,7 @@ export interface AsyncApiMessageExample {
   /** A one-line summary of what the example shows. */
   summary: string;
   /** The frame itself, exactly as it travels. */
-  payload: unknown;
+  payload: JsonObject;
 }
 
 /** When every example happens: 2026-09-19T09:00:00Z, epoch ms. */
@@ -461,12 +463,11 @@ const CONTROL_EXAMPLE_SUMMARIES: Record<ControlMessageId, string> = {
 export function controlMessageExamples(
   id: ControlMessageId,
 ): AsyncApiMessageExample[] {
-  const payload: unknown = CONTROL_EXAMPLES[id];
   return [
     {
       name: id,
       summary: CONTROL_EXAMPLE_SUMMARIES[id],
-      payload: structuredClone(payload),
+      payload: jsonObjectOf(CONTROL_EXAMPLES[id]),
     },
   ];
 }
@@ -507,13 +508,13 @@ export function eventMessageExamples(
           ? `runner/${RUNNER}`
           : `queue/${QUEUE}/workers`,
     ],
-    event: structuredClone(event),
+    event,
   };
   return [
     {
       name: descriptor.messageName,
       summary: descriptor.summary,
-      payload: frame,
+      payload: jsonObjectOf(frame),
     },
   ];
 }

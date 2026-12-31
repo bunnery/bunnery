@@ -53,7 +53,7 @@ import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";
 
 /** A listening adapter, and what the tour needs to reach into it. */
-interface Served<T> {
+interface Served<T extends object | undefined> {
   /** The adapter. */
   adapter: BunHttpAdapter<T>;
   /** Its `ws://host:port` origin. */
@@ -154,7 +154,7 @@ async function eventually(
 }
 
 /** A listening adapter with `websocket` options; `setup` registers its routes. */
-async function serve<T = unknown>(
+async function serve<T extends object | undefined = object | undefined>(
   websocket: Partial<WebsocketOptions<T>> = {},
   setup?: (adapter: BunHttpAdapter<T>) => void,
 ): Promise<Served<T>> {

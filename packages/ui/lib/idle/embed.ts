@@ -36,7 +36,7 @@ export interface IdleTimeoutProps extends IdleMountOptions {
    * the next. Read on each render. Cancelling and refetching while the page
    * is covered stays `onCoveredChange`'s. Default: none.
    */
-  queryClient?: { resetQueries: () => Promise<unknown> };
+  queryClient?: { resetQueries: () => Promise<void> | void };
 }
 
 /** What {@link useIdleTimeout} gives a component inside {@link IdleTimeout}. */

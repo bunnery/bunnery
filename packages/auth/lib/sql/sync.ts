@@ -57,16 +57,20 @@ export interface SchemaRunner {
 }
 
 /** Whether `error`, or one it wraps, carries one of `codes`. */
-function hasCode(error: unknown, codes: readonly (string | number)[]): boolean {
-  for (let at = error, depth = 0; at != null && depth < 5; depth++) {
-    if (typeof at !== "object") {
-      break;
-    }
-    const { errno, code } = at as { errno?: unknown; code?: unknown };
+function hasCode<TError>(
+  error: TError,
+  codes: readonly (string | number)[],
+): boolean {
+  let at: object | undefined =
+    typeof error === "object" && error !== null ? error : undefined;
+  for (let depth = 0; at !== undefined && depth < 5; depth++) {
+    const errno = "errno" in at ? at.errno : undefined;
+    const code = "code" in at ? at.code : undefined;
     if (codes.some((wanted) => errno === wanted || code === wanted)) {
       return true;
     }
-    at = (at as { cause?: unknown }).cause;
+    const cause = "cause" in at ? at.cause : undefined;
+    at = typeof cause === "object" && cause !== null ? cause : undefined;
   }
   return false;
 }
@@ -77,14 +81,21 @@ function hasCode(error: unknown, codes: readonly (string | number)[]): boolean {
  * raced on Postgres. Two instances starting together both sync, and the
  * loser's statement is then already done.
  */
-function isAlreadyDone(dialect: SqlDialect, error: unknown): boolean {
+function isAlreadyDone<TError>(dialect: SqlDialect, error: TError): boolean {
   return (
     dialect.isDuplicateIndex(error) ||
     dialect.isConcurrentCreate(error) ||
     // MySQL and MariaDB's ER_DUP_FIELDNAME, SQLite's "duplicate column name".
     hasCode(error, [1060, "1060", "ER_DUP_FIELDNAME"]) ||
-    /duplicate column name/i.test(String((error as Error | null)?.message))
+    /duplicate column name/i.test(messageOf(error))
   );
+}
+
+/** The `message` a thrown value carries, as text (`""` for none). */
+function messageOf<TError>(error: TError): string {
+  return typeof error === "object" && error !== null && "message" in error
+    ? String(error.message)
+    : "";
 }
 
 /** Runs one statement, treating "someone else already did it" as done. */
@@ -94,9 +105,9 @@ async function runStatement(
   statement: string,
 ): Promise<void> {
   try {
-    await runner.exclusive(
-      async () => (await runner.sql.unsafe(statement)) as unknown,
-    );
+    await runner.exclusive(async () => {
+      await runner.sql.unsafe(statement);
+    });
   } catch (error) {
     if (!isAlreadyDone(dialect, error)) {
       throw error;
@@ -139,12 +150,10 @@ export async function syncAuthSchema(
   const engine = dialect.name;
   const q = (name: string) => quoteIdentifier(engine, name);
   const backend: SyncBackend = {
-    all: async <T>(text: string, params: unknown[]): Promise<T[]> => {
-      const rows = await runner.exclusive(
-        async () => (await runner.sql.unsafe(text, params)) as unknown,
-      );
-      return rows as T[];
-    },
+    all: async <TRow>(text: string, params: string[]): Promise<TRow[]> =>
+      await runner.exclusive(
+        async () => await runner.sql.unsafe<TRow[]>(text, params),
+      ),
     run: async (text: string) => {
       await runner.exclusive(async () => {
         await runner.sql.unsafe(text);

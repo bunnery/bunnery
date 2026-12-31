@@ -5,6 +5,7 @@
  * through a one-line binding (`app/<ui>/components/ErrorView.tsx`, …), so a
  * view recognises exactly the errors that UI raises, as before the kit.
  */
+import type { JsonObject } from "@bunnery/contract";
 
 /** One validation issue inside a problem. */
 export interface ProblemIssueLike {
@@ -29,7 +30,7 @@ export interface ApiProblemLike {
   /** Validation issues, empty when there are none. */
   readonly issues: readonly ProblemIssueLike[];
   /** Safe, whitelisted context values, empty when there are none. */
-  readonly context: Readonly<Record<string, unknown>>;
+  readonly context: Readonly<JsonObject>;
 }
 
 /** A UI's `isApiError`: whether a value is that UI's own `ApiError`. */

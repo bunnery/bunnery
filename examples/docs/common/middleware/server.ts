@@ -1,5 +1,12 @@
 import { BunHttpAdapter } from "@bunnery/common";
 
+declare module "@bunnery/common" {
+  interface BunLocals {
+    /** The signed-in user, set by the authentication middleware. */
+    user?: string;
+  }
+}
+
 const app = new BunHttpAdapter();
 let count = 0;
 

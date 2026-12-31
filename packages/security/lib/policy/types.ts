@@ -11,6 +11,7 @@
  * timestamp its time zone (`"2026-12-01T00:00:00Z"`): a bare number is
  * refused wherever a unit could be guessed wrong.
  */
+import type { JsonValue } from "@bunnery/contract";
 import type { Duration } from "@bunnery/common";
 import type { RequestRulesPolicy } from "../rules/types";
 import type { BotSignalsPolicy } from "../engine/signals";
@@ -935,7 +936,7 @@ export interface KeyPolicy {
  */
 export interface SecurityPolicy {
   /** Notes for people and editors (`$schema`, `$comment`): ignored. */
-  readonly [note: `$${string}`]: unknown;
+  readonly [note: `$${string}`]: JsonValue;
   /**
    * The policy format's version: `1`, the default when absent. A higher
    * version is refused with a message saying the policy is newer than this

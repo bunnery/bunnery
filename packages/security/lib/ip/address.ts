@@ -135,7 +135,7 @@ export function parseAddress(value: unknown): ParsedAddress | null {
 }
 
 /** The canonical text of an address, or `null` when `value` is not one. */
-export function normalizeAddress(value: unknown): string | null {
+export function normalizeAddress<TValue>(value: TValue): string | null {
   return parseAddress(value)?.text ?? null;
 }
 
@@ -156,7 +156,7 @@ export const WHOLE_FAMILY_RANGE =
  * report it use {@link WHOLE_FAMILY_RANGE} rather than calling the value
  * unparseable.
  */
-export function isWholeFamilyRange(value: unknown): boolean {
+export function isWholeFamilyRange<TValue>(value: TValue): boolean {
   if (typeof value !== "string" || value.length > 64) return false;
   const slash = value.lastIndexOf("/");
   if (slash <= 0) return false;

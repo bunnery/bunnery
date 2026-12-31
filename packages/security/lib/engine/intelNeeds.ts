@@ -7,7 +7,6 @@
 import { ConfigError } from "@bunnery/common";
 import type { IntelLookup } from "../intel/types";
 import type { CompiledPolicy } from "../policy/compile";
-import type { SecurityPolicy } from "../policy/types";
 import type { RuleCondition } from "../rules/types";
 
 /** What a policy needs. */
@@ -32,24 +31,23 @@ function walk(
     classes: Set<string>;
   },
 ): void {
-  const record = condition as Record<string, unknown>;
-  if ("all" in record) {
-    for (const c of record.all as RuleCondition[]) walk(c, found);
+  if ("all" in condition) {
+    for (const c of condition.all) walk(c, found);
     return;
   }
-  if ("any" in record) {
-    for (const c of record.any as RuleCondition[]) walk(c, found);
+  if ("any" in condition) {
+    for (const c of condition.any) walk(c, found);
     return;
   }
-  if ("not" in record) {
-    walk(record.not as RuleCondition, found);
+  if ("not" in condition) {
+    walk(condition.not, found);
     return;
   }
-  if ("country" in record) found.country = true;
-  if ("asn" in record) found.asn = true;
-  if ("class" in record) {
+  if ("country" in condition) found.country = true;
+  if ("asn" in condition) found.asn = true;
+  if ("class" in condition) {
     found.anyClass = true;
-    const matcher = record.class as { equals?: string; in?: readonly string[] };
+    const matcher = condition.class;
     if (typeof matcher.equals === "string") found.classes.add(matcher.equals);
     for (const name of matcher.in ?? []) found.classes.add(name);
   }
@@ -57,7 +55,7 @@ function walk(
 
 /** What `policy` needs of IP intelligence. */
 export function intelNeeds(policy: CompiledPolicy): IntelNeeds {
-  const source = policy.source as SecurityPolicy;
+  const source = policy.source;
   const found = {
     country: false,
     asn: false,

@@ -13,7 +13,8 @@
  * declarations never reach @bunnery/common's (and with it Bun's) types.
  */
 
-import type { Infer, PropertySchema, Schema } from "../api/schema/builder";
+import type { JsonValue, StandardSchemaV1 } from "@bunnery/contract";
+import type { Infer, PropertySchema } from "../api/schema/builder";
 import { MAX_JOB_ID_LENGTH, RUN_LOG_LEVELS } from "../api/contract/constants";
 import { s } from "../api/schema/builder";
 import { WORKER_PROTOCOL_VERSION } from "./constants";
@@ -79,8 +80,8 @@ export const RemoteErrorSchema = open({
   message: s.string(),
   code: s.optional(s.union(s.string(), s.number())),
   stack: s.optional(s.string()),
-  cause: s.optional(s.unknown()),
-  data: s.optional(s.record(s.unknown())),
+  cause: s.optional(s.unknown<JsonValue>()),
+  data: s.optional(s.record(s.unknown<JsonValue>())),
 });
 
 export const RemoteOutcomeLogSchema = open({ at: instant(), line: s.string() });
@@ -104,7 +105,7 @@ export const RemoteRunSchema = open({
 export const RemoteInvokeJobSchema = open({
   id: jobId(),
   name: ident(),
-  data: s.unknown(),
+  data: s.unknown<JsonValue>(),
   attempt: ordinal(),
   maxAttempts: s.optional(ordinal()),
   createdAt: s.optional(instant()),
@@ -122,8 +123,8 @@ const resultFields = {
   op: s.literal("result"),
   fence: fence(),
   status: s.literal("completed"),
-  result: s.optional(s.unknown()),
-  progress: s.optional(s.unknown()),
+  result: s.optional(s.unknown<JsonValue>()),
+  progress: s.optional(s.unknown<JsonValue>()),
   durationMs: s.optional(s.number({ minimum: 0 })),
   logs: s.optional(s.array(RemoteOutcomeLogSchema)),
   at: at(),
@@ -136,7 +137,7 @@ const failFields = {
   status: s.enum(["failed", "failed-fatal", "handler-not-found"]),
   error: RemoteErrorSchema,
   retryAfterMs: s.optional(count()),
-  progress: s.optional(s.unknown()),
+  progress: s.optional(s.unknown<JsonValue>()),
   durationMs: s.optional(s.number({ minimum: 0 })),
   logs: s.optional(s.array(RemoteOutcomeLogSchema)),
   at: at(),
@@ -233,7 +234,7 @@ export const RemoteProblemSchema = open({
       }),
     ),
   ),
-  context: s.optional(s.record(s.unknown())),
+  context: s.optional(s.record(s.unknown<JsonValue>())),
 });
 
 /* --- the HTTP envelopes ---------------------------------------------- */
@@ -464,7 +465,7 @@ export const ProgressMessageSchema = open({
   job: jobId(),
   attempt: ordinal(),
   pseq: count(),
-  progress: s.unknown(),
+  progress: s.unknown<JsonValue>(),
   at: at(),
 });
 
@@ -507,7 +508,7 @@ export const RunMessageSchema = open({
   op: s.literal("message"),
   run: jobId(),
   attempt: ordinal(),
-  data: s.unknown(),
+  data: s.unknown<JsonValue>(),
   at: at(),
 });
 
@@ -606,12 +607,24 @@ export type RemoteParseResult<T> =
       issues: { path: string; message: string }[];
     };
 
+/**
+ * What a schema here is used for: its synchronous validation. The builder's
+ * schemas are this, whatever their output.
+ */
+interface Validates<TOut> {
+  /** The Standard Schema properties this module reads. */
+  readonly "~standard": Pick<StandardSchemaV1.Props<TOut, TOut>, "validate">;
+}
+
 /** Whether a schema's answer is a thenable (a native `Promise` or any other). */
-function isThenable(value: unknown): value is PromiseLike<unknown> {
+function isThenable<TResult>(
+  value: TResult | PromiseLike<TResult>,
+): value is PromiseLike<TResult> {
   return (
     ((typeof value === "object" && value !== null) ||
       typeof value === "function") &&
-    typeof (value as { then?: unknown }).then === "function"
+    "then" in value &&
+    typeof value.then === "function"
   );
 }
 
@@ -623,9 +636,9 @@ function isThenable(value: unknown): value is PromiseLike<unknown> {
  * builder's messages never quote the received value, so its scrub would only
  * withhold a message that happens to spell a value or one of its keys.
  */
-function run<T>(
-  schema: Schema<unknown, any>,
-  value: unknown,
+function run<T, TValue>(
+  schema: Validates<T>,
+  value: TValue,
 ): RemoteParseResult<T> {
   const result = schema["~standard"].validate(value);
   // The builder's validator is synchronous; a promise here is a bug. Any
@@ -647,28 +660,31 @@ function run<T>(
       })),
     };
   }
-  return { ok: true, value: result.value as T };
+  return { ok: true, value: result.value };
 }
 
 /** The `op` of a parsed JSON value, if it has a string one. */
-function opOf(value: unknown): string | undefined {
+function readOp(value: unknown): string | undefined {
   return value !== null &&
     typeof value === "object" &&
-    typeof (value as { op?: unknown }).op === "string"
-    ? (value as { op: string }).op
+    "op" in value &&
+    typeof value.op === "string"
+    ? value.op
     : undefined;
 }
 
 /** Validates `value` with the schema its `op` names in `table`, or refuses it at `op`. */
-function parseBy<Table extends Readonly<Record<string, Schema<any, any>>>>(
-  table: Table,
+function parseBy<TOut>(
+  table: Readonly<Record<string, Validates<TOut>>>,
   value: unknown,
-): RemoteParseResult<Infer<Table[keyof Table]>> {
-  const op = opOf(value);
-  if (op === undefined || !Object.hasOwn(table, op)) {
+): RemoteParseResult<TOut> {
+  const op = readOp(value);
+  const schema =
+    op === undefined || !Object.hasOwn(table, op) ? undefined : table[op];
+  if (schema === undefined) {
     return { ok: false, issues: [{ path: "op", message: "Unsupported op" }] };
   }
-  return run(table[op as keyof Table] as Schema<unknown, any>, value);
+  return run(schema, value);
 }
 
 /**
@@ -680,7 +696,10 @@ function parseBy<Table extends Readonly<Record<string, Schema<any, any>>>>(
 export function parseRemoteRequest(
   value: unknown,
 ): RemoteParseResult<Infer<(typeof REMOTE_REQUEST_SCHEMAS)[RemoteRequestOp]>> {
-  return parseBy(REMOTE_REQUEST_SCHEMAS, value);
+  return parseBy<Infer<(typeof REMOTE_REQUEST_SCHEMAS)[RemoteRequestOp]>>(
+    REMOTE_REQUEST_SCHEMAS,
+    value,
+  );
 }
 
 /**
@@ -692,12 +711,18 @@ export function parseRemoteResponse(
 ): RemoteParseResult<
   Infer<(typeof REMOTE_RESPONSE_SCHEMAS)[RemoteResponseOp]>
 > {
-  return parseBy(REMOTE_RESPONSE_SCHEMAS, value);
+  return parseBy<Infer<(typeof REMOTE_RESPONSE_SCHEMAS)[RemoteResponseOp]>>(
+    REMOTE_RESPONSE_SCHEMAS,
+    value,
+  );
 }
 
 /** Validates a parsed session message by its `op`; an unknown one is refused at `op`. */
 export function parseRemoteMessage(
   value: unknown,
 ): RemoteParseResult<Infer<(typeof REMOTE_MESSAGE_SCHEMAS)[RemoteMessageOp]>> {
-  return parseBy(REMOTE_MESSAGE_SCHEMAS, value);
+  return parseBy<Infer<(typeof REMOTE_MESSAGE_SCHEMAS)[RemoteMessageOp]>>(
+    REMOTE_MESSAGE_SCHEMAS,
+    value,
+  );
 }

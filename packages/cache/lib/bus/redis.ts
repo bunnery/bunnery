@@ -22,6 +22,7 @@
 import process from "node:process";
 import { RedisClient } from "bun";
 import type { BusMessage, CacheBus } from "../core/types";
+import { deliverBusText } from "../core/wire";
 
 /** How often a subscriber connection Bun gave up reconnecting is revived, in ms. */
 const REVIVE_EVERY_MS = 2_000;
@@ -131,16 +132,10 @@ class RedisBus implements CacheBus {
     }
   }
 
-  /** Parses one payload and hands it to every subscriber; a payload that is not JSON is not ours. */
+  /** Parses one payload and hands it to every subscriber: a payload that is not JSON is not ours; JSON that is not a message is a gap. */
   #deliver(payload: string): void {
-    let message: BusMessage;
-    try {
-      message = JSON.parse(payload) as BusMessage;
-    } catch {
-      return;
-    }
     for (const listener of this.#listeners) {
-      listener.onMessage(message);
+      deliverBusText(payload, listener.onMessage, listener.onGap);
     }
   }
 

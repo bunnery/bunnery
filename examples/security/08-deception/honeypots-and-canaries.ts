@@ -54,8 +54,9 @@ app.get("/signup", (_req, res) =>
     .send(`<form method="post">${trap.html}<input name="email"></form>`),
 );
 app.post("/signup", async (req, res) => {
-  // The parsed form, as @bunnery/common's body parser left it.
-  const form = (req.body ?? {}) as Readonly<Record<string, unknown>>;
+  // The parsed form, as @bunnery/common's body parser left it: a
+  // URL-encoded form's fields are text.
+  const form = (req.body ?? {}) as Readonly<Record<string, string>>;
   if (isTrapFilled(form, trap.name)) {
     const facts = requestSecurity(req)?.facts;
     if (facts !== undefined) await security.signal(facts, "trap.filled");

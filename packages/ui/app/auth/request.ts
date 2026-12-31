@@ -8,14 +8,26 @@ import { useCallback, useEffect, useState } from "react";
 import { problemFromThrown, problemOf } from "./errors";
 import { useCall } from "./useCall";
 
-/** A client call's result, as the typed client answers. */
-interface CallResult<T> {
-  readonly ok: boolean;
-  readonly status: number;
-  readonly data?: T;
-  readonly error?: unknown;
-  readonly headers?: Readonly<Record<string, string | undefined>>;
-}
+/** A client call's result, as the typed client answers: its data, or its failed answer. */
+export type CallResult<T, TError> =
+  | {
+      /** A 2xx answer. */
+      readonly ok: true;
+      /** Its status. */
+      readonly status: number;
+      /** Its body. */
+      readonly data: T;
+    }
+  | {
+      /** Any other answer. */
+      readonly ok: false;
+      /** Its status. */
+      readonly status: number;
+      /** Its body, as it came. */
+      readonly error: TError;
+      /** Its headers, by lower-case name. */
+      readonly headers?: Readonly<Record<string, string | undefined>>;
+    };
 
 /** The client's header record as `Headers`. */
 function headersOf(
@@ -42,12 +54,12 @@ export interface Request<T, A extends unknown[]> {
 }
 
 /** One request a page sends with the typed client; see {@link Request}. */
-export function useRequest<T, A extends unknown[] = []>(
-  fn: (signal: AbortSignal, ...args: A) => Promise<CallResult<T>>,
+export function useRequest<T, TError, A extends unknown[] = []>(
+  fn: (signal: AbortSignal, ...args: A) => Promise<CallResult<T, TError>>,
 ): Request<T, A> {
   const [problem, setProblem] = useState<AuthProblem | null>(null);
   const call = useCall<T, A>(async (signal, ...args) => {
-    let result: CallResult<T>;
+    let result: CallResult<T, TError>;
     try {
       result = await fn(signal, ...args);
     } catch (error) {
@@ -67,7 +79,7 @@ export function useRequest<T, A extends unknown[] = []>(
       }
       throw new Error(`answered ${result.status}`);
     }
-    return result.data as T;
+    return result.data;
   });
   const { run } = call;
   const send = useCallback(

@@ -54,7 +54,7 @@ export function returnValueHint(
   /** The request's method. */
   method: string,
   /** The route's path as registered, e.g. `/users/:id`. */
-  path: string,
+  path: string | null | undefined,
   /** What the handler returned, never `undefined`. */
   value: unknown,
   /** The request's response. */

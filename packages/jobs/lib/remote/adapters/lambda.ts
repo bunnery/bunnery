@@ -56,8 +56,7 @@ const LAMBDA_MAX_BODY_BYTES = 4_718_592;
 /** The adapter, as `defineRuntimeAdapter` made it. */
 const lambdaAdapter = defineRuntimeAdapter<
   [event: LambdaHttpEvent],
-  LambdaHttpResult,
-  undefined
+  LambdaHttpResult
 >({
   name: "@bunnery/jobs/adapters/lambda",
   version: "0.1.0",

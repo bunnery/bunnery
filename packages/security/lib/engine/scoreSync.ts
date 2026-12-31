@@ -9,7 +9,9 @@
  * intervals is read back at each sync even with nothing to add, so another
  * process's offences, or its reset after a ban, reach it while it is in use.
  */
+import { isArray } from "@bunnery/common";
 import type { Logger } from "@bunnery/common";
+import { isRecord } from "../policy/unchecked";
 import type { CompiledLadder } from "../policy/compile";
 import type { Scores } from "./scores";
 import type { SharedStateStore } from "./shared";
@@ -27,15 +29,9 @@ const MAX_PENDING = 10_000;
 
 /** A shared score, `undefined` when `value` is not one. */
 function readScore(value: unknown): { v: number; at: number } | undefined {
-  if (
-    typeof value !== "object" ||
-    value === null ||
-    typeof (value as { v?: unknown }).v !== "number" ||
-    typeof (value as { at?: unknown }).at !== "number"
-  ) {
-    return undefined;
-  }
-  const { v, at } = value as { v: number; at: number };
+  if (!isRecord(value)) return undefined;
+  const { v, at } = value;
+  if (typeof v !== "number" || typeof at !== "number") return undefined;
   return Number.isFinite(v) && v >= 0 && Number.isFinite(at)
     ? { v, at }
     : undefined;
@@ -43,8 +39,8 @@ function readScore(value: unknown): { v: number; at: number } | undefined {
 
 /** Shared ban times, the valid ones. */
 function readTimes(value: unknown): number[] {
-  if (!Array.isArray(value)) return [];
-  return (value as unknown[])
+  if (!isArray(value)) return [];
+  return value
     .filter((at): at is number => typeof at === "number" && Number.isFinite(at))
     .slice(-64);
 }

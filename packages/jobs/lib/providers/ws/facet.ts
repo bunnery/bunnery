@@ -6,6 +6,13 @@ import type {
 } from "../../provider/index";
 import { ProviderError } from "../../provider/index";
 import { WS_CLOSE, WS_SUBPROTOCOL } from "./protocol";
+import {
+  readAbortReason,
+  readAnswer,
+  readLogValue,
+  member,
+  text,
+} from "./read";
 
 /**
  * The `ws` execute facet: a session over one WebSocket, dialled by the
@@ -132,7 +139,7 @@ export class Inbox {
 function openFailed(
   url: string,
   detail: string,
-  cause?: unknown,
+  cause?: ErrorOptions["cause"],
 ): ProviderError {
   return new ProviderError(
     `the WebSocket to ${url} did not open: ${detail}`,
@@ -160,7 +167,7 @@ const REFUSAL_TIMEOUT_MS = 5_000;
 async function refusalOf(
   url: URL,
   headers: Readonly<Record<string, string>>,
-  tls: Record<string, unknown> | undefined,
+  tls: BunFetchRequestInitTLS | undefined,
   signal: AbortSignal,
   label: string,
   detail: string,
@@ -194,10 +201,11 @@ async function refusalOf(
       await response.body?.cancel().catch(() => {});
       return undefined;
     }
-    const problem = (await response.json().catch(() => null)) as {
-      code?: unknown;
-    } | null;
-    const code = typeof problem?.code === "string" ? problem.code : "";
+    const problem = await response
+      .json()
+      .then(readAnswer)
+      .catch(() => undefined);
+    const code = text(member(problem, "code")) ?? "";
     const why = SIGNATURE_REFUSALS[code];
     if (why === undefined) {
       return undefined;
@@ -215,12 +223,14 @@ async function refusalOf(
 /** The TLS options Bun's WebSocket client takes, from the target's. */
 function clientTls(
   tls: ExecuteOpenContext["tls"],
-): Record<string, unknown> | undefined {
+): BunFetchRequestInitTLS | undefined {
   if (tls === undefined) {
     return undefined;
   }
   return {
-    ...(tls.ca === undefined ? {} : { ca: tls.ca }),
+    ...(tls.ca === undefined
+      ? {}
+      : { ca: typeof tls.ca === "string" ? tls.ca : [...tls.ca] }),
     ...(tls.serverName === undefined ? {} : { serverName: tls.serverName }),
     ...(tls.cert === undefined ? {} : { cert: tls.cert }),
     ...(tls.key === undefined ? {} : { key: tls.key }),
@@ -264,7 +274,7 @@ async function openSocket(
     headers,
     protocols: [WS_SUBPROTOCOL],
     ...(tls === undefined ? {} : { tls }),
-  } as unknown as string[]);
+  });
   const inbox = new Inbox();
   const encoder = new TextEncoder();
   let settle!: (close: TransportClose) => void;
@@ -275,7 +285,7 @@ async function openSocket(
   const state = { ended: false, failed: false };
   let failure: string | undefined;
   ws.addEventListener("message", (event) => {
-    const data: unknown = event.data;
+    const data = readLogValue(event.data);
     if (typeof data === "string") {
       inbox.push(encoder.encode(data));
     } else {
@@ -284,7 +294,8 @@ async function openSocket(
     }
   });
   ws.addEventListener("error", (event) => {
-    failure = (event as ErrorEvent).message || "error";
+    const message = readLogValue(Reflect.get(event, "message"));
+    failure = (typeof message === "string" && message) || "error";
   });
   ws.addEventListener("close", (event) => {
     state.ended = true;
@@ -304,8 +315,7 @@ async function openSocket(
     const abort = (): void => {
       clearTimeout(timer);
       ws.close();
-      const reason: unknown = ctx.signal.reason;
-      reject(reason instanceof Error ? reason : new Error(String(reason)));
+      reject(readAbortReason(ctx.signal.reason));
     };
     ctx.signal.addEventListener("abort", abort, { once: true });
     ws.addEventListener(

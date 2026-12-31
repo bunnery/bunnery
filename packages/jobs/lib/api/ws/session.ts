@@ -1,4 +1,8 @@
-import type { BunRequest, WebSocketClient } from "@bunnery/common";
+import type {
+  BunRequest,
+  StandardSchemaV1,
+  WebSocketClient,
+} from "@bunnery/common";
 import type { NotifierFollowSource } from "../../notifier";
 import type { DriverEvent, EventKind } from "../../shared/events";
 import type { AuthDecision } from "../auth";
@@ -7,9 +11,14 @@ import type {
   ResolvedJobsApiConfig,
   ResolvedJobsApiWebSocketOptions,
 } from "../config";
-import type { Schema } from "../schema/builder";
 import type { ParsedChannel } from "./channels";
-import type { EventHub, HubSubscriber, StampedEvent, WsClock } from "./hub";
+import type {
+  EventHub,
+  HubSubscriber,
+  StampedEvent,
+  WsClock,
+  WsTimer,
+} from "./hub";
 import type {
   JobsApiAckRejection,
   JobsApiClientMessage,
@@ -21,7 +30,6 @@ import type {
 } from "./protocol";
 import { Buffer } from "node:buffer";
 import { decide } from "../auth";
-import { validateJson } from "../schema/validate";
 import { toEventDto } from "../serialize";
 import { redactSummonPayload } from "../summonRedact";
 import { BROAD_CHANNELS, parseChannel } from "./channels";
@@ -31,6 +39,9 @@ import {
   SubscribeMessageSchema,
   UnsubscribeMessageSchema,
 } from "./protocol";
+import { parseJson } from "@bunnery/common/contract";
+import type { JsonValue } from "@bunnery/common/contract";
+import { isJsonObject } from "../../remote/json";
 
 /**
  * One connection: its subscriptions, its limits, and how it copes with a
@@ -100,7 +111,7 @@ interface Lag {
   /** The last `seq` skipped, once one has been. Only ever raised while lagging. */
   toSeq: number | undefined;
   /** The slow-consumer timer. */
-  timer: unknown;
+  timer: WsTimer;
   /** Set when the lag began because the outbox overflowed, not the socket: it ends when the outbox empties. */
   outbox?: true;
 }
@@ -133,28 +144,47 @@ type Outcome =
 const OPEN = 1;
 
 /** The schema for each `op`, so a malformed frame is described against the message it names. */
-const CLIENT_SCHEMAS: Record<JobsApiClientMessage["op"], Schema<unknown>> = {
+const CLIENT_SCHEMAS: Readonly<
+  Record<
+    JobsApiClientMessage["op"],
+    StandardSchemaV1<JsonValue, JobsApiClientMessage>
+  >
+> = {
   subscribe: SubscribeMessageSchema,
   unsubscribe: UnsubscribeMessageSchema,
   ping: PingMessageSchema,
 };
 
-/** The request `id` a frame carries, when it is JSON with a usable one; best effort. */
-function requestIdOf(value: unknown): string | undefined {
-  const id = (value as { id?: unknown } | null)?.id;
+/** The request `id` a parsed frame carries, when it has a usable one; best effort. */
+function requestIdOf(value: JsonValue): string | undefined {
+  const id = isJsonObject(value) ? value.id : undefined;
   return typeof id === "string" && id.length >= 1 && id.length <= 128
     ? id
     : undefined;
 }
 
+/** Whether `op` names a client message. */
+function isClientOp(op: string): op is JobsApiClientMessage["op"] {
+  return Object.hasOwn(CLIENT_SCHEMAS, op);
+}
+
 /** The value at a validation issue's path, for rewording its message. */
-function valueAt(value: unknown, path: readonly PropertyKey[]): unknown {
-  let current = value;
+function valueAt(
+  value: JsonValue,
+  path: readonly PropertyKey[],
+): JsonValue | undefined {
+  let current: JsonValue | undefined = value;
   for (const key of path) {
-    if (current === null || typeof current !== "object") {
+    if (typeof key === "symbol") {
       return undefined;
     }
-    current = (current as Record<PropertyKey, unknown>)[key];
+    if (Array.isArray(current)) {
+      current = current[Number(key)];
+    } else if (isJsonObject(current)) {
+      current = current[String(key)];
+    } else {
+      return undefined;
+    }
   }
   return current;
 }
@@ -166,25 +196,27 @@ function valueAt(value: unknown, path: readonly PropertyKey[]): unknown {
  * integer is refused, is what a client author can act on.
  */
 function validateFrame(
-  parsed: unknown,
+  parsed: JsonValue,
 ): { ok: true; message: JobsApiClientMessage } | { ok: false; detail: string } {
-  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+  if (!isJsonObject(parsed)) {
     return { ok: false, detail: "Frames must be JSON objects with an `op`" };
   }
-  const op = (parsed as { op?: unknown }).op;
+  const op = parsed.op;
   const schema =
-    typeof op === "string" && Object.hasOwn(CLIENT_SCHEMAS, op)
-      ? CLIENT_SCHEMAS[op as JobsApiClientMessage["op"]]
-      : undefined;
+    typeof op === "string" && isClientOp(op) ? CLIENT_SCHEMAS[op] : undefined;
   if (!schema) {
     return {
       ok: false,
       detail: `op: Expected "subscribe", "unsubscribe" or "ping", received ${op === undefined ? "none" : JSON.stringify(op).slice(0, 64)}`,
     };
   }
-  const result = validateJson(schema.json, parsed);
+  const result = schema["~standard"].validate(parsed);
+  if (result instanceof Promise) {
+    // Never: the schema builder validates synchronously.
+    return { ok: false, detail: "The frame could not be validated" };
+  }
   if (!result.issues) {
-    return { ok: true, message: result.value as JobsApiClientMessage };
+    return { ok: true, message: result.value };
   }
   return {
     ok: false,
@@ -290,7 +322,7 @@ export class Session implements HubSubscriber {
   /** The lag, while lagging. */
   #lag: Lag | undefined;
   /** The heartbeat timer. */
-  #heartbeat: unknown;
+  #heartbeat: WsTimer | undefined;
   /** Client messages are handled one at a time, in order. */
   #work: Promise<void> = Promise.resolve();
   /** Whether the session has ended. */
@@ -390,7 +422,7 @@ export class Session implements HubSubscriber {
       // parse, and the frame is already known to be small.
       let id: string | undefined;
       try {
-        id = requestIdOf(JSON.parse(message));
+        id = requestIdOf(parseJson(message));
       } catch {
         id = undefined;
       }
@@ -451,9 +483,9 @@ export class Session implements HubSubscriber {
         });
     };
 
-    let parsed: unknown;
+    let parsed: JsonValue;
     try {
-      parsed = JSON.parse(message);
+      parsed = parseJson(message);
     } catch {
       malformed(undefined, "Frames must be valid JSON");
       return;
@@ -1435,19 +1467,16 @@ export class Session implements HubSubscriber {
     const source: DriverEvent =
       members.length === 0
         ? stamped.event
-        : ({
-            ...stamped.event,
-            payload: redactSummonPayload(
-              stamped.event.payload as Record<string, unknown>,
-              (queue) =>
-                queue === stamped.event.target ||
-                keys.every(
-                  (key) =>
-                    this.#targetDecisions.get(memberKey(key, queue))?.allow ===
-                    true,
-                ),
-            ),
-          } as DriverEvent);
+        : redactUnitEvent(
+            stamped.event,
+            (queue) =>
+              queue === stamped.event.target ||
+              keys.every(
+                (key) =>
+                  this.#targetDecisions.get(memberKey(key, queue))?.allow ===
+                  true,
+              ),
+          );
     let event;
     try {
       event = toEventDto(source, this.request, this.#ctx.config.serialize);
@@ -1669,7 +1698,7 @@ function unitMembers(stamped: StampedEvent): string[] {
   if (event.kind !== "queue" || event.type !== "summon") {
     return [];
   }
-  const queues = (event.payload as { queues?: unknown } | undefined)?.queues;
+  const queues = event.payload.queues;
   if (!Array.isArray(queues)) {
     return [];
   }
@@ -1677,6 +1706,17 @@ function unitMembers(stamped: StampedEvent): string[] {
     (queue): queue is string =>
       typeof queue === "string" && queue !== event.target,
   );
+}
+
+/** A shared unit's `summon` event with its payload redacted to `readable`; any other event as it is. */
+function redactUnitEvent(
+  event: DriverEvent,
+  readable: (queue: string) => boolean,
+): DriverEvent {
+  if (event.kind !== "queue" || event.type !== "summon") {
+    return event;
+  }
+  return { ...event, payload: redactSummonPayload(event.payload, readable) };
 }
 
 /** The per-target decision key for a shared unit's other queue `member`, on `channel`. */

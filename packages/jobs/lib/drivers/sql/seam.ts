@@ -8,10 +8,10 @@
  * @bunnery/jobs driver shares one set (and SQLite's one write lock).
  */
 import type { SqlErrorOptions } from "@bunnery/sql";
-import { ConfigError } from "../../shared/errors";
+import { ConfigError, readContext } from "../../shared/errors";
 
 /** @bunnery/jobs' `ConfigError`, as @bunnery/sql's error maker. */
-export const JOBS_SQL: SqlErrorOptions = Object.freeze({
-  configError: (message: string, details?: Record<string, unknown>) =>
-    new ConfigError(message, details),
+export const JOBS_SQL: SqlErrorOptions = Object.freeze<SqlErrorOptions>({
+  configError: (message, details) =>
+    new ConfigError(message, readContext(details)),
 });

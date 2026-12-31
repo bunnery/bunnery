@@ -31,6 +31,9 @@ export const RULE_ACTIONS = [
 /** The modes. */
 export const RULE_MODES = ["enforce", "dryRun", "off"] as const;
 
+/** What a rule does to a verified crawler: the default, held to it, or not. */
+export const RULE_CRAWLERS = ["", "apply", "skip"] as const;
+
 /** A rule's id: letters, digits, `_`, `.` and `-`, 1 to 64. */
 export const RULE_ID = /^[\w.-]{1,64}$/;
 
@@ -51,7 +54,7 @@ export interface RuleForm {
   /** A ban's length (`1h`, `30m`, `7d`); empty for the ladder's; `lifted` until lifted. */
   duration: string;
   /** A verified crawler held to it (`apply`) or not (`skip`); empty for the default. */
-  crawlers: "" | "apply" | "skip";
+  crawlers: (typeof RULE_CRAWLERS)[number];
   /** Locked for the scopes below. */
   locked: boolean;
   /** The condition. */

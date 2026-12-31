@@ -15,16 +15,16 @@ export const SEARCH_SHORTCUT = {
 
 /** Whether the event comes from somewhere the user types: a shortcut must not steal the key. */
 export function isTypingTarget(target: EventTarget | null): boolean {
-  if (!target || typeof (target as Element).tagName !== "string") {
+  if (typeof Element === "undefined" || !(target instanceof Element)) {
     return false;
   }
-  const element = target as HTMLElement;
-  const tag = element.tagName;
-  if (tag === "TEXTAREA" || tag === "SELECT") {
+  if (
+    target instanceof HTMLTextAreaElement ||
+    target instanceof HTMLSelectElement
+  ) {
     return true;
   }
-  if (tag === "INPUT") {
-    const type = (element as HTMLInputElement).type;
+  if (target instanceof HTMLInputElement) {
     return ![
       "checkbox",
       "radio",
@@ -34,12 +34,11 @@ export function isTypingTarget(target: EventTarget | null): boolean {
       "range",
       "color",
       "file",
-    ].includes(type);
+    ].includes(target.type);
   }
   return (
-    element.isContentEditable ||
-    element.closest?.("[contenteditable]:not([contenteditable='false'])") !==
-      null
+    (target instanceof HTMLElement && target.isContentEditable) ||
+    target.closest("[contenteditable]:not([contenteditable='false'])") !== null
   );
 }
 

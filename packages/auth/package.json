@@ -197,7 +197,8 @@
     "check:client": "bun-client generate --module scripts/client/routes-openapi.ts --out __tests__/client/routes.gen.ts --check"
   },
   "dependencies": {
-    "@bunnery/common": "workspace:^"
+    "@bunnery/common": "workspace:^",
+    "@bunnery/contract": "workspace:^"
   },
   "peerDependencies": {
     "@better-auth/core": ">=1.7.8 <2",

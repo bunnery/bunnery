@@ -189,7 +189,7 @@ export function renderRunLogLine(
 }
 
 /** One field's value as the rendered line spells it. */
-function renderValue(value: unknown): string {
+function renderValue<TValue>(value: TValue): string {
   if (typeof value === "string") {
     return /[\s"=]/.test(value) ? JSON.stringify(value) : value;
   }

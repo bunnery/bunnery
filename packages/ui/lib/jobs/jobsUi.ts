@@ -12,8 +12,8 @@
 import type { UiMountTags, UiMountTagsOptions } from "../kit/mountTags";
 import type { UiAssets } from "../kit/assets";
 import { mountTagsOf } from "../kit/mountTags";
-import type { RouterHandler } from "@bunnery/common";
-import type { JobsApi } from "@bunnery/jobs";
+import type { LogValue, RouterHandler } from "@bunnery/common";
+import type { ErrorContext, JobsApi } from "@bunnery/jobs";
 import type { ConfigFail } from "../kit/options";
 import JOBS_UI_ENGLISH from "./english.gen.json" with { type: "json" };
 import type { JobsUiConfig, JobsUiSections } from "./browser/config";
@@ -59,9 +59,35 @@ export const DEFAULT_TITLE = "Jobs";
 
 export { ASSET_CACHE_CONTROL, ASSETS_SUBPATH };
 
-/** Every option error is @bunnery/jobs' `ConfigError`, the class `jobsUi()` users already catch. */
-const fail: ConfigFail = (message, context) =>
-  new ConfigError(message, context);
+/** Reads one offending option value into a @bunnery/jobs error's context, as it is. */
+function readContextValue(value: unknown): LogValue {
+  switch (typeof value) {
+    case "string":
+    case "number":
+    case "boolean":
+    case "bigint":
+    case "symbol":
+    case "undefined":
+    case "object":
+    case "function":
+      return value;
+  }
+}
+
+/**
+ * Makes the @bunnery/jobs `ConfigError` a refused option throws, the class
+ * `jobsUi()` users already catch, with the offending values as its context.
+ */
+export const jobsConfigError: ConfigFail = (message, context) => {
+  const details: ErrorContext = {};
+  for (const [key, value] of Object.entries(context)) {
+    details[key] = readContextValue(value);
+  }
+  return new ConfigError(message, details);
+};
+
+/** Every option error is @bunnery/jobs' `ConfigError`. */
+const fail: ConfigFail = jobsConfigError;
 
 /** Its problems' `type` is the API's: `urn:bun-jobs:error:<code>`. */
 const sendProblem = problemSender("urn:bun-jobs:error:");
@@ -89,15 +115,28 @@ export interface JobsUiInternals {
  * `basePath`: absolute, trailing slashes dropped, not `"/"`, and only
  * segments of letters, digits, `_`, `.`, `~` and `-`.
  */
-export function normalizeBasePath(value: unknown, what: string): string {
+export function normalizeBasePath(value: string, what: string): string {
   return normalizeMountPath(value, what, "UI", fail);
 }
 
 /** Whether `path` is `base` or lies under it, segment-wise. */
 const isWithin = isWithinPath;
 
+/** Every `sections` key, in the order they are checked. */
+const SECTION_KEYS = [
+  "manage",
+  "docs",
+  "summoning",
+  "overview",
+  "queues",
+  "workers",
+  "providers",
+  "runners",
+  "events",
+] as const satisfies readonly (keyof JobsUiSections)[];
+
 /** Resolves `apiUrl` (the kit's resolver, with @bunnery/jobs' `ConfigError`). */
-function resolveApiUrl(apiUrl: unknown): ResolvedApiTarget {
+function resolveApiUrl(apiUrl: string): ResolvedApiTarget {
   return resolveApiTarget(apiUrl, fail);
 }
 
@@ -117,7 +156,8 @@ export interface JobsApiInfoLike {
 
 /** `api.info`, when this API version has it. */
 function infoOf(api: JobsApi): JobsApiInfoLike | undefined {
-  const info = (api as { info?: unknown }).info;
+  // An API older than `info` has none: read as possibly missing.
+  const info: JobsApiInfoLike | null | undefined = api.info;
   return typeof info === "object" && info !== null ? info : undefined;
 }
 
@@ -174,7 +214,7 @@ function resolveSections(
     runners: true,
     events: true,
   };
-  for (const key of Object.keys(sections) as (keyof JobsUiSections)[]) {
+  for (const key of SECTION_KEYS) {
     const flag = value?.[key];
     if (flag !== undefined && typeof flag !== "boolean") {
       throw new ConfigError(`sections.${key} must be a boolean`, {
@@ -228,7 +268,7 @@ export function createJobsUi(
   );
   const target: ResolvedApiTarget = api
     ? { apiBase: api.basePath, apiPath: api.basePath, apiOrigin: undefined }
-    : resolveApiUrl(options.apiUrl);
+    : resolveApiUrl(options.apiUrl ?? "");
   if (target.apiPath !== undefined && isWithin(basePath, target.apiPath)) {
     throw new ConfigError(
       `basePath ${basePath} may not equal or sit under the API's basePath ${target.apiPath}: the API answers every request under its basePath with a JSON 404`,

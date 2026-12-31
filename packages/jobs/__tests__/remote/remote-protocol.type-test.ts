@@ -189,9 +189,21 @@ export type AllOpsOk = Expect<
 
 /* --- the wire error ---------------------------------------------------- */
 
-/** Whatever @bunnery/common's `serializeError` produces is a valid `RemoteError`. */
-export const _serialized = (error: SerializedError): Remote.RemoteError =>
-  error;
+/**
+ * Whatever @bunnery/common's `serializeError` produces is a valid
+ * `RemoteError`: the same members, each assignable. `cause` is any JSON on
+ * the wire (a schema cannot state the recursion), and an interface is not
+ * assignable to JSON's index signature, so it is compared by its members.
+ */
+export type SerializedKeysOk = Expect<
+  Equal<keyof SerializedError, keyof Remote.RemoteError>
+>;
+export const _serialized = (
+  error: Omit<SerializedError, "cause">,
+): Omit<Remote.RemoteError, "cause"> => error;
+export const _serializedCause = (
+  cause: Omit<NonNullable<SerializedError["cause"]>, "cause">,
+): Remote.RemoteError["cause"] => ({ ...cause });
 
 /* --- negative controls ------------------------------------------------- */
 

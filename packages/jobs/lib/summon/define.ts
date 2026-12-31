@@ -18,6 +18,7 @@ import {
 } from "../provider/define";
 import { COMPUTE_PROVIDER_API } from "../provider/version";
 import { ConfigError } from "../shared/errors";
+import type { ConfiguredProvider } from "../provider/define";
 
 /** `defineSummoner`'s in-flight TTL when none is given: a conservative guess, nothing was measured. */
 export const DEFAULT_BOOT_BUDGET = 180_000;
@@ -165,7 +166,18 @@ export function defineSummoner(options: DefineSummonerOptions): Summoner {
     },
     true,
   );
-  return provider() as Summoner;
+  const configured = provider();
+  if (!hasSummonFacet(configured)) {
+    throw new ConfigError(
+      "defineSummoner(): the provider it built has no summon facet",
+    );
+  }
+  return configured;
+}
+
+/** Whether a configured provider carries its summon facet: a summoner. */
+function hasSummonFacet(provider: ConfiguredProvider): provider is Summoner {
+  return provider.summon !== undefined;
 }
 
 /**
@@ -179,9 +191,7 @@ export function defineSummoner(options: DefineSummonerOptions): Summoner {
  */
 export function toSummoner(summoner: Summoner | SummonerFunction): Summoner {
   if (typeof summoner === "function") {
-    if (
-      (summoner as { [COMPUTE_PROVIDER]?: unknown })[COMPUTE_PROVIDER] === true
-    ) {
+    if (COMPUTE_PROVIDER in summoner && summoner[COMPUTE_PROVIDER] === true) {
       throw new ConfigError(
         "summoner is a compute provider that was not configured: call it with its config, e.g. summoner: acme({ … })",
       );
@@ -193,7 +203,8 @@ export function toSummoner(summoner: Summoner | SummonerFunction): Summoner {
       "summoner must be a function, or a Summoner from defineSummoner() or a provider",
     );
   }
-  const facet = (summoner as Partial<Summoner>).summon;
+  // Read as possibly missing: a hand-built object may not have one.
+  const facet: Summoner["summon"] | undefined = summoner.summon;
   if (summoner[CONFIGURED_PROVIDER] !== true) {
     throw new ConfigError(
       typeof facet?.summon === "function"

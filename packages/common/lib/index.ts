@@ -149,6 +149,7 @@ export {
   deserializeError,
   jsonClone,
   type Jsonify,
+  type JsonObject,
   type JsonPrimitive,
   type JsonValue,
   type SerializedError,
@@ -368,9 +369,11 @@ export {
   type RawMultiPartFields,
   validateParseBodyOption,
 } from "./BunRequest";
+export type { ParsedQuery, QueryValue } from "./utils/queryString";
 export {
   type BunCookieOptions,
   applyErrorTransforms,
+  type BunLocals,
   BunResponse,
   type BunResponseBody,
   type BunResponseChunk,

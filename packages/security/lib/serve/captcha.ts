@@ -4,27 +4,30 @@
  * `Request`'s body read from a bounded clone, and the remembered pass's
  * cookie added to an answer.
  */
+import { parseJson } from "@bunnery/contract";
 import type { CaptchaTokenReader } from "../captcha/gate";
 import type { Decision } from "../engine/decision";
+import { isRecord } from "../policy/unchecked";
+import type { Unchecked } from "../policy/unchecked";
 
 /** The most of a body read for a token on a plain `Bun.serve`: the challenge answer's cap. */
 export const MAX_CAPTCHA_BODY = 16_384;
 
 /** A body with no fields. */
-const NO_FIELDS: Readonly<Record<string, unknown>> = Object.freeze({});
+const NO_FIELDS: Unchecked<string> = Object.freeze({});
 
 /** A reader over `headers` and an already-parsed `body` (an object, or anything else for none). */
-export function tokenReader(
+export function tokenReader<TBody>(
   headers: Headers,
-  body: unknown,
+  body: TBody,
 ): CaptchaTokenReader {
-  const fields =
-    typeof body === "object" && body !== null && !Array.isArray(body)
-      ? (body as Readonly<Record<string, unknown>>)
-      : NO_FIELDS;
+  const fields = isRecord(body) ? body : NO_FIELDS;
   return {
     header: (name) => headers.get(name),
-    field: (name) => (Object.hasOwn(fields, name) ? fields[name] : undefined),
+    field: (name) => {
+      const value = Object.hasOwn(fields, name) ? fields[name] : undefined;
+      return typeof value === "string" ? value : undefined;
+    },
   };
 }
 
@@ -36,7 +39,7 @@ export function tokenReader(
  */
 export async function bodyFields(
   request: Request,
-): Promise<Readonly<Record<string, unknown>> | undefined> {
+): Promise<Unchecked<string> | undefined> {
   if (request.body === null || request.bodyUsed) return undefined;
   const type = request.headers.get("content-type") ?? "";
   const json = type.includes("application/json");
@@ -54,12 +57,8 @@ export async function bodyFields(
   if (text === undefined) return undefined;
   if (!json) return Object.fromEntries(new URLSearchParams(text));
   try {
-    const parsed: unknown = JSON.parse(text);
-    return typeof parsed === "object" &&
-      parsed !== null &&
-      !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : undefined;
+    const parsed = parseJson(text);
+    return isRecord(parsed) ? parsed : undefined;
   } catch {
     return undefined;
   }
@@ -73,7 +72,7 @@ async function readCapped(
   const decoder = new TextDecoder();
   let text = "";
   let bytes = 0;
-  for await (const chunk of body as unknown as AsyncIterable<Uint8Array>) {
+  for await (const chunk of body) {
     bytes += chunk.byteLength;
     if (bytes > MAX_CAPTCHA_BODY) return undefined;
     text += decoder.decode(chunk, { stream: true });
@@ -104,7 +103,10 @@ export function admittedWith(
 }
 
 /** `answer` with `cookie` added as a `Set-Cookie` (a copy when its headers are immutable). */
-export function withCookie<T>(answer: T, cookie: string | undefined): T {
+export function withCookie<T>(
+  answer: T,
+  cookie: string | undefined,
+): T | Response {
   if (cookie === undefined || !(answer instanceof Response)) return answer;
   try {
     answer.headers.append("set-cookie", cookie);
@@ -112,6 +114,6 @@ export function withCookie<T>(answer: T, cookie: string | undefined): T {
   } catch {
     const copy = new Response(answer.body, answer);
     copy.headers.append("set-cookie", cookie);
-    return copy as T;
+    return copy;
   }
 }

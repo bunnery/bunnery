@@ -4,6 +4,7 @@
  * provider's code.
  */
 import type { CaptchaProblemProvider } from "./captchaProblem";
+import { hostedGlobal } from "./dom";
 import { hostedWidget, siteKeyOf } from "./loader";
 import type { CaptchaLoader, HostedApi } from "./loader";
 
@@ -12,7 +13,7 @@ const FIELD = "h-captcha-response";
 
 /** hCaptcha's API, once its script has run. */
 function api(): HostedApi | undefined {
-  return (globalThis as { hcaptcha?: HostedApi }).hcaptcha;
+  return hostedGlobal<HostedApi>("hcaptcha");
 }
 
 /**

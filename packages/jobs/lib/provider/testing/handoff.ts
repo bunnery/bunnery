@@ -3,7 +3,6 @@ import type { DriverConfig, JobsDriver } from "../../drivers/index";
 import type {
   SummonControllerOptions,
   SummonEventPayload,
-  SummonReleaseRequest,
   SummonRequest,
 } from "../../summon/types";
 import type { UnitStatus } from "../define";
@@ -26,7 +25,7 @@ import {
   SummonController,
 } from "../../summon/controller";
 import { withFetchProbe } from "../context";
-import { textRedactor } from "../redact";
+import { readLogValue, textRedactor } from "../redact";
 import { negotiate } from "../version";
 import { VERDICT_POLICY } from "./checks";
 import { RACER, RACER_ENV } from "./racer";
@@ -39,6 +38,9 @@ import {
 } from "./run";
 import { spawnUnit, unitLines, unitSpawner } from "./spawn";
 import { FIXTURE_ENV, FIXTURE_WORKER } from "./worker";
+import { readSummonRequest, readReleaseRequest } from "./wire";
+import type { LogValue } from "../../shared/logger";
+import type { JsonValue } from "@bunnery/common/contract";
 
 /**
  * The summon kit's end-to-end checks (plugins §12.2): the argument round
@@ -349,7 +351,7 @@ async function selfHostedArgv(run: KitRun, id: string): Promise<void> {
       verdict = roundTripVerdict(
         request.argv,
         (await Bun.file(echo).exists())
-          ? ((await Bun.file(echo).json()) as EchoedArgs)
+          ? readEchoedArgs(await Bun.file(echo).json())
           : "the unit's process never read its arguments",
       );
     }
@@ -398,6 +400,45 @@ interface EchoedArgs {
   } | null;
 }
 
+/** The attempt id a fixture's record line names under `summon`, if any. */
+function summonIdOf(summon: JsonValue | undefined): JsonValue | undefined {
+  return typeof summon === "object" && summon !== null && !Array.isArray(summon)
+    ? summon.id
+    : undefined;
+}
+
+/** Reads what the fixture worker echoed, or says why it cannot be read. */
+function readEchoedArgs(value: unknown): EchoedArgs | string {
+  const unreadable = "the unit's process wrote an echo the kit cannot read";
+  if (typeof value !== "object" || value === null) {
+    return unreadable;
+  }
+  const argv = readLogValue(Reflect.get(value, "argv"));
+  const summon = readLogValue(Reflect.get(value, "summon"));
+  if (
+    !Array.isArray(argv) ||
+    !argv.every((arg): arg is string => typeof arg === "string") ||
+    typeof summon !== "object"
+  ) {
+    return unreadable;
+  }
+  if (summon === null) {
+    return { argv, summon: null };
+  }
+  const queues = readLogValue(Reflect.get(summon, "queues"));
+  const group = readLogValue(Reflect.get(summon, "group"));
+  return {
+    argv,
+    summon: {
+      ...(Array.isArray(queues) &&
+      queues.every((queue): queue is string => typeof queue === "string")
+        ? { queues }
+        : {}),
+      ...(typeof group === "string" ? { group } : {}),
+    },
+  };
+}
+
 /** The fixture's echo, or why there is none: it exited `code` without writing one. */
 async function readEcho(
   /** The file it was told to write. */
@@ -409,7 +450,7 @@ async function readEcho(
   if (!(await file.exists())) {
     return `the unit's process exited ${code} without reading its arguments`;
   }
-  return (await file.json()) as EchoedArgs;
+  return readEchoedArgs(await file.json());
 }
 
 /**
@@ -601,7 +642,7 @@ async function seedQueues(
   /** Their namespace. */
   namespace: string,
   /** Collects each queue as it opens, so it is closed whatever happens next. */
-  opened: BunQueue<unknown>[],
+  opened: BunQueue[],
 ): Promise<void> {
   for (const name of plan.queues) {
     const queue = new BunQueue(name, {
@@ -625,7 +666,7 @@ async function seedQueues(
  */
 async function drainOf(
   /** The plan's queues, open. */
-  queues: readonly BunQueue<unknown>[],
+  queues: readonly BunQueue[],
   /** Epoch ms to give up at. */
   by: number,
 ): Promise<string | undefined> {
@@ -848,8 +889,7 @@ async function sharedUnregistered(
     lines
       .filter(
         (line) =>
-          line.event === "record" &&
-          (line.summon as { id?: unknown } | null)?.id === attempt,
+          line.event === "record" && summonIdOf(line.summon) === attempt,
       )
       .map((line) => String(line.queue)),
   );
@@ -883,7 +923,7 @@ async function fakeHandoff(run: KitRun, plan: HandoffPlan): Promise<void> {
   const namespace = `conformance-${randomHex(6)}`;
   fake.internals.namespaces.push(namespace);
   let driver: JobsDriver | undefined;
-  const queues: BunQueue<unknown>[] = [];
+  const queues: BunQueue[] = [];
   let controller: SummonController | undefined;
   const spawner = unitSpawner(FIXTURE_WORKER, {
     [FIXTURE_ENV.driver]: JSON.stringify(store.config),
@@ -1200,7 +1240,7 @@ async function selfHostedHandoff(
   const store = await backend(run);
   const namespace = `conformance-${randomHex(6)}`;
   let driver: JobsDriver | undefined;
-  const queues: BunQueue<unknown>[] = [];
+  const queues: BunQueue[] = [];
   let controller: SummonController | undefined;
   const events: SummonEventPayload[] = [];
   let handles: string[] = [];
@@ -1465,11 +1505,11 @@ export async function verdictProbe(run: KitRun): Promise<{
 }> {
   const store = await backend(run);
   const driver = createDriver(store.config);
-  let connected: unknown;
+  let connected: LogValue;
   try {
     await driver.connect();
   } catch (error) {
-    connected = error;
+    connected = readLogValue(error);
   }
   const probe: VerdictProbe = async () => {
     if (connected !== undefined) {
@@ -1558,7 +1598,7 @@ export async function casChecks(run: KitRun): Promise<void> {
     routes: {
       "/summon": {
         POST: async (request) => {
-          const summon = (await request.json()) as SummonRequest;
+          const summon = readSummonRequest(await request.json());
           calls.push(summon);
           run.deploy(summon.argv);
           const outcome = await run.call(
@@ -1574,7 +1614,7 @@ export async function casChecks(run: KitRun): Promise<void> {
       },
       "/release": {
         POST: async (request) => {
-          const release = (await request.json()) as SummonReleaseRequest;
+          const release = readReleaseRequest(await request.json());
           const outcome = await run.call(
             async (context) => await run.facet.release?.(release, context),
           );

@@ -38,6 +38,7 @@ import {
   stopUnit,
   unitStatus,
 } from "./local/units";
+import { readErrorCode, readLogValue } from "./local/read";
 
 /** What `summon` answers while the host is stopping its units on a signal. */
 const HOST_SHUTDOWN_REASON = "host-shutdown: the host is stopping";
@@ -79,11 +80,9 @@ const PROCESS_NONCE = Array.from(crypto.getRandomValues(new Uint8Array(5)))
 const PROBE_TIMEOUT_MS = 10_000;
 
 /** An errno code of a thrown error, when it has one. */
-function errnoOf(error: unknown): string | undefined {
-  const code = (error as { code?: unknown } | undefined)?.code;
-  return typeof code === "string" && /^E[A-Z0-9]+$/.test(code)
-    ? code
-    : undefined;
+function errnoOf<TError>(error: TError): string | undefined {
+  const code = readErrorCode(error);
+  return code !== undefined && /^E[A-Z0-9]+$/.test(code) ? code : undefined;
 }
 
 /**
@@ -103,8 +102,8 @@ const TRANSIENT_ERRNO = new Set([
 ]);
 
 /** Internal: a spawn that threw, as a `ProviderError`. Exported for tests. */
-export function spawnFailure(
-  error: unknown,
+export function spawnFailure<TError>(
+  error: TError,
   config: LocalComputeConfig,
 ): ProviderError {
   const code = errnoOf(error);
@@ -219,10 +218,10 @@ function localFacet(config: LocalComputeConfig, logger: Logger): SummonFacet {
   const scope = new AsyncResource("localCompute");
   const instanceScope = <T>(fn: () => T): T => scope.runInAsyncScope(fn);
   let warned = false;
-  const warnOnce = (message: string, error: unknown): void => {
+  const warnOnce = <TError>(message: string, error: TError): void => {
     if (!warned) {
       warned = true;
-      logger.warn(message, { error });
+      logger.warn(message, { error: readLogValue(error) });
     }
   };
 
@@ -456,7 +455,11 @@ async function probeBun(
     const code = errnoOf(error) ?? "error";
     // posix_spawn names the executable; clone3 (or an open of the
     // directory) the cgroup.
-    const syscall = (error as { syscall?: unknown }).syscall;
+    const syscall = readLogValue(
+      typeof error === "object" && error !== null
+        ? Reflect.get(error, "syscall")
+        : undefined,
+    );
     if (leaf !== undefined && syscall !== "posix_spawn") {
       checks.push({
         id: "bun",

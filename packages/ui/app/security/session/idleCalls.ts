@@ -42,7 +42,7 @@ function sessionAnswer(dto: SessionDto): IdleAnswer {
 }
 
 /** The answer a failed call stands for, or the error rethrown. */
-function failureAnswer(error: unknown): IdleAnswer {
+function readFailureAnswer(error: unknown): IdleAnswer {
   if (!isApiError(error)) throw error;
   if (error.status === 401 && error.code === "session_expired")
     return { kind: "refused", reason: "expired" };
@@ -73,7 +73,7 @@ export function securityIdleCalls(api: SecurityClient): SecurityIdleCalls {
     try {
       dto = await call();
     } catch (error) {
-      return failureAnswer(error);
+      return readFailureAnswer(error);
     }
     if (dto.idle !== null) timeoutMs = dto.idle.timeoutMs;
     return sessionAnswer(dto);

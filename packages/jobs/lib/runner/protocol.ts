@@ -1,4 +1,5 @@
 import type { LogLevel, SerializedError } from "@bunnery/common";
+import type { JsonObject, JsonValue } from "@bunnery/common/contract";
 import type {
   DriverConfig,
   ExecutionMode,
@@ -7,7 +8,10 @@ import type {
 } from "../drivers/index";
 import type { LogFields } from "../shared/logger";
 import type { RunProgress } from "./types";
+import { LOG_LEVELS } from "@bunnery/common/lib/logging";
+import { parseJson } from "@bunnery/common/lib/utils/native";
 import process from "node:process";
+import { readContextValue } from "../shared/errors";
 
 /**
  * The parent/child protocol, shared by the spawn and worker executors.
@@ -127,8 +131,8 @@ export interface JobChannelReplies {
   log: number;
   /** Whether the job's lock is still held. */
   heartbeat: boolean;
-  /** `job.getChildrenValues()`: completed children's results, keyed `queue:id`. */
-  childrenValues: Record<string, unknown>;
+  /** `job.getChildrenValues()`: completed children's results, keyed `queue:id`, as JSON. */
+  childrenValues: Record<string, JsonValue>;
   /**
    * `job.getChildrenFailures()`: the failures of children marked
    * `ignoreFailure`, keyed `queue:id`, serialised to cross the boundary.
@@ -192,26 +196,30 @@ export interface JobChannelErrorReply extends JobChannelReplyBase {
  */
 export type JobChannelReply = JobChannelValueReply | JobChannelErrorReply;
 
-/** Messages the parent sends. */
-export type ParentToChild =
+/**
+ * Messages the parent sends. `TToHandler` is the handler's declared message
+ * type, which the wire never checks: a `message`'s `data` is either a user
+ * message or a `JobChannelReply`, and the child tells them apart at run time.
+ */
+export type ParentToChild<TToHandler = unknown> =
   | { t: "start"; runId: string; ctx: SerializableContext }
-  // `data` is kept `unknown` on the wire: it is either a user message (whose
-  // type only the handler knows) or a `JobChannelReply`, and the child tells
-  // them apart at runtime.
-  | { t: "message"; runId: string; data: unknown }
+  | { t: "message"; runId: string; data: TToHandler }
   | {
       t: "close";
       runId: string;
       reason: "timeout" | "stop" | "kill" | "lock-lost";
     };
 
-/** Messages the child sends. */
-export type ChildToParent =
+/**
+ * Messages the child sends. `TFromHandler` and `TResult` are the handler's
+ * declared message and result types, which the wire never checks.
+ */
+export type ChildToParent<TFromHandler = unknown, TResult = unknown> =
   | { t: "ready"; pid: number; protocol: number }
   | { t: "started"; runId: string }
   | { t: "progress"; runId: string; value: RunProgress }
   // A user message or a `JobChannelRequest`; the parent tells them apart.
-  | { t: "message"; runId: string; data: unknown }
+  | { t: "message"; runId: string; data: TFromHandler }
   | {
       t: "log";
       runId: string;
@@ -229,7 +237,7 @@ export type ChildToParent =
     }
   // The handler's return value, after a JSON round trip: nothing about its
   // type survives the crossing.
-  | { t: "done"; runId: string; result: unknown }
+  | { t: "done"; runId: string; result: TResult }
   | { t: "error"; runId: string; error: SerializedError };
 
 /** Whether the current process is a runner child. */
@@ -239,3 +247,311 @@ export function isRunnerChild(): boolean {
 
 /** Exit code a child uses when it stops itself after a `close`. */
 export const CLOSE_EXIT_CODE = 143;
+
+/** The reasons a `close` gives, in the order the protocol lists them. */
+const CLOSE_REASONS = ["timeout", "stop", "kill", "lock-lost"] as const;
+
+/** The sources a run can have. */
+const RUN_SOURCES = [
+  "schedule",
+  "manual",
+  "queued",
+  "resume",
+] as const satisfies readonly RunSource[];
+
+/** The modes a run can execute in. */
+const EXECUTION_MODES = [
+  "child-process",
+  "worker-thread",
+  "in-process",
+  "remote",
+] as const satisfies readonly ExecutionMode[];
+
+/** Whether a value has a serialised error's `name` and `message`. */
+export function isSerializedError(value: unknown): value is SerializedError {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "name" in value &&
+    typeof value.name === "string" &&
+    "message" in value &&
+    typeof value.message === "string"
+  );
+}
+
+/** Whether every member of a list is a string. */
+function isStringList(value: unknown): value is string[] {
+  return (
+    Array.isArray(value) && value.every((each) => typeof each === "string")
+  );
+}
+
+/**
+ * Whether a value is the run context a `start` carries: every field the
+ * child reads, each of its type. Its `job` and `driverConfig` are checked as
+ * objects only, with the job's `id`: the runner's own parent built them from
+ * its typed values, and the child hands them on without reading them.
+ */
+function isSerializableContext(value: unknown): value is SerializableContext {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "runId" in value &&
+    typeof value.runId === "string" &&
+    "runnerId" in value &&
+    typeof value.runnerId === "string" &&
+    "runnerName" in value &&
+    typeof value.runnerName === "string" &&
+    "namespace" in value &&
+    typeof value.namespace === "string" &&
+    "attempt" in value &&
+    typeof value.attempt === "number" &&
+    "source" in value &&
+    RUN_SOURCES.some((source) => source === value.source) &&
+    "mode" in value &&
+    EXECUTION_MODES.some((mode) => mode === value.mode) &&
+    "startedAt" in value &&
+    typeof value.startedAt === "number" &&
+    "deadline" in value &&
+    (value.deadline === null || typeof value.deadline === "number") &&
+    "file" in value &&
+    typeof value.file === "string" &&
+    "closeTimeout" in value &&
+    typeof value.closeTimeout === "number" &&
+    "forwardLogs" in value &&
+    typeof value.forwardLogs === "boolean" &&
+    (!("captureConsole" in value) ||
+      value.captureConsole === undefined ||
+      typeof value.captureConsole === "boolean") &&
+    (!("kind" in value) ||
+      value.kind === undefined ||
+      value.kind === "run" ||
+      value.kind === "job") &&
+    (!("collationChecked" in value) ||
+      value.collationChecked === undefined ||
+      isStringList(value.collationChecked)) &&
+    (!("driverConfig" in value) ||
+      value.driverConfig === undefined ||
+      (typeof value.driverConfig === "object" &&
+        value.driverConfig !== null)) &&
+    (!("job" in value) ||
+      value.job === undefined ||
+      (typeof value.job === "object" &&
+        value.job !== null &&
+        "id" in value.job &&
+        typeof value.job.id === "string"))
+  );
+}
+
+/**
+ * Reads a message from the parent: `undefined` for one of no shape the
+ * parent sends (an unknown `t`, a field of the wrong type). A `message`'s
+ * `data` is passed on as it came: the handler's or the job channel's.
+ */
+export function readParentToChild(value: unknown): ParentToChild | undefined {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("t" in value) ||
+    !("runId" in value) ||
+    typeof value.runId !== "string"
+  ) {
+    return undefined;
+  }
+  const { runId } = value;
+  switch (value.t) {
+    case "start":
+      return "ctx" in value && isSerializableContext(value.ctx)
+        ? { t: "start", runId, ctx: value.ctx }
+        : undefined;
+    case "message":
+      return {
+        t: "message",
+        runId,
+        data: "data" in value ? value.data : undefined,
+      };
+    case "close": {
+      const reason =
+        "reason" in value
+          ? CLOSE_REASONS.find((each) => each === value.reason)
+          : undefined;
+      return reason === undefined ? undefined : { t: "close", runId, reason };
+    }
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * Reads a message from the child: `undefined` for one of no shape the child
+ * sends. A `message`'s `data` and a `done`'s `result` are passed on as they
+ * came; a `log`'s fields are checked as an object.
+ */
+export function readChildToParent(value: unknown): ChildToParent | undefined {
+  if (typeof value !== "object" || value === null || !("t" in value)) {
+    return undefined;
+  }
+  if (value.t === "ready") {
+    return "pid" in value &&
+      typeof value.pid === "number" &&
+      "protocol" in value &&
+      typeof value.protocol === "number"
+      ? { t: "ready", pid: value.pid, protocol: value.protocol }
+      : undefined;
+  }
+  if (!("runId" in value) || typeof value.runId !== "string") {
+    return undefined;
+  }
+  const { runId } = value;
+  switch (value.t) {
+    case "started":
+      return { t: "started", runId };
+    case "progress": {
+      const progress =
+        "value" in value ? readProgressValue(value.value) : undefined;
+      return progress === undefined
+        ? undefined
+        : { t: "progress", runId, value: progress };
+    }
+    case "message":
+      return {
+        t: "message",
+        runId,
+        data: "data" in value ? value.data : undefined,
+      };
+    case "log": {
+      const level =
+        "level" in value
+          ? LOG_LEVELS.find((each) => each === value.level)
+          : undefined;
+      const fields =
+        "fields" in value ? readLogFieldsValue(value.fields) : undefined;
+      return level !== undefined &&
+        "message" in value &&
+        typeof value.message === "string" &&
+        fields !== undefined
+        ? { t: "log", runId, level, message: value.message, fields }
+        : undefined;
+    }
+    case "output":
+      return "stream" in value &&
+        (value.stream === "stdout" || value.stream === "stderr") &&
+        "chunk" in value &&
+        typeof value.chunk === "string"
+        ? { t: "output", runId, stream: value.stream, chunk: value.chunk }
+        : undefined;
+    case "done":
+      return {
+        t: "done",
+        runId,
+        result: "result" in value ? value.result : undefined,
+      };
+    case "error":
+      return "error" in value && isSerializedError(value.error)
+        ? { t: "error", runId, error: value.error }
+        : undefined;
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * Whether a value is JSON as it stands: a string, a finite number, a
+ * boolean, `null`, or an array or plain object of them, every member checked
+ * in place (nothing is copied). An object of any other class (a `Date`, a
+ * `Map`) is not, and neither is a structure that contains itself. Kept here
+ * rather than shared, so the child's module graph stays as small as it is.
+ */
+export function isJsonTree(value: unknown): value is JsonValue {
+  return isJsonTreeWithin(value, new Set());
+}
+
+/** {@link isJsonTree} below `ancestors`, the objects that contain `value`. */
+function isJsonTreeWithin(
+  value: unknown,
+  ancestors: Set<object>,
+): value is JsonValue {
+  switch (typeof value) {
+    case "string":
+    case "boolean":
+      return true;
+    case "number":
+      return Number.isFinite(value);
+    case "object": {
+      if (value === null) {
+        return true;
+      }
+      if (ancestors.has(value)) {
+        return false;
+      }
+      // An array, a plain object, or one made with `Object.create(null)`.
+      const container =
+        Array.isArray(value) ||
+        !(value instanceof Object) ||
+        value.constructor === Object;
+      if (!container) {
+        return false;
+      }
+      ancestors.add(value);
+      const members = Array.isArray(value) ? value : Object.values(value);
+      const json = members.every((member) =>
+        isJsonTreeWithin(member, ancestors),
+      );
+      ancestors.delete(value);
+      return json;
+    }
+    default:
+      return false;
+  }
+}
+
+/** Whether a value is a JSON object: a plain object of JSON members. */
+export function isJsonTreeObject(value: unknown): value is JsonObject {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    isJsonTree(value)
+  );
+}
+
+/**
+ * A progress value off the wire: a number, or a plain object of JSON
+ * members, as `RunProgress` declares it; anything else `undefined`. An object
+ * a worker thread posted with members that are not JSON (a `Date`) is read
+ * as JSON would carry it, as a child process's is: the `Date` as its string.
+ */
+function readProgressValue(value: unknown): RunProgress | undefined {
+  if (typeof value === "number") {
+    return value;
+  }
+  if (isJsonTreeObject(value)) {
+    return value;
+  }
+  if (typeof value !== "object" || value === null) {
+    return undefined;
+  }
+  try {
+    const copy = parseJson(JSON.stringify(value));
+    return isJsonTreeObject(copy) ? copy : undefined;
+  } catch {
+    // A cycle or a BigInt: no JSON form, so no progress.
+    return undefined;
+  }
+}
+
+/**
+ * A log line's fields off the wire: an object's own members, each as it
+ * came (any value is one a logger can write); anything but an object
+ * `undefined`.
+ */
+function readLogFieldsValue(value: unknown): LogFields | undefined {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return undefined;
+  }
+  const fields: LogFields = {};
+  for (const [key, each] of Object.entries(value)) {
+    fields[key] = readContextValue(each);
+  }
+  return fields;
+}

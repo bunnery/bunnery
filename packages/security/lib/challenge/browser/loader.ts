@@ -5,8 +5,10 @@
  * callback or a widget appears only when a function is called.
  */
 import type { CaptchaProblemProvider } from "./captchaProblem";
-import { pageDocument } from "./dom";
-import type { DomElement, DomScript, PageElement } from "./dom";
+import type { JsonPrimitive } from "@bunnery/contract";
+import { created, domElement, pageDocument, setGlobal } from "./dom";
+import type { DomScript, PageElement } from "./dom";
+import { memberOf } from "./read";
 
 /** A CAPTCHA drawn in the page, by {@link renderCaptcha} or a loader's `render`. */
 export interface CaptchaWidget {
@@ -55,9 +57,13 @@ export interface CaptchaLoader {
   readonly script: ((options: LoadCaptchaScriptOptions) => string) | undefined;
   /** Whether the provider's script is loaded already (its global is there). */
   readonly ready: () => boolean;
-  /** Draws `descriptor` in `element`, loading the script first if needed. */
+  /**
+   * Draws `descriptor` in `element`, loading the script first if needed.
+   * `null` for a widget that draws nothing (reCAPTCHA v3, the proof of
+   * work); one that needs an element throws a `TypeError` for it.
+   */
   readonly render: (
-    element: PageElement,
+    element: PageElement | null,
     descriptor: CaptchaProblemProvider,
     options?: RenderCaptchaOptions,
   ) => CaptchaWidget;
@@ -96,16 +102,15 @@ export function loadScript(
   const asked: Asked = {
     done: false,
     loading: new Promise<void>((resolve, reject) => {
-      const global = globalThis as Record<string, unknown>;
       const name = `bunSecurityCaptchaLoaded${++callbacks}`;
-      const script = page.createElement("script") as DomScript;
-      global[name] = () => {
-        delete global[name];
+      const script = created<DomScript>(page, "script");
+      setGlobal(name, () => {
+        setGlobal(name, undefined);
         asked.done = true;
         resolve();
-      };
+      });
       script.onerror = () => {
-        delete global[name];
+        setGlobal(name, undefined);
         scripts?.delete(url);
         script.remove();
         reject(new Error(`the CAPTCHA script ${url} did not load`));
@@ -195,24 +200,34 @@ export function siteKeyOf(
   descriptor: CaptchaProblemProvider,
   name: string,
 ): string {
-  const data = descriptor.data as { siteKey?: unknown } | null | undefined;
-  const siteKey = data?.siteKey;
+  const siteKey = memberOf(descriptor.data, "siteKey");
   if (typeof siteKey !== "string" || siteKey === "") {
     throw new TypeError(`${name}: the descriptor has no site key in its data`);
   }
   return siteKey;
 }
 
+/** A widget's id, as a hosted CAPTCHA's `render` answers it. */
+export type HostedWidgetId = string | number;
+
+/** A callback a hosted widget calls: with a token, or an error's code; Turnstile reads a truthy answer of its error callback as handled. */
+export type HostedCallback = (value?: string | number) => true | undefined;
+
+/** A hosted widget's parameters: its options and its callbacks. */
+export type HostedParams = Readonly<
+  Record<string, JsonPrimitive | HostedCallback>
+>;
+
 /** The widget API a hosted CAPTCHA's script defines (`turnstile`, `hcaptcha`, `grecaptcha`). */
 export interface HostedApi {
   /** Draws a widget; its id. */
-  render: (element: unknown, params: Record<string, unknown>) => unknown;
+  render: (element: PageElement, params: HostedParams) => HostedWidgetId;
   /** Resets a widget. */
-  reset: (id?: unknown) => void;
+  reset: (id?: HostedWidgetId) => void;
   /** Removes a widget, where the API has it. */
-  remove?: (id?: unknown) => void;
-  /** Runs an invisible widget. */
-  execute?: (id?: unknown) => unknown;
+  remove?: (id?: HostedWidgetId) => void;
+  /** Runs an invisible widget (reCAPTCHA v3's answers its token). */
+  execute?: (id?: HostedWidgetId) => void | PromiseLike<string>;
 }
 
 /** How {@link hostedWidget} draws one provider's widget. */
@@ -224,7 +239,7 @@ export interface HostedKind {
   /** Its API, once its script has run. */
   readonly api: () => HostedApi | undefined;
   /** The widget's parameters, beside the callbacks. */
-  readonly params: Record<string, unknown>;
+  readonly params: Readonly<Record<string, JsonPrimitive>>;
   /** Whether it is invisible: `token()` runs it with `execute`. */
   readonly invisible: boolean;
 }
@@ -236,7 +251,7 @@ export interface HostedKind {
  */
 export function hostedWidget(
   kind: HostedKind,
-  element: PageElement,
+  element: PageElement | null,
   options: RenderCaptchaOptions & LoadCaptchaScriptOptions,
 ): CaptchaWidget {
   if (typeof element !== "object" || element === null) {
@@ -245,7 +260,7 @@ export function hostedWidget(
     );
   }
   const slot = tokenSlot();
-  let id: unknown;
+  let id: HostedWidgetId | undefined;
   let drawn = false;
   let removed = false;
   let running = false;
@@ -257,15 +272,17 @@ export function hostedWidget(
     }
     id = api.render(element, {
       ...kind.params,
-      callback: (token: unknown) => {
+      callback: (token) => {
         running = false;
         if (typeof token === "string" && token !== "") slot.set(token);
+        return undefined;
       },
       "expired-callback": () => {
         running = false;
         slot.clear();
+        return undefined;
       },
-      "error-callback": (code?: unknown) => {
+      "error-callback": (code) => {
         running = false;
         slot.fail(
           new Error(
@@ -306,7 +323,7 @@ export function hostedWidget(
         if (api.remove === undefined) api.reset(id);
         else api.remove(id);
       }
-      (element as unknown as DomElement).replaceChildren?.();
+      domElement(element).replaceChildren?.();
     },
   };
 }

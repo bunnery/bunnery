@@ -13,6 +13,7 @@
  */
 import type { BunRequest, BunResponse, NextFunction } from "@bunnery/common";
 import { BunRouter } from "@bunnery/common";
+import { isArray } from "@bunnery/common/lib/utils/native";
 import { ConfigError } from "@bunnery/common/lib/errors";
 import { assertAuthInstance, instanceBasePath } from "../options";
 import { isSealed, markReadSealed } from "../sealed";
@@ -97,11 +98,23 @@ const NAMES = new Set<string>(["login", "mfa", "otp", "reset", "signup"]);
 /** The paths `auth.api`'s endpoints serve. */
 function servedPaths(auth: AuthInstance): Set<string> {
   const paths = new Set<string>();
-  for (const endpoint of Object.values(auth.api as Record<string, unknown>)) {
-    const path = (endpoint as { path?: unknown } | undefined)?.path;
-    if (typeof path === "string") paths.add(path);
+  for (const name of Object.keys(auth.api)) {
+    const path = readPath(
+      Object.getOwnPropertyDescriptor(auth.api, name)?.value,
+    );
+    if (path !== undefined) paths.add(path);
   }
   return paths;
+}
+
+/** The `path` an `auth.api` endpoint serves, when it has one. */
+function readPath(endpoint: unknown): string | undefined {
+  return (typeof endpoint === "object" || typeof endpoint === "function") &&
+    endpoint !== null &&
+    "path" in endpoint &&
+    typeof endpoint.path === "string"
+    ? endpoint.path
+    : undefined;
 }
 
 /** `path` with one leading slash and no trailing one. */
@@ -112,12 +125,12 @@ function normalise(path: string): string {
 
 /** The first non-empty string among `fields` of `body`. */
 function firstString(
-  body: Record<string, unknown>,
+  body: object,
   fields: readonly string[],
 ): string | undefined {
   for (const field of fields) {
-    const value = body[field];
-    if (typeof value === "string" && value.trim() !== "") return value;
+    const value = readText(Object.getOwnPropertyDescriptor(body, field)?.value);
+    if (value !== undefined && value.trim() !== "") return value;
   }
   return undefined;
 }
@@ -134,9 +147,7 @@ async function receivedRequest(req: BunRequest): Promise<Request> {
 }
 
 /** A JSON or form body's fields, or `undefined` when it has none to read. */
-async function bodyFields(
-  req: BunRequest,
-): Promise<Record<string, unknown> | undefined> {
+async function bodyFields(req: BunRequest): Promise<object | undefined> {
   const request = await receivedRequest(req);
   if (isSealed(request)) {
     // Still encrypted: nothing to read, and the mount warns about it.
@@ -146,12 +157,7 @@ async function bodyFields(
   const type = (request.headers.get("content-type") ?? "").toLowerCase();
   try {
     if (type.includes("json")) {
-      const parsed: unknown = await request.json();
-      return typeof parsed === "object" &&
-        parsed !== null &&
-        !Array.isArray(parsed)
-        ? (parsed as Record<string, unknown>)
-        : undefined;
+      return readFields(await request.json());
     }
     if (type.includes("application/x-www-form-urlencoded")) {
       return Object.fromEntries(new URLSearchParams(await request.text()));
@@ -247,4 +253,16 @@ export function authSignInProfiles(
       return username === undefined ? undefined : { username };
     },
   };
+}
+
+/** `value` when it is a string. */
+function readText(value: unknown): string | undefined {
+  return typeof value === "string" ? value : undefined;
+}
+
+/** A parsed JSON body's fields: the body when it is an object, not an array. */
+function readFields(parsed: unknown): object | undefined {
+  return typeof parsed === "object" && parsed !== null && !isArray(parsed)
+    ? parsed
+    : undefined;
 }

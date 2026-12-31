@@ -103,9 +103,7 @@ describe("codec: custom", () => {
         .encode(JSON.stringify(value))
         .map((byte) => byte ^ 0xff),
     decode: (bytes) =>
-      JSON.parse(
-        new TextDecoder().decode(bytes.map((byte) => byte ^ 0xff)),
-      ) as unknown,
+      JSON.parse(new TextDecoder().decode(bytes.map((byte) => byte ^ 0xff))),
   };
 
   test("a custom codec round-trips, and its id is stored per entry", async () => {

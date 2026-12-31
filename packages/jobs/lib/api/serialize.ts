@@ -1,4 +1,9 @@
-import type { BunRequest, SerializedError } from "@bunnery/common";
+import type {
+  BunRequest,
+  SerializedError,
+  StandardJSONSchemaV1,
+  StandardSchemaV1,
+} from "@bunnery/common";
 import type {
   DriverEvent,
   ExecutionMode,
@@ -51,6 +56,8 @@ import { factProblem } from "../provider/redact";
 import { explicitKeys } from "../queue/jobDefaults";
 import { normalizeExecutionMode } from "../runner/config";
 import { JOB_INCLUDES } from "./contract/constants";
+import type { JsonValue } from "@bunnery/common/contract";
+import { copyPresent } from "./record";
 
 /**
  * What leaves the process, and how it is shaped.
@@ -93,7 +100,7 @@ export interface ProblemDto<TCode extends string = ApiErrorCode> {
   /** Validation issues, as @bunnery/common's `validate()` reports them. */
   issues?: ProblemIssueDto[];
   /** Safe, whitelisted context (e.g. `{ state: "active" }`, `{ max: 1000 }`). Never `cause`. */
-  context?: Record<string, unknown>;
+  context?: Record<string, JsonValue>;
 }
 
 /** An error as a client sees it: a `SerializedError`, with `stack` only on request. */
@@ -107,7 +114,7 @@ export interface ErrorDto {
   /** The stack trace; only with `serialize.exposeStacks`. */
   stack?: string;
   /** Extra own properties the error carried. */
-  data?: Record<string, unknown>;
+  data?: Record<string, JsonValue>;
   /** The error's cause, shaped the same way. */
   cause?: ErrorDto;
 }
@@ -181,9 +188,9 @@ export interface JobDto {
   /** Its place in a flow. */
   flow: JobFlowDto | null;
   /** The payload; with `include=data`. */
-  data?: unknown;
+  data?: JobRecord["data"];
   /** The processor's return value; with `include=returnValue`. */
-  returnValue?: unknown;
+  returnValue?: JobRecord["returnValue"];
   /**
    * Recent failures, newest first; with `include=stacktrace`. Despite the
    * name, an entry carries `stack` only when `serialize.exposeStacks` is on
@@ -214,7 +221,7 @@ export interface SerializedJobOptions extends ResolvedJobOptions {
 export function toJobOptionsDto(
   opts: StoredJobOptions | ResolvedJobOptions,
 ): SerializedJobOptions {
-  const { explicit, ...rest } = opts as StoredJobOptions;
+  const { explicit, ...rest }: StoredJobOptions = opts;
   const keys = explicitKeys(explicit);
   return keys === undefined ? rest : { ...rest, explicit: keys };
 }
@@ -295,7 +302,7 @@ export interface RepeatableDto extends Omit<RepeatRecord, "data" | "opts"> {
   /** Options each occurrence gets, the explicit-option mask as key names. */
   opts: SerializedJobOptions;
   /** Payload given to each instance; with `include=data`. */
-  data?: unknown;
+  data?: RepeatRecord["data"];
   /** Whether the series is disabled: it schedules nothing until enabled. */
   disabled: boolean;
 }
@@ -546,18 +553,17 @@ export function toJobWorkerDto(
 
 /**
  * A stored progress value as the wire types it: what `updateProgress()`
- * accepts — a number, or a record of fields. The record keeps `unknown`
- * progress because a driver stores whatever it was given; anything else (a
- * value written outside this package) is reported as `null` rather than sent
- * under a type it does not have.
+ * accepts — a number, or a record of fields. A driver stores whatever JSON
+ * it was given, so anything else (a value written outside this package) is
+ * reported as `null` rather than sent under a type it does not have.
  */
-export function toProgress(value: unknown): RunProgress | null {
+export function toProgress(value: JsonValue | undefined): RunProgress | null {
   if (typeof value === "number") {
     return value;
   }
 
   if (typeof value === "object" && value !== null && !Array.isArray(value)) {
-    return value as Record<string, unknown>;
+    return value;
   }
 
   return null;
@@ -585,7 +591,7 @@ export function toRepeatableDto(
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
   };
-  for (const key of [
+  copyPresent(dto, record, [
     "cron",
     "tz",
     "every",
@@ -593,11 +599,7 @@ export function toRepeatableDto(
     "endAt",
     "limit",
     "catchUp",
-  ] as const) {
-    if (record[key] !== undefined) {
-      (dto as unknown as Record<string, unknown>)[key] = record[key];
-    }
-  }
+  ]);
   if (input.include.has("data")) {
     dto.data = record.data;
   }
@@ -652,7 +654,7 @@ export function toRunRecordDto(
   // the two run-log counters need: absent says this backend stores no run
   // logs, `0` says the run was quiet, and a `?? 0` would turn the first into
   // the second for every driver that cannot capture.
-  for (const key of [
+  copyPresent(dto, record, [
     "finishedAt",
     "durationMs",
     "exitCode",
@@ -661,11 +663,7 @@ export function toRunRecordDto(
     "detached",
     "logLines",
     "logsDropped",
-  ] as const) {
-    if (record[key] !== undefined) {
-      (dto as unknown as Record<string, unknown>)[key] = record[key];
-    }
-  }
+  ]);
   if (record.error) {
     dto.error = toErrorDto(record.error, options);
   }
@@ -764,25 +762,22 @@ export function toRunnerInfoDto(
     queuedTriggers: info.queuedTriggers,
     stats: { ...info.stats },
   };
-  for (const key of [
-    "executionMode",
-    "runMode",
-    "queueRuns",
-    "maxQueuedRuns",
-    "maxConcurrency",
-    "scheduleScope",
-    "updatedAt",
-  ] as const) {
-    const value = info[key];
-    // `maxConcurrency` is `Infinity` when unlimited, which JSON would turn
-    // into `null`; an unlimited cap is reported by leaving it out.
-    if (
-      value !== undefined &&
-      (typeof value !== "number" || Number.isFinite(value))
-    ) {
-      (dto as unknown as Record<string, unknown>)[key] = value;
-    }
-  }
+  // `maxConcurrency` is `Infinity` when unlimited, which JSON would turn
+  // into `null`; an unlimited cap is reported by leaving it out.
+  copyPresent(
+    dto,
+    info,
+    [
+      "executionMode",
+      "runMode",
+      "queueRuns",
+      "maxQueuedRuns",
+      "maxConcurrency",
+      "scheduleScope",
+      "updatedAt",
+    ],
+    (value) => typeof value !== "number" || Number.isFinite(value),
+  );
   if (dto.executionMode !== undefined) {
     dto.executionMode = wireExecutionMode(dto.executionMode);
   }
@@ -834,8 +829,10 @@ function isSerializedError(value: unknown): value is SerializedError {
   return (
     typeof value === "object" &&
     value !== null &&
-    typeof (value as { name?: unknown }).name === "string" &&
-    typeof (value as { message?: unknown }).message === "string"
+    "name" in value &&
+    typeof value.name === "string" &&
+    "message" in value &&
+    typeof value.message === "string"
   );
 }
 
@@ -853,14 +850,10 @@ export function toEventDto(
   // One event is shaped for every session it reaches, and kept for a later
   // resume, so a hook, which may change what it is given, gets a payload of
   // its own: its changes are for this session alone. Copied only when a hook
-  // is set, so an event costs nothing more without one.
-  const source: DriverEvent = hook
-    ? ({
-        ...event,
-        payload: jsonClone<unknown, unknown>(event.payload),
-      } as DriverEvent)
-    : event;
-  const payload = source.payload as Record<string, unknown>;
+  // is set, so an event costs nothing more without one. The whole event is
+  // copied: its envelope is a few strings and numbers, which copy as they are.
+  const source = hook ? jsonClone<DriverEvent, DriverEvent>(event) : event;
+  const payload: DriverEvent["payload"] = source.payload;
   let shaped =
     "error" in payload && isSerializedError(payload.error)
       ? { ...payload, error: toErrorDto(payload.error, options) }
@@ -877,6 +870,7 @@ export function toEventDto(
     const { handles: _handles, ...rest } = shaped;
     shaped = rest;
   }
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- toEventDto: the event's envelope and its payload with `error` shaped (and a summon's handles dropped) is the wire form `WireEventOf<DriverEvent>` states, which ws/events.ts proves equal to EventWire; TypeScript cannot carry the event union through a payload rebuilt key by key
   const dto = {
     v: event.v,
     kind: event.kind,
@@ -900,11 +894,11 @@ const HOST_FACT_KEYS: ReadonlySet<string> = new Set(["host", "hostname"]);
  * a JWT), whatever its key, and a `host` or `hostname` fact unless
  * `exposeHosts` is on, as a worker's `host` is.
  */
-export function isServableFact(
+export function isServableFact<TValue>(
   /** The fact's key. */
   key: string,
   /** The fact's value; anything but a string is dropped. */
-  value: unknown,
+  value: TValue,
   /** Whether hosts are served (`serialize.exposeHosts`). */
   exposeHosts: boolean,
 ): boolean {
@@ -1007,27 +1001,41 @@ function providerIsolation(
 }
 
 /** Whether a config schema implements Standard JSON Schema (its `~standard.jsonSchema.input`). */
-export function hasJsonSchema(schema: unknown): boolean {
-  return typeof jsonSchemaInput(schema) === "function";
+export function hasJsonSchema(schema: StandardSchemaV1 | undefined): boolean {
+  return jsonSchemaInput(schema) !== undefined;
 }
 
-/** A config schema's `~standard.jsonSchema.input`, or `undefined` when it has none. */
-export function jsonSchemaInput(schema: unknown): unknown {
-  if (typeof schema !== "object" && typeof schema !== "function") {
+/** A Standard JSON Schema converter's `input`: the document of what a schema accepts. */
+type ConverterInput = StandardJSONSchemaV1.Converter["input"];
+
+/** Whether a converter's `input` member is a function, as the spec makes it. */
+function isConverterInput(value: unknown): value is ConverterInput {
+  return typeof value === "function";
+}
+
+/**
+ * A config schema's `~standard.jsonSchema.input`, bound to its converter, or
+ * `undefined` when it has none.
+ */
+export function jsonSchemaInput(
+  schema: StandardSchemaV1 | undefined,
+): ConverterInput | undefined {
+  const props = schema?.["~standard"];
+  if (props === undefined || !("jsonSchema" in props)) {
     return undefined;
   }
-  if (schema === null) {
+  const converter = props.jsonSchema;
+  if (
+    typeof converter !== "object" ||
+    converter === null ||
+    !("input" in converter)
+  ) {
     return undefined;
   }
-  const standard = (schema as { "~standard"?: unknown })["~standard"];
-  if (typeof standard !== "object" || standard === null) {
-    return undefined;
-  }
-  const converter = (standard as { jsonSchema?: unknown }).jsonSchema;
-  if (typeof converter !== "object" || converter === null) {
-    return undefined;
-  }
-  return (converter as { input?: unknown }).input;
+  const { input } = converter;
+  return isConverterInput(input)
+    ? (options) => input.call(converter, options)
+    : undefined;
 }
 
 /** A summoner's declared capabilities, copied field by field. */

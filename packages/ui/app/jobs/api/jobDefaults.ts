@@ -1,5 +1,4 @@
 import type { ApiClient } from "./client";
-import type { ShapeFields } from "./shape";
 import type {
   ApplyJobDefaultsBody,
   ApplyJobDefaultsResultDto,
@@ -8,7 +7,8 @@ import type {
 } from "./types";
 import { segment } from "./client";
 import { queryKeys } from "./queryKeys";
-import { assertShape, hasStrings } from "./shape";
+import { checkShape, isList, isRecord } from "./shape";
+import { typedModule } from "./typedModule";
 
 /**
  * A queue's job defaults: `GET`/`PUT`/`DELETE /queues/:queue/job-defaults`
@@ -44,17 +44,14 @@ function path(queue: string, suffix = ""): string {
 }
 
 /** Whether a body is shaped like a {@link JobDefaultsDto}. */
-function isJobDefaults(fields: ShapeFields): boolean {
+function isJobDefaults(fields: JobDefaultsDto): boolean {
   return (
-    hasStrings(fields, "queue") &&
+    typeof fields.queue === "string" &&
     typeof fields.seq === "number" &&
-    Array.isArray(fields.overridden) &&
-    typeof fields.effective === "object" &&
-    fields.effective !== null &&
-    typeof fields.code === "object" &&
-    fields.code !== null &&
-    typeof fields.pending === "object" &&
-    fields.pending !== null
+    isList(fields.overridden) &&
+    isRecord(fields.effective) &&
+    isRecord(fields.code) &&
+    isRecord(fields.pending)
   );
 }
 
@@ -68,18 +65,32 @@ export async function getJobDefaults(
   queue: string,
   signal?: AbortSignal,
 ): Promise<JobDefaultsDto> {
+  const { dataOf, typedApi } = await typedModule();
   const url = path(queue);
-  const body = await api.request<unknown>("GET", url, { signal });
-  return assertShape<JobDefaultsDto>(body, isJobDefaults, "job defaults", url);
+  const body = await dataOf(
+    typedApi(api).client.get("/queues/:queue/job-defaults", {
+      params: { queue },
+      signal,
+    }),
+    url,
+  );
+  return checkShape(body, isJobDefaults, "job defaults", url);
 }
 
 /** `PUT /queues/:queue/job-defaults`: a merge patch (`null` clears one key). Resolves the defaults after the write. */
-export function setJobDefaults(
+export async function setJobDefaults(
   api: ApiClient,
   queue: string,
   body: JobDefaultsBody,
-) {
-  return api.request<JobDefaultsDto>("PUT", path(queue), { body });
+): Promise<JobDefaultsDto> {
+  const { dataOf, typedApi } = await typedModule();
+  return dataOf(
+    typedApi(api).client.put("/queues/:queue/job-defaults", {
+      params: { queue },
+      body,
+    }),
+    path(queue),
+  );
 }
 
 /**
@@ -88,23 +99,33 @@ export function setJobDefaults(
  * else's save answers 409 `CONTROL_CONTENDED` instead of silently erasing it.
  * Resolves the defaults after the write.
  */
-export function resetJobDefaults(
+export async function resetJobDefaults(
   api: ApiClient,
   queue: string,
   expectedSeq: number,
-) {
-  return api.request<JobDefaultsDto>("DELETE", path(queue), {
-    query: { expectedSeq },
-  });
+): Promise<JobDefaultsDto> {
+  const { dataOf, typedApi } = await typedModule();
+  return dataOf(
+    typedApi(api).client.delete("/queues/:queue/job-defaults", {
+      params: { queue },
+      query: { expectedSeq },
+    }),
+    path(queue),
+  );
 }
 
 /** `POST /queues/:queue/job-defaults/apply`: one batch of the rewrite. */
-export function applyJobDefaults(
+export async function applyJobDefaults(
   api: ApiClient,
   queue: string,
   body: ApplyJobDefaultsBody,
-) {
-  return api.request<ApplyJobDefaultsResultDto>("POST", path(queue, "/apply"), {
-    body,
-  });
+): Promise<ApplyJobDefaultsResultDto> {
+  const { dataOf, typedApi } = await typedModule();
+  return dataOf(
+    typedApi(api).client.post("/queues/:queue/job-defaults/apply", {
+      params: { queue },
+      body,
+    }),
+    path(queue, "/apply"),
+  );
 }

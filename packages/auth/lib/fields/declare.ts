@@ -10,7 +10,8 @@ import type { BetterAuthPlugin } from "@better-auth/core";
 import type { StandardSchemaV1 } from "@bunnery/common";
 import type { DBFieldAttribute } from "better-auth/db";
 import type { AuthUiField } from "../ui/types";
-import type { FieldChecker } from "./rules";
+import type { FieldChecker, FieldSchemaOutput } from "./rules";
+import { isArray } from "@bunnery/common/lib/utils/native";
 import { ConfigError } from "@bunnery/common/lib/errors";
 import {
   defaultMessages,
@@ -18,6 +19,7 @@ import {
   placeholderForType,
   TEXT_TYPES,
 } from "../ui/fieldText";
+import type { MarkedField } from "../ui/marker";
 import { AUTH_FIELD_MARKER } from "../ui/marker";
 import { fieldsPlugin } from "./plugin";
 import { compileField, isDate } from "./rules";
@@ -228,8 +230,22 @@ export interface AuthFields<
   readonly description: readonly AuthUiField[];
 }
 
+/** Whether `value` is a Standard Schema: an object whose `~standard` has a `validate` function. */
+function isStandardSchema(value: unknown): value is StandardSchemaV1 {
+  if (typeof value !== "object" || value === null || !("~standard" in value)) {
+    return false;
+  }
+  const standard = value["~standard"];
+  return (
+    typeof standard === "object" &&
+    standard !== null &&
+    "validate" in standard &&
+    typeof standard.validate === "function"
+  );
+}
+
 /** A declaration error, naming the field. */
-function refuse(name: string, message: string, value?: unknown): never {
+function refuse<TValue>(name: string, message: string, value?: TValue): never {
   throw new ConfigError(`authFields(): ${name}: ${message}`, {
     field: name,
     ...(value === undefined ? {} : { value }),
@@ -237,7 +253,7 @@ function refuse(name: string, message: string, value?: unknown): never {
 }
 
 /** `value` when it is a non-empty string, else refuses. */
-function optionalText(
+function readOptionalText(
   name: string,
   key: string,
   value: unknown,
@@ -250,7 +266,7 @@ function optionalText(
 }
 
 /** A whole number of at least 0, or `null`. */
-function optionalCount(
+function readOptionalCount(
   name: string,
   key: string,
   value: unknown,
@@ -290,7 +306,7 @@ function describeDeclaration(
     );
   }
   const type = declaration.type;
-  if (!(TYPES as readonly unknown[]).includes(type)) {
+  if (!TYPES.some((known) => known === type)) {
     refuse(name, `type must be one of ${TYPES.join(", ")}`, type);
   }
   const isText = TEXT_TYPES.has(type);
@@ -298,14 +314,14 @@ function describeDeclaration(
   const choice = type === "select" || type === "multiselect";
 
   const label =
-    optionalText(name, "label", declaration.label) ?? labelFromName(name);
-  const help = optionalText(name, "help", declaration.help);
-  const autocomplete = optionalText(
+    readOptionalText(name, "label", declaration.label) ?? labelFromName(name);
+  const help = readOptionalText(name, "help", declaration.help);
+  const autocomplete = readOptionalText(
     name,
     "autocomplete",
     declaration.autocomplete,
   );
-  const inputMode = optionalText(name, "inputMode", declaration.inputMode);
+  const inputMode = readOptionalText(name, "inputMode", declaration.inputMode);
 
   for (const key of ["required", "unique", "signUp"] as const) {
     if (
@@ -329,13 +345,19 @@ function describeDeclaration(
   let options: AuthUiField["options"] = null;
   if (choice) {
     const given = declaration.options;
-    if (!Array.isArray(given) || given.length === 0) {
+    if (!isArray(given) || given.length === 0) {
       refuse(name, `a ${type} needs options: [{ value, label }, …]`);
     }
     const values = new Set<string>();
-    options = given.map((option: unknown) => {
-      const value = (option as { value?: unknown } | null)?.value;
-      const optionLabel = (option as { label?: unknown } | null)?.label;
+    options = given.map((option) => {
+      const value =
+        typeof option === "object" && option !== null && "value" in option
+          ? option.value
+          : undefined;
+      const optionLabel =
+        typeof option === "object" && option !== null && "label" in option
+          ? option.label
+          : undefined;
       if (
         typeof value !== "string" ||
         value === "" ||
@@ -357,8 +379,8 @@ function describeDeclaration(
     refuse(name, "options belong to a select or multiselect");
   }
 
-  const minLength = optionalCount(name, "minLength", declaration.minLength);
-  const maxLength = optionalCount(name, "maxLength", declaration.maxLength);
+  const minLength = readOptionalCount(name, "minLength", declaration.minLength);
+  const maxLength = readOptionalCount(name, "maxLength", declaration.maxLength);
   if ((minLength !== null || maxLength !== null) && !isText) {
     refuse(name, "minLength and maxLength belong to the text types");
   }
@@ -394,7 +416,7 @@ function describeDeclaration(
       );
     }
   }
-  const patternMessage = optionalText(
+  const patternMessage = readOptionalText(
     name,
     "patternMessage",
     declaration.patternMessage,
@@ -449,11 +471,7 @@ function describeDeclaration(
   }
 
   const schema = declaration.schema;
-  if (
-    schema !== undefined &&
-    typeof (schema as Partial<StandardSchemaV1> | null)?.["~standard"]
-      ?.validate !== "function"
-  ) {
+  if (schema !== undefined && !isStandardSchema(schema)) {
     refuse(name, "schema must be a Standard Schema (zod, valibot, arktype, …)");
   }
 
@@ -476,13 +494,13 @@ function describeDeclaration(
     refuse(name, "messages must be an object");
   }
   for (const [key, value] of Object.entries(replaced)) {
-    if (!(MESSAGE_KEYS as readonly string[]).includes(key)) {
+    if (!MESSAGE_KEYS.some((known) => known === key)) {
       refuse(
         name,
         `messages: unknown key ${key} (known: ${MESSAGE_KEYS.join(", ")})`,
       );
     }
-    optionalText(name, `messages.${key}`, value);
+    readOptionalText(name, `messages.${key}`, value);
   }
   const messages: AuthUiField["messages"] = {
     ...defaults,
@@ -491,7 +509,7 @@ function describeDeclaration(
   };
 
   const placeholder =
-    optionalText(name, "placeholder", declaration.placeholder) ??
+    readOptionalText(name, "placeholder", declaration.placeholder) ??
     placeholderForType(type, min);
 
   const field: { -readonly [K in keyof AuthUiField]: AuthUiField[K] } = {
@@ -533,11 +551,21 @@ function describeDeclaration(
       );
     }
     const value = declaration.defaultValue;
-    field.defaultValue = Array.isArray(value)
-      ? [...(value as string[])]
-      : value;
+    field.defaultValue = isArray(value) ? [...value] : value;
   }
   return field;
+}
+
+/** The better-auth field entry {@link authFields} makes, carrying its description. */
+type MarkedFieldEntry = DBFieldAttribute & MarkedField;
+
+/** The entries {@link authFields} built, as the declarations' literal types describe them. */
+function entriesOf<D extends Record<string, AuthFieldDeclaration>>(
+  entries: Record<string, MarkedFieldEntry>,
+): AuthFields<D>["additionalFields"] {
+  const built: object = entries;
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- authFields()'s entries: each is built from its declaration, whose literal types the mapped type computes
+  return built as AuthFields<D>["additionalFields"];
 }
 
 /** Freezes `value` and everything in it. */
@@ -608,7 +636,7 @@ export function authFields<
   }
   const description: AuthUiField[] = [];
   const checkers = new Map<string, FieldChecker>();
-  const additionalFields: Record<string, unknown> = {};
+  const additionalFields: Record<string, MarkedFieldEntry> = {};
   for (const [name, declaration] of Object.entries(declarations)) {
     const field = deepFreeze(describeDeclaration(name, declaration));
     const checker = compileField(field, declaration.schema);
@@ -618,7 +646,7 @@ export function authFields<
       "~standard": {
         version: 1,
         vendor: "bunnery",
-        validate(value: unknown) {
+        validate(value: unknown): StandardSchemaV1.Result<FieldSchemaOutput> {
           const checked = checker(value);
           return checked.message === null
             ? { value: checked.value }
@@ -638,7 +666,9 @@ export function authFields<
             defaultValue:
               field.type === "date"
                 ? new Date(`${String(field.defaultValue)}T00:00:00.000Z`)
-                : field.defaultValue,
+                : isArray(field.defaultValue)
+                  ? [...field.defaultValue]
+                  : field.defaultValue,
           }),
       ...(field.unique ? { unique: true } : {}),
       validator: { input: validator },
@@ -647,7 +677,7 @@ export function authFields<
   }
   const frozen = Object.freeze([...description]);
   return Object.freeze({
-    additionalFields: additionalFields as AuthFields<D>["additionalFields"],
+    additionalFields: entriesOf<D>(additionalFields),
     plugin: () => fieldsPlugin(frozen, checkers),
     description: frozen,
   });

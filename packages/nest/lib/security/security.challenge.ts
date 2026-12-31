@@ -21,15 +21,16 @@
  * challenge; a client holding a valid clearance then passes the route
  * stage's challenge.
  */
-import type { BunRequest, BunResponse } from "@bunnery/common";
+import type { BunRequest, BunResponse, JsonObject } from "@bunnery/common";
 import type { Decision, Security } from "@bunnery/security";
 import { createLogger } from "@bunnery/common";
+import { parseJson } from "@bunnery/common/contract";
 import { stateOf } from "@bunnery/security/lib/http/state";
 import { challengeResponse } from "@bunnery/security/lib/serve/challenge";
 import { SecurityRefusalException } from "./security.exception";
 
-/** A body that is JSON. */
-type Problem = Record<string, unknown>;
+/** A body that is JSON: the problem object. */
+type Problem = JsonObject;
 
 /**
  * A route-stage challenge: a {@link SecurityRefusalException} whose
@@ -100,14 +101,18 @@ export async function challengeRefusal(
   const type = answer.headers.get("content-type") ?? "";
   if (type.includes("json")) {
     try {
-      return new SecurityChallengeException(
-        decision,
-        JSON.parse(text) as Problem,
-        answer.status,
-      );
+      const problem = parseJson(text);
+      if (
+        typeof problem === "object" &&
+        problem !== null &&
+        !Array.isArray(problem)
+      ) {
+        return new SecurityChallengeException(decision, problem, answer.status);
+      }
     } catch {
-      return refusal;
+      // Not JSON after all: the refusal, as for any other unreadable body.
     }
+    return refusal;
   }
   // A page: Nest's exception layer sends only JSON for an error (a string
   // response becomes `{ statusCode, message }`), so the page is sent here,

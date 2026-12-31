@@ -5,7 +5,7 @@
  * fence; events, statistics and the failure policy. A driver stores the
  * opaque entries this writes.
  */
-import type { Logger, StandardSchemaV1 } from "@bunnery/common";
+import type { Deferred, Logger, StandardSchemaV1 } from "@bunnery/common";
 import {
   createDeferred,
   noopLogger,
@@ -14,7 +14,8 @@ import {
 } from "@bunnery/common";
 import type { ValidationIssue } from "@bunnery/common/contract";
 import { validateStandard } from "@bunnery/common/contract";
-import { codecById, CODEC_IDS, resolveCodec } from "./codecs";
+import { readError } from "./read-error";
+import { codecById, CODEC_IDS, readDecoded, resolveCodec } from "./codecs";
 import type { ResolvedCompression } from "./compression";
 import { decompressEntry, isPromiseLike, resolveCompress } from "./compression";
 import type { OpenedEntry } from "./encrypt";
@@ -50,7 +51,7 @@ import { L1Store } from "./l1";
 import type { NameHasher } from "./names";
 import { resolveNameHasher } from "./names";
 import { CacheStatsCounter } from "./stats";
-import { copyBytes } from "./bytes";
+import { arrayBufferView, copyBytes } from "./bytes";
 import type { EntryOrCounter, StoredCounter } from "./read";
 import { entryOrCounterReader } from "./read";
 import type {
@@ -66,6 +67,7 @@ import type {
   CacheLoader,
   CacheLockOptions,
   CacheSchema,
+  CacheValue,
   CacheSchemaFrom,
   CacheStats,
   Codec,
@@ -146,7 +148,7 @@ const SOFT_BACKOFF_MAX = 10_000;
 /** A decoded stored entry, inside the core. */
 interface DecodedValue {
   /** The decoded value; `undefined` for a negative marker. */
-  value: unknown;
+  value: CacheValue;
   /** Whether this is a cached negative (`cacheUndefined`). */
   negative: boolean;
   /** When the value's loader started, epoch ms. */
@@ -220,7 +222,7 @@ interface Encoded {
 /** What the decoder produced. */
 interface Decoded {
   /** The decoded value; `undefined` for a negative marker. */
-  value: unknown;
+  value: CacheValue;
   /** Whether this is a negative marker. */
   negative: boolean;
   /** The entry's header. */
@@ -242,8 +244,8 @@ interface WriteInit<Tag extends string> {
    * out does not push it later.
    */
   until?: number;
-  /** The entry's tags. */
-  tags: readonly Tag[];
+  /** The entry's tags: the call's, or a stored entry's own on a rewrite. */
+  tags: readonly (Tag | string)[];
   /** When the value's loader started (the fence reads it). */
   createdAt: number;
   /** The load's duration, for early expiry. */
@@ -332,7 +334,7 @@ interface SharedState {
   /** The statistics. */
   stats: CacheStatsCounter;
   /** The single-flight map. */
-  flights: FlightMap;
+  flights: FlightMap<CacheValue, { read: ReadOutcome; tier: "l1" | "l2" }>;
   /** The circuit: consecutive driver failures, and when an open circuit allows the next probe. */
   circuit: { failures: number; openUntil: number; probing: boolean };
   /** When the last driver-failure warning was logged (throttled, §3.14). */
@@ -380,8 +382,19 @@ interface SharedState {
   names: NameHasher | undefined;
 }
 
+/**
+ * A value read back from the store, as the schema's type for its key: the
+ * one place the core takes a stored value at the schema's word.
+ */
+function schemaValue<Schema extends object, K extends keyof Schema>(
+  value: CacheValue,
+): Schema[K] {
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a stored value read back as the schema's type: the codec decodes what set() wrote under that schema; `validate` checks it when given
+  return value as Schema[K];
+}
+
 /** Whether `value` is a list of strings. */
-function isStringList(value: unknown): value is readonly string[] {
+function isStringList(value: CacheValue): value is readonly string[] {
   return (
     Array.isArray(value) &&
     value.every((element) => typeof element === "string")
@@ -393,7 +406,7 @@ const PF_ADD_CHUNK = 1_000;
 
 /** The cache implementation; one instance per namespace view, over shared state. */
 class CacheImpl<
-  Schema extends CacheSchema<Schema> = Record<string, unknown>,
+  Schema extends CacheSchema<Schema> = Record<string, CacheValue>,
   Tag extends string = string,
 > implements Cache<Schema, Tag> {
   readonly #state: SharedState;
@@ -434,12 +447,11 @@ class CacheImpl<
     if (!(cache instanceof CacheImpl)) {
       return undefined;
     }
-    const view = cache as CacheImpl<S, T>;
-    return new CacheImpl<S, T>(view.#state, view.#ns, codec);
+    return new CacheImpl<S, T>(cache.#state, cache.#ns, codec);
   }
 
   /** {@link cacheBusOf}'s answer for `cache`; `undefined` when `cache` was not made by `createCache`. */
-  static busOf(cache: unknown): CacheBus | undefined {
+  static busOf<TCache>(cache: TCache): CacheBus | undefined {
     if (typeof cache !== "object" || cache === null || !(#state in cache)) {
       return undefined;
     }
@@ -451,7 +463,7 @@ class CacheImpl<
   }
 
   /** The driver `cache` stores through; `undefined` when `cache` was not made by `createCache`. */
-  static driverOf(cache: unknown): CacheDriver | undefined {
+  static driverOf<TCache>(cache: TCache): CacheDriver | undefined {
     // A brand check, not `instanceof`: an object whose prototype is a
     // cache (`Object.create(cache)`) has no state of its own.
     return typeof cache === "object" && cache !== null && #state in cache
@@ -460,7 +472,7 @@ class CacheImpl<
   }
 
   /** {@link cacheLockOf}'s answer for `cache`; `undefined` when it was not made by `createCache` or its driver cannot lock. */
-  static lockOf(cache: unknown): CacheLock | undefined {
+  static lockOf<TCache>(cache: TCache): CacheLock | undefined {
     if (typeof cache !== "object" || cache === null || !(#state in cache)) {
       return undefined;
     }
@@ -557,7 +569,7 @@ class CacheImpl<
    */
   #reportFenced(
     key: string,
-    tags: readonly Tag[],
+    tags: readonly string[],
     reason: CacheFencedReason,
   ): void {
     this.#state.stats.fenced++;
@@ -664,7 +676,11 @@ class CacheImpl<
       const error =
         cause instanceof CacheDriverError
           ? cause
-          : new CacheDriverError({ driver: state.driver.name, op, cause });
+          : new CacheDriverError({
+              driver: state.driver.name,
+              op,
+              cause: readError(cause),
+            });
       this.#emit("error", {
         phase: "driver",
         driver: state.driver.name,
@@ -758,7 +774,7 @@ class CacheImpl<
    * a promise; `compress: false` (per call) stores the payload uncompressed.
    */
   #encodeValue(
-    value: unknown,
+    value: CacheValue,
     negative: boolean,
     compress?: false,
   ): Encoded | Promise<Encoded> {
@@ -798,9 +814,7 @@ class CacheImpl<
     // codec may answer a view into a larger buffer); a built-in reads the
     // view and lets go, so a 1 MiB payload is not copied for it.
     const compressed = algorithm.compress(
-      algorithm.copiesInput
-        ? copyBytes(plain)
-        : (plain as Uint8Array<ArrayBuffer>),
+      algorithm.copiesInput ? copyBytes(plain) : arrayBufferView(plain),
     );
     const choose = (bytes: Uint8Array): Encoded => {
       if (!(bytes instanceof Uint8Array)) {
@@ -883,9 +897,10 @@ class CacheImpl<
       // so changing them never changes what is stored. One copy, as an
       // out-of-process driver's read already makes.
       rawBytes = (header.flags & ENTRY_FLAGS.rawString) === 0;
-      value = rawBytes
-        ? (value as Uint8Array).slice()
-        : new TextDecoder().decode(value as Uint8Array);
+      if (!(value instanceof Uint8Array)) {
+        throw new TypeError("the raw codec decoded a value that is not bytes");
+      }
+      value = rawBytes ? value.slice() : new TextDecoder().decode(value);
     }
     return {
       value,
@@ -950,7 +965,7 @@ class CacheImpl<
             keyId: opened.keyId,
             sealed: true,
           };
-    const failed = (error: unknown): undefined => {
+    const failed = <TError>(error: TError): undefined => {
       this.#reportCrypto("decrypt", key, error);
       return undefined;
     };
@@ -986,10 +1001,10 @@ class CacheImpl<
    * `warn` at most once per 10 s per reason, naming the key id at most —
    * never key material or plaintext (§4.6).
    */
-  #reportCrypto(
+  #reportCrypto<TError>(
     phase: "encrypt" | "decrypt",
     key: string | undefined,
-    error: unknown,
+    error: TError,
   ): void {
     const state = this.#state;
     this.#emit("error", {
@@ -997,7 +1012,7 @@ class CacheImpl<
       namespace: this.#ns,
       phase,
       driver: state.driver.name,
-      error,
+      error: readError(error),
     });
     const reason = error instanceof CacheDecryptError ? error.reason : phase;
     const now = Date.now();
@@ -1147,7 +1162,7 @@ class CacheImpl<
         namespace: this.#ns,
         phase: "decode",
         driver: state.driver.name,
-        error,
+        error: readError(error),
       });
       return { kind: "miss" };
     }
@@ -1237,7 +1252,7 @@ class CacheImpl<
         });
         return { kind: "miss" };
       }
-      value = outcome.value;
+      value = readDecoded(outcome.value);
     }
     let freshUntil =
       header.freshUntil === NO_FRESH_UNTIL ? null : header.freshUntil;
@@ -1370,7 +1385,7 @@ class CacheImpl<
    * write uses as `freshUntil`.
    */
   #resolveTtl(
-    value: unknown,
+    value: CacheValue,
     options: SetOptions<Tag> | undefined,
   ): Pick<WriteInit<Tag>, "ttl" | "until"> {
     if (options?.expiresAt !== undefined) {
@@ -1406,7 +1421,7 @@ class CacheImpl<
   async #write(
     key: string,
     stored: string,
-    value: unknown,
+    value: CacheValue,
     init: WriteInit<Tag>,
   ): Promise<boolean> {
     const preparing = this.#prepareWrite(key, stored, value, init);
@@ -1454,7 +1469,7 @@ class CacheImpl<
   #prepareWrite(
     key: string,
     stored: string,
-    value: unknown,
+    value: CacheValue,
     init: WriteInit<Tag>,
   ):
     | PreparedWrite<Tag>
@@ -1514,11 +1529,12 @@ class CacheImpl<
     }
     // encode → compress → encrypt: the cipher sees the compressed entry. A
     // write that cannot seal stores nothing (the encryption plan's §4.6).
-    const failed = (error: unknown): SkippedWrite => ({
+    /** A write the cipher refused: reported, and under `strict` rethrown as it was thrown. */
+    const failed = (rethrow: () => never, error: Error): SkippedWrite => ({
       skip: () => {
         this.#reportCrypto("encrypt", key, error);
         if (this.#state.options.strict === true) {
-          throw error;
+          rethrow();
         }
         return false;
       },
@@ -1554,10 +1570,16 @@ class CacheImpl<
     try {
       sealing = this.#seal(key, bytes, expiresAt, init.tags);
     } catch (error) {
-      return failed(error);
+      return failed(() => {
+        throw error;
+      }, readError(error));
     }
     return isPromiseLike(sealing)
-      ? Promise.resolve(sealing).then(sealed, failed)
+      ? Promise.resolve(sealing).then(sealed, (error: unknown) =>
+          failed(() => {
+            throw error;
+          }, readError(error)),
+        )
       : sealed(sealing);
   }
 
@@ -1639,7 +1661,8 @@ class CacheImpl<
     );
     const l1 = state.l1;
     const token = l1 === undefined ? 0 : l1.begin();
-    let thrown: { error: unknown } | undefined;
+    /** Rethrows the first skip's or write's throw, as it was thrown. */
+    let rethrow: (() => never) | undefined;
     const keys: string[] = [];
     try {
       let results: ("stored" | "fenced" | undefined)[];
@@ -1688,7 +1711,9 @@ class CacheImpl<
             return outcome.value;
           }
           // Only under `strict`: the failure policy answers otherwise.
-          thrown ??= { error: outcome.reason };
+          rethrow ??= () => {
+            throw outcome.reason;
+          };
           return undefined;
         });
       } else {
@@ -1711,7 +1736,9 @@ class CacheImpl<
           try {
             item.skip();
           } catch (error) {
-            thrown ??= { error };
+            rethrow ??= () => {
+              throw error;
+            };
           }
           continue;
         }
@@ -1726,9 +1753,7 @@ class CacheImpl<
     } finally {
       l1?.end();
     }
-    if (thrown !== undefined) {
-      throw thrown.error;
-    }
+    rethrow?.();
     return keys.length;
   }
 
@@ -1809,10 +1834,10 @@ class CacheImpl<
   #loadFlighted(
     key: string,
     stored: string,
-    loader: CacheLoader<unknown>,
+    loader: CacheLoader<CacheValue>,
     options: GetOrSetOptions<Tag>,
     staleEntry: DecodedValue | undefined,
-  ): Promise<unknown> {
+  ): Promise<CacheValue> {
     const state = this.#state;
     if (options.signal?.aborted === true) {
       // Already aborted: this caller neither starts a load nor counts
@@ -1820,14 +1845,14 @@ class CacheImpl<
       return withCallerSignal(Promise.resolve(undefined), options.signal);
     }
     const flightKey = this.#flightKey(stored);
-    const existing = state.flights.joinable<unknown>(flightKey);
+    const existing = state.flights.joinable(flightKey);
     if (existing !== undefined) {
       if (options.signal !== undefined) {
         state.flights.leaveOnAbort(existing, options.signal);
       }
       return withCallerSignal(state.flights.join(existing), options.signal);
     }
-    const flight = state.flights.lead<unknown>(flightKey);
+    const flight = state.flights.lead(flightKey);
     if (flight === undefined) {
       // Lost a race: a flight appeared between the two calls.
       return this.#loadFlighted(key, stored, loader, options, staleEntry);
@@ -1835,7 +1860,7 @@ class CacheImpl<
     if (options.signal !== undefined) {
       state.flights.leaveOnAbort(flight, options.signal);
     }
-    const deferred = createDeferred<unknown>();
+    const deferred = createDeferred<CacheValue>();
     state.flights.bind(flightKey, flight, deferred.promise);
     void this.#runLeader(
       flightKey,
@@ -1873,14 +1898,11 @@ class CacheImpl<
    */
   async #runLeader(
     flightKey: string,
-    flight: Flight<unknown>,
-    deferred: {
-      resolve: (value: unknown) => void;
-      reject: (reason?: unknown) => void;
-    },
+    flight: Flight<CacheValue>,
+    deferred: Deferred<CacheValue>,
     key: string,
     stored: string,
-    loader: CacheLoader<unknown>,
+    loader: CacheLoader<CacheValue>,
     options: GetOrSetOptions<Tag>,
     staleEntry: DecodedValue | undefined,
     context: {
@@ -2015,7 +2037,7 @@ class CacheImpl<
     };
 
     /** The stale value served instead of a failure, when its window allows it. Answers whether it settled the waiters. */
-    const serveStale = (error: unknown): boolean => {
+    const serveStale = <TError>(error: TError): boolean => {
       if (settled) {
         return true;
       }
@@ -2025,7 +2047,11 @@ class CacheImpl<
       ) {
         settled = true;
         state.stats.staleHits++;
-        this.#emit("stale-if-error", { key, namespace: this.#ns, error });
+        this.#emit("stale-if-error", {
+          key,
+          namespace: this.#ns,
+          error: readError(error),
+        });
         void this.#pushFailSafeBackoff(key, stored, staleEntry);
         deferred.resolve(staleEntry.value);
         return true;
@@ -2069,7 +2095,7 @@ class CacheImpl<
       hardTimer.unref?.();
     }
 
-    let loaderPromise: Promise<unknown>;
+    let loaderPromise: Promise<CacheValue>;
     try {
       loaderPromise = Promise.resolve(
         loader({
@@ -2175,7 +2201,7 @@ class CacheImpl<
                 namespace: this.#ns,
                 phase: context.background ? "refresh" : "driver",
                 driver: driver.name,
-                error,
+                error: readError(error),
               });
             }
           } finally {
@@ -2197,7 +2223,7 @@ class CacheImpl<
                 namespace: this.#ns,
                 phase: "refresh",
                 driver: driver.name,
-                error,
+                error: readError(error),
               });
               if (staleEntry !== undefined) {
                 await this.#pushFailSafeBackoff(key, stored, staleEntry);
@@ -2214,7 +2240,7 @@ class CacheImpl<
                 namespace: this.#ns,
                 phase: "refresh",
                 driver: driver.name,
-                error,
+                error: readError(error),
               });
               if (staleEntry !== undefined) {
                 await this.#pushFailSafeBackoff(key, stored, staleEntry);
@@ -2340,11 +2366,8 @@ class CacheImpl<
    * `onLockTimeout`: load without storing (`"load"`), or throw (`"throw"`).
    */
   async #waitOnLock(
-    flight: Flight<unknown>,
-    deferred: {
-      resolve: (value: unknown) => void;
-      reject: (reason?: unknown) => void;
-    },
+    flight: Flight<CacheValue>,
+    deferred: Deferred<CacheValue>,
     key: string,
     stored: string,
     lock: ResolvedLock,
@@ -2405,17 +2428,17 @@ class CacheImpl<
   #backgroundRefresh(
     key: string,
     stored: string,
-    loader: CacheLoader<unknown>,
+    loader: CacheLoader<CacheValue>,
     options: GetOrSetOptions<Tag>,
     staleEntry: DecodedValue | undefined,
   ): void {
     const state = this.#state;
     const flightKey = this.#flightKey(stored);
-    const flight = state.flights.lead<unknown>(flightKey, true);
+    const flight = state.flights.lead(flightKey, true);
     if (flight === undefined) {
       return;
     }
-    const deferred = createDeferred<unknown>();
+    const deferred = createDeferred<CacheValue>();
     state.flights.bind(flightKey, flight, deferred.promise);
     void this.#runLeader(
       flightKey,
@@ -2435,7 +2458,7 @@ class CacheImpl<
     key: string,
     stored: string,
     entry: DecodedValue,
-    loader: CacheLoader<unknown>,
+    loader: CacheLoader<CacheValue>,
     options: GetOrSetOptions<Tag>,
   ): void {
     const state = this.#state;
@@ -2467,7 +2490,7 @@ class CacheImpl<
 
   /** The freshness of a loaded value: the negative marker's own TTL when that applies, then the call's or the cache's. */
   #ttlForLoad(
-    value: unknown,
+    value: CacheValue,
     options: GetOrSetOptions<Tag>,
   ): Pick<WriteInit<Tag>, "ttl" | "until"> {
     if (value === undefined) {
@@ -2499,7 +2522,7 @@ class CacheImpl<
         "hit",
         withKeyId({ key, namespace: this.#ns, tier }, read.entry.keyId),
       );
-      return read.entry.value as Schema[K] | undefined;
+      return schemaValue<Schema, K>(read.entry.value);
     }
     this.#state.stats.misses++;
     this.#emit("miss", { key, namespace: this.#ns });
@@ -2536,7 +2559,7 @@ class CacheImpl<
     const { entry } = read;
     return {
       key,
-      value: entry.value as Schema[K],
+      value: schemaValue<Schema, K>(entry.value),
       createdAt: entry.createdAt,
       freshUntil: entry.freshUntil,
       expiresAt: entry.expiresAt,
@@ -2604,7 +2627,7 @@ class CacheImpl<
               "hit",
               withKeyId({ key, namespace: this.#ns, tier: "l1" }, copy.keyId),
             );
-            return copy.value as Schema[K] | undefined;
+            return schemaValue<Schema, K>(copy.value);
           }
           // A failed batch is a miss for every key, without per-key retries —
           // they would each count against the circuit.
@@ -2627,7 +2650,7 @@ class CacheImpl<
                 read.entry.keyId,
               ),
             );
-            return read.entry.value as Schema[K] | undefined;
+            return schemaValue<Schema, K>(read.entry.value);
           }
           state.stats.misses++;
           this.#emit("miss", { key, namespace: this.#ns });
@@ -2651,7 +2674,7 @@ class CacheImpl<
 
   /** How an explicit `set` (or one `setMany` entry) writes: its options over the cache's, created now. */
   #setInit(
-    value: unknown,
+    value: CacheValue,
     options: SetOptions<Tag> | undefined,
   ): WriteInit<Tag> {
     return {
@@ -2695,7 +2718,8 @@ class CacheImpl<
   ): Promise<number> {
     const strict = this.#state.options.strict === true;
     const items: (PreparedWrite<Tag> | SkippedWrite)[] = [];
-    let thrown: { error: unknown } | undefined;
+    /** Rethrows the entry's throw that stopped the batch, as it was thrown. */
+    let rethrow: (() => never) | undefined;
     for (const [key, value, options] of entries) {
       try {
         this.#checkTags(options?.tags);
@@ -2713,7 +2737,9 @@ class CacheImpl<
           break;
         }
       } catch (error) {
-        thrown = { error };
+        rethrow = () => {
+          throw error;
+        };
         break;
       }
     }
@@ -2734,9 +2760,7 @@ class CacheImpl<
       stored += await this.#writeStretch(items.slice(start, end));
       start = end;
     }
-    if (thrown !== undefined) {
-      throw thrown.error;
-    }
+    rethrow?.();
     return stored;
   }
 
@@ -2775,7 +2799,7 @@ class CacheImpl<
             : 0;
         return await this.#write(key, stored, decoded.value, {
           ttl,
-          tags: unsealed.tags as readonly Tag[],
+          tags: unsealed.tags,
           createdAt: decoded.header.createdAt,
           loadMs: decoded.header.loadMs,
           staleWhileRevalidate: window,
@@ -3137,17 +3161,13 @@ class CacheImpl<
     // A load already running for the key: join it without reading (§3.4).
     // A background refresh is not joined: its callers are served the stale
     // value, which the read below finds.
-    const running = state.flights.joinable<unknown>(flightKey);
+    const running = state.flights.joinable(flightKey);
     if (running !== undefined && !running.background) {
       state.stats.misses++;
       this.#emit("miss", { key, namespace: this.#ns });
-      return (await this.#loadFlighted(
-        key,
-        stored,
-        loader,
-        options,
-        undefined,
-      )) as Schema[K] | undefined;
+      return schemaValue<Schema, K>(
+        await this.#loadFlighted(key, stored, loader, options, undefined),
+      );
     }
     // One read for the callers that ask while it runs: they then miss
     // together, and one of them leads the load the rest join. A read that a
@@ -3170,13 +3190,9 @@ class CacheImpl<
       // stale-if-error): the load replaces it.
       this.#state.stats.misses++;
       this.#emit("miss", { key, namespace: this.#ns });
-      return (await this.#loadFlighted(
-        key,
-        stored,
-        loader as CacheLoader<unknown>,
-        options,
-        undefined,
-      )) as Schema[K] | undefined;
+      return schemaValue<Schema, K>(
+        await this.#loadFlighted(key, stored, loader, options, undefined),
+      );
     }
     if (read.kind === "fresh") {
       this.#state.stats.hits++;
@@ -3184,14 +3200,8 @@ class CacheImpl<
         "hit",
         withKeyId({ key, namespace: this.#ns, tier }, read.entry.keyId),
       );
-      this.#maybeEagerRefresh(
-        key,
-        stored,
-        read.entry,
-        loader as CacheLoader<unknown>,
-        options,
-      );
-      return read.entry.value as Schema[K] | undefined;
+      this.#maybeEagerRefresh(key, stored, read.entry, loader, options);
+      return schemaValue<Schema, K>(read.entry.value);
     }
     if (read.kind === "stale") {
       const swr =
@@ -3208,36 +3218,22 @@ class CacheImpl<
           "stale-hit",
           withKeyId({ key, namespace: this.#ns }, read.entry.keyId),
         );
-        this.#backgroundRefresh(
-          key,
-          stored,
-          loader as CacheLoader<unknown>,
-          options,
-          read.entry,
-        );
-        return read.entry.value as Schema[K] | undefined;
+        this.#backgroundRefresh(key, stored, loader, options, read.entry);
+        return schemaValue<Schema, K>(read.entry.value);
       }
       // Outside the window: load, with the stale entry kept for
       // stale-if-error and the soft timeout.
       this.#state.stats.misses++;
       this.#emit("miss", { key, namespace: this.#ns });
-      return (await this.#loadFlighted(
-        key,
-        stored,
-        loader as CacheLoader<unknown>,
-        options,
-        read.entry,
-      )) as Schema[K] | undefined;
+      return schemaValue<Schema, K>(
+        await this.#loadFlighted(key, stored, loader, options, read.entry),
+      );
     }
     this.#state.stats.misses++;
     this.#emit("miss", { key, namespace: this.#ns });
-    return (await this.#loadFlighted(
-      key,
-      stored,
-      loader as CacheLoader<unknown>,
-      options,
-      undefined,
-    )) as Schema[K] | undefined;
+    return schemaValue<Schema, K>(
+      await this.#loadFlighted(key, stored, loader, options, undefined),
+    );
   }
 
   wrap<Args extends unknown[], K extends Extract<keyof Schema, string>>(
@@ -3313,7 +3309,7 @@ class CacheImpl<
 
   pfAdd: Cache<Schema, Tag>["pfAdd"] = async (key, elements, options) => {
     const driver = this.#distinctDriver("pfAdd");
-    const given: unknown = typeof elements === "string" ? [elements] : elements;
+    const given = typeof elements === "string" ? [elements] : elements;
     if (!isStringList(given)) {
       throw new TypeError(
         "pfAdd: elements must be a string or a list of strings",
@@ -3385,7 +3381,11 @@ class CacheImpl<
       const error =
         cause instanceof CacheDriverError
           ? cause
-          : new CacheDriverError({ driver: state.driver.name, op, cause });
+          : new CacheDriverError({
+              driver: state.driver.name,
+              op,
+              cause: readError(cause),
+            });
       this.#emit("error", {
         phase: "driver",
         driver: state.driver.name,
@@ -3544,14 +3544,14 @@ function withCallerSignal<T>(
   }
   if (signal.aborted) {
     // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- rejects with the caller's own abort reason, unchanged
-    return Promise.reject(signal.reason as unknown);
+    return Promise.reject(signal.reason);
   }
   return new Promise<T>((resolve, reject) => {
     signal.addEventListener(
       "abort",
       () => {
         // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- rejects with the caller's own abort reason, unchanged
-        reject(signal.reason as unknown);
+        reject(signal.reason);
       },
       { once: true },
     );
@@ -3572,18 +3572,18 @@ export function createCache<
   options: CreateCacheOptions & { validate: M },
 ): Cache<CacheSchemaFrom<M>, Tag>;
 export function createCache<
-  Schema extends CacheSchema<Schema> = Record<string, unknown>,
+  Schema extends CacheSchema<Schema> = Record<string, CacheValue>,
   Tag extends string = string,
 >(
   options: CreateCacheOptions & { codec: "json" },
 ): Cache<JsonifySchema<Schema>, Tag>;
 export function createCache<
-  Schema extends CacheSchema<Schema> = Record<string, unknown>,
+  Schema extends CacheSchema<Schema> = Record<string, CacheValue>,
   Tag extends string = string,
 >(options: CreateCacheOptions): Cache<Schema, Tag>;
 export function createCache(
   options: CreateCacheOptions,
-): Cache<Record<string, unknown>, string> {
+): Cache<Record<string, CacheValue>, string> {
   const now = options.now ?? Date.now;
   const logger = resolveLogger(options.logger, noopLogger);
   const codec = resolveCodec(options.codec);
@@ -3592,10 +3592,10 @@ export function createCache(
     DEFAULTS.compressThreshold,
   );
   const names = resolveNames(options, logger);
-  const validators = {
-    exact: new Map<string, StandardSchemaV1>(),
-    prefixes: [] as { prefix: string; schema: StandardSchemaV1 }[],
-  };
+  const validators: {
+    exact: Map<string, StandardSchemaV1>;
+    prefixes: { prefix: string; schema: StandardSchemaV1 }[];
+  } = { exact: new Map(), prefixes: [] };
   for (const [pattern, schema] of Object.entries(options.validate ?? {})) {
     if (pattern.endsWith("*")) {
       validators.prefixes.push({ prefix: pattern.slice(0, -1), schema });
@@ -3615,7 +3615,7 @@ export function createCache(
     random: options.random ?? Math.random,
     events: new CacheEvents(logger),
     stats: new CacheStatsCounter(now),
-    flights: new FlightMap(),
+    flights: new FlightMap(undefined),
     circuit: { failures: 0, openUntil: 0, probing: false },
     lastWarnAt: 0,
     warnedLock: false,
@@ -3666,7 +3666,7 @@ export function createCache(
   });
   state.bus = linkBus(state);
   state.bus?.start();
-  return cache as Cache<Record<string, unknown>, string>;
+  return cache;
 }
 
 /**
@@ -3682,13 +3682,28 @@ export function createCache(
  * the cache's `codec` is, so nothing is serialised twice.
  */
 export function cacheWithCodec<
-  Schema extends CacheSchema<Schema> = Record<string, unknown>,
+  Schema extends CacheSchema<Schema> = Record<string, CacheValue>,
   Tag extends string = string,
 >(
   cache: Cache<Schema, Tag>,
   codec: "structured" | "json" | "raw" | Codec,
 ): Cache<Schema, Tag> | undefined {
   return CacheImpl.withCodec(cache, resolveCodec(codec));
+}
+
+/**
+ * `cache` seen without its schema, for an adapter of this package that
+ * stores keys of its own under it (`toKeyvStore`, `cacheThrottleStore`):
+ * Keyv's keys and the throttle's counters, which no schema of the cache
+ * describes. Any `Cache` is accepted, one `createCache` did not make included.
+ */
+export function untypedCache<
+  Schema extends CacheSchema<Schema> = Record<string, CacheValue>,
+  Tag extends string = string,
+>(cache: Cache<Schema, Tag>): Cache {
+  const view: object = cache;
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- an adapter's own keys under a typed cache: it writes them and reads back only what it wrote, which no schema of the cache describes
+  return view as Cache;
 }
 
 /**
@@ -3739,7 +3754,7 @@ class ViewLock implements CacheLock {
  * `Cache` has no lock of its own.
  */
 export function cacheLockOf<
-  Schema extends CacheSchema<Schema> = Record<string, unknown>,
+  Schema extends CacheSchema<Schema> = Record<string, CacheValue>,
   Tag extends string = string,
 >(cache: Cache<Schema, Tag>): CacheLock | undefined {
   return CacheImpl.lockOf(cache);
@@ -3757,7 +3772,7 @@ export function cacheLockOf<
  * public `Cache` has no driver accessor, and this adds none.
  */
 export function cacheDriverOf<
-  Schema extends CacheSchema<Schema> = Record<string, unknown>,
+  Schema extends CacheSchema<Schema> = Record<string, CacheValue>,
   Tag extends string = string,
 >(cache: Cache<Schema, Tag>): CacheDriver | undefined {
   return CacheImpl.driverOf(cache);
@@ -3800,7 +3815,7 @@ export function cacheDriverOf<
  * ```
  */
 export function cacheBusOf<
-  Schema extends CacheSchema<Schema> = Record<string, unknown>,
+  Schema extends CacheSchema<Schema> = Record<string, CacheValue>,
   Tag extends string = string,
 >(cache: Cache<Schema, Tag>): CacheBus | undefined {
   return CacheImpl.busOf(cache);
@@ -3842,7 +3857,7 @@ function resolveNames(
   options: CreateCacheOptions,
   logger: Logger,
 ): NameHasher | undefined {
-  if ((options as { hashNames?: unknown }).hashNames !== undefined) {
+  if ("hashNames" in options && options.hashNames !== undefined) {
     throw new TypeError(
       "hashNames is an encrypt option (encrypt: { keys, hashNames }): name hashing needs encryption",
     );

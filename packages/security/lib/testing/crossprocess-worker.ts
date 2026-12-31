@@ -12,8 +12,12 @@
  * Not a public API: it runs at load, which is why `package.json`'s
  * `sideEffects` lists it.
  */
+import type { JsonValue } from "@bunnery/contract";
 import type { SecurityStoreDriver } from "../store/types";
 import process from "node:process";
+import { isArray } from "@bunnery/common";
+import { parseJson } from "@bunnery/contract";
+import { isJsonObject, isRecord } from "../policy/unchecked";
 import { raceBans, raceStore } from "./race";
 import type { StoreBanRace } from "./race";
 
@@ -24,7 +28,7 @@ export interface StoreCrossProcessJob {
   /** The factory's export; default `"default"`. */
   readonly export?: string;
   /** What the factory is called with. */
-  readonly options?: unknown;
+  readonly options?: JsonValue;
   /** The document both sides race to write. */
   readonly docId: string;
   /** The policy both sides race to append to. */
@@ -37,18 +41,75 @@ export interface StoreCrossProcessJob {
   readonly bans?: StoreBanRace;
 }
 
+/** A store module's factory, as the kit's harness names it. */
+type StoreFactory = (options: JsonValue) => SecurityStoreDriver;
+
+/** Whether `value` is a function: a store's factory, whose answer the race then uses. */
+function isFactory(value: unknown): value is StoreFactory {
+  return typeof value === "function";
+}
+
+/** Reads the factory `name` exports from the imported `mod`. */
+function readFactory(mod: unknown, name: string): StoreFactory {
+  const found = isRecord(mod) ? mod[name] : undefined;
+  if (!isFactory(found)) {
+    throw new TypeError(`the store module exports no factory "${name}"`);
+  }
+  return found;
+}
+
+/** Reads the job the kit passed on the command line. */
+function readJob(text: string): StoreCrossProcessJob {
+  const job = parseJson(text);
+  if (
+    !isJsonObject(job) ||
+    typeof job.module !== "string" ||
+    typeof job.docId !== "string" ||
+    typeof job.policyId !== "string" ||
+    typeof job.count !== "number" ||
+    typeof job.side !== "string" ||
+    (job.export !== undefined && typeof job.export !== "string")
+  ) {
+    throw new TypeError("the cross-process job is malformed");
+  }
+  const { bans } = job;
+  return {
+    module: job.module,
+    ...(job.export === undefined ? {} : { export: job.export }),
+    ...(job.options === undefined ? {} : { options: job.options }),
+    docId: job.docId,
+    policyId: job.policyId,
+    count: job.count,
+    side: job.side,
+    ...(isJsonObject(bans) &&
+    isArray(bans.subjects) &&
+    typeof bans.profile === "string" &&
+    typeof bans.rounds === "number"
+      ? {
+          bans: {
+            subjects: bans.subjects.filter(
+              (subject) => typeof subject === "string",
+            ),
+            profile: bans.profile,
+            rounds: bans.rounds,
+          },
+        }
+      : {}),
+  };
+}
+
 /** Prints one JSON line on stdout, flushed before it resolves. */
-async function emit(value: unknown): Promise<void> {
+async function emit(value: JsonValue | object): Promise<void> {
   await Bun.write(Bun.stdout, `${JSON.stringify(value)}\n`);
 }
 
 /** Builds the store, waits at the barrier, races, and prints what it won. */
 async function main(): Promise<void> {
-  const job = JSON.parse(process.argv[2] ?? "{}") as StoreCrossProcessJob;
-  const mod = (await import(job.module)) as Record<string, unknown>;
-  const factory = mod[job.export ?? "default"] as (
-    options?: unknown,
-  ) => SecurityStoreDriver;
+  const job = readJob(process.argv[2] ?? "{}");
+  const factory = readFactory(
+    await import(job.module),
+    job.export ?? "default",
+  );
   const store = factory(job.options ?? {});
   try {
     await store.connect();

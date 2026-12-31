@@ -34,7 +34,7 @@ export interface RunnerActivity {
   /** `RunnerInfoDto.local`, when the runner is registered in the API's process. */
   local?: {
     /** Runs in flight in that process. */
-    activeRuns: readonly unknown[];
+    activeRuns: readonly object[];
   };
 }
 

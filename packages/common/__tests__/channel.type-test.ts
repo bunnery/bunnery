@@ -146,7 +146,7 @@ export const bareHandlers = bare.handler({
     type _valid = Expect<
       Equal<typeof _ws.data.valid, Record<string, unknown> | undefined>
     >;
-    type _custom = Expect<Equal<typeof _ws.data.custom, unknown>>;
+    type _custom = Expect<Equal<typeof _ws.data.custom, object | undefined>>;
     // No reply is declared: the return is unchecked.
     return "ignored";
   },

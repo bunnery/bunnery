@@ -8,7 +8,10 @@ import { NestFactory } from "@nestjs/core";
 import { withApplicationRole } from "./applicationRole";
 
 /** Each module's context in this thread or process. */
-const CONTEXTS = new Map<unknown, Promise<INestApplicationContext>>();
+const CONTEXTS = new Map<
+  Type<object> | DynamicModule,
+  Promise<INestApplicationContext>
+>();
 
 /**
  * DI inside a processor file: a Nest application context (no HTTP), built once per
@@ -37,7 +40,7 @@ const CONTEXTS = new Map<unknown, Promise<INestApplicationContext>>();
  * attempt's bootstrap lines are noise. Only the first call for a module reads them.
  */
 export function createProcessorContext(
-  module: Type<unknown> | DynamicModule,
+  module: Type<object> | DynamicModule,
   options: NestApplicationOptions = {},
 ): Promise<INestApplicationContext> {
   let context = CONTEXTS.get(module);

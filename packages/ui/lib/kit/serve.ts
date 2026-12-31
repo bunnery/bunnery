@@ -132,16 +132,13 @@ export type UiDecision =
  * a denial is 401 only for `status: 401`, 403 for any other status, and
  * anything unrecognised denies with 403.
  */
-export function decide(result: unknown): UiDecision {
+export function decide(result: UiAuthorizeResult): UiDecision {
   if (result === true) {
     return { allow: true };
   }
+  // Checked at run time too: an `authorize` without types may answer anything.
   if (typeof result === "object" && result !== null && "allow" in result) {
-    const answer = result as {
-      allow: unknown;
-      status?: unknown;
-      reason?: unknown;
-    };
+    const answer = result;
     if (answer.allow === true) {
       return { allow: true };
     }
@@ -434,7 +431,7 @@ export function createUiRouter(options: UiRouterOptions): BunRouter {
 
   /** `<basePath>/i18n/<locale>.json`: the host's messages for one offered language. */
   const serveMessages: RouterHandler = async (req, res) => {
-    const name = (req.params as Record<string, string | undefined>).file ?? "";
+    const name = typeof req.params.file === "string" ? req.params.file : "";
     const locale = name.endsWith(".json") ? name.slice(0, -5) : undefined;
     const preparing =
       locale === undefined ? undefined : language!.prepare(locale);
@@ -457,7 +454,7 @@ export function createUiRouter(options: UiRouterOptions): BunRouter {
       language!,
       req,
       res,
-      (req.params as Record<string, string | undefined>).locale ?? "",
+      typeof req.params.locale === "string" ? req.params.locale : "",
       options.csrfHeader ?? null,
       (status, code, title, detail) =>
         problem(req, res, status, code, title, detail),
@@ -468,9 +465,9 @@ export function createUiRouter(options: UiRouterOptions): BunRouter {
     if (!loaded) {
       return;
     }
-    const name = (req.params as Record<string, string | undefined>).file;
+    const name = req.params.file;
     const file: UiAsset | undefined =
-      name === undefined ? undefined : loaded.assets.files.get(name);
+      typeof name === "string" ? loaded.assets.files.get(name) : undefined;
     if (file === undefined) {
       problem(req, res, 404, "NOT_FOUND", "Not found", `No asset ${req.path}`);
       return;
@@ -577,15 +574,11 @@ export function createUiRouter(options: UiRouterOptions): BunRouter {
 
   const router = new BunRouter();
   for (const verb of ["get", "head"] as const) {
-    const add = router[verb].bind(router) as unknown as (
-      path: string,
-      ...callbacks: RouterHandler[]
-    ) => unknown;
     // Each route is the UI's own, not the host's API: hidden from the
     // documents `generateOpenApi()` makes of the app it is mounted in, as
     // @bunnery/common's `docsRouter` hides its routes.
     const register = (path: string, ...callbacks: RouterHandler[]): void => {
-      add(path, ...callbacks);
+      router[verb](path, ...callbacks);
       router.describe({ hidden: true });
     };
     // `:file` is one segment; anything deeper under the assets path is a 404,
@@ -621,12 +614,7 @@ export function createUiRouter(options: UiRouterOptions): BunRouter {
   }
   if (language !== undefined) {
     // Hidden like the rest, and behind the same guards.
-    (
-      router.post.bind(router) as unknown as (
-        path: string,
-        ...callbacks: RouterHandler[]
-      ) => unknown
-    )(
+    router.post(
       `${MESSAGES_SUBPATH}/:locale/wanted`,
       ...guards(false, false),
       serveWanted,

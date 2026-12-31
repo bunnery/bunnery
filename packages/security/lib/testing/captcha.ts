@@ -13,6 +13,10 @@
  * It imports no test runner.
  */
 
+import { parseJson } from "@bunnery/contract";
+import type { JsonObject, JsonValue } from "@bunnery/contract";
+import { isJsonObject } from "../policy/unchecked";
+
 /** A site key and its secret. */
 export interface CaptchaKeyPair {
   /** The site key (public). */
@@ -238,9 +242,9 @@ const CODES: Record<
 async function bodyOf(request: Request): Promise<Record<string, string>> {
   const text = await request.text();
   if ((request.headers.get("content-type") ?? "").includes("json")) {
-    let parsed: unknown;
+    let parsed: JsonValue;
     try {
-      parsed = JSON.parse(text);
+      parsed = parseJson(text);
     } catch {
       return {};
     }
@@ -262,8 +266,8 @@ function tokenOf(
 ): string {
   if (protocol !== "recaptcha-enterprise") return body.response ?? "";
   try {
-    const event: unknown = JSON.parse(body.event ?? "null");
-    const token = (event as { token?: unknown } | null)?.token;
+    const event = parseJson(body.event ?? "null");
+    const token = isJsonObject(event) ? event.token : undefined;
     return typeof token === "string" ? token : "";
   } catch {
     return "";
@@ -300,9 +304,9 @@ function enterpriseAnswer(
     );
   if (script === "bad-secret") return error(403, "PERMISSION_DENIED");
   if (script === "internal-error") return error(503, "UNAVAILABLE");
-  let event: unknown;
+  let event: JsonValue;
   try {
-    event = JSON.parse(body.event ?? "{}");
+    event = parseJson(body.event ?? "{}");
   } catch {
     event = {};
   }
@@ -458,7 +462,7 @@ export function fakeCaptchaVerifier(
         });
       }
       const fields = typeof script === "object" ? script : {};
-      const answer: Record<string, unknown> = {
+      const answer: JsonObject = {
         success: true,
         challenge_ts,
         hostname: fields.hostname ?? hostname,

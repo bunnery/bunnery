@@ -11,6 +11,7 @@ import type {
   SecurityRole,
 } from "./constants";
 import type { SecurityEventViewDto } from "./live";
+import type { JsonObject, JsonValue } from "@bunnery/contract";
 
 /**
  * A policy's scope: `global`, `group:<id>` or `service:<id>`.
@@ -47,7 +48,7 @@ export interface ProblemDto {
   /** Where to send the operator for a fresh second factor, for `step_up_required`. */
   readonly stepUpUrl?: string;
   /** The current state of what the request raced, for `conflict`. */
-  readonly current?: unknown;
+  readonly current?: JsonValue;
   /** The dangerous changes found, for `confirmation_required` and `approval_required`. */
   readonly dangerous?: readonly string[];
   /** How many more tries unlock the session, for `unlock_failed`; the last wrong one signs the operator out. */
@@ -173,7 +174,7 @@ export interface ServiceIdentityInput {
 /** A scope's draft policy: edits not yet published. */
 export interface PolicyDraftDto {
   /** The draft policy: a partial policy, layered over the scopes above it. */
-  readonly policy: Readonly<Record<string, unknown>>;
+  readonly policy: Readonly<JsonObject>;
   /** The head version it was based on (`null`: none yet). */
   readonly baseHead: string | null;
   /** Its revision, for the next save. */
@@ -224,7 +225,7 @@ export interface PolicyDto {
 /** What `PUT /policies/:scope/draft` takes. */
 export interface PolicyDraftInput {
   /** The draft policy. */
-  readonly policy: Readonly<Record<string, unknown>>;
+  readonly policy: Readonly<JsonObject>;
   /** The draft's revision read (`null`: no draft yet); a stale one is a `409`. */
   readonly revision: number | null;
 }
@@ -238,7 +239,7 @@ export interface PolicyVersionDto {
   /** Its number in the scope. */
   readonly number: number;
   /** The policy as published. */
-  readonly policy: Readonly<Record<string, unknown>>;
+  readonly policy: Readonly<JsonObject>;
   /** When. */
   readonly createdAt: number;
   /** Who. */
@@ -254,9 +255,9 @@ export interface PolicyChangeDto {
   /** Where, as a path (`limits[id=per-ip].limit`). */
   readonly path: string;
   /** The value before (absent: added). */
-  readonly before?: unknown;
+  readonly before?: JsonValue;
   /** The value after (absent: removed). */
-  readonly after?: unknown;
+  readonly after?: JsonValue;
 }
 
 /** `GET /policies/:scope/diff`. */
@@ -313,7 +314,7 @@ export interface GroupEffectivePolicyDto {
   /** The versions merged, global's first (a scope without one is left out). */
   readonly policyVersions: readonly string[];
   /** The merged policy. */
-  readonly policy: Readonly<Record<string, unknown>>;
+  readonly policy: Readonly<JsonObject>;
   /** Each field's path → the scope it comes from. */
   readonly origins: Readonly<Record<string, PolicyScopeId>>;
   /**
@@ -330,7 +331,7 @@ export interface EffectivePolicyDto {
   /** The versions merged, outermost first. */
   readonly policyVersions: readonly string[];
   /** The effective policy. */
-  readonly policy: Readonly<Record<string, unknown>>;
+  readonly policy: Readonly<JsonObject>;
   /** Where each field came from: a path to a scope (`limits[id=per-ip]` → `group:payments`). */
   readonly origins: Readonly<Record<string, PolicyScopeId>>;
   /**
@@ -386,7 +387,7 @@ export interface ApprovalDto {
   /** Why it needs an approval: the dangerous changes found, or `step-up unavailable`. */
   readonly dangerous: readonly string[];
   /** A summary of the change (its message, the version rolled back to, the binding). */
-  readonly summary: Readonly<Record<string, unknown>>;
+  readonly summary: Readonly<JsonObject>;
   /** Its revision. */
   readonly revision: number;
 }
@@ -519,7 +520,7 @@ export interface SecurityLiveEventDto {
   /** The scope it concerns. */
   readonly scope: PolicyScopeId;
   /** What happened. */
-  readonly data: Readonly<Record<string, unknown>>;
+  readonly data: Readonly<JsonObject>;
   /** When, epoch milliseconds. */
   readonly at: number;
 }
@@ -577,7 +578,7 @@ export interface AuditEntryDto {
    */
   readonly status?: "done" | "completed-unconfirmed" | "not-applied";
   /** The entry as hashed: actor, address, session, request id, permission, step-up, approval, target, before and after or a diff, outcome. */
-  readonly entry: Readonly<Record<string, unknown>>;
+  readonly entry: Readonly<JsonObject>;
 }
 
 /** A signed checkpoint of the chain. */
@@ -658,7 +659,7 @@ export interface SecurityAlertDto {
   /** When, epoch milliseconds. */
   readonly at: number;
   /** Details: the scope, the audit entry's number, the sink. */
-  readonly detail: Readonly<Record<string, unknown>>;
+  readonly detail: Readonly<JsonObject>;
 }
 
 /** What `POST /break-glass/session` takes. */

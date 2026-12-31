@@ -1,4 +1,5 @@
-import type { DriverConfig } from "../../drivers/index";
+import { readDriverConfig } from "../../drivers/driver-config";
+import { parseJson } from "@bunnery/common/contract";
 import process from "node:process";
 import { noopLogger } from "@bunnery/common";
 import { BunJobs } from "../../BunJobs";
@@ -10,6 +11,7 @@ import {
 import { lookupSummon } from "../../summon/lookup";
 import { runSummoned } from "../../summon/worker";
 import { runScript } from "./spawn";
+import type { LogValue } from "../../shared/logger";
 
 /**
  * The conformance kit's fixture worker: what a fake platform's unit runs
@@ -77,7 +79,7 @@ export const FIXTURE_ENV = {
 export const FIXTURE_WORKER = import.meta.path;
 
 /** Prints one fact. */
-function say(line: Record<string, unknown>): void {
+function say(line: Record<string, LogValue>): void {
   process.stdout.write(`${JSON.stringify(line)}\n`);
 }
 
@@ -106,9 +108,9 @@ async function main(): Promise<never> {
     );
     process.exit(0);
   }
-  const driver = JSON.parse(
-    process.env[FIXTURE_ENV.driver] ?? "null",
-  ) as DriverConfig;
+  const driver = readDriverConfig(
+    parseJson(process.env[FIXTURE_ENV.driver] ?? "null"),
+  );
   const argv = process.argv.slice(2);
   const lookup = summon === undefined && hasLookupFlag(argv);
   const named = (name: string): string[] =>

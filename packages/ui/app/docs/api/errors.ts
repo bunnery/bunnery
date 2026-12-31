@@ -3,6 +3,7 @@
  * problem response keeps its fields verbatim; anything else is mapped onto
  * the same shape so a screen has one thing to render.
  */
+import type { JsonObject } from "@bunnery/contract";
 
 /** A validation issue inside a problem. */
 export interface ProblemIssueDto {
@@ -29,7 +30,7 @@ export interface ProblemDto {
   /** Validation issues. */
   issues?: ProblemIssueDto[];
   /** Safe, whitelisted context. */
-  context?: Record<string, unknown>;
+  context?: JsonObject;
   /** The request path that failed. */
   instance?: string;
 }
@@ -62,11 +63,11 @@ export interface ApiErrorInit {
   /** Validation issues. */
   issues?: ProblemIssueDto[];
   /** The problem's whitelisted context. */
-  context?: Record<string, unknown>;
+  context?: JsonObject;
   /** The request path that failed. */
   instance?: string;
   /** The underlying error (network/parse failures). */
-  cause?: unknown;
+  cause?: Error;
 }
 
 /** One failed request. */
@@ -86,7 +87,7 @@ export class ApiError extends Error {
   /** Validation issues. */
   readonly issues: ProblemIssueDto[];
   /** Whitelisted context. */
-  readonly context: Record<string, unknown>;
+  readonly context: JsonObject;
   /** The request path that failed. */
   readonly instance: string | undefined;
 
@@ -132,13 +133,14 @@ export function isApiError(value: unknown): value is ApiError {
 
 /** Whether a parsed body has the fields a problem must carry. */
 export function isProblem(value: unknown): value is ProblemDto {
-  if (typeof value !== "object" || value === null) {
-    return false;
-  }
-  const record = value as Record<string, unknown>;
   return (
-    typeof record.status === "number" &&
-    typeof record.code === "string" &&
-    typeof record.title === "string"
+    typeof value === "object" &&
+    value !== null &&
+    "status" in value &&
+    typeof value.status === "number" &&
+    "code" in value &&
+    typeof value.code === "string" &&
+    "title" in value &&
+    typeof value.title === "string"
   );
 }

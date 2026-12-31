@@ -207,7 +207,7 @@ describe("a StandardValidationPipe Nest builds gets forRoot()'s options (both ma
   /** The message the pipe gives a refused `StampDto`. */
   function messageOf(pipe: StandardValidationPipe): string {
     try {
-      pipe.transform({ at: 1 }, { type: "body", metatype: StampDto });
+      void pipe.transform({ at: 1 }, { type: "body", metatype: StampDto });
     } catch (error) {
       return (error as StandardValidationException).issues[0].message;
     }

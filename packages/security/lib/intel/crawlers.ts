@@ -10,7 +10,8 @@
  * ```
  */
 import type { CrawlersPolicy } from "../crawlers/policy";
-import { CRAWLERS, DEFAULT_CRAWLERS } from "../crawlers/registry";
+import { CRAWLER_IDS, CRAWLERS, DEFAULT_CRAWLERS } from "../crawlers/registry";
+import { isOneOf } from "../policy/unchecked";
 import type { CrawlerDefinition } from "../crawlers/registry";
 import { rangeFeed } from "./ranges";
 import type { RangeFeed, RangeFeedOptions } from "./ranges";
@@ -39,8 +40,7 @@ export function crawlerFeeds(
   );
   const feeds: RangeFeed[] = [];
   for (const id of crawlers?.allow ?? DEFAULT_CRAWLERS) {
-    const crawler =
-      (CRAWLERS as Record<string, CrawlerDefinition>)[id] ?? custom.get(id);
+    const crawler = isOneOf(id, CRAWLER_IDS) ? CRAWLERS[id] : custom.get(id);
     if (crawler?.ranges === undefined) continue;
     feeds.push(
       rangeFeed({

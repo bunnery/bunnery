@@ -77,7 +77,7 @@ import type {
   SessionCiphers,
 } from "./binary";
 import type { DatagramLink } from "./datagram";
-import type { FrameMessage, FrameRole } from "./frame";
+import type { FrameMessage, FrameOp, FrameRole } from "./frame";
 import { ConfigError } from "../../shared/errors";
 import { utf8 } from "../mac";
 import { AEAD_TAG_BYTES } from "../aead";
@@ -533,12 +533,12 @@ export class SessionChannel {
    *
    * @throws {Error} when the peer claims a frame this side never sent.
    */
-  attach(
+  attach<TFirst extends FrameOp>(
     send: (frame: Uint8Array) => Promise<void>,
     received: number,
     first?: {
       /** A handshake message sent before the replay: the resuming `welcome`. */
-      readonly message: FrameMessage;
+      readonly message: TFirst;
       /** The session id it is MAC'd with: the `hello`'s nonce. */
       readonly sid: string;
     },
@@ -592,7 +592,7 @@ export class SessionChannel {
     send: (frame: Uint8Array) => Promise<void>,
     first:
       | {
-          readonly message: FrameMessage;
+          readonly message: FrameOp;
           readonly sid: string;
         }
       | undefined,
@@ -661,7 +661,10 @@ export class SessionChannel {
    * Sends a handshake frame (`hello` or `welcome`), MAC'd with `sid`: `-`
    * for a `hello`, the `hello`'s nonce for a `welcome`.
    */
-  async handshake(message: FrameMessage, sid = HELLO_SID): Promise<void> {
+  async handshake<TMessage extends FrameOp>(
+    message: TMessage,
+    sid = HELLO_SID,
+  ): Promise<void> {
     const sent = this.#chain.then(async () => {
       const transport = this.#transport;
       if (transport === undefined) {
@@ -693,7 +696,7 @@ export class SessionChannel {
    */
   async #datagramHandshake(
     transport: (frame: Uint8Array) => Promise<void>,
-    message: FrameMessage,
+    message: FrameOp,
     sid: string,
   ): Promise<void> {
     const dg = this.#dg!;
@@ -769,7 +772,7 @@ export class SessionChannel {
    * held, for the next {@link attach} to send. Rejects when the transport
    * refuses it (the frame stays in the outbox) or the channel is disposed.
    */
-  async send(message: FrameMessage): Promise<void> {
+  async send<TMessage extends FrameOp>(message: TMessage): Promise<void> {
     const sid = this.#sid;
     if (sid === undefined) {
       throw new Error("A session message before the handshake");
@@ -841,7 +844,7 @@ export class SessionChannel {
    * fits in one datagram, else as fragments, each its own `seq`, into the
    * outbox and out as the window lets them.
    */
-  async #sendDatagram(message: FrameMessage, sid: string): Promise<void> {
+  async #sendDatagram(message: FrameOp, sid: string): Promise<void> {
     const dg = this.#dg!;
     const sealed = this.#ciphers !== undefined;
     const room =
@@ -1086,8 +1089,8 @@ export class SessionChannel {
   }
 
   /** One message as a text frame's line, MAC'd with this side's key. */
-  async #text(
-    message: FrameMessage,
+  async #text<TMessage extends FrameOp>(
+    message: TMessage,
     sid: string,
     seq: number,
     ack: number,

@@ -1,5 +1,4 @@
 import type { JobCursorKey, JobListWalk, JobState } from "../../drivers/index";
-import type { BunQueue } from "../../queue/BunQueue";
 import type { Job } from "../../queue/Job";
 import type { ResolvedJobsApiConfig } from "../config";
 import type { JobInclude } from "../serialize";
@@ -53,6 +52,9 @@ import {
   stateConflict,
   toEpoch,
 } from "./support";
+import { readError } from "@bunnery/common/contract";
+import type { ApiQueue } from "../sources";
+import type { JsonValue } from "@bunnery/common/contract";
 
 /** Retry-alls in flight, per API and queue: one at a time per queue in a process. */
 const RETRY_ALL_RUNNING = new WeakMap<RouteServices, Set<string>>();
@@ -66,10 +68,10 @@ function includeOf(
 }
 
 /** Serialises a job for a response. */
-function dto(
-  ctx: Pick<RouteContext<unknown, unknown, unknown>, "req" | "services">,
-  queue: BunQueue<any, any, any>,
-  job: Job<any, any>,
+function dto<P, Q, B>(
+  ctx: Pick<RouteContext<P, Q, B>, "req" | "services">,
+  queue: ApiQueue,
+  job: Job<JsonValue, JsonValue>,
   include: ReadonlySet<JobInclude>,
 ) {
   return toJobDto(
@@ -81,9 +83,9 @@ function dto(
 
 /** A job that must exist: 404 otherwise. */
 async function existingJob(
-  queue: BunQueue<any, any, any>,
+  queue: ApiQueue,
   id: string,
-): Promise<Job<any, any>> {
+): Promise<Job<JsonValue, JsonValue>> {
   const job = await queue.getJob(id);
   if (!job) {
     throw jobNotFound(queue.name, id);
@@ -99,7 +101,7 @@ async function existingJob(
  * yields a 409 the client simply refetches.
  */
 async function singleJobOperation(
-  queue: BunQueue<any, any, any>,
+  queue: ApiQueue,
   id: string,
   operation: string,
   run: () => Promise<boolean>,
@@ -221,7 +223,7 @@ export function jobRoutes(config: ResolvedJobsApiConfig): AnyRouteDef[] {
          * have both a page number and a walk that loses nothing.
          */
         const nextCursor = (
-          last: Job<unknown, unknown> | undefined,
+          last: Job<JsonValue, JsonValue> | undefined,
           hasMore: boolean,
         ): string | null =>
           hasMore && last !== undefined && seekable
@@ -333,7 +335,7 @@ export function jobRoutes(config: ResolvedJobsApiConfig): AnyRouteDef[] {
               error instanceof ConfigError
                 ? error.message
                 : "cursor is not one this walk issued",
-              { cause: error, context: { cursor: query.cursor } },
+              { cause: readError(error), context: { cursor: query.cursor } },
             );
           }
 
@@ -669,7 +671,7 @@ export function jobRoutes(config: ResolvedJobsApiConfig): AnyRouteDef[] {
         }
         const queue = await services.queues.get(params.queue);
         const current = await existingJob(queue, params.id);
-        let updated: Job<any, any> | null;
+        let updated: Job<JsonValue, JsonValue> | null;
         try {
           // HTTP data never skips the check: the job's name's schema applies
           // whatever the queue's `dataValidation` policy says.
@@ -979,7 +981,7 @@ export function jobRoutes(config: ResolvedJobsApiConfig): AnyRouteDef[] {
           params.queue,
         );
         const { runAt, ...opts } = body.opts ?? {};
-        let job: Job<any, any>;
+        let job: Job<JsonValue, JsonValue>;
         try {
           // HTTP data never skips the check: the name's schema applies
           // whatever the queue's `dataValidation` policy says.

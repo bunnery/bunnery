@@ -96,7 +96,6 @@ function sameFailure(failure: Error, reported: Error | undefined): boolean {
  * The port a socket's data says it arrived on, if it says one. A channel
  * publishes through any socket, whose data this package may not have made.
  */
-// strict-types decision pending: D10, a run-time read of the publishing socket's data on each publish, in place of a cast
 function readPort(data: unknown): number | undefined {
   if (typeof data !== "object" || data === null || !("port" in data)) {
     return undefined;

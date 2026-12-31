@@ -3,54 +3,58 @@
  * `authOperatorNames` and `authorizeSecurityApi`'s `operatorNames` name
  * operators from.
  */
+import { isArray, isObject } from "@bunnery/common/lib/utils/native";
 
-/** What is read of better-auth's resolved context: its database adapter. */
-interface UserRows {
-  /** better-auth's database adapter. */
-  readonly adapter?: {
-    /** Rows of a model matching `where`, at most `limit`. */
-    readonly findMany?: (query: {
-      model: string;
-      where: { field: string; operator: "in"; value: string[] }[];
-      limit: number;
-    }) => Promise<readonly unknown[]>;
-  };
+/** The query `namesOfUsers` sends to better-auth's adapter. */
+interface UsersQuery {
+  /** better-auth's user model. */
+  readonly model: "user";
+  /** `id in ids`. */
+  readonly where: { field: "id"; operator: "in"; value: string[] }[];
+  /** As many rows as ids. */
+  readonly limit: number;
 }
-
-/** A user row, as far as naming reads it. */
-type UserRow = Readonly<Record<string, unknown>>;
 
 /**
  * The display names of the users `ids` names, by id, from one
- * `findMany` (`id in ids`): `nameOf` each row, an empty or missing name
- * left out, as is an id with no user. No query for no ids.
+ * `findMany` (`id in ids`) of better-auth's resolved context's adapter:
+ * `nameOf` each row, an empty or missing name left out, as is an id with no
+ * user. No query for no ids.
  */
-export async function namesOfUsers(
-  context: Promise<unknown>,
+export async function namesOfUsers<TContext>(
+  context: Promise<TContext>,
   ids: readonly string[],
-  nameOf: (user: UserRow) => string | undefined,
+  nameOf: (user: object) => string | undefined,
 ): Promise<Record<string, string>> {
   const names: Record<string, string> = {};
   if (ids.length === 0) return names;
-  const { adapter } = (await context) as UserRows;
-  if (typeof adapter?.findMany !== "function") {
+  const resolved = await context;
+  const adapter =
+    isObject(resolved) && "adapter" in resolved ? resolved.adapter : undefined;
+  const findMany =
+    isObject(adapter) && "findMany" in adapter ? adapter.findMany : undefined;
+  if (typeof findMany !== "function") {
     throw new TypeError(
       "operatorNames: better-auth's adapter has no findMany, so users cannot be looked up",
     );
   }
-  const rows = await adapter.findMany({
+  const query: UsersQuery = {
     model: "user",
     where: [{ field: "id", operator: "in", value: [...ids] }],
     limit: ids.length,
-  });
+  };
+  const rows = readRows(await Reflect.apply(findMany, adapter, [query]));
   const asked = new Set(ids);
-  for (const row of rows) {
-    if (typeof row !== "object" || row === null) continue;
-    const user = row as UserRow;
-    const id = user.id;
+  for (const user of rows) {
+    const id = "id" in user ? user.id : undefined;
     if (typeof id !== "string" || !asked.has(id)) continue;
     const name = nameOf(user);
     if (typeof name === "string" && name !== "") names[id] = name;
   }
   return names;
+}
+
+/** The rows `findMany` answered: each that is an object, none when it is not a list. */
+function readRows(value: unknown): object[] {
+  return isArray(value) ? value.filter((row) => isObject(row)) : [];
 }

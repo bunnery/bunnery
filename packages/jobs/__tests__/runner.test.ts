@@ -10,7 +10,7 @@ import {
   MemoryDriver,
   RunnerStoppedError,
 } from "../lib/index";
-import { toHandler } from "../lib/runner/executors/executor";
+import { readHandler } from "../lib/runner/executors/executor";
 import { testNamespace, waitFor } from "./helpers";
 
 /**
@@ -250,12 +250,12 @@ describe("BunRunner: running a handler", () => {
     const handler = () => 1;
 
     // `kind` changes only the declared return type, never the check.
-    expect(toHandler({ default: handler }, "f.ts")).toBe(handler);
-    expect(toHandler({ default: handler }, "f.ts", "run")).toBe(handler);
-    expect(toHandler({ default: handler }, "f.ts", "job")).toBe(handler);
-    expect(toHandler(handler, "f.ts", "job")).toBe(handler);
-    expect(() => toHandler({}, "f.ts", "job")).toThrow(InvalidHandlerError);
-    expect(() => toHandler(42, "f.ts")).toThrow(InvalidHandlerError);
+    expect(readHandler({ default: handler }, "f.ts")).toBe(handler);
+    expect(readHandler({ default: handler }, "f.ts", "run")).toBe(handler);
+    expect(readHandler({ default: handler }, "f.ts", "job")).toBe(handler);
+    expect(readHandler(handler, "f.ts", "job")).toBe(handler);
+    expect(() => readHandler({}, "f.ts", "job")).toThrow(InvalidHandlerError);
+    expect(() => readHandler(42, "f.ts")).toThrow(InvalidHandlerError);
   });
 
   it("aborts an over-running handler and reports the timeout", async () => {

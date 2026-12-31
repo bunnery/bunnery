@@ -11,7 +11,7 @@
 import type { AnyContract, ContractEntry } from "@bunnery/common";
 import type { JobsApi, JobsApiConfig } from "../../lib/api/config";
 import type { AnyRouteDef } from "../../lib/api/routes/define";
-import type { Schema } from "../../lib/api/schema/builder";
+import type { AnySchema, Schema } from "../../lib/api/schema/builder";
 import {
   BunRouter,
   CONTRACT,
@@ -93,7 +93,7 @@ function resolveRefs(
  * named root starts on the stack: a recursive one then unrolls exactly as
  * deep as the document's.
  */
-function standardInput(schema: Schema<any, any>): unknown {
+function standardInput(schema: AnySchema): unknown {
   const document = schema["~standard"].jsonSchema.input({
     target: "draft-2020-12",
   });

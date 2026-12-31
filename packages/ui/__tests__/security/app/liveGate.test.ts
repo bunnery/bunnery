@@ -4,7 +4,10 @@
  * topic new to a resumed stream replays nothing from before it was asked
  * for, and a `gap` marks everything as read afresh.
  */
-import type { LiveMarks } from "../../../app/security/live/gate";
+import type {
+  LiveMarks,
+  LiveMessageData,
+} from "../../../app/security/live/gate";
 import { describe, expect, it } from "bun:test";
 import { keepMarks, liveGate } from "../../../app/security/live/gate";
 
@@ -17,7 +20,7 @@ function at(topic: string, seq: number, epoch = "e1") {
 function gated(marks: LiveMarks, topics: string[], resumed: boolean) {
   const applied: string[] = [];
   const gate = liveGate(marks, topics, resumed);
-  const offer = (data: unknown) =>
+  const offer = (data: LiveMessageData) =>
     gate.message(data, () => {
       const { topic, seq } = data as { topic?: string; seq?: number };
       applied.push(

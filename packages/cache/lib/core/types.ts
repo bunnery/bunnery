@@ -358,6 +358,17 @@ export interface SimpleCacheDriver {
 /* ------------------------------------------------------------------ */
 
 /**
+ * Any value a cache can hold: a string, a number, a boolean, a `bigint`, a
+ * symbol, `null`, `undefined`, or an object (a plain object, an array, a
+ * `Date`, a `Map`, a `Uint8Array`, a class instance). Every value is one, so
+ * it is what an untyped cache stores and answers, and what a codec encodes
+ * and decodes: a read answers it, and the caller narrows it before use (or
+ * types the cache with a schema).
+ */
+export type CacheValue =
+  string | number | boolean | bigint | symbol | null | undefined | object;
+
+/**
  * A value codec. Ids 0–127 are reserved for the package (`1` structured
  * clone, `2` JSON, `3` raw); a custom codec uses 128–255. The id is stored in
  * each entry's header, so entries written with different codecs coexist, and
@@ -367,13 +378,13 @@ export interface Codec {
   /** The id stored in the entry header: 128–255 for a custom codec. */
   id: number;
   /** Encodes a value. */
-  encode: (value: unknown) => Uint8Array;
+  encode: (value: CacheValue) => Uint8Array;
   /**
    * Decodes what {@link encode} wrote. `bytes` may be a view of the
    * driver's stored entry: a codec that answers them unchanged should copy
    * them, so a caller changing the value does not change what is stored.
    */
-  decode: (bytes: Uint8Array) => unknown;
+  decode: (bytes: Uint8Array) => CacheValue;
 }
 
 /**
@@ -714,7 +725,12 @@ export interface CacheEventMap {
   /** A background refresh stored a fresh value. */
   refresh: { key: string; namespace: string; duration: number };
   /** A loader failed or hard-timed out and the stale value was served instead. */
-  "stale-if-error": { key: string; namespace: string; error: unknown };
+  "stale-if-error": {
+    key: string;
+    namespace: string;
+    /** What the loader threw or rejected with; a thrown value that is not an `Error` arrives wrapped in one, the original as its `cause`. */
+    error: Error;
+  };
   /** A `getOrSet` with `lock` found the lock held and started waiting. */
   "lock-wait": { key: string; namespace: string };
   /** Waiting on a lock gave up (the waiter loads itself without storing, or throws). */
@@ -729,7 +745,8 @@ export interface CacheEventMap {
     namespace?: string;
     phase: CacheErrorPhase;
     driver: string;
-    error: unknown;
+    /** What failed; a thrown value that is not an `Error` arrives wrapped in one, the original as its `cause`. */
+    error: Error;
     /** The issues a `validate` refusal produced, each with `target: "cache"` and value-free. */
     issues?: readonly ValidationIssue[];
   };
@@ -857,7 +874,7 @@ export interface CacheStats {
 /* ------------------------------------------------------------------ */
 
 /** A decoded entry, as {@link Cache.getEntry} returns it. */
-export interface CacheEntry<V = unknown> {
+export interface CacheEntry<V = CacheValue> {
   /** The key, as passed to `set` (no namespace). */
   key: string;
   /** The decoded value; `undefined` for a cached negative (`cacheUndefined`). */
@@ -987,12 +1004,12 @@ export interface CacheLoaderContext {
 }
 
 /** A `getOrSet` loader: produces the value, or `undefined` for a negative (not cached unless `cacheUndefined`). */
-export type CacheLoader<V = unknown> = (
+export type CacheLoader<V = CacheValue> = (
   context: CacheLoaderContext,
 ) => V | undefined | Promise<V | undefined>;
 
 /** A loader for `getOrSet` with `required: true`: it always produces the value (an `undefined` at run time rejects with a `TypeError`). */
-export type RequiredCacheLoader<V = unknown> = (
+export type RequiredCacheLoader<V = CacheValue> = (
   context: CacheLoaderContext,
 ) => V | Promise<V>;
 
@@ -1015,7 +1032,7 @@ export type CacheSchemaFrom<
 
 /** The schema a cache with `codec: "json"` truthfully has: JSON's view of every value. */
 export type JsonifySchema<
-  Schema extends CacheSchema<Schema> = Record<string, unknown>,
+  Schema extends CacheSchema<Schema> = Record<string, CacheValue>,
 > = {
   [K in keyof Schema]: Jsonify<Schema[K]>;
 };
@@ -1025,11 +1042,13 @@ export type JsonifySchema<
  * schema type is checked against itself (`Schema extends
  * CacheSchema<Schema>`), so an `interface` is a schema as well as a `type`
  * alias: an interface has no implicit index signature, and
- * `Record<string, unknown>` refused one. Only its string keys are cache
- * keys. Bare, `CacheSchema` is any object with string keys, as before.
+ * `Record<string, CacheValue>` refused one. Only its string keys are cache
+ * keys, and each value is a {@link CacheValue} (every value is one; a
+ * field typed `unknown` is not, so it is spelled `CacheValue`). Bare,
+ * `CacheSchema` is any object with string keys, as before.
  */
-export type CacheSchema<Schema = Record<string, unknown>> = object & {
-  [K in keyof Schema]: unknown;
+export type CacheSchema<Schema = Record<string, CacheValue>> = object & {
+  [K in keyof Schema]: CacheValue;
 };
 
 /** {@link Cache.pfAdd}'s options. */
@@ -1039,7 +1058,7 @@ export interface PfAddOptions {
 }
 
 /** The keys of `Schema` whose value is a number (the only keys `increment` accepts). Untyped schemas allow every key. */
-export type CacheCounterKeys<Schema extends CacheSchema<Schema> = CacheSchema> =
+export type CacheCounterKeys<Schema extends object = CacheSchema> =
   string extends keyof Schema
     ? string
     : {
@@ -1051,14 +1070,15 @@ export type CacheCounterKeys<Schema extends CacheSchema<Schema> = CacheSchema> =
 /**
  * The cache. `Schema` maps key patterns — literals and template
  * literals — to value types; `Tag` narrows the tags. Both default to
- * untyped: `Cache` is `Cache<Record<string, unknown>, string>`. `Schema`
+ * untyped: `Cache` is `Cache<Record<string, CacheValue>, string>`, whose
+ * values are {@link CacheValue}s. `Schema`
  * is any object type here, an interface or a type alias; the functions
  * that make one check it against {@link CacheSchema} (the interface itself
  * cannot: `CacheSchemaFrom`'s remapped keys do not pass that check while
  * still generic).
  */
 export interface Cache<
-  Schema extends object = Record<string, unknown>,
+  Schema extends object = Record<string, CacheValue>,
   Tag extends string = string,
 > {
   /** The full namespace prefix this view stores under (`"app"`, `"app:users"`), including any `version`. */
@@ -1270,7 +1290,7 @@ export interface CreateCacheOptions {
   /** A version that joins the namespace (`app@v3:`): a deploy that changes a value's shape bumps it instead of flushing. */
   version?: string;
   /** The default TTL in ms; `null` means no expiry; a function computes it per value. */
-  ttl?: number | null | ((value: unknown) => number | null);
+  ttl?: number | null | ((value: CacheValue) => number | null);
   /** The value codec: `"structured"` (the default, `bun:jsc`), `"json"`, `"raw"`, or a custom {@link Codec}. */
   codec?: "structured" | "json" | "raw" | Codec;
   /** Compress entries whose encoded size passes the threshold; `false` disables. Defaults to zstd above 16 KiB. */

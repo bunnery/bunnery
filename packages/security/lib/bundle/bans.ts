@@ -17,6 +17,7 @@ import { verify } from "node:crypto";
 import type { BanRecord } from "../store/types";
 import type { BundlePublicKey, BundleSignature } from "./bundle";
 import { canonicalJson, publicKeyOf } from "./bundle";
+import { isRecord } from "../policy/unchecked";
 
 /** A ban batch's format id. */
 export const BAN_BATCH_FORMAT = "bun-security.bans/1";
@@ -69,35 +70,34 @@ export type BanBatchVerdict =
 
 /** The bytes a ban batch's signature covers. */
 export function banBatchSigningBytes(
-  batch: Omit<BanBatch, "signature"> | BanBatch,
+  batch: Omit<BanBatch, "signature"> & { readonly signature?: BundleSignature },
 ): Uint8Array {
-  const { signature: _signature, ...rest } = batch as BanBatch;
+  const { signature: _signature, ...rest } = batch;
   return new TextEncoder().encode(canonicalJson(rest));
 }
 
 /** A sequence's decimal text, or `undefined`. */
-function sequence(text: unknown): bigint | undefined {
+function readSequence(text: unknown): bigint | undefined {
   return typeof text === "string" && /^\d{1,30}$/.test(text)
     ? BigInt(text)
     : undefined;
 }
 
 /** Whether `value` has a batch's shape. */
-function isBatch(value: unknown): value is BanBatch {
-  if (typeof value !== "object" || value === null) return false;
-  const batch = value as Record<string, unknown>;
-  const signature = batch.signature as Record<string, unknown> | undefined;
+export function isBanBatch(value: unknown): value is BanBatch {
+  if (!isRecord(value)) return false;
+  const batch = value;
+  const signature = batch.signature;
   return (
     typeof batch.format === "string" &&
     typeof batch.service === "string" &&
     typeof batch.request === "string" &&
-    sequence(batch.since) !== undefined &&
-    sequence(batch.seq) !== undefined &&
+    readSequence(batch.since) !== undefined &&
+    readSequence(batch.seq) !== undefined &&
     typeof batch.full === "boolean" &&
     Number.isSafeInteger(batch.issuedAt) &&
     Array.isArray(batch.bans) &&
-    typeof signature === "object" &&
-    signature !== null &&
+    isRecord(signature) &&
     signature.alg === "Ed25519" &&
     typeof signature.keyId === "string" &&
     typeof signature.value === "string"
@@ -109,12 +109,12 @@ function isBatch(value: unknown): value is BanBatch {
  * format, a known key, the signature, the service, and that it answers the
  * `since` asked and does not go back. Never throws for a bad batch.
  */
-export function verifyBanBatch(
-  value: unknown,
+export function verifyBanBatch<TValue>(
+  value: TValue,
   keys: Readonly<Record<string, BundlePublicKey>>,
   options: VerifyBanBatchOptions,
 ): BanBatchVerdict {
-  if (!isBatch(value)) return { ok: false, reason: "malformed" };
+  if (!isBanBatch(value)) return { ok: false, reason: "malformed" };
   if (value.format !== BAN_BATCH_FORMAT) return { ok: false, reason: "format" };
   const key = Object.hasOwn(keys, value.signature.keyId)
     ? keys[value.signature.keyId]
@@ -134,8 +134,8 @@ export function verifyBanBatch(
   if (!holds) return { ok: false, reason: "signature" };
   if (value.service !== options.service)
     return { ok: false, reason: "wrong-service" };
-  const since = sequence(value.since)!;
-  const seq = sequence(value.seq)!;
+  const since = readSequence(value.since)!;
+  const seq = readSequence(value.seq)!;
   if (
     value.request !== options.request ||
     since !== options.since ||

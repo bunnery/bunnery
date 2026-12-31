@@ -20,13 +20,11 @@ export class CacheDriverError extends Error {
     driver: string;
     /** The operation that failed. */
     op: string;
-    /** What the driver threw or rejected with. */
-    cause: unknown;
+    /** What the driver threw or rejected with (`readError()` wraps a value that is not an `Error`). */
+    cause: Error;
   }) {
     super(
-      `cache driver "${init.driver}" failed on ${init.op}: ${
-        init.cause instanceof Error ? init.cause.message : String(init.cause)
-      }`,
+      `cache driver "${init.driver}" failed on ${init.op}: ${init.cause.message}`,
       { cause: init.cause },
     );
     this.name = "CacheDriverError";
@@ -170,8 +168,8 @@ export class CacheDecryptError extends Error {
     reason: CacheDecryptError["reason"];
     /** The envelope's key id, when it has one. */
     keyId?: string;
-    /** What a user cipher threw, when it threw. */
-    cause?: unknown;
+    /** What a user cipher threw, when it threw (`readError()` wraps a value that is not an `Error`). */
+    cause?: Error;
     /** What did not open, for the message. Default `"cache entry"`; `./encryption`'s `openField` says `"sealed field"`. */
     subject?: string;
   }) {

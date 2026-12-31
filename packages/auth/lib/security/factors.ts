@@ -29,6 +29,7 @@
  * The field is not input (`input: false`): a client cannot set it at sign-in
  * or through `/update-session`, nor can `auth.api.updateSession` (E18).
  */
+import { isArray, parseJson } from "@bunnery/common/lib/utils/native";
 import type {
   BetterAuthPlugin,
   GenericEndpointContext,
@@ -126,13 +127,21 @@ export function factorsFor(
 ): AuthFactor[] {
   if (ctx === null || ctx === undefined) return [];
   const custom = resolve?.(ctx);
-  const answer: unknown = custom ?? builtIn(ctx);
-  if (!Array.isArray(answer)) {
+  return readFactorList(custom ?? builtIn(ctx));
+}
+
+/**
+ * The factors a `resolve` answered (or the built-in reading), in
+ * {@link AUTH_FACTORS}'s order; a `TypeError` naming what is wrong when it is
+ * not a list of factors.
+ */
+function readFactorList(answer: unknown): AuthFactor[] {
+  if (!isArray(answer)) {
     throw new TypeError(
       `sessionFactors(): resolve must answer an array of factors or undefined, got ${typeof answer}`,
     );
   }
-  const factors: readonly unknown[] = answer;
+  const factors = answer;
   const unknown = factors.find((factor) => !isAuthFactor(factor));
   if (unknown !== undefined) {
     throw new TypeError(
@@ -147,19 +156,28 @@ export function factorsFor(
  * returns it (an array, or JSON text from a store that keeps it so), or
  * `null` when it has none.
  */
-export function recordedFactors(
-  session: unknown,
+export function recordedFactors<TSession>(
+  session: TSession,
 ): ReadonlySet<AuthFactor> | null {
-  let value = (session as Record<string, unknown> | null)?.[AUTH_FACTORS_FIELD];
-  if (typeof value === "string") {
+  return typeof session === "object" &&
+    session !== null &&
+    AUTH_FACTORS_FIELD in session
+    ? readFactorSet(session[AUTH_FACTORS_FIELD])
+    : null;
+}
+
+/** {@link recordedFactors}' reading of the field's value. */
+function readFactorSet(value: unknown): ReadonlySet<AuthFactor> | null {
+  let list = value;
+  if (typeof list === "string") {
     try {
-      value = JSON.parse(value);
+      list = parseJson(list);
     } catch {
       return null;
     }
   }
-  if (!Array.isArray(value)) return null;
-  return new Set(value.filter(isAuthFactor));
+  if (!isArray(list)) return null;
+  return new Set(list.filter(isAuthFactor));
 }
 
 /**
@@ -185,10 +203,7 @@ export function sessionFactors(options: SessionFactorsOptions = {}) {
           databaseHooks: {
             session: {
               create: {
-                before(
-                  _session: Record<string, unknown>,
-                  ctx: GenericEndpointContext | null,
-                ) {
+                before(_session: object, ctx: GenericEndpointContext | null) {
                   // Always written, so a rotated session never keeps the
                   // factors its predecessor carried over. A bad `resolve`
                   // answer rejects, failing the sign-in.

@@ -12,7 +12,6 @@ import { ChartFrame } from "../../../kit/charts/ChartFrame";
 import { formatCount, formatTime } from "../../../kit/charts/chart";
 import { StackedBars } from "../../../kit/charts/StackedBars";
 import { useFormat, useText } from "../../../kit/i18n";
-import type { LiveOverviewDto } from "@bunnery/security/control/contract";
 import { useLiveMessages, useLiveTopic } from "../../live/hooks";
 import { rangeBuckets, readSeries } from "../api";
 import { ACTION_SERIES, actionGroup, REFUSING } from "../actions";
@@ -67,11 +66,10 @@ export function Traffic() {
   useLiveTopic("overview", live);
   useLiveMessages(["overview"], (data) => {
     if (!live) return;
-    const message = data as LiveOverviewDto;
     setLive((current) => {
       const read = requests.dataUpdatedAt;
       const counts = current.since === read ? { ...current.counts } : {};
-      for (const [action, value] of Object.entries(message.requests)) {
+      for (const [action, value] of Object.entries(data.requests)) {
         const group = actionGroup(action);
         counts[group] = (counts[group] ?? 0) + value;
       }

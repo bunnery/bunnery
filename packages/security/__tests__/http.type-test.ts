@@ -59,7 +59,7 @@ assertType<Equal<EvaluationStage, "early" | "route">>();
 // no identify() reads no request, so it fits any integration; one with it takes
 // its parameter's type, or the type it is passed to.
 const bare = createSecurity({ policy: {} });
-assertType<Equal<typeof bare, Security<unknown>>>();
+assertType<Equal<typeof bare, Security<object>>>();
 void installSecurity(app, bare);
 Bun.serve({ fetch: withSecurity(bare, () => new Response("ok")) });
 const annotated = createSecurity({

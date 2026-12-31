@@ -4,6 +4,7 @@
  * root, a one-line type label, the constraint facts, and the children a tree
  * expands into. Nothing here renders; `SchemaTree.tsx` does.
  */
+import type { JsonObject, JsonValue } from "@bunnery/contract";
 
 /**
  * Levels below which a tree never expands, whatever the schema: a guard for
@@ -13,10 +14,13 @@
 export const MAX_SCHEMA_LEVEL = 24;
 
 /** A schema object; `true`/`false` are schemas too (anything / nothing). */
-export type SchemaObject = Readonly<Record<string, unknown>>;
+export type SchemaObject = Readonly<JsonObject>;
 
 /** A spec document, the root `$ref`s resolve against. */
-export type SchemaRoot = Readonly<Record<string, unknown>>;
+export type SchemaRoot = Readonly<JsonObject>;
+
+/** A schema as a document holds it: any JSON value, or `undefined` where a keyword is absent. */
+type SchemaValue = JsonValue | undefined;
 
 /** Whether a value is a (non-array) object. */
 export function isSchemaObject(value: unknown): value is SchemaObject {
@@ -39,14 +43,14 @@ function decodeToken(token: string): string {
  * `root`, or `undefined` when it points nowhere or is not local (a remote
  * document is never fetched).
  */
-export function resolveRef(root: SchemaRoot, ref: string): unknown {
+export function resolveRef(root: SchemaRoot, ref: string): SchemaValue {
   if (ref === "#") {
     return root;
   }
   if (!ref.startsWith("#/")) {
     return undefined;
   }
-  let node: unknown = root;
+  let node: SchemaValue = root;
   for (const token of ref.slice(2).split("/")) {
     const key = decodeToken(token);
     if (Array.isArray(node)) {
@@ -68,7 +72,7 @@ export function refName(ref: string): string {
 }
 
 /** A schema's `$ref`, when it has a string one. */
-export function refOf(schema: unknown): string | undefined {
+export function refOf(schema: SchemaValue): string | undefined {
   return isSchemaObject(schema) && typeof schema.$ref === "string"
     ? schema.$ref
     : undefined;
@@ -89,9 +93,9 @@ export interface Dereffed {
  * siblings of a `$ref` (a `description`, say) are not merged: a caller shows
  * them beside the target.
  */
-export function deref(schema: unknown, root: SchemaRoot): Dereffed {
+export function deref(schema: SchemaValue, root: SchemaRoot): Dereffed {
   const refs: string[] = [];
-  let node: unknown = schema;
+  let node: SchemaValue = schema;
   for (;;) {
     const ref = refOf(node);
     if (ref === undefined) {
@@ -130,7 +134,7 @@ export function allowsNull(schema: SchemaObject): boolean {
 }
 
 /** Formats a JSON value for a label (`"a"`, `3`, `null`, `{…}`). */
-export function formatValue(value: unknown): string {
+export function formatValue(value: SchemaValue): string {
   if (value === undefined) {
     return "undefined";
   }
@@ -139,7 +143,7 @@ export function formatValue(value: unknown): string {
 }
 
 /** The alternatives of a composition keyword, when it has any. */
-function alternatives(schema: SchemaObject, key: string): unknown[] {
+function alternatives(schema: SchemaObject, key: string): JsonValue[] {
   const value = schema[key];
   return Array.isArray(value) ? value : [];
 }
@@ -151,7 +155,7 @@ function alternatives(schema: SchemaObject, key: string): unknown[] {
  * A `$ref` shows its name.
  */
 export function typeLabel(
-  schema: unknown,
+  schema: SchemaValue,
   root: SchemaRoot,
   level = 0,
 ): string {
@@ -259,7 +263,7 @@ const FACT_KEYWORDS: readonly (readonly [string, string])[] = [
  * only. An untyped `enum`/`const` is left out: {@link typeLabel} shows its
  * values as the type.
  */
-export function schemaFacts(schema: unknown): SchemaFact[] {
+export function schemaFacts(schema: SchemaValue): SchemaFact[] {
   if (!isSchemaObject(schema)) {
     return [];
   }
@@ -325,7 +329,7 @@ export function schemaFacts(schema: unknown): SchemaFact[] {
  * nothing (or is not an object).
  */
 export function additionalFields(
-  schema: unknown,
+  schema: SchemaValue,
 ): "closed" | "any" | "typed" | null {
   if (
     !isSchemaObject(schema) ||
@@ -364,13 +368,13 @@ export interface SchemaChild {
   /** The name shown: a property name, `[]`, `[0]`, `Option 1`, `*`, a pattern. */
   label: string;
   /** Its schema. */
-  schema: unknown;
+  schema: SchemaValue;
   /** For a property: whether the object lists it in `required`. */
   required: boolean;
 }
 
 /** The children a tree expands a (dereferenced) schema into, in reading order. */
-export function schemaChildren(schema: unknown): SchemaChild[] {
+export function schemaChildren(schema: SchemaValue): SchemaChild[] {
   if (!isSchemaObject(schema)) {
     return [];
   }

@@ -69,6 +69,7 @@ import {
 import { PublishDialog } from "./PublishDialog";
 import { actionText } from "../../actionText";
 import { operatorTag } from "../../components/operatorTag";
+import { readError } from "@bunnery/contract";
 
 /** Props of {@link ListsScreen}. */
 export interface ListsScreenProps {
@@ -151,7 +152,7 @@ function ListsView({ scope }: ListsScreenProps) {
   const discard = useDiscardDraft(scope);
   const [echo, setEcho] = useState<EnteredAccount[]>([]);
   const [conflict, setConflict] = useState<"draft" | "head" | null>(null);
-  const [saveError, setSaveError] = useState<unknown>(null);
+  const [saveError, setSaveError] = useState<Error | null>(null);
   const [saving, setSaving] = useState(false);
   const [approval, setApproval] = useState<ApprovalDto | null>(null);
   const [publishOpen, setPublishOpen] = useState(false);
@@ -211,7 +212,7 @@ function ListsView({ scope }: ListsScreenProps) {
     state: "saved",
   }));
   const everything = [...added, ...own, ...inherited];
-  const rows = applyFilters(everything, filters, now) as ShownRow[];
+  const rows = applyFilters(everything, filters, now);
   const slice = clientWindow(rows.length, {
     offset: (page - 1) * limit,
     limit,
@@ -253,7 +254,7 @@ function ListsView({ scope }: ListsScreenProps) {
       toast.success(t("draftSaved"));
     } catch (error) {
       if (isConflict(error)) setConflict("draft");
-      else setSaveError(error);
+      else setSaveError(readError(error));
     } finally {
       setSaving(false);
     }

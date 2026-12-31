@@ -72,7 +72,7 @@ const fail: ConfigFail = (message, context) =>
  * handler's same-origin base path and the page's path.
  */
 function resolveStepUp(
-  value: unknown,
+  value: SecurityUiOptions["stepUp"],
   basePath: string,
   apiPath: string | undefined,
 ): SecurityUiConfig["stepUp"] {

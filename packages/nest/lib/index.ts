@@ -89,6 +89,7 @@ export {
   NoFilesInterceptor,
   transformUploadException,
   type UploadExceptionBody,
+  type UploadInterceptor,
 } from "./interceptors";
 export {
   MULTER_MODULE_OPTIONS,

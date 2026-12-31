@@ -126,8 +126,8 @@ const SERVED_BY = {
 } as const satisfies Readonly<Record<SummonPolicyDto["servedBy"], string>>;
 
 /** Whether `key` is an own key of `table` (so `"toString"` is not). */
-function known<K extends string>(
-  table: Readonly<Record<K, unknown>>,
+function known<K extends string, V>(
+  table: Readonly<Record<K, V>>,
   key: unknown,
 ): key is K {
   return typeof key === "string" && Object.hasOwn(table, key);

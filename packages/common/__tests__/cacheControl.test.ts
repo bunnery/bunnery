@@ -288,7 +288,7 @@ describe("cacheControl(): the middleware", () => {
     res.set("Cache-Control", "no-store").send("early");
     expect(res.headersSent).toBe(true);
     let nexted = 0;
-    cacheControl({ public: true, maxAge: 60 })(res.req, res, () => {
+    void cacheControl({ public: true, maxAge: 60 })(res.req, res, () => {
       nexted += 1;
     });
     expect(nexted).toBe(1);

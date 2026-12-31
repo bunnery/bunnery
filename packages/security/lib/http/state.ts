@@ -27,7 +27,7 @@ export interface SelfTestTrace {
   /** A throttle of @bunnery/common's ran on it ahead of the route stage. */
   throttle: boolean;
   /** An error the engine threw while explaining it. */
-  error: unknown;
+  error: Error | undefined;
 }
 
 /** One request's state. */
@@ -178,5 +178,5 @@ function nativeOf(req: BunRequest | Request): Request {
   }
   // A request-like of another realm is not a `Request` here and has no
   // `request` of its own: `fetch()` served it as passed, so it is the key.
-  return (req as Partial<BunRequest>).request ?? (req as unknown as Request);
+  return "request" in req ? req.request : req;
 }

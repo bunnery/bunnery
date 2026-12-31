@@ -55,7 +55,8 @@ names):
   there; `./sealing` seals the store's secrets at rest with @bunnery/cache's
   `./encryption` envelope; `./analytics` holds the events and counters
   (the recorder, the event ring, redaction, rollups and retention); its
-  conformance kit is `./testing`. Bun only; @bunnery/common and @bunnery/sql are its
+  conformance kit is `./testing`. Bun only; @bunnery/common, @bunnery/contract
+  (`readError` and the JSON types), @bunnery/sql and @bunnery/signatures are its
   runtime dependencies.
 - **`@bunnery/sql`** — the SQL layer @bunnery/jobs, @bunnery/cache and
   @bunnery/security share ([storage.md §4](docs/plans/bun-security/storage.md),

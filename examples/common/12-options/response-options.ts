@@ -63,6 +63,13 @@ import {
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { step, title, waitFor } from "../shared/console";
 
+declare module "@bunnery/common" {
+  interface BunLocals {
+    /** Who set the value: a view local. */
+    by?: string;
+  }
+}
+
 title("Option tour: BunResponse options, properties, methods and events");
 
 /** Builds a request for `url` with the given headers. */

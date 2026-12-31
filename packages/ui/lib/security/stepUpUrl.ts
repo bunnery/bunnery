@@ -29,7 +29,7 @@ const fail: ConfigFail = (message, context) =>
  * @throws ConfigError for anything else.
  * @internal
  */
-export function normalizeBasePath(value: unknown): string {
+export function normalizeBasePath(value: string): string {
   return normalizeMountPath(value, "basePath", "UI", fail);
 }
 

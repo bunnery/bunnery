@@ -37,6 +37,8 @@ import type {
 import type { BunJobsApplicationRole } from "./applicationRole";
 import type { FailurePolicy, PipelineContext, PipelineJob } from "./pipeline";
 import type { BunJobsRegistry } from "./registry";
+import type { LogValue } from "@bunnery/common";
+import type { Thrown } from "@bunnery/common/lib/utils/thrown";
 import { ConfigError } from "@bunnery/common";
 import { UnrecoverableJobError, validateCron } from "@bunnery/jobs";
 import { normalizeLimits } from "@bunnery/jobs/lib/queue/limits";
@@ -85,7 +87,8 @@ import {
   requireMethod,
   readMetadataList,
   readMetadataRecord,
-} from "./reflection";
+  readValue,
+} from "../reflection";
 import { readMessage, readStack } from "./thrown";
 
 /**
@@ -99,11 +102,11 @@ export interface Wrapper {
   /** The provider's token. */
   readonly token: InjectionToken;
   /** The class, or a factory; `null` for a value. */
-  readonly metatype?: unknown;
+  readonly metatype?: LogValue;
   /** A factory's dependencies; unset for a class. */
-  readonly inject?: unknown;
+  readonly inject?: LogValue;
   /** The instance, for a static tree. */
-  readonly instance?: unknown;
+  readonly instance?: LogValue;
   /** Whether the provider is transient. */
   readonly isTransient: boolean;
   /** Whether nothing in its tree is request-scoped. */
@@ -209,7 +212,7 @@ export interface ExplorerOptions {
   /** Whether this process publishes its events, for `@OnJobsEvent`'s reminder. */
   readonly publishEvents?: boolean;
   /** A borrowed context, whose `publishEvents` the module cannot read. */
-  readonly jobs?: unknown;
+  readonly jobs?: BunJobsModuleContext;
   /** The queue `@Cron` and `@Every` use unless they name one. */
   readonly scheduleQueue?: string;
   /** Whether undeclared series are removed at boot rather than warned about. */
@@ -247,7 +250,7 @@ export class RegisteredRemoteWorker {
     readonly target: Omit<RemoteEndpointTarget, "kind"> & { kind?: "endpoint" },
     /** The worker's options, without `target`. */
     readonly options: Omit<
-      RemoteWorkerOptions<unknown, unknown>,
+      RemoteWorkerOptions,
       "namespace" | "driver" | "autorun"
     >,
   ) {}
@@ -261,7 +264,7 @@ interface HandlerEntry {
   /** `Class.method`, for messages. */
   readonly label: string;
   /** Calls it. */
-  readonly invoke: JobProcessor<unknown, unknown>;
+  readonly invoke: JobProcessor;
 }
 
 /** Every class on one queue. */
@@ -297,24 +300,24 @@ interface ListenerEntry {
   /** The class's queue, for `@OnWorkerEvent`. */
   readonly ownQueue: string | undefined;
   /** Calls it; what it throws or rejects with is logged. */
-  readonly call: (...args: unknown[]) => void;
+  readonly call: (...args: LogValue[]) => void;
 }
 
 /** One running worker the explorer owns. */
 interface ManagedWorker {
   /** The worker. */
-  readonly worker: BunQueueWorker<unknown, unknown>;
+  readonly worker: BunQueueWorker;
   /** Whether `run()` has been called. */
   ran: boolean;
 }
 
 /** The class a provider stands for: bullmq's ternary, so factories and values count. */
-export function classOf(wrapper: Wrapper): unknown {
+export function classOf(wrapper: Wrapper): LogValue {
   const made = wrapper.metatype === undefined || wrapper.metatype === null;
   const factory = wrapper.inject !== undefined && wrapper.inject !== null;
   return made || factory
     ? isObjectLike(wrapper.instance)
-      ? fieldOf(wrapper.instance, "constructor", (field) => field)
+      ? fieldOf(wrapper.instance, "constructor", readValue)
       : undefined
     : wrapper.metatype;
 }
@@ -421,7 +424,7 @@ function definedOnly<T extends object>(value: T): DefinedOnly<T> {
 }
 
 /** Whether a worker target can run a DI-built method. */
-function isInProcess(target: unknown): boolean {
+function isInProcess(target: LogValue): boolean {
   return (
     target === undefined ||
     target === "in-process" ||
@@ -483,7 +486,7 @@ export interface HandlerSettings extends FailurePolicy {
 
 /** How one method is called: through the pipeline, unless told otherwise. */
 export function handlerInvoker<
-  TJob extends PipelineJob = Job<unknown, unknown>,
+  TJob extends PipelineJob = Job,
   TContext extends PipelineContext = ProcessorContext,
 >(
   /** What the pipeline and a per-job instance need. */
@@ -497,15 +500,16 @@ export function handlerInvoker<
   settings: HandlerSettings,
   /** Told of each instance built per job. */
   onInstance?: (instance: object) => void,
-): (job: TJob, ctx: TContext) => Promise<unknown> {
-  type Run = (job: TJob, ctx: TContext) => unknown;
+): (job: TJob, ctx: TContext) => Promise<LogValue> {
+  // What the method answered: the job's result, which the class declares.
+  type Run = (job: TJob, ctx: TContext) => LogValue;
   const { enhancers, handlerName } = settings;
   const runOf = (
     instance: object,
     contextId?: Parameters<ExternalContextCreator["create"]>[5],
   ): Run => {
     if (enhancers) {
-      return buildPipeline<TJob, TContext>(
+      return buildPipeline<TJob, TContext, LogValue>(
         deps.ecc,
         instance,
         method,
@@ -513,13 +517,13 @@ export function handlerInvoker<
       );
     }
     const handler = requireMethod(instance, method, handlerName);
-    return (job, ctx) => handler.call(instance, job, ctx);
+    return (job, ctx) => readValue(handler.call(instance, job, ctx));
   };
   const settle = async (
     run: Run,
     job: TJob,
     ctx: TContext,
-  ): Promise<unknown> => {
+  ): Promise<LogValue> => {
     recordHandlerName(ctx, handlerName);
     try {
       return await run(job, ctx);
@@ -544,7 +548,7 @@ export function handlerInvoker<
         : Object.assign(job, contextId.payload),
       contextId,
     );
-    const resolved: unknown = await deps.moduleRef.resolve(
+    const resolved: LogValue = await deps.moduleRef.resolve(
       wrapper.token,
       contextId,
       { strict: false },
@@ -1235,8 +1239,8 @@ export class BunJobsExplorer
     instance: object,
     method: string,
     label: string,
-  ): (...args: unknown[]) => void {
-    const failed = (error: unknown) => {
+  ): (...args: LogValue[]) => void {
+    const failed = (error: Thrown) => {
       this.#logger.error(
         `${label}: an event listener failed: ${readMessage(error)}`,
         readStack(error),
@@ -1268,7 +1272,7 @@ export class BunJobsExplorer
           break;
         }
         case "queue": {
-          const queue = this.jobs.queue<unknown, unknown>(listener.queue);
+          const queue = this.jobs.queue(listener.queue);
           queue.on(listener.event, call);
           this.#listenedQueues.add(listener.queue);
           break;
@@ -1298,7 +1302,7 @@ export class BunJobsExplorer
   async #openListeners(): Promise<void> {
     await Promise.all(
       [...this.#listenedQueues].map((queue) =>
-        this.jobs.queue<unknown, unknown>(queue).connect(),
+        this.jobs.queue(queue).connect(),
       ),
     );
     const entries = this.#jobsListeners;
@@ -1459,7 +1463,7 @@ export class BunJobsExplorer
     for (const group of groups.values()) {
       const { handlers, queue } = group;
       try {
-        const worker = this.jobs.worker<unknown, unknown>(
+        const worker = this.jobs.worker(
           queue,
           (job, ctx) => {
             const handler = handlers.get(job.name) ?? handlers.get(CATCH_ALL);
@@ -1541,7 +1545,7 @@ export class BunJobsExplorer
       try {
         // A method found at run time is an untyped job: no type of its data or
         // result reaches here, so the job's schema is what checks them.
-        this.jobs.defineByName<unknown, unknown>(name, invoke, options);
+        this.jobs.defineByName(name, invoke, options);
         this.#hasDefinitions = true;
       } catch (error) {
         problems.push(`${label}: ${readMessage(error)}`);
@@ -1609,10 +1613,10 @@ export class BunJobsExplorer
     const queues = new Map(this.#seriesByQueue);
     if (this.options.pruneSchedules === true) {
       const own = this.options.scheduleQueue ?? DEFAULT_SCHEDULE_QUEUE;
-      queues.set(own, queues.get(own) ?? new Map());
+      queues.set(own, queues.get(own) ?? new Map<string, SeriesEntry>());
     }
     for (const [name, series] of queues) {
-      const queue = this.jobs.queue<unknown, unknown>(name);
+      const queue = this.jobs.queue(name);
       const stored = await queue.listRepeatables();
       for (const [key, { schedule, label }] of series) {
         if (schedule.options.disabled === true) {
@@ -1650,7 +1654,7 @@ export class BunJobsExplorer
 
   /** Adds one series, with the job options it declares. */
   async #addOneSeries(
-    queue: BunQueue<unknown, unknown>,
+    queue: BunQueue,
     key: string,
     schedule: ScheduleMetadata,
     label: string,
@@ -1716,7 +1720,7 @@ export class BunJobsExplorer
     const pending = this.#limits;
     this.#limits = [];
     for (const { queue, limits } of pending) {
-      const target = this.jobs.queue<unknown, unknown>(queue);
+      const target = this.jobs.queue(queue);
       const current = await target.getLimits();
       const wanted = normalizeLimits({ names: limits }).names ?? {};
       const names = { ...current?.names };

@@ -140,17 +140,17 @@ const WORKER_CONFIG_INTEGERS: ReadonlySet<WorkerConfigKey> = new Set([
 
 /** Whether `key` is one of {@link ENDPOINT_CONFIG_KEYS}. */
 export function isEndpointConfigKey(key: string): key is EndpointConfigKey {
-  return (ENDPOINT_CONFIG_KEYS as readonly string[]).includes(key);
+  return ENDPOINT_CONFIG_KEYS.some((each) => each === key);
 }
 
 /** Whether `value` is one of {@link WORKER_CONFIG_KEYS}. */
 export function isWorkerConfigKey(value: string): value is WorkerConfigKey {
-  return (WORKER_CONFIG_KEYS as readonly string[]).includes(value);
+  return WORKER_CONFIG_KEYS.some((each) => each === value);
 }
 
 /** Whether `value` is one of {@link WORKER_STATES}. */
 export function isWorkerState(value: string): value is WorkerState {
-  return (WORKER_STATES as readonly string[]).includes(value);
+  return WORKER_STATES.some((each) => each === value);
 }
 
 /**
@@ -160,9 +160,9 @@ export function isWorkerState(value: string): value is WorkerState {
  * field, and one bad field must never stop a worker from running or from
  * applying the others.
  */
-export function workerConfigIssue(
+export function workerConfigIssue<TValue>(
   key: WorkerConfigKey,
-  value: unknown,
+  value: TValue,
 ): string | null {
   if (typeof value !== "number" || !Number.isFinite(value)) {
     return `${key} must be a finite number`;

@@ -14,13 +14,16 @@ import type {
 } from "../../provider/index";
 import type { Issue } from "./options";
 import process from "node:process";
-import { toStandardSchema } from "@bunnery/common";
+import { parseJson, toStandardSchema } from "@bunnery/common";
 import {
   COMPUTE_PROVIDER_API,
   defineComputeProvider,
   ProviderError,
 } from "../../provider/index";
 import { endpointOption, optionalMs, requiredString } from "./options";
+import { readFields, readStrings, member, items, text } from "./read";
+import type { Fields } from "./read";
+import type { JsonValue, LogValue } from "@bunnery/common";
 
 /** The options of {@link flyMachines}. */
 export interface FlyMachinesOptions {
@@ -50,13 +53,13 @@ export interface FlyMachinesOptions {
     /** The image to run, e.g. `"registry.fly.io/jobs-workers:latest"`. */
     image: string;
     /** The init settings; `cmd` is the worker's command line. */
-    init: { cmd: readonly string[]; [key: string]: unknown };
+    init: { cmd: readonly string[]; [key: string]: LogValue };
     /** Environment variables; the policy's `env` is added to them. */
     env?: Readonly<Record<string, string>>;
     /** The stop signal and how long, in nanoseconds, before the Machine is killed. */
     stop_config?: { signal?: "SIGTERM" | "SIGINT"; timeout?: number };
     /** Any other Machine config field, passed as given. */
-    [key: string]: unknown;
+    [key: string]: LogValue;
   };
   /** `"create"` only: the region to create Machines in, e.g. `"ams"`. Defaults to the app's. */
   region?: string;
@@ -79,7 +82,7 @@ export interface FlyMachinesConfig {
   /** The pool, in `"wake"` mode; empty in `"create"`. */
   machines: readonly string[];
   /** The Machine config, in `"create"` mode. */
-  machineConfig: Readonly<Record<string, unknown>> | undefined;
+  machineConfig: Fields | undefined;
   /** The worker's command, in `"create"` mode. */
   cmd: readonly string[];
   /** The region, in `"create"` mode. */
@@ -137,7 +140,7 @@ const STATES: Readonly<Record<string, UnitStatus["state"]>> = {
 };
 
 /** Whether `value` is a non-empty array of non-empty strings. */
-function isCommand(value: unknown): value is readonly string[] {
+function isCommand(value: LogValue): value is readonly string[] {
   return (
     Array.isArray(value) &&
     value.length > 0 &&
@@ -147,10 +150,10 @@ function isCommand(value: unknown): value is readonly string[] {
 
 /** Checks `config` for `"create"` mode, recording what is wrong. */
 function machineConfigOption(
-  value: unknown,
+  value: LogValue,
   issues: Issue[],
 ): {
-  machineConfig: Record<string, unknown> | undefined;
+  machineConfig: Fields | undefined;
   cmd: readonly string[];
   shutdown: FlyMachinesConfig["shutdown"];
 } {
@@ -158,7 +161,8 @@ function machineConfigOption(
     signal: "SIGINT",
     graceMs: DEFAULT_GRACE_MS,
   };
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+  const given = Array.isArray(value) ? undefined : readFields(value);
+  if (given === undefined) {
     issues.push({
       message:
         'config is required in "create" mode: the Machine config, with image and init.cmd',
@@ -166,15 +170,13 @@ function machineConfigOption(
     });
     return { machineConfig: undefined, cmd: [], shutdown };
   }
-  const given = value as Record<string, unknown>;
   if (typeof given.image !== "string" || given.image === "") {
     issues.push({
       message: "config.image is required: the image each Machine runs",
       path: ["config", "image"],
     });
   }
-  const init = given.init as Record<string, unknown> | undefined;
-  const cmd = typeof init === "object" && init !== null ? init.cmd : undefined;
+  const cmd = readFields(given.init)?.cmd;
   if (!isCommand(cmd)) {
     issues.push({
       message:
@@ -183,10 +185,9 @@ function machineConfigOption(
     });
   }
   if (given.env !== undefined) {
-    const env = given.env as Record<string, unknown>;
+    const env = readFields(given.env);
     if (
-      typeof env !== "object" ||
-      env === null ||
+      env === undefined ||
       Object.values(env).some((one) => typeof one !== "string")
     ) {
       issues.push({
@@ -195,7 +196,8 @@ function machineConfigOption(
       });
     }
   }
-  const stop = given.stop_config as Record<string, unknown> | undefined;
+  const stop =
+    given.stop_config === undefined ? undefined : readFields(given.stop_config);
   if (stop !== undefined) {
     if (stop.signal !== undefined) {
       if (stop.signal === "SIGTERM" || stop.signal === "SIGINT") {
@@ -237,7 +239,7 @@ function validate(
   if (typeof input !== "object" || input === null) {
     return { issues: [{ message: "options are required", path: ["app"] }] };
   }
-  const given = input as Record<string, unknown>;
+  const given = readFields(input)!;
   const issues: Issue[] = [];
   const app = requiredString(
     given,
@@ -284,7 +286,7 @@ function validate(
   }
 
   let machines: readonly string[] = [];
-  let machineConfig: Record<string, unknown> | undefined;
+  let machineConfig: Fields | undefined;
   let cmd: readonly string[] = [];
   let shutdown: FlyMachinesConfig["shutdown"] = {
     signal: "SIGINT",
@@ -292,14 +294,14 @@ function validate(
   };
   let region: string | undefined;
   if (mode === "wake") {
-    const value = given.machines;
+    const value = readStrings(given.machines);
     if (
-      Array.isArray(value) &&
+      value !== undefined &&
       value.length > 0 &&
-      value.every((one) => typeof one === "string" && MACHINE_ID.test(one)) &&
+      value.every((one) => MACHINE_ID.test(one)) &&
       new Set(value).size === value.length
     ) {
-      machines = [...(value as string[])];
+      machines = value;
     } else {
       issues.push({
         message:
@@ -378,7 +380,7 @@ interface FlyAnswer {
   /** The response. */
   response: Response;
   /** Its JSON body, or `undefined`. */
-  body: unknown;
+  body: JsonValue | undefined;
 }
 
 /**
@@ -393,7 +395,7 @@ async function flyCall(
   path: string,
   options: {
     /** The JSON body. */
-    body?: unknown;
+    body?: LogValue;
     /** A lease's nonce, for a call on a leased Machine. */
     nonce?: string;
   } = {},
@@ -423,10 +425,10 @@ async function flyCall(
       cause: error,
     });
   }
-  const text = await response.text();
-  let body: unknown;
+  const answerText = await response.text();
+  let body: JsonValue | undefined;
   try {
-    body = text === "" ? undefined : JSON.parse(text);
+    body = answerText === "" ? undefined : parseJson(answerText);
   } catch {
     body = undefined;
   }
@@ -440,8 +442,8 @@ async function flyCall(
  */
 function noCapacity({ response, body }: FlyAnswer): boolean {
   if (response.ok) return false;
-  const error = (body as { error?: unknown } | undefined)?.error;
-  return typeof error === "string" && /insufficient|capacity/i.test(error);
+  const error = text(member(body, "error"));
+  return error !== undefined && /insufficient|capacity/i.test(error);
 }
 
 /**
@@ -480,8 +482,20 @@ interface MachineAnswer {
   id?: string;
   /** Its state: `stopped`, `started`, … */
   state?: string;
-  /** Its config. */
-  config?: { services?: unknown[] };
+  /** Its config's `services`, when it lists them. */
+  services?: JsonValue[];
+}
+
+/** Reads a Machine from an answer: its id, state and services, each when it is the right type. */
+function readMachine(value: JsonValue | undefined): MachineAnswer {
+  const id = text(member(value, "id"));
+  const state = text(member(value, "state"));
+  const services = member(member(value, "config"), "services");
+  return {
+    ...(id === undefined ? {} : { id }),
+    ...(state === undefined ? {} : { state }),
+    ...(Array.isArray(services) ? { services } : {}),
+  };
 }
 
 /** The app's Machines, by id. */
@@ -491,9 +505,7 @@ async function listMachines(
 ): Promise<Map<string, MachineAnswer>> {
   const answer = await flyCall(config, ctx, "GET", "/machines");
   if (!answer.response.ok) throw flyError(answer);
-  const list = Array.isArray(answer.body)
-    ? (answer.body as MachineAnswer[])
-    : [];
+  const list = items(answer.body).map(readMachine);
   return new Map(
     list
       .filter((one) => typeof one.id === "string")
@@ -546,9 +558,8 @@ async function wakeOne(
       continue;
     }
     if (!lease.response.ok) throw flyError(lease);
-    const nonce = (lease.body as { data?: { nonce?: unknown } } | undefined)
-      ?.data?.nonce;
-    if (typeof nonce !== "string") {
+    const nonce = text(member(member(lease.body, "data"), "nonce"));
+    if (nonce === undefined) {
       throw new ProviderError(
         "Fly answered a lease without a nonce",
         "transient",
@@ -561,9 +572,7 @@ async function wakeOne(
         nonce,
       });
       if (!now.response.ok) throw flyError(now);
-      if (
-        !STARTABLE.has((now.body as MachineAnswer | undefined)?.state ?? "")
-      ) {
+      if (!STARTABLE.has(readMachine(now.body).state ?? "")) {
         continue;
       }
       const started = await flyCall(
@@ -663,8 +672,8 @@ function createFacet(config: FlyMachinesConfig): SummonFacet {
     isolation: ISOLATION,
   };
   const given = config.machineConfig ?? {};
-  const init = given.init as Record<string, unknown>;
-  const env = (given.env ?? {}) as Record<string, string>;
+  const init = readFields(given.init) ?? {};
+  const env = readFields(given.env) ?? {};
   return {
     capabilities,
     async summon(request, ctx) {
@@ -680,7 +689,7 @@ function createFacet(config: FlyMachinesConfig): SummonFacet {
         },
       });
       if (created.response.ok) {
-        const id = (created.body as MachineAnswer | undefined)?.id;
+        const id = readMachine(created.body).id;
         return {
           status: "started",
           handles: typeof id === "string" ? [id] : [],
@@ -753,7 +762,7 @@ async function flyValidate(
         },
   );
   const served = config.machines.filter(
-    (id) => (machines.get(id)?.config?.services?.length ?? 0) > 0,
+    (id) => (machines.get(id)?.services?.length ?? 0) > 0,
   );
   checks.push(
     served.length === 0

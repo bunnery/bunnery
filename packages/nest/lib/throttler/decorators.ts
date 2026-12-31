@@ -4,6 +4,11 @@ import type {
   BunThrottlerGetTracker,
   Resolvable,
 } from "./options";
+import {
+  classOrMethodDecorator,
+  metadataLoaded,
+  readMetadataEntries,
+} from "../reflection";
 
 /** Where `@Throttle()` keeps its overrides: one record per target, by throttler name. */
 export const THROTTLE_METADATA = "bun-nest:throttle";
@@ -50,32 +55,33 @@ export interface ThrottleDecoratorOptions {
   readonly blockDuration?: never;
 }
 
-/** The `reflect-metadata` calls this module uses, read structurally: they exist once Nest is loaded. */
-interface MetadataReflect {
-  getOwnMetadata?: (key: unknown, target: object) => unknown;
-  getMetadata?: (key: unknown, target: object) => unknown;
-  defineMetadata?: (key: unknown, value: unknown, target: object) => void;
-}
-
-const reflect = Reflect as unknown as MetadataReflect;
-
-/** The `reflect-metadata` define call, or a clear error when it is missing. */
-function define(key: string, value: unknown, target: object, who: string) {
-  if (reflect.defineMetadata === undefined) {
+/** Defines `value` under `key` on `target`, or throws a clear error when `reflect-metadata` is missing. */
+function define(
+  key: string,
+  value: Readonly<Record<string, ThrottleDecoratorOptions | boolean>>,
+  target: object,
+  who: string,
+): void {
+  if (!metadataLoaded()) {
     throw new TypeError(
       `${who}: reflect-metadata is not loaded — import "reflect-metadata" (Nest applications always do) before the controllers`,
     );
   }
-  reflect.defineMetadata(key, value, target);
+  Reflect.defineMetadata(key, value, target);
 }
 
-/** The target a decorator writes to: the method itself, or the class. */
-function targetOf(
-  target: object,
-  descriptor: PropertyDescriptor | undefined,
-): object {
-  return (descriptor?.value as object | undefined) ?? target;
+/** Whether `value` is one throttler's `@Throttle()` fields (an object; each field is checked when the route's plan is built). */
+function isThrottleOptions(value: unknown): value is ThrottleDecoratorOptions {
+  return typeof value === "object" && value !== null;
 }
+
+/** Whether `value` is a boolean. */
+function isFlag(value: unknown): value is boolean {
+  return typeof value === "boolean";
+}
+
+/** The metadata of `target` alone, read as present only once `reflect-metadata` is loaded. */
+const OWN = { own: true } as const;
 
 /**
  * Sets one or more named throttlers' limit and window on a controller (every
@@ -112,17 +118,16 @@ export function Throttle(
       '@Throttle(): pass a record of throttler names, such as { default: { limit: 5, ttl: "1m" } }',
     );
   }
-  return ((target: object, _key?: unknown, descriptor?: PropertyDescriptor) => {
-    const on = targetOf(target, descriptor);
-    const own = (reflect.getOwnMetadata?.(THROTTLE_METADATA, on) ??
-      {}) as Record<string, ThrottleDecoratorOptions>;
+  return classOrMethodDecorator((on) => {
+    const own = metadataLoaded()
+      ? readMetadataEntries(isThrottleOptions, THROTTLE_METADATA, on, OWN)
+      : {};
     const merged: Record<string, ThrottleDecoratorOptions> = { ...own };
     for (const [name, spec] of Object.entries(options)) {
       merged[name] = { ...own[name], ...spec };
     }
     define(THROTTLE_METADATA, merged, on, "@Throttle()");
-    return descriptor ?? target;
-  }) as MethodDecorator & ClassDecorator;
+  });
 }
 
 /**
@@ -147,28 +152,28 @@ export function SkipThrottle(
       "@SkipThrottle(): pass a record of throttler names, such as { default: true }",
     );
   }
-  return ((target: object, _key?: unknown, descriptor?: PropertyDescriptor) => {
-    const on = targetOf(target, descriptor);
-    const own = (reflect.getOwnMetadata?.(SKIP_THROTTLE_METADATA, on) ??
-      {}) as Record<string, boolean>;
+  return classOrMethodDecorator((on) => {
+    const own = metadataLoaded()
+      ? readMetadataEntries(isFlag, SKIP_THROTTLE_METADATA, on, OWN)
+      : {};
     define(SKIP_THROTTLE_METADATA, { ...own, ...skip }, on, "@SkipThrottle()");
-    return descriptor ?? target;
-  }) as MethodDecorator & ClassDecorator;
+  });
 }
 
 /** What `@Throttle()` set on `target` (a method or a class), inherited metadata included. */
 export function throttleMetadataOf(
   target: object,
 ): Readonly<Record<string, ThrottleDecoratorOptions>> {
-  return (reflect.getMetadata?.(THROTTLE_METADATA, target) ?? {}) as Readonly<
-    Record<string, ThrottleDecoratorOptions>
-  >;
+  return metadataLoaded()
+    ? readMetadataEntries(isThrottleOptions, THROTTLE_METADATA, target)
+    : {};
 }
 
 /** What `@SkipThrottle()` set on `target` (a method or a class), inherited metadata included. */
 export function skipThrottleMetadataOf(
   target: object,
 ): Readonly<Record<string, boolean>> {
-  return (reflect.getMetadata?.(SKIP_THROTTLE_METADATA, target) ??
-    {}) as Readonly<Record<string, boolean>>;
+  return metadataLoaded()
+    ? readMetadataEntries(isFlag, SKIP_THROTTLE_METADATA, target)
+    : {};
 }

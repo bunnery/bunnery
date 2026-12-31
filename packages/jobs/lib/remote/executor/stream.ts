@@ -19,7 +19,7 @@
  */
 
 import type { HmacSha256 } from "../mac";
-import type { FrameMessage } from "../protocol/frame";
+import type { FrameOp } from "../protocol/frame";
 import type { StreamFormat } from "../protocol/http-stream";
 import { encodeTextFrame } from "../protocol/frame";
 import { streamChunk, streamOpening } from "../protocol/http-stream";
@@ -98,7 +98,7 @@ export class StreamLog {
    * Writes one message as the next frame, to every reader. Resolves once it
    * is encoded and queued; writes after the stream has ended are dropped.
    */
-  write(message: FrameMessage): Promise<void> {
+  write<TMessage extends FrameOp>(message: TMessage): Promise<void> {
     this.#chain = this.#chain.then(async () => {
       if (this.endedAt !== undefined) {
         return;

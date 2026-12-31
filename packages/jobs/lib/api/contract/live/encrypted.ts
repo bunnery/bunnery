@@ -116,8 +116,9 @@ class EncryptedLiveSocket implements JobsLiveSocket {
     return this.#inner?.readyState ?? (this.#ended ? 3 : 0);
   }
 
-  send(data: string | Uint8Array<ArrayBuffer>): void {
-    this.#inner?.send(data as string);
+  // The client sends text only; the connection seals it.
+  send(data: string): void {
+    this.#inner?.send(data);
   }
 
   close(code?: number, reason?: string): void {

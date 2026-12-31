@@ -12,8 +12,13 @@ import type {
   PartnerSettingsDto,
   SignatureBaseResultDto,
 } from "./contract/partners";
-import type { Infer, Schema } from "./schema";
-import { CERTIFICATE_PRESETS } from "../partners/registry";
+import type { JsonValue } from "@bunnery/contract";
+import type { Infer, JsonSchema, Schema } from "./schema";
+import { ConfigError } from "@bunnery/common";
+import {
+  CERTIFICATE_PRESETS,
+  readCertificateSource,
+} from "../partners/registry";
 import { PARTNER_API_LIMITS } from "./contract/partners";
 import { s } from "./schema";
 import { page } from "./schemas";
@@ -68,10 +73,13 @@ const credential = {
   registeredAt: s.optional(Time),
   lastUsedAt: s.optional(Time),
   unreadable: s.optional(
-    s.documented(s.boolean(), {
-      const: true,
-      description: "a sealed signing secret that does not open",
-    }) as Schema<true>,
+    s.checked<true>(
+      {
+        const: true,
+        description: "a sealed signing secret that does not open",
+      },
+      (value): value is true => value === true,
+    ),
   ),
 } as const;
 
@@ -287,31 +295,50 @@ export const PartnerCertificateInfo: Schema<PartnerCertificateInfoDto> =
     notAfter: Time,
   });
 
-/** Where the client certificate comes from. */
-const CertificateSource = s.object({
-  from: s.documented(
-    s.json("a preset or { header, thumbprint? }") as Schema<
-      NonNullable<PartnerSettingsDto["certificate"]>["from"]
-    >,
+/** Where the client certificate comes from, documented. */
+const CERTIFICATE_FROM: JsonSchema = {
+  oneOf: [
+    { type: "string", enum: [...CERTIFICATE_PRESETS] },
     {
-      oneOf: [
-        { type: "string", enum: [...CERTIFICATE_PRESETS] },
-        {
-          type: "object",
-          properties: {
-            header: {
-              type: "string",
-              minLength: 1,
-              maxLength: 100,
-              description: "the header's name, lower-case",
-            },
-            thumbprint: { const: true },
-          },
-          required: ["header"],
-          additionalProperties: false,
+      type: "object",
+      properties: {
+        header: {
+          type: "string",
+          minLength: 1,
+          maxLength: 100,
+          description: "the header's name, lower-case",
         },
-      ],
+        thumbprint: { const: true },
+      },
+      required: ["header"],
+      additionalProperties: false,
     },
+  ],
+};
+
+/** Whether `from` is a certificate source's `from` the registry takes. */
+function isCertificateFrom(
+  from: JsonValue,
+): from is NonNullable<PartnerSettingsDto["certificate"]>["from"] {
+  try {
+    readCertificateSource({ from });
+    return true;
+  } catch (error) {
+    if (error instanceof ConfigError) return false;
+    throw error;
+  }
+}
+
+/** Where the client certificate comes from, as the API answers it. */
+const CertificateSource = s.object({
+  from: s.checked(CERTIFICATE_FROM, isCertificateFrom),
+});
+
+/** Where the client certificate comes from, as a write gives it: the registry checks it. */
+const CertificateSourceIn = s.object({
+  from: s.documented(
+    s.json("a preset or { header, thumbprint? }"),
+    CERTIFICATE_FROM,
   ),
 });
 
@@ -334,7 +361,10 @@ export const PartnerSettings: Schema<PartnerSettingsDto> = s.object({
 
 /** `PUT /partners/settings`. */
 export const PartnerSettingsBody = s.object({
-  settings: s.object(settings),
+  settings: s.object({
+    ...settings,
+    certificate: s.optional(CertificateSourceIn),
+  }),
   revision: Revision,
   reason: Reason,
 });

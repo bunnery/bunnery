@@ -9,8 +9,10 @@ import type {
 } from "@bunnery/common";
 import type {
   ExecutionContext,
+  InjectionToken,
   LogLevel,
   ModuleMetadata,
+  OptionalFactoryDependency,
   Type,
 } from "@nestjs/common";
 import {
@@ -19,6 +21,7 @@ import {
   throttle,
   toDurationMs,
 } from "@bunnery/common";
+import { fieldOf } from "../reflection";
 
 /**
  * A value, or a function of the request's execution context answering it
@@ -225,7 +228,7 @@ export interface BunThrottlerModuleAsyncOptions extends Pick<
     ...args: never[]
   ) => BunThrottlerModuleConfig | Promise<BunThrottlerModuleConfig>;
   /** The providers {@link useFactory} receives, in order. */
-  readonly inject?: readonly (string | symbol | Type | object)[];
+  readonly inject?: readonly (InjectionToken | OptionalFactoryDependency)[];
   /** A class the module instantiates whose `createThrottlerOptions()` builds the options. */
   readonly useClass?: Type<BunThrottlerOptionsFactory>;
   /** An existing provider whose `createThrottlerOptions()` builds the options. */
@@ -263,6 +266,11 @@ export interface BunThrottlerLimitDetail {
   readonly timeToBlockExpire: number;
 }
 
+/** A window computed per request, from the request's context. */
+export type TtlFunction = (
+  context: ExecutionContext,
+) => Duration | Promise<Duration>;
+
 /** A throttler as the module holds it. */
 export interface ResolvedThrottler {
   /** Its name. */
@@ -270,7 +278,7 @@ export interface ResolvedThrottler {
   /** Its limit (a function is resolved per request). */
   readonly limit: Resolvable<number>;
   /** Its window in milliseconds, or a function resolved per request. */
-  readonly ttl: number | ((context: ExecutionContext) => unknown);
+  readonly ttl: number | TtlFunction;
   /** Whether a window under a second is allowed. */
   readonly allowSubSecond: boolean;
   /** Its own user-agent list, if any. */
@@ -342,7 +350,7 @@ const NAME = /^[a-z0-9][\w.-]*$/i;
  * @param what  The option's name, for the error.
  * @param allowSubSecond Whether a window under one second is allowed.
  */
-export function ttlToMs(
+export function checkTtl(
   value: unknown,
   what: string,
   allowSubSecond = false,
@@ -353,7 +361,14 @@ export function ttlToMs(
       { value },
     );
   }
-  const ms = toDurationMs(value as Duration, what);
+  if (!isDuration(value)) {
+    // toDurationMs's own refusal of a value that is no duration at all.
+    throw new ConfigError(
+      `${what} must be a positive duration such as "1m", "30s" or { seconds: 30 }; got ${JSON.stringify(value)}`,
+      { value },
+    );
+  }
+  const ms = toDurationMs(value, what);
   if (ms < 1000 && !allowSubSecond) {
     throw new ConfigError(
       `${what} is ${ms} ms, under a second; that is usually a unit mistake. Set allowSubSecond: true on the throttler if it is meant`,
@@ -361,6 +376,13 @@ export function ttlToMs(
     );
   }
   return ms;
+}
+
+/** Whether `value` has a duration's form, a string or an object (`toDurationMs` checks the rest). */
+function isDuration(value: unknown): value is Duration {
+  return (
+    typeof value === "string" || (typeof value === "object" && value !== null)
+  );
 }
 
 /** A positive integer limit, checked. */
@@ -385,10 +407,17 @@ function refuseForeign(given: object, where: string): void {
       "storage is spelled store here, and takes a @bunnery/common ThrottleStore (memoryThrottleStore(), or cacheThrottleStore(cache) from @bunnery/nest/cache)",
   };
   for (const [key, why] of Object.entries(foreign)) {
-    if (key in given && (given as Record<string, unknown>)[key] !== undefined) {
+    if (key in given && fieldOf(given, key, (value) => value !== undefined)) {
       throw new ConfigError(`${where}: ${why}`, { option: key });
     }
   }
+}
+
+/** Whether the module's options are given as a bare list of throttlers. */
+export function isThrottlerList(
+  config: BunThrottlerModuleConfig,
+): config is readonly BunThrottlerOptions[] {
+  return Array.isArray(config);
 }
 
 /**
@@ -404,9 +433,9 @@ export function resolveThrottlerOptions(
       `${where}: options must be an object with throttlers, or an array of throttlers`,
     );
   }
-  const options: BunThrottlerModuleOptions = Array.isArray(config)
-    ? { throttlers: config as readonly BunThrottlerOptions[] }
-    : (config as BunThrottlerModuleOptions);
+  const options: BunThrottlerModuleOptions = isThrottlerList(config)
+    ? { throttlers: config }
+    : config;
   refuseForeign(options, where);
   if (!Array.isArray(options.throttlers)) {
     throw new ConfigError(`${where}: throttlers must be an array`);
@@ -441,8 +470,8 @@ export function resolveThrottlerOptions(
           : checkLimit(spec.limit, `${at}: limit`);
       const ttl =
         typeof spec.ttl === "function"
-          ? (spec.ttl as (context: ExecutionContext) => unknown)
-          : ttlToMs(spec.ttl, `${at}: ttl`, allowSubSecond);
+          ? spec.ttl
+          : checkTtl(spec.ttl, `${at}: ttl`, allowSubSecond);
       return {
         name,
         limit,
@@ -654,7 +683,7 @@ export class BunThrottlerService {
             ttl:
               typeof patch.ttl === "function"
                 ? patch.ttl
-                : ttlToMs(patch.ttl, `${at}: ttl`, current.allowSubSecond),
+                : checkTtl(patch.ttl, `${at}: ttl`, current.allowSubSecond),
           }),
     };
     const list = [...this.#throttlers];

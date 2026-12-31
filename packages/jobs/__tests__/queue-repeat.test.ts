@@ -526,6 +526,10 @@ describe("catchUp", () => {
     });
     await driver.addJob(ref, {
       ...first.toJSON(),
+      // The untyped queue's view types these as unknown; the stored record
+      // holds what was added.
+      data: {},
+      returnValue: null,
       id: repeatJobId(key, overdueAt),
       state: "waiting",
       runAt: overdueAt,

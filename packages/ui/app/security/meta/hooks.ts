@@ -18,11 +18,9 @@ export function canPerform(
   permissions: PermissionsDto,
   permission: SecurityApiPermission,
 ): boolean {
-  return (
-    (permissions.permissions as Readonly<Record<string, boolean>>)[
-      permission
-    ] === true
-  );
+  const answers: Readonly<Partial<Record<string, boolean>>> =
+    permissions.permissions;
+  return answers[permission] === true;
 }
 
 /** The security app's permission core. */

@@ -30,7 +30,7 @@ import {
   visit,
   within,
 } from "./dom";
-import { metaFixture, permissionsFixture, uiConfig } from "./fixtures";
+import { asJson, metaFixture, permissionsFixture, uiConfig } from "./fixtures";
 import { renderApp } from "./renderApp";
 
 setupDom();
@@ -323,12 +323,14 @@ describe("the theme toggle themes the UI's root", () => {
 describe("parseUiConfig: shell", () => {
   it("takes a missing shell as full (an older shell), keeps a valid one, refuses a bad one", () => {
     const { shell: _chrome, ...without } = uiConfig();
-    expect(parseUiConfig(without).shell).toBe("full");
-    expect(parseUiConfig(uiConfig({ shell: "none" })).shell).toBe("none");
+    expect(parseUiConfig(asJson(without)).shell).toBe("full");
+    expect(parseUiConfig(asJson(uiConfig({ shell: "none" }))).shell).toBe(
+      "none",
+    );
     for (const bad of [null, "Tabs", 0]) {
-      expect(() => parseUiConfig({ ...uiConfig(), shell: bad })).toThrow(
-        UiConfigError,
-      );
+      expect(() =>
+        parseUiConfig(asJson({ ...uiConfig(), shell: bad })),
+      ).toThrow(UiConfigError);
     }
   });
 });
@@ -409,13 +411,13 @@ describe("the brand option in each shell", () => {
 describe("parseUiConfig: brand", () => {
   it("takes a missing brand as none (an older shell), keeps a valid one, refuses a bad one", () => {
     const { brand: _brand, ...without } = uiConfig();
-    expect(parseUiConfig(without).brand).toBeNull();
+    expect(parseUiConfig(asJson(without)).brand).toBeNull();
     const brand = { name: "A", logo: null, logoDark: null, homeUrl: "/" };
-    expect(parseUiConfig(uiConfig({ brand })).brand).toEqual(brand);
+    expect(parseUiConfig(asJson(uiConfig({ brand }))).brand).toEqual(brand);
     for (const bad of ["Acme", { name: 1 }, { name: "A", logo: 2 }]) {
-      expect(() => parseUiConfig({ ...uiConfig(), brand: bad })).toThrow(
-        UiConfigError,
-      );
+      expect(() =>
+        parseUiConfig(asJson({ ...uiConfig(), brand: bad })),
+      ).toThrow(UiConfigError);
     }
   });
 });

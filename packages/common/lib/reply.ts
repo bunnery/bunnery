@@ -12,6 +12,8 @@
  * ```
  */
 
+import type { Unchecked } from "./utils/unchecked";
+
 /** The lowest status a response can have. */
 const MIN_STATUS = 100;
 /** The highest status a response can have. */
@@ -165,8 +167,11 @@ export class Reply<
     this.status = status;
     this.body = body;
     const read = readOptions(options);
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a reply's headers, media type and variant as reply()'s signature typed them from its options: the constructor checked and copied them, the names lower-cased as LowerHeaders says
     this.headers = read.headers as H;
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a reply's headers, media type and variant as reply()'s signature typed them from its options: the constructor checked and copied them, the names lower-cased as LowerHeaders says
     this.type = read.type as T;
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a reply's headers, media type and variant as reply()'s signature typed them from its options: the constructor checked and copied them, the names lower-cased as LowerHeaders says
     this.variant = read.variant as V;
     Object.freeze(this);
   }
@@ -183,9 +188,9 @@ interface ReadOptions {
 }
 
 /** Whether `value` is a plain object (`{}` or `Object.create(null)`). */
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
+function isPlainRecord(value: unknown): value is Record<string, Unchecked> {
   if (typeof value !== "object" || value === null) return false;
-  const proto: unknown = Object.getPrototypeOf(value);
+  const proto = Reflect.getPrototypeOf(value);
   return proto === Object.prototype || proto === null;
 }
 
@@ -193,9 +198,20 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
 function isHeaderValue(value: unknown): value is ReplyHeaderValue {
   return (
     typeof value === "string" ||
-    (Array.isArray(value) &&
-      value.every((item: unknown) => typeof item === "string"))
+    (Array.isArray(value) && value.every((item) => typeof item === "string"))
   );
+}
+
+/** Whether a checked header value is a list. */
+function isHeaderList(value: ReplyHeaderValue): value is readonly string[] {
+  return Array.isArray(value);
+}
+
+/** `value` when it is `undefined` or a non-empty string; otherwise throws `message`. */
+function readNonEmpty(value: unknown, message: string): string | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== "string" || value === "") throw new TypeError(message);
+  return value;
 }
 
 /** Checks `reply()`'s options and copies them. */
@@ -206,16 +222,15 @@ function readOptions(options: unknown): ReadOptions {
   if (!isPlainRecord(options)) {
     throw new TypeError("reply(): the options must be an object");
   }
-  const { type, headers, variant } = options;
-  if (type !== undefined && (typeof type !== "string" || type === "")) {
-    throw new TypeError("reply(): options.type must be a non-empty string");
-  }
-  if (
-    variant !== undefined &&
-    (typeof variant !== "string" || variant === "")
-  ) {
-    throw new TypeError("reply(): options.variant must be a non-empty string");
-  }
+  const { headers } = options;
+  const type = readNonEmpty(
+    options.type,
+    "reply(): options.type must be a non-empty string",
+  );
+  const variant = readNonEmpty(
+    options.variant,
+    "reply(): options.variant must be a non-empty string",
+  );
   let copied: Record<string, ReplyHeaderValue> | undefined;
   if (headers !== undefined) {
     if (!isPlainRecord(headers)) {
@@ -230,17 +245,13 @@ function readOptions(options: unknown): ReadOptions {
           `reply(): options.headers["${name}"] must be a string or an array of strings`,
         );
       }
-      copied[name.toLowerCase()] = Array.isArray(value)
+      copied[name.toLowerCase()] = isHeaderList(value)
         ? Object.freeze([...value])
         : value;
     }
     Object.freeze(copied);
   }
-  return {
-    headers: copied,
-    type: type as string | undefined,
-    variant: variant as string | undefined,
-  };
+  return { headers: copied, type, variant };
 }
 
 /** Refuses a `Response` as a reply's body: a `Response` carries its own status. */
@@ -304,9 +315,15 @@ export function reply<
 ): Reply<S, ReplyBody<B>, HeadersOption<O>, TypeOption<O>, VariantOption<O>>;
 export function reply(
   status: number,
-  body?: unknown,
+  body?: Unchecked,
   options?: ReplyOptions,
-): Reply<number, unknown, unknown, string | undefined, string | undefined> {
+): Reply<
+  number,
+  Unchecked,
+  Readonly<Record<string, ReplyHeaderValue>> | undefined,
+  string | undefined,
+  string | undefined
+> {
   return new Reply(status, body, options);
 }
 
@@ -335,10 +352,17 @@ const redirects = new WeakSet<object>();
  * @throws TypeError when `location` is not a non-empty string.
  * @throws RangeError when `status` is not a redirect status.
  */
+function redirect<const L extends string>(
+  location: L,
+): Reply<302, undefined, { location: L }>;
 function redirect<const L extends string, const S extends RedirectCode = 302>(
   location: L,
-  status?: S,
-): Reply<S, undefined, { location: L }> {
+  status: S,
+): Reply<S, undefined, { location: L }>;
+function redirect<const L extends string>(
+  location: L,
+  status?: RedirectCode,
+): Reply<RedirectCode, undefined, { location: L }> {
   if (typeof location !== "string" || location === "") {
     throw new TypeError(
       "reply.redirect(): the location must be a non-empty string",
@@ -350,8 +374,8 @@ function redirect<const L extends string, const S extends RedirectCode = 302>(
       `reply.redirect(): the status must be 301, 302, 303, 307 or 308, got ${String(code)}`,
     );
   }
-  const answer = new Reply<S, undefined, { location: L }>(
-    code as S,
+  const answer = new Reply<RedirectCode, undefined, { location: L }>(
+    code,
     undefined,
     {
       headers: { location },

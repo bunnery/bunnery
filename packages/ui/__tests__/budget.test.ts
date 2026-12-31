@@ -195,9 +195,15 @@ const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
     // for the kit's readable error code line, a failed submit's focus on the
     // first invalid field and the phone header's wrapping title: 390.8 KiB
     // (126.5 KiB gzipped), measured 2026-12-25 on Bun 1.5.0+9749a871a, up
-    // 848 B (213 B gzipped) from 389.95 KiB.
-    entryBytes: 391 * 1024,
-    entryGzipBytes: 127 * 1024,
+    // 848 B (213 B gzipped) from 389.95 KiB. 392.5 KiB (127.1 KiB gzipped,
+    // 401,892 / 130,117 B), measured 2026-12-30 on Bun 1.5.0+9749a871a on the combined base before the typing (wip/combined-5-public-tip f52afe0f5): raised to 393 / 128 KiB, the maintainer's decision, 2026-12-30.
+    // 394.7 KiB (127.85 KiB gzipped, 404,153 / 130,918 B) with the strict
+    // typing: JSON answers and live events read field by field
+    // (`app/security/json.ts`), errors read with `readError`, measured 2026-12-30 on Bun 1.5.0+9749a871a:
+    // raised to 395 KiB, the maintainer's decision, 2026-12-30. Bun 1.4.2, the users' floor, builds the same tree to 394.8 KiB
+    // (128.6 KiB gzipped): gzip raised to 129 KiB so the row holds on both.
+    entryBytes: 395 * 1024,
+    entryGzipBytes: 129 * 1024,
     chunkBytes: 61 * 1024,
     chunkGzipBytes: 21 * 1024,
     lazy: true,
@@ -213,8 +219,9 @@ const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
     // maintainer's decision, 2026-12-25. en-XA 268.7 KiB (50.05 KiB
     // gzipped) with a CAPTCHA ban's route profiles on messages, measured
     // 2026-12-25 on Bun 1.5.0+9749a871a: gzip raised from 50 to 51 KiB,
-    // bytes kept at 270, the maintainer's decision, 2026-12-25.
-    localeChunkBytes: 270 * 1024,
+    // bytes kept at 270, the maintainer's decision, 2026-12-25. en-XA
+    // 270.1 KiB (50.2 KiB gzipped), measured 2026-12-30 on Bun 1.5.0+9749a871a on the combined base before the typing (wip/combined-5-public-tip f52afe0f5): raised to 271 KiB, gzip kept at 51, the maintainer's decision, 2026-12-30.
+    localeChunkBytes: 271 * 1024,
     localeChunkGzipBytes: 51 * 1024,
   },
   docs: {
@@ -231,8 +238,14 @@ const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
     // `encryption` option and the step-up page moving into the kit beside
     // them: 383.4 KiB (121.17 KiB gzipped, 392,621 B), measured 2026-12-26
     // on Bun 1.5.0+9749a871a, the maintainer's decision, 2026-12-26.
-    entryBytes: 384 * 1024,
-    entryGzipBytes: 122 * 1024,
+    // 384.3 KiB (121.4 KiB gzipped, 393,561 / 124,320 B), measured 2026-12-30 on Bun 1.5.0+9749a871a on the combined base before the typing (wip/combined-5-public-tip f52afe0f5): raised to 385 KiB, gzip kept at 122, the maintainer's decision, 2026-12-30.
+    // 387.1 KiB (122.3 KiB gzipped, 396,437 / 125,208 B) with the strict
+    // typing: the viewer's documents and answers read as JSON values, the
+    // kit's readers, measured 2026-12-30 on Bun 1.5.0+9749a871a: raised to 388 / 123 KiB, the
+    // maintainer's decision, 2026-12-30. Bun 1.4.2, the users' floor, builds the same tree to 387.2 KiB (123.1 KiB
+    // gzipped): gzip raised to 124 KiB so the row holds on both.
+    entryBytes: 388 * 1024,
+    entryGzipBytes: 124 * 1024,
     chunkBytes: 120 * 1024,
     chunkGzipBytes: 40 * 1024,
     lazy: false,
@@ -258,11 +271,19 @@ const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
   // "Confirm it's you" (the step-up page in the kit) and the kit's error code
   // line and failed-submit focus took it to 319.6 KiB (102.05 KiB gzipped,
   // 327,227 B), measured 2026-12-26 on Bun 1.5.0+9749a871a: gzip raised to
-  // 103 KiB, the maintainer's decision, 2026-12-26.
+  // 103 KiB, the maintainer's decision, 2026-12-26. The entry 321.1 KiB
+  // (102.2 KiB gzipped, 328,803 / 104,687 B) and the validation chunk
+  // 24.5 KiB (8.3 KiB gzipped, 25,127 / 8,523 B), measured 2026-12-30 on Bun 1.5.0+9749a871a on the combined base before the typing (wip/combined-5-public-tip f52afe0f5): raised to 322 KiB (gzip kept at 103) and 25 KiB (gzip kept at 9), the
+  // maintainer's decision, 2026-12-30.
+  // The entry 325.8 KiB (103.8 KiB gzipped, 333,597 / 106,304 B) with the
+  // strict typing: the kit's passkey options read field by field
+  // (`app/kit/webauthn`, about 2.8 KB), the step-up answers' readers, measured 2026-12-30 on Bun 1.5.0+9749a871a:
+  // raised to 326 / 104 KiB, the maintainer's decision, 2026-12-30. Bun 1.4.2, the users' floor, builds the same tree to 325.8 KiB
+  // (104.1 KiB gzipped): gzip raised to 105 KiB so the row holds on both.
   auth: {
-    entryBytes: 320 * 1024,
-    entryGzipBytes: 103 * 1024,
-    chunkBytes: 23 * 1024,
+    entryBytes: 326 * 1024,
+    entryGzipBytes: 105 * 1024,
+    chunkBytes: 25 * 1024,
     chunkGzipBytes: 9 * 1024,
     lazy: true,
     // Its own language row, off the shared one (40 / 7.5 KiB): en-XA
@@ -404,13 +425,16 @@ for (const [ui, budget] of Object.entries(BUNDLE_BUDGETS)) {
  * 1.5.0+9749a871a once the page moved into the kit, shared with the
  * sign-in pages' /confirm: its in-page mode, its frame seam and two texts,
  * about 880 bytes: raised to 10 / 3.75 KiB, the maintainer's decision,
- * 2026-12-25.
+ * 2026-12-25. 10.7 KiB (4.0 KiB gzipped, 10,951 / 4,093 bytes) with the
+ * strict typing, the handler's answers read field by field instead of cast
+ * (about 0.7 KB), measured 2026-12-30 on Bun 1.5.0+9749a871a: raised to 11 / 4.25 KiB,
+ * the maintainer's decision, 2026-12-30.
  */
 const STEP_UP_PAGE_BUDGET = {
   /** The chunk, minified. */
-  chunkBytes: 10 * 1024,
+  chunkBytes: 11 * 1024,
   /** The chunk, gzipped. */
-  chunkGzipBytes: 3.75 * 1024,
+  chunkGzipBytes: 4.25 * 1024,
 } as const;
 
 /** A sentence only the step-up page's code carries. */
@@ -571,9 +595,15 @@ const MOUNT_BUDGETS: Readonly<Record<string, BundleBudget>> = {
     // to 128 / 44 KiB, the maintainer's decision, 2026-12-25; 128.55 KiB
     // (43.38 KiB gzipped) with the console's live socket on connectJobsLive,
     // measured the same day on Bun 1.5.0+9749a871a: raised to 130 / 44 KiB,
-    // the maintainer's decision, 2026-12-25.
-    chunkBytes: 130 * 1024,
-    chunkGzipBytes: 44 * 1024,
+    // the maintainer's decision, 2026-12-25; 130.3 KiB (44.0 KiB gzipped,
+    // 133,471 / 45,068 B), measured 2026-12-30 on Bun 1.5.0+9749a871a on the combined base before the typing (wip/combined-5-public-tip f52afe0f5): raised to 131 / 45 KiB, the maintainer's decision, 2026-12-30.
+    // 134.2 KiB (44.8 KiB gzipped, 137,436 / 45,892 B) with the strict
+    // typing (the jobs app's JSON readers and its typed client's calls),
+    // measured 2026-12-30 on Bun 1.5.0+9749a871a: raised to 135 KiB, gzip kept at 45, the
+    // maintainer's decision, 2026-12-30. Bun 1.4.2, the users' floor, builds the same tree to 134.3 KiB (45.2
+    // KiB gzipped): gzip raised to 46 KiB so the row holds on both.
+    chunkBytes: 135 * 1024,
+    chunkGzipBytes: 46 * 1024,
     lazy: true,
   },
   security: {
@@ -611,19 +641,32 @@ const MOUNT_BUDGETS: Readonly<Record<string, BundleBudget>> = {
     // raised from 89 to 90 KiB, the maintainer's decision, 2026-12-25;
     // 283.8 KiB (89.5 KiB gzipped) with `machineTranslation`, measured the
     // same day on the same Bun: raised from 283 to 284 KiB, the maintainer's
-    // decision, 2026-12-25.
-    entryBytes: 284 * 1024,
-    entryGzipBytes: 90 * 1024,
-    chunkBytes: 54 * 1024,
-    chunkGzipBytes: 20 * 1024,
+    // decision, 2026-12-25. The module 284.4 KiB (89.8 KiB gzipped,
+    // 291,181 / 91,985 B) and its shared chunk 54.5 KiB (19.9 KiB gzipped,
+    // 55,790 / 20,410 B), measured 2026-12-30 on Bun 1.5.0+9749a871a on the combined base before the typing (wip/combined-5-public-tip f52afe0f5): raised to 285 KiB (gzip kept at 90) and 55 KiB (gzip kept at 20), the
+    // maintainer's decision, 2026-12-30.
+    // The module 286.1 KiB (90.2 KiB gzipped, 293,007 / 92,399 B) and its
+    // shared chunk 58.4 KiB (20.9 KiB gzipped, 59,824 / 21,420 B) with the
+    // strict typing (the kit's passkey and step-up readers), measured 2026-12-30 on Bun 1.5.0+9749a871a:
+    // raised to 287 / 91 KiB and 59 / 21 KiB, the maintainer's decision,
+    // 2026-12-30. Bun 1.4.2, the users' floor, builds the same tree to a shared chunk of 58.4
+    // KiB (21.0 KiB gzipped): its gzip raised to 22 KiB so the row holds on both.
+    entryBytes: 287 * 1024,
+    entryGzipBytes: 91 * 1024,
+    chunkBytes: 59 * 1024,
+    chunkGzipBytes: 22 * 1024,
     lazy: true,
   },
   idle: {
     // The mount module: 268.2 KiB (86.6 KiB gzipped) with
     // `machineTranslation`, measured 2026-12-25 on Bun 1.5.0+9749a871a:
     // raised from 268 to 269 KiB, the maintainer's decision, 2026-12-25.
-    entryBytes: 269 * 1024,
-    entryGzipBytes: 87 * 1024,
+    // 269.5 KiB (87.04 KiB gzipped, 275,974 / 89,129 B), measured 2026-12-30 on Bun 1.5.0+9749a871a on the combined base before the typing (wip/combined-5-public-tip f52afe0f5): raised to 270 / 88 KiB, the maintainer's decision, 2026-12-30.
+    // 270.3 KiB (87.5 KiB gzipped, 276,829 / 89,611 B) with the strict
+    // typing (the kit's readers), measured 2026-12-30 on Bun 1.5.0+9749a871a: raised to
+    // 271 KiB, gzip kept at 88, the maintainer's decision, 2026-12-30.
+    entryBytes: 271 * 1024,
+    entryGzipBytes: 88 * 1024,
     chunkBytes: 20 * 1024,
     chunkGzipBytes: 8 * 1024,
     lazy: false,

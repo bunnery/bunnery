@@ -1,5 +1,10 @@
 import type { QueueStateEntry } from "../drivers/index";
-import type { SummonDedupe, SummonMarker, WatchedSummon } from "./types";
+import type {
+  PendingSummon,
+  SummonDedupe,
+  SummonMarker,
+  WatchedSummon,
+} from "./types";
 import { randomUUID } from "node:crypto";
 import { RESERVED_STATE_PREFIX } from "../queue/windows";
 
@@ -128,47 +133,76 @@ function isNumber(value: unknown): value is number {
 }
 
 /** Whether `value` is an optional finite number. */
-function isOptionalNumber(value: unknown): boolean {
+function isOptionalNumber(value: unknown): value is number | undefined {
   return value === undefined || isNumber(value);
+}
+
+/** Whether `value` is a list of strings. */
+function isStrings(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((one) => typeof one === "string");
+}
+
+/** Whether `value` is a positive whole number: a count. */
+function isCount(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+}
+
+/** Whether `value` is a non-empty string. */
+function isText(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0;
+}
+
+/** Whether a stored `pending` entry has the shape a marker acts on. */
+function isPendingEntry(entry: unknown): entry is PendingSummon {
+  return (
+    typeof entry === "object" &&
+    entry !== null &&
+    "id" in entry &&
+    typeof entry.id === "string" &&
+    "at" in entry &&
+    isNumber(entry.at) &&
+    "until" in entry &&
+    isNumber(entry.until) &&
+    "count" in entry &&
+    isNumber(entry.count) &&
+    "kind" in entry &&
+    typeof entry.kind === "string"
+  );
 }
 
 /** Whether a stored value has the marker's shape, deeply enough to act on. */
 export function isSummonMarker(value: unknown): value is SummonMarker {
-  if (typeof value !== "object" || value === null) {
+  if (typeof value !== "object" || value === null || !("budget" in value)) {
     return false;
   }
-  const marker = value as Record<string, unknown>;
-  const budget = marker.budget as Record<string, unknown> | undefined;
+  const budget = value.budget;
   return (
-    marker.v === 1 &&
-    typeof marker.epoch === "string" &&
-    marker.epoch.length > 0 &&
-    isNumber(marker.failures) &&
-    isOptionalNumber(marker.lastAttemptAt) &&
-    isOptionalNumber(marker.backoffUntil) &&
-    isOptionalNumber(marker.capacityUntil) &&
-    isOptionalNumber(marker.releasingUntil) &&
-    isOptionalNumber(marker.circuitOpenUntil) &&
+    "v" in value &&
+    value.v === 1 &&
+    "epoch" in value &&
+    typeof value.epoch === "string" &&
+    value.epoch.length > 0 &&
+    "failures" in value &&
+    isNumber(value.failures) &&
+    (!("lastAttemptAt" in value) || isOptionalNumber(value.lastAttemptAt)) &&
+    (!("backoffUntil" in value) || isOptionalNumber(value.backoffUntil)) &&
+    (!("capacityUntil" in value) || isOptionalNumber(value.capacityUntil)) &&
+    (!("releasingUntil" in value) || isOptionalNumber(value.releasingUntil)) &&
+    (!("circuitOpenUntil" in value) ||
+      isOptionalNumber(value.circuitOpenUntil)) &&
     typeof budget === "object" &&
     budget !== null &&
+    "hourStart" in budget &&
     isNumber(budget.hourStart) &&
+    "hour" in budget &&
     isNumber(budget.hour) &&
+    "dayStart" in budget &&
     isNumber(budget.dayStart) &&
+    "day" in budget &&
     isNumber(budget.day) &&
-    Array.isArray(marker.pending) &&
-    marker.pending.every((entry: unknown) => {
-      if (typeof entry !== "object" || entry === null) {
-        return false;
-      }
-      const pending = entry as Record<string, unknown>;
-      return (
-        typeof pending.id === "string" &&
-        isNumber(pending.at) &&
-        isNumber(pending.until) &&
-        isNumber(pending.count) &&
-        typeof pending.kind === "string"
-      );
-    })
+    "pending" in value &&
+    Array.isArray(value.pending) &&
+    value.pending.every(isPendingEntry)
   );
 }
 
@@ -177,11 +211,11 @@ export function isSummonMarker(value: unknown): value is SummonMarker {
  * whose `v` is a whole number above the `1` this build writes. `undefined`
  * for anything else, garbage included.
  */
-export function newerMarkerVersion(value: unknown): number | undefined {
-  if (typeof value !== "object" || value === null) {
+export function readNewerMarkerVersion(value: unknown): number | undefined {
+  if (typeof value !== "object" || value === null || !("v" in value)) {
     return undefined;
   }
-  const v = (value as { v?: unknown }).v;
+  const v = value.v;
   return typeof v === "number" && Number.isSafeInteger(v) && v > 1
     ? v
     : undefined;
@@ -220,7 +254,7 @@ export function readMarker(
   if (entry === null) {
     return { marker: freshMarker(now), version: null, unreadable: false };
   }
-  const newer = newerMarkerVersion(entry.value);
+  const newer = readNewerMarkerVersion(entry.value);
   if (newer !== undefined) {
     return {
       marker: freshMarker(now),
@@ -240,7 +274,7 @@ export function readMarker(
   // Optional and newer than the rest: absent, or not the shape this build
   // writes, is "nothing watched" — never a reason to call the marker
   // unreadable and start a fresh one over the failures and the budget.
-  const watching = watchedEntries(marker.watching);
+  const watching = readWatchedEntries(marker.watching);
   if (watching.length > 0) {
     marker.watching = watching;
   } else {
@@ -248,47 +282,37 @@ export function readMarker(
   }
   // The same for the budget's marks: anything but a list of ids is none
   // (a refund is then skipped, which keeps a count rather than losing one).
-  const counted: unknown = marker.budget.counted;
   if (
-    counted !== undefined &&
-    (!Array.isArray(counted) ||
-      !counted.every((one: unknown) => typeof one === "string"))
+    marker.budget.counted !== undefined &&
+    !isStrings(marker.budget.counted)
   ) {
     delete marker.budget.counted;
   }
   // The same for `lossStreak`: absent, or not a count, is `0`.
-  const streak: unknown = marker.lossStreak;
-  if (
-    typeof streak !== "number" ||
-    !Number.isSafeInteger(streak) ||
-    streak <= 0
-  ) {
+  if (!isCount(marker.lossStreak)) {
     delete marker.lossStreak;
   }
   // What the last claim persisted for readers without a controller: a field
   // not of the shape this build writes is dropped (unknown), never a reason
   // to call the marker unreadable.
-  if (typeof marker.kind !== "string" || marker.kind.length === 0) {
+  if (!isText(marker.kind)) {
     delete marker.kind;
   }
   if (!isLimits(marker.limits)) {
     delete marker.limits;
   }
-  if (typeof marker.group !== "string" || marker.group.length === 0) {
+  if (!isText(marker.group)) {
     delete marker.group;
   }
   // A partial unit's missing queues, stored with its outcome: anything but a
   // list of names is dropped (the detail still names them), never a reason
   // to call the marker unreadable.
-  const last = marker.last as Record<string, unknown> | undefined;
+  const last = marker.last;
   if (
     typeof last === "object" &&
     last !== null &&
     last.missing !== undefined &&
-    !(
-      Array.isArray(last.missing) &&
-      last.missing.every((one: unknown) => typeof one === "string")
-    )
+    !isStrings(last.missing)
   ) {
     delete last.missing;
   }
@@ -300,37 +324,31 @@ function isLimits(value: unknown): value is SummonMarker["limits"] & {} {
   if (value === false) {
     return true;
   }
-  if (typeof value !== "object" || value === null) {
-    return false;
-  }
-  const limits = value as Record<string, unknown>;
   return (
-    Number.isSafeInteger(limits.perHour) &&
-    (limits.perHour as number) > 0 &&
-    Number.isSafeInteger(limits.perDay) &&
-    (limits.perDay as number) > 0
+    typeof value === "object" &&
+    value !== null &&
+    "perHour" in value &&
+    typeof value.perHour === "number" &&
+    Number.isSafeInteger(value.perHour) &&
+    value.perHour > 0 &&
+    "perDay" in value &&
+    typeof value.perDay === "number" &&
+    Number.isSafeInteger(value.perDay) &&
+    value.perDay > 0
   );
 }
 
 /** The well-formed entries of a marker's `watching`, dropping anything else. */
-function watchedEntries(value: unknown): WatchedSummon[] {
-  if (!Array.isArray(value)) {
-    return [];
-  }
-  return value.filter((entry: unknown): entry is WatchedSummon => {
-    if (typeof entry !== "object" || entry === null) {
-      return false;
-    }
-    const watched = entry as Record<string, unknown>;
-    return (
-      typeof watched.id === "string" &&
-      isNumber(watched.at) &&
-      isNumber(watched.until) &&
-      isNumber(watched.count) &&
-      typeof watched.kind === "string" &&
-      isOptionalNumber(watched.extendedUntil)
-    );
-  });
+function readWatchedEntries(value: unknown): WatchedSummon[] {
+  return Array.isArray(value) ? value.filter(isWatchedEntry) : [];
+}
+
+/** Whether a stored `watching` entry has the shape this build writes. */
+function isWatchedEntry(entry: unknown): entry is WatchedSummon {
+  return (
+    isPendingEntry(entry) &&
+    (!("extendedUntil" in entry) || isOptionalNumber(entry.extendedUntil))
+  );
 }
 
 /**

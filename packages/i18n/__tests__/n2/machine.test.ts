@@ -412,7 +412,7 @@ describe("the cache", () => {
     const writes: [string, unknown, unknown][] = [];
     const watched = {
       get: store.get,
-      set: (key: string, value: unknown, options?: { ttl?: number | null }) => {
+      set: (key: string, value: object, options?: { ttl?: number | null }) => {
         writes.push([key, value, options]);
         return store.set(key, value, options);
       },

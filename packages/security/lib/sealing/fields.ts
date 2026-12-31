@@ -25,7 +25,9 @@ import type {
   StoreCodecContext,
 } from "../store/types";
 import { Buffer } from "node:buffer";
-import { ConfigError } from "@bunnery/common";
+import { ConfigError, isArray } from "@bunnery/common";
+import { parseJson, readError } from "@bunnery/contract";
+import type { JsonObject, JsonValue } from "@bunnery/contract";
 import {
   CacheDecryptError,
   fieldKeyId,
@@ -118,7 +120,7 @@ export interface SealedFieldsCodec extends StoreCodec {
    * than the first, or a plain value at a sealed path: {@link resealStore}'s
    * test. `false` for anything it did not open.
    */
-  readonly isStale: (body: unknown) => boolean;
+  readonly isStale: <TBody>(body: TBody) => boolean;
 }
 
 /** Why a sealed field did not open. */
@@ -159,7 +161,7 @@ export class SealedFieldError extends Error {
     /** The field's concrete path. */
     path: string;
     /** What @bunnery/cache threw, when it threw. */
-    cause?: unknown;
+    cause?: Error;
   }) {
     const { context } = init;
     super(
@@ -250,10 +252,10 @@ function overlaps(a: Segments, b: Segments): boolean {
 
 /** Checks a list of paths: each well formed, none overlapping another. */
 function parsePaths(paths: unknown, where: string): readonly Segments[] {
-  if (!Array.isArray(paths)) {
+  if (!isArray(paths)) {
     throw new ConfigError(`${where} must be a list of paths`);
   }
-  const parsed = (paths as unknown[]).map((path, index) =>
+  const parsed = paths.map((path, index) =>
     parsePath(path, `${where}[${index}]`),
   );
   for (let i = 0; i < parsed.length; i++) {
@@ -271,7 +273,7 @@ function parsePaths(paths: unknown, where: string): readonly Segments[] {
 /** The parsed field map: paths by table role and kind. */
 interface ParsedFields {
   /** Documents' paths, by kind. */
-  readonly doc: ReadonlyMap<DocKind, readonly Segments[]>;
+  readonly doc: ReadonlyMap<ChangeKind, readonly Segments[]>;
   /** Policy versions' paths. */
   readonly policy: readonly Segments[];
   /** Bundles' paths. */
@@ -285,53 +287,56 @@ function parseFields(fields: unknown): ParsedFields {
       "sealedFields(): fields must be { doc?, policy?, bundle? }",
     );
   }
-  const input = fields as Record<string, unknown>;
-  for (const key of Object.keys(input)) {
+  for (const key of Object.keys(fields)) {
     if (key !== "doc" && key !== "policy" && key !== "bundle") {
       throw new ConfigError(
         `sealedFields(): fields.${key} is not a table; use doc, policy or bundle`,
       );
     }
   }
-  const doc = new Map<DocKind, readonly Segments[]>();
-  if (input.doc !== undefined) {
-    if (typeof input.doc !== "object" || input.doc === null) {
+  const doc = new Map<ChangeKind, readonly Segments[]>();
+  const docs = "doc" in fields ? fields.doc : undefined;
+  if (docs !== undefined) {
+    if (typeof docs !== "object" || docs === null) {
       throw new ConfigError(
         "sealedFields(): fields.doc must map kinds to paths",
       );
     }
-    for (const [kind, paths] of Object.entries(input.doc)) {
-      if (!(DOC_KINDS as readonly string[]).includes(kind)) {
+    for (const [kind, paths] of Object.entries(docs)) {
+      const docKind = DOC_KINDS.find((known) => known === kind);
+      if (docKind === undefined) {
         throw new ConfigError(
           `sealedFields(): fields.doc.${kind} is not a document kind (${DOC_KINDS.join(", ")})`,
         );
       }
       const parsed = parsePaths(paths, `sealedFields(): fields.doc.${kind}`);
-      if (parsed.length > 0) doc.set(kind as DocKind, parsed);
+      if (parsed.length > 0) doc.set(docKind, parsed);
     }
   }
+  const policy = "policy" in fields ? fields.policy : undefined;
+  const bundle = "bundle" in fields ? fields.bundle : undefined;
   return {
     doc,
     policy:
-      input.policy === undefined
+      policy === undefined
         ? []
-        : parsePaths(input.policy, "sealedFields(): fields.policy"),
+        : parsePaths(policy, "sealedFields(): fields.policy"),
     bundle:
-      input.bundle === undefined
+      bundle === undefined
         ? []
-        : parsePaths(input.bundle, "sealedFields(): fields.bundle"),
+        : parsePaths(bundle, "sealedFields(): fields.bundle"),
   };
 }
 
-/** Whether `value` is a plain object (not an array, not null). */
-function isRecord(value: unknown): value is Record<string, unknown> {
+/** Whether `value` is a JSON object (not an array, not null). */
+function isJsonObject(value: JsonValue): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /** Whether `value` is a sealed field at rest: `{ $sealed: string }` and nothing else. */
-function isSealed(value: unknown): value is { readonly $sealed: string } {
+function isSealed(value: JsonValue): value is { readonly $sealed: string } {
   return (
-    isRecord(value) &&
+    isJsonObject(value) &&
     typeof value[SEALED_MARKER] === "string" &&
     Object.keys(value).length === 1
   );
@@ -343,19 +348,19 @@ function isSealed(value: unknown): value is { readonly $sealed: string } {
  * `value` itself when nothing was reached.
  */
 function rewrite(
-  value: unknown,
+  value: JsonValue,
   segments: Segments,
   index: number,
   trail: string[],
-  at: (found: unknown, trail: readonly string[]) => unknown,
-): unknown {
+  at: (found: JsonValue, trail: readonly string[]) => JsonValue,
+): JsonValue {
   if (index === segments.length) {
     return value === undefined ? value : at(value, trail);
   }
   const segment = segments[index];
   if (Array.isArray(value)) {
-    const list: readonly unknown[] = value;
-    let copy: unknown[] | undefined;
+    const list: readonly JsonValue[] = value;
+    let copy: JsonValue[] | undefined;
     const visit = (i: number): void => {
       trail.push(String(i));
       const next = rewrite(list[i], segments, index + 1, trail, at);
@@ -375,8 +380,8 @@ function rewrite(
     }
     return copy ?? value;
   }
-  if (isRecord(value)) {
-    let copy: Record<string, unknown> | undefined;
+  if (isJsonObject(value)) {
+    let copy: JsonObject | undefined;
     const keys =
       segment === "*"
         ? Object.keys(value)
@@ -458,12 +463,12 @@ export function sealedFields(options: SealedFieldsOptions): SealedFieldsCodec {
 
   const pathsOf = (context: StoreCodecContext): readonly Segments[] =>
     context.field === "doc"
-      ? (parsed.doc.get(context.kind as DocKind) ?? [])
+      ? (parsed.doc.get(context.kind) ?? [])
       : context.field === "policy"
         ? parsed.policy
         : parsed.bundle;
 
-  const seal = (body: unknown, context: StoreCodecContext): unknown => {
+  const seal = (body: JsonValue, context: StoreCodecContext): JsonValue => {
     let out = body;
     for (const segments of pathsOf(context)) {
       out = rewrite(out, segments, 0, [], (value, trail) => {
@@ -479,7 +484,7 @@ export function sealedFields(options: SealedFieldsOptions): SealedFieldsCodec {
     return out;
   };
 
-  const open = (stored: unknown, context: StoreCodecContext): unknown => {
+  const open = (stored: JsonValue, context: StoreCodecContext): JsonValue => {
     let out = stored;
     let outdated = false;
     for (const segments of pathsOf(context)) {
@@ -514,13 +519,13 @@ export function sealedFields(options: SealedFieldsOptions): SealedFieldsCodec {
         }
         if (fieldKeyId(bytes) !== primary) outdated = true;
         try {
-          return JSON.parse(new TextDecoder().decode(plain)) as unknown;
+          return parseJson(new TextDecoder().decode(plain));
         } catch (error) {
           throw new SealedFieldError({
             reason: "malformed",
             context,
             path,
-            cause: error,
+            cause: readError(error),
           });
         }
       });
@@ -537,7 +542,7 @@ export function sealedFields(options: SealedFieldsOptions): SealedFieldsCodec {
     open,
     keyIds: ring.keyIds,
     fields,
-    isStale: (body: unknown) =>
+    isStale: <TBody>(body: TBody) =>
       typeof body === "object" && body !== null && stale.has(body),
   });
 }
@@ -584,9 +589,7 @@ export async function resealStore(
 ): Promise<ResealResult> {
   const kinds =
     options.kinds ??
-    (Object.keys(codec.fields.doc ?? {}) as DocKind[]).filter(
-      (kind) => (codec.fields.doc?.[kind]?.length ?? 0) > 0,
-    );
+    DOC_KINDS.filter((kind) => (codec.fields.doc?.[kind]?.length ?? 0) > 0);
   const limit = options.pageSize ?? 100;
   if (!(Number.isInteger(limit) && limit >= 1 && limit <= 1000)) {
     throw new ConfigError(

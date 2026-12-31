@@ -20,7 +20,7 @@ import {
 } from "@bunnery/ui/docs/embed/unauthorized";
 import { RouterProvider, Routes } from "../../../app/jobs/router";
 import { act, LOADED, page, render, setupDom, visit, waitFor } from "./dom";
-import { metaFixture, problem, uiConfig } from "./fixtures";
+import { asJson, metaFixture, problem, uiConfig } from "./fixtures";
 import { FakeSocket, hello, settle } from "./live/fakes";
 import { defaultHandlers, renderApp } from "./renderApp";
 
@@ -288,18 +288,18 @@ describe("unauthorized: API failures", () => {
 describe("parseUiConfig: unauthorized", () => {
   it("reads a missing field as off, passes a resolved option, and refuses a malformed one", () => {
     const { unauthorized: _omit, ...withoutField } = uiConfig();
-    expect(parseUiConfig(withoutField).unauthorized).toBeNull();
+    expect(parseUiConfig(asJson(withoutField)).unauthorized).toBeNull();
     expect(
-      parseUiConfig(uiConfig({ unauthorized: TO_LOGIN })).unauthorized,
+      parseUiConfig(asJson(uiConfig({ unauthorized: TO_LOGIN }))).unauthorized,
     ).toEqual(TO_LOGIN);
     for (const unauthorized of [
       "/login",
       { redirectTo: "/login" },
       { ...TO_LOGIN, statuses: [500] },
     ]) {
-      expect(() => parseUiConfig({ ...uiConfig(), unauthorized })).toThrow(
-        UiConfigError,
-      );
+      expect(() =>
+        parseUiConfig(asJson({ ...uiConfig(), unauthorized })),
+      ).toThrow(UiConfigError);
     }
   });
 });

@@ -1,7 +1,8 @@
 import type { Subprocess } from "bun";
-import type { JsonObject } from "./json";
 import process from "node:process";
-import { readObject } from "./json";
+import { isJsonObject } from "../json";
+import type { JsonObject } from "@bunnery/contract";
+import { parseJson } from "@bunnery/contract";
 
 /**
  * Runs an executor as a separate process, in any language, for a test: it
@@ -164,8 +165,8 @@ function reapAtExit(): void {
 function lineOf(text: string): ExecutorLine {
   if (text.startsWith("{")) {
     try {
-      const json = readObject(JSON.parse(text));
-      if (json !== undefined) {
+      const json = parseJson(text);
+      if (isJsonObject(json)) {
         return { text, json };
       }
     } catch {

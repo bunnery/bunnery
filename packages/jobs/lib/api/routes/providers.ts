@@ -19,7 +19,7 @@ import {
 } from "../../provider/registry";
 import { COMPUTE_PROVIDER_API } from "../../provider/version";
 import { isCredentialKey } from "../../shared/credentialKeys";
-import { ConfigError } from "../../shared/errors";
+import { ConfigError, readErrorCode } from "../../shared/errors";
 import { CODE_SHAPED } from "../../summon/controller";
 import { decide } from "../auth";
 import { DEFAULT_REDACT_REPLACEMENT } from "../contract/constants";
@@ -35,6 +35,12 @@ import {
 import { jsonSchemaInput, toProviderDto } from "../serialize";
 import { defineRoute } from "./define";
 import { mapBounded } from "./support";
+import type {
+  JsonObject,
+  JsonPrimitive,
+  JsonValue,
+} from "@bunnery/common/contract";
+import type { LogValue } from "../../shared/logger";
 
 /**
  * The compute provider routes (plugins §14.1): the providers configured in
@@ -132,7 +138,7 @@ interface Failure {
 }
 
 /** `value` if it is a code-shaped string, else `undefined`. */
-function codeShaped(value: unknown): string | undefined {
+function readCodeShaped(value: unknown): string | undefined {
   return typeof value === "string" && CODE_SHAPED.test(value)
     ? value
     : undefined;
@@ -147,7 +153,7 @@ function codeShaped(value: unknown): string | undefined {
  * with its code or name — never a message, which may be prose with a secret
  * in it.
  */
-function failureOf(error: unknown, entry: RegisteredProvider): Failure {
+function readFailure(error: unknown, entry: RegisteredProvider): Failure {
   // What building the facets threw, kept for good: the config (or the
   // provider's code for it) is at fault, whatever the error's class.
   const buildError = entry.buildError();
@@ -156,8 +162,7 @@ function failureOf(error: unknown, entry: RegisteredProvider): Failure {
       kind: "misconfigured",
       detail:
         (error instanceof Error
-          ? (codeShaped((error as { code?: unknown }).code) ??
-            codeShaped(error.name))
+          ? (readCodeShaped(readErrorCode(error)) ?? readCodeShaped(error.name))
           : undefined) ?? "error",
     };
   }
@@ -165,22 +170,11 @@ function failureOf(error: unknown, entry: RegisteredProvider): Failure {
   if (provider !== undefined) {
     return {
       kind: provider.kind,
-      detail: codeShaped(provider.platformCode) ?? provider.code,
+      detail: readCodeShaped(provider.platformCode) ?? provider.code,
     };
   }
   if (error instanceof ConfigError) {
-    const issues = (error.context as { issues?: unknown } | undefined)?.issues;
-    const paths = Array.isArray(issues)
-      ? issues
-          .map((issue) =>
-            typeof issue === "object" && issue !== null
-              ? (issue as { path?: unknown }).path
-              : undefined,
-          )
-          .map((path) =>
-            typeof path === "string" && path.length > 0 ? path : "(root)",
-          )
-      : [];
+    const paths = readIssuePaths(error.context?.issues);
     // A config that did not validate names its paths; a facet that could
     // not be built from a valid one is a `ConfigError` with none.
     return {
@@ -188,41 +182,76 @@ function failureOf(error: unknown, entry: RegisteredProvider): Failure {
       detail:
         paths.length > 0
           ? `invalid config: ${[...new Set(paths)].join(", ")}`
-          : (codeShaped(error.code) ?? "CONFIG"),
+          : (readCodeShaped(error.code) ?? "CONFIG"),
     };
   }
   if (error instanceof Error) {
     return {
       kind: "transient",
       detail:
-        codeShaped((error as { code?: unknown }).code) ??
-        codeShaped(error.name) ??
+        readCodeShaped(readErrorCode(error)) ??
+        readCodeShaped(error.name) ??
         "error",
     };
   }
   return { kind: "transient", detail: "error" };
 }
 
+/**
+ * The paths a config's validation issues name (`ConfigError.context.issues`),
+ * `(root)` for an issue with none; `[]` when there are no issues.
+ */
+function readIssuePaths(issues: unknown): string[] {
+  if (!Array.isArray(issues)) {
+    return [];
+  }
+  return issues.map(readIssuePath);
+}
+
+/** The path one validation issue names, or `(root)` when it names none. */
+function readIssuePath(issue: unknown): string {
+  return typeof issue === "object" &&
+    issue !== null &&
+    "path" in issue &&
+    typeof issue.path === "string" &&
+    issue.path.length > 0
+    ? issue.path
+    : "(root)";
+}
+
+/** Whether a check status is one a preflight may answer. */
+function isCheckStatus(value: unknown): value is ProviderCheck["status"] {
+  return typeof value === "string" && CHECK_STATUSES.has(value);
+}
+
+/**
+ * One check a preflight answered, normalised and redacted: a provider's
+ * answer is read, not trusted, so an id that is not a string is sent as its
+ * text (`"check"` when absent) and a status it does not know as `fail`.
+ */
+function readCheck<TSecret>(
+  check: unknown,
+  secrets: readonly TSecret[],
+): ProviderValidationDto["checks"][number] {
+  const item = typeof check === "object" && check !== null ? check : {};
+  const id = "id" in item ? item.id : undefined;
+  const detail = "detail" in item ? item.detail : undefined;
+  return {
+    id: redactDetail(String(id ?? "check"), secrets),
+    status:
+      "status" in item && isCheckStatus(item.status) ? item.status : "fail",
+    ...(typeof detail === "string" && detail.length > 0
+      ? { detail: redactDetail(detail, secrets) }
+      : {}),
+  };
+}
+
 /** A preflight's checks, normalised, redacted and capped. */
-function toChecks(
+function toChecks<TSecret>(
   checks: readonly ProviderCheck[],
-  secrets: readonly unknown[],
+  secrets: readonly TSecret[],
 ): ProviderValidationDto["checks"] {
-  return checks.slice(0, MAX_CHECKS).map((check) => {
-    const item = (
-      typeof check === "object" && check !== null ? check : {}
-    ) as Partial<Record<keyof ProviderCheck, unknown>>;
-    const status = CHECK_STATUSES.has(item.status as string)
-      ? (item.status as ProviderCheck["status"])
-      : "fail";
-    return {
-      id: redactDetail(String(item.id ?? "check"), secrets),
-      status,
-      ...(typeof item.detail === "string" && item.detail.length > 0
-        ? { detail: redactDetail(item.detail, secrets) }
-        : {}),
-    };
-  });
+  return checks.slice(0, MAX_CHECKS).map((check) => readCheck(check, secrets));
 }
 
 /** What a timer resolves the race with when the preflight outlasts it. */
@@ -262,7 +291,7 @@ async function preflight(
   try {
     outcome = await Promise.race([running, deadline]);
   } catch (error) {
-    const failure = failureOf(error, entry);
+    const failure = readFailure(error, entry);
     const secrets = entry.secrets();
     redactingLogger(logger, secrets).warn("compute provider preflight failed", {
       provider: entry.id,
@@ -394,8 +423,8 @@ function safeFacts(
         provider: entry.id,
         thrown: error instanceof Error ? error.name : typeof error,
         ...(error instanceof Error &&
-        codeShaped((error as { code?: unknown }).code) !== undefined
-          ? { code: codeShaped((error as { code?: unknown }).code) }
+        readCodeShaped(readErrorCode(error)) !== undefined
+          ? { code: readCodeShaped(readErrorCode(error)) }
           : {}),
       },
     );
@@ -437,7 +466,7 @@ async function visibleProviders(
  * one's (`918273` for a secret of `918273` or `"918273"`).
  */
 function secretEquals(
-  secrets: readonly unknown[],
+  secrets: readonly LogValue[],
 ): (value: string | number) => boolean {
   const texts = new Set(
     secrets
@@ -457,9 +486,71 @@ function secretEquals(
 /** The root-level definition maps a local `$ref` can point into. */
 const DEFINITION_MAPS = ["$defs", "definitions"] as const;
 
-/** Whether a value is a plain JSON object (not an array). */
-function isObject(value: unknown): value is Record<string, unknown> {
+/** Whether a value is a JSON object (not an array). */
+function isObject(value: JsonValue | undefined): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Whether a key is one of the root definition maps. */
+function isDefinitionMap(key: string): key is (typeof DEFINITION_MAPS)[number] {
+  return DEFINITION_MAPS.some((map) => map === key);
+}
+
+/**
+ * A converter's document as JSON, before it is copied: anything that is not
+ * JSON (a function, a `bigint`, a symbol, a class instance, a `Date`) is
+ * dropped, as is a reference back to an object on its own path (a cycle) and
+ * an object nested deeper than one level past {@link MAX_SCHEMA_DEPTH}, which
+ * the copy drops in any case (its maps are read one level below a node).
+ * Numbers are kept as they are: the copy drops a non-finite one.
+ */
+function readSchemaJson(
+  value: unknown,
+  depth = 0,
+  walking: Set<object> = new Set(),
+): JsonValue | undefined {
+  if (
+    value === null ||
+    typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "boolean"
+  ) {
+    return value;
+  }
+  if (
+    typeof value !== "object" ||
+    depth > MAX_SCHEMA_DEPTH + 1 ||
+    walking.has(value)
+  ) {
+    return undefined;
+  }
+  walking.add(value);
+  try {
+    if (Array.isArray(value)) {
+      const items: JsonValue[] = [];
+      for (const item of value) {
+        const read = readSchemaJson(item, depth + 1, walking);
+        if (read !== undefined) {
+          items.push(read);
+        }
+      }
+      return items;
+    }
+    const proto = Reflect.getPrototypeOf(value);
+    if (proto !== Object.prototype && proto !== null) {
+      return undefined;
+    }
+    const out: JsonObject = {};
+    for (const [key, member] of Object.entries(value)) {
+      const read = readSchemaJson(member, depth + 1, walking);
+      if (read !== undefined) {
+        out[key] = read;
+      }
+    }
+    return out;
+  } finally {
+    walking.delete(value);
+  }
 }
 
 /**
@@ -522,7 +613,7 @@ function localTarget(ref: string):
  * nothing here to copy.
  */
 function secretDefinitions(
-  root: unknown,
+  root: JsonValue,
   secretPaths: ReadonlySet<string>,
 ): {
   /** The flagged root definitions, as `"<map>/<name>"`. */
@@ -532,11 +623,11 @@ function secretDefinitions(
 } {
   const flagged = new Set<string>();
   let rootFlagged = false;
-  const queue: unknown[] = [];
+  const queue: JsonValue[] = [];
   const seen = new Set<object>();
   /** Walks `node` as {@link sanitizeSchema} does, noting refs reached under a secret. */
   function scan(
-    node: unknown,
+    node: JsonValue | undefined,
     depth: number,
     path: string | undefined,
     secret: boolean,
@@ -566,8 +657,9 @@ function secretDefinitions(
             if (!flagged.has(id)) {
               flagged.add(id);
               const map = isObject(root) ? root[target.map] : undefined;
-              if (isObject(map) && Object.hasOwn(map, target.name)) {
-                queue.push(map[target.name]);
+              const definition = isObject(map) ? map[target.name] : undefined;
+              if (definition !== undefined) {
+                queue.push(definition);
               }
             }
           }
@@ -587,10 +679,7 @@ function secretDefinitions(
               false,
             );
           }
-        } else if (
-          isRoot &&
-          (DEFINITION_MAPS as readonly string[]).includes(key)
-        ) {
+        } else if (isRoot && isDefinitionMap(key)) {
           // Reached only through a `$ref`: scanned when one flags them.
         } else if (NAME_MAPS.has(key) && isObject(child)) {
           for (const [name, schema] of Object.entries(child)) {
@@ -633,7 +722,7 @@ function secretDefinitions(
 }
 
 /** Whether a value is a JSON scalar: a string, number, boolean or `null`. */
-function isScalar(value: unknown): boolean {
+function isScalar(value: JsonValue): value is JsonPrimitive {
   return (
     value === null ||
     typeof value === "string" ||
@@ -650,15 +739,19 @@ function isScalar(value: unknown): boolean {
  * none is left.
  */
 function enumChoices(
-  value: unknown,
-  scalar: (node: unknown) => unknown,
-): unknown[] | undefined {
+  value: JsonValue,
+  scalar: (node: JsonPrimitive) => JsonPrimitive | undefined,
+): JsonPrimitive[] | undefined {
   if (!Array.isArray(value) || !value.every(isScalar)) {
     return undefined;
   }
-  const choices = value
-    .map((item) => scalar(item))
-    .filter((item) => item !== undefined);
+  const choices: JsonPrimitive[] = [];
+  for (const item of value) {
+    const served = scalar(item);
+    if (served !== undefined) {
+      choices.push(served);
+    }
+  }
   return choices.length > 0 ? choices : undefined;
 }
 
@@ -695,24 +788,24 @@ function enumChoices(
  * property called `default` is kept.
  */
 function sanitizeSchema(
-  value: unknown,
-  secrets: readonly unknown[],
+  value: JsonObject,
+  secrets: readonly LogValue[],
   secretPaths: ReadonlySet<string>,
-): Record<string, unknown> {
+): JsonObject {
   const redact = textRedactor(secrets);
   const isSecret = secretEquals(secrets);
   const reached = secretDefinitions(value, secretPaths);
   const flagged = reached.definitions;
   const walking = new Set<object>();
   /** A scalar, redacted; `undefined` when it must be dropped. */
-  const scalar = (node: unknown): unknown => {
+  const scalar = (node: JsonPrimitive): JsonPrimitive | undefined => {
     if (typeof node === "string") {
       return isSecret(node) ? DEFAULT_REDACT_REPLACEMENT : redact(node);
     }
     if (typeof node === "number") {
       return Number.isFinite(node) && !isSecret(node) ? node : undefined;
     }
-    return node === null || typeof node === "boolean" ? node : undefined;
+    return node;
   };
   /**
    * Copies a map of names to schemas, each under `pathOf(name)`, flagged
@@ -720,13 +813,13 @@ function sanitizeSchema(
    * (a root definition map) names it as reached from a secret.
    */
   function names(
-    node: object,
+    node: JsonObject,
     depth: number,
     secret: boolean,
     pathOf: (name: string) => string | undefined,
     flaggedIn?: string,
-  ): Record<string, unknown> {
-    const out: Record<string, unknown> = {};
+  ): JsonObject {
+    const out: JsonObject = {};
     for (const [name, schema] of Object.entries(node)) {
       const at = pathOf(name);
       const sub = copy(
@@ -746,12 +839,12 @@ function sanitizeSchema(
   }
   /** Copies one schema node (see above). */
   function copy(
-    node: unknown,
+    node: JsonValue,
     depth: number,
     path: string | undefined,
     secret: boolean,
-  ): unknown {
-    if (typeof node !== "object" || node === null) {
+  ): JsonValue | undefined {
+    if (isScalar(node)) {
       return scalar(node);
     }
     if (depth > MAX_SCHEMA_DEPTH || walking.has(node)) {
@@ -760,73 +853,81 @@ function sanitizeSchema(
     walking.add(node);
     try {
       if (Array.isArray(node)) {
-        return node
-          .map((item) => copy(item, depth + 1, path, secret))
-          .filter((item) => item !== undefined);
-      }
-      const proto = Object.getPrototypeOf(node) as unknown;
-      if (proto !== Object.prototype && proto !== null) {
-        return undefined;
-      }
-      const out: Record<string, unknown> = {};
-      for (const [key, child] of Object.entries(node)) {
-        if (
-          VALUE_KEYWORDS.has(key) ||
-          key.startsWith("x-") ||
-          (secret && key === "enum")
-        ) {
-          continue;
-        }
-        if (key === "enum") {
-          // Enum values are data, not schema: kept only when every one is a
-          // scalar, each redacted as any scalar is.
-          const choices = enumChoices(child, scalar);
-          if (choices !== undefined) {
-            out.enum = choices;
+        const items: JsonValue[] = [];
+        for (const item of node) {
+          const sub = copy(item, depth + 1, path, secret);
+          if (sub !== undefined) {
+            items.push(sub);
           }
-          continue;
         }
-        const isMap =
-          typeof child === "object" && child !== null && !Array.isArray(child);
-        let sub: unknown;
-        if (isMap && key === "properties") {
-          const parent = path;
-          sub = names(child, depth + 1, secret, (name) => {
-            if (parent === undefined) {
-              return undefined;
-            }
-            return parent === "" ? name : `${parent}.${name}`;
-          });
-        } else if (isMap && NAME_MAPS.has(key)) {
-          sub = names(
-            child,
-            depth + 1,
-            secret,
-            () => undefined,
-            depth === 0 && (DEFINITION_MAPS as readonly string[]).includes(key)
-              ? key
-              : undefined,
-          );
-        } else if (COMBINATORS.has(key)) {
-          // A branch describes the same value: it keeps the path and flag.
-          sub = copy(child, depth + 1, path, secret);
-        } else {
-          // `items`, `additionalProperties` and the like describe values
-          // under this one: no config path, the flag kept.
-          sub = copy(child, depth + 1, undefined, secret);
-        }
-        if (sub !== undefined) {
-          out[redact(key)] = sub;
-        }
+        return items;
       }
-      return out;
+      return copyObject(node, depth, path, secret);
     } finally {
       walking.delete(node);
     }
   }
+  /** Copies one schema object (see above). */
+  function copyObject(
+    node: JsonObject,
+    depth: number,
+    path: string | undefined,
+    secret: boolean,
+  ): JsonObject {
+    const out: JsonObject = {};
+
+    for (const [key, child] of Object.entries(node)) {
+      if (
+        VALUE_KEYWORDS.has(key) ||
+        key.startsWith("x-") ||
+        (secret && key === "enum")
+      ) {
+        continue;
+      }
+      if (key === "enum") {
+        // Enum values are data, not schema: kept only when every one is a
+        // scalar, each redacted as any scalar is.
+        const choices = enumChoices(child, scalar);
+        if (choices !== undefined) {
+          out.enum = choices;
+        }
+        continue;
+      }
+      let sub: JsonValue | undefined;
+      if (isObject(child) && key === "properties") {
+        const parent = path;
+        sub = names(child, depth + 1, secret, (name) => {
+          if (parent === undefined) {
+            return undefined;
+          }
+          return parent === "" ? name : `${parent}.${name}`;
+        });
+      } else if (isObject(child) && NAME_MAPS.has(key)) {
+        sub = names(
+          child,
+          depth + 1,
+          secret,
+          () => undefined,
+          depth === 0 && isDefinitionMap(key) ? key : undefined,
+        );
+      } else if (COMBINATORS.has(key)) {
+        // A branch describes the same value: it keeps the path and flag.
+        sub = copy(child, depth + 1, path, secret);
+      } else {
+        // `items`, `additionalProperties` and the like describe values
+        // under this one: no config path, the flag kept.
+        sub = copy(child, depth + 1, undefined, secret);
+      }
+      if (sub !== undefined) {
+        out[redact(key)] = sub;
+      }
+    }
+
+    return out;
+  }
   // A secret pointing at the root makes the whole document secret: every
   // enum in it is dropped.
-  return copy(value, 0, "", reached.root) as Record<string, unknown>;
+  return copyObject(value, 0, "", reached.root);
 }
 
 /** A provider's config as a JSON Schema, or 404 `PROVIDER_SCHEMA_NOT_FOUND`. */
@@ -834,31 +935,22 @@ function configSchemaOf(entry: RegisteredProvider): ProviderSchemaDto {
   const unavailable = (why: string) =>
     new ApiError("PROVIDER_SCHEMA_NOT_FOUND", 404, why);
   const input = jsonSchemaInput(entry.definition.config);
-  if (typeof input !== "function") {
+  if (input === undefined) {
     throw unavailable(
       `Compute provider "${entry.id}" has no config schema that implements Standard JSON Schema: show its facts instead`,
     );
   }
-  let document: unknown;
+  let produced: ReturnType<typeof input>;
   try {
-    document = (input as (options: { target: string }) => unknown).call(
-      (
-        entry.definition.config as unknown as {
-          "~standard": { jsonSchema: unknown };
-        }
-      )["~standard"].jsonSchema,
-      { target: "draft-2020-12" },
-    );
+    produced = input({ target: "draft-2020-12" });
   } catch {
     throw unavailable(
       `Compute provider "${entry.id}"'s config schema could not produce a draft-2020-12 JSON Schema`,
     );
   }
-  if (
-    typeof document !== "object" ||
-    document === null ||
-    Array.isArray(document)
-  ) {
+  // A converter is the host's code: what it produced is read as JSON, not trusted.
+  const document = readSchemaJson(produced);
+  if (!isObject(document)) {
     throw unavailable(
       `Compute provider "${entry.id}"'s config schema produced no JSON Schema object`,
     );

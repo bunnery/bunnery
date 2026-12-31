@@ -57,6 +57,7 @@ export type {
   CacheSchema,
   CacheSchemaFrom,
   CacheStats,
+  CacheValue,
   Codec,
   CompressOptions,
   CreateCacheOptions,

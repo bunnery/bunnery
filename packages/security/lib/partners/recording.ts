@@ -23,8 +23,8 @@ import type {
 } from "./types";
 import { createHash } from "node:crypto";
 import { ConfigError } from "@bunnery/common";
-import type { WithSharedState } from "../engine/internal";
-import { SHARED_STATE } from "../engine/internal";
+import { SHARED_STATES } from "../engine/internal";
+import type { Unchecked } from "../policy/unchecked";
 import { addressKey, parseAddress } from "../ip/address";
 
 /** How long a client's addresses are remembered: 90 days. */
@@ -120,18 +120,21 @@ export function createRecording(
     throw new ConfigError(
       "partnerVerification(): record must be a function that takes each partner event",
     );
+  // A caller without the types (JavaScript) still gets the refusal.
+  const given: Unchecked<"policy"> | null | undefined = security;
   if (
-    security !== undefined &&
-    (typeof security !== "object" ||
-      security === null ||
-      typeof (security as Partial<typeof security>).policy !== "object")
+    given !== undefined &&
+    (typeof given !== "object" ||
+      given === null ||
+      typeof given.policy !== "object")
   )
     throw new ConfigError(
       "partnerVerification(): security must be the engine createSecurity() made",
     );
   if (record === undefined) return undefined;
 
-  const sharedOf = (security as WithSharedState | undefined)?.[SHARED_STATE];
+  const sharedOf =
+    security === undefined ? undefined : SHARED_STATES.get(security);
   const store: SharedStateStore | undefined =
     typeof sharedOf === "function" ? sharedOf() : undefined;
   /** Clients with an address learned, in this process. */
@@ -183,7 +186,8 @@ export function createRecording(
     key: string,
     now: number,
   ): Promise<AddressVerdict> => {
-    const store_ = store as SharedStateStore;
+    // Asked only with a store (see the caller).
+    const store_ = store!;
     const part = clientPart(client);
     try {
       const [count, uses] = await Promise.all([

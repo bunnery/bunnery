@@ -17,7 +17,7 @@ export interface AuthInstance {
   /** better-auth's in-process API; @bunnery/auth calls only `getSession`. */
   api: {
     /** The session the request's cookies (or bearer token) carry, or `null`. */
-    getSession: (context: { headers: Headers }) => Promise<unknown>;
+    getSession: (context: { headers: Headers }) => Promise<object | null>;
   };
   /** The options the instance was made with, read and never changed. */
   options: BetterAuthOptions;

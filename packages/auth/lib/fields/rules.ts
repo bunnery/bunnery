@@ -11,18 +11,25 @@
  * table of values.
  */
 import type { StandardSchemaV1 } from "@bunnery/common";
+import { isArray } from "@bunnery/common/lib/utils/native";
 import type { AuthUiField } from "../ui/types";
+
+/** What a field's own rules store: trimmed text, a number, a boolean, a `Date` for a date, the chosen options, `null` for an empty optional field. */
+export type FieldOwnValue = string | number | boolean | Date | string[] | null;
+
+/** What a field's Standard Schema answers for a value that passed: its output, as the schema types it. */
+export type FieldSchemaOutput = StandardSchemaV1.InferOutput<StandardSchemaV1>;
 
 /** A checker's answer: the value to store, or the message of the first rule it breaks. */
 export interface FieldCheck {
   /** The message of the first broken rule, or `null` when the value passes. */
   readonly message: string | null;
-  /** The value to store: trimmed text, a `Date` for a date, `null` for an empty optional field. */
-  readonly value: unknown;
+  /** The value to store: what the field's rules (or its schema, when it has one) made of the value; `undefined` on a failed check. */
+  readonly value: FieldOwnValue | FieldSchemaOutput | undefined;
 }
 
-/** Checks one value of one field. */
-export type FieldChecker = (value: unknown) => FieldCheck;
+/** Checks one value of one field, whatever was sent. */
+export type FieldChecker = <TValue>(value: TValue) => FieldCheck;
 
 /** `YYYY-MM-DD`. */
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -86,7 +93,7 @@ function fail(message: string): FieldCheck {
 }
 
 /** A passed check storing `value`. */
-function pass(value: unknown): FieldCheck {
+function pass<TValue>(value: TValue): FieldCheck {
   return { message: null, value };
 }
 
@@ -112,7 +119,7 @@ export function compileField(
   const empty: FieldCheck = required ? fail(messages.required) : pass(null);
 
   /** The value's own rules; `undefined` when it passes them. */
-  const own = (value: unknown): FieldCheck => {
+  const checkOwn = (value: unknown): FieldCheck => {
     if (value === undefined || value === null) return empty;
     switch (type) {
       case "text":
@@ -169,9 +176,9 @@ export function compileField(
         return pass(value);
       }
       case "multiselect": {
-        if (!Array.isArray(value)) return fail(messages.type);
+        if (!isArray(value)) return fail(messages.type);
         const seen = new Set<string>();
-        for (const item of value as unknown[]) {
+        for (const item of value) {
           if (
             typeof item !== "string" ||
             !allowed.has(item) ||
@@ -196,10 +203,10 @@ export function compileField(
     }
   };
 
-  if (schema === undefined) return own;
+  if (schema === undefined) return (value) => checkOwn(value);
   const standard = schema["~standard"];
   return (value) => {
-    const checked = own(value);
+    const checked = checkOwn(value);
     if (checked.message !== null || checked.value === null) return checked;
     const result = standard.validate(checked.value);
     if (result instanceof Promise) {

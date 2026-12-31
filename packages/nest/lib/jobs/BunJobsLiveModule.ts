@@ -1,3 +1,5 @@
+import type { Thrown } from "@bunnery/common/lib/utils/thrown";
+import type { LogValue } from "@bunnery/common";
 import type { JobsLive, JobsLiveOptions } from "@bunnery/jobs/api/contract";
 import type {
   BeforeApplicationShutdown,
@@ -23,8 +25,9 @@ import {
   isObjectLike,
   methodOf,
   readInstance,
+  readValue,
   requireMethod,
-} from "./reflection";
+} from "../reflection";
 import { BUN_JOBS_LIVE, BUN_JOBS_LIVE_OPTIONS } from "./tokens";
 
 /**
@@ -171,13 +174,13 @@ export class BunJobsLiveModule
   #decorated(scanner: MetadataScanner, wrapper: ProviderWrapper): string[] {
     const instance = fieldOf(wrapper, "instance", (field) => field);
     const metatype = fieldOf(wrapper, "metatype", (field) => field);
-    const prototype: unknown =
+    const prototype: LogValue =
       instance === null || instance === undefined
         ? isClass(metatype)
-          ? metatype.prototype
+          ? fieldOf(metatype, "prototype", readValue)
           : undefined
         : isObjectLike(instance)
-          ? Object.getPrototypeOf(instance)
+          ? Reflect.getPrototypeOf(instance)
           : undefined;
     if (!isObjectLike(prototype)) return [];
     return scanner.getAllMethodNames(prototype).filter((name) => {
@@ -189,7 +192,7 @@ export class BunJobsLiveModule
   /** Subscribes one method to each set of channels it was decorated with. */
   #subscribe(instance: object, name: string, wrapper: ProviderWrapper): void {
     const label = `${this.#className(wrapper)}.${name}`;
-    const failed = (type: string, error: unknown) =>
+    const failed = (type: string, error: Thrown) =>
       this.#logger.error(
         `${label} failed on a ${type} event: ${error instanceof Error ? error.message : String(error)}`,
         error instanceof Error ? error.stack : undefined,

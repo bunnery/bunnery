@@ -22,6 +22,7 @@ import {
   DEFAULT_SERVICE_HEADER,
   defaultEntryId,
   SECURITY_POLICY_VERSION,
+  checksOut,
   validatePolicy,
 } from "./schema";
 import type { PolicyBounds } from "./schema";
@@ -474,15 +475,11 @@ export interface CompilePolicyOptions extends PolicyBounds {
 }
 
 /** The engine's view of each compiled policy. */
-const internals = new WeakMap<CompiledPolicy, PolicyInternals>();
+const internals = new WeakMap<object, PolicyInternals>();
 
 /** Whether `value` was made by {@link compilePolicy}. */
 export function isCompiledPolicy(value: unknown): value is CompiledPolicy {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    internals.has(value as CompiledPolicy)
-  );
+  return typeof value === "object" && value !== null && internals.has(value);
 }
 
 /** The engine's view of a compiled policy. */
@@ -498,15 +495,16 @@ export function policyInternals(policy: CompiledPolicy): PolicyInternals {
 
 /** A frozen deep copy of plain JSON-like data. */
 function deepFreeze<T>(value: T): T {
-  if (typeof value !== "object" || value === null) return value;
-  const copy = (
-    Array.isArray(value)
-      ? value.map(deepFreeze)
-      : Object.fromEntries(
-          Object.entries(value).map(([key, item]) => [key, deepFreeze(item)]),
-        )
-  ) as T;
-  return Object.freeze(copy);
+  const copy = structuredClone(value);
+  freezeAll(copy);
+  return copy;
+}
+
+/** Freezes `value` and everything in it, in place. */
+function freezeAll<T>(value: T): void {
+  if (typeof value !== "object" || value === null) return;
+  for (const key in value) freezeAll(value[key]);
+  Object.freeze(value);
 }
 
 /** `prefix` without a trailing slash (`/` stays). */
@@ -706,8 +704,20 @@ export function compilePolicy(
   if (isCompiledPolicy(input)) {
     return input;
   }
+  return readPolicy(input, options);
+}
+
+/**
+ * Validates and compiles a value read from outside the code (a store's
+ * document, a file, the last known good copy): a {@link SecurityPolicyError}
+ * when it is not a policy. For the package's own modules.
+ */
+export function readPolicy(
+  input: unknown,
+  options: CompilePolicyOptions = {},
+): CompiledPolicy {
   const issues = validatePolicy(input, options);
-  if (issues.length > 0) {
+  if (!checksOut(input, issues)) {
     throw new SecurityPolicyError(issues);
   }
   const source = deepFreeze(input);
@@ -756,7 +766,8 @@ export function compilePolicy(
   }
 
   let listEntries = 0;
-  for (const entry of source.lists ?? ([] as readonly ListEntry[])) {
+  const noEntries: readonly ListEntry[] = [];
+  for (const entry of source.lists ?? noEntries) {
     const entryMode = entry.mode ?? "enforce";
     if (entryMode === "off") continue;
     const cidr = entry.ip === undefined ? null : parseCidr(entry.ip);

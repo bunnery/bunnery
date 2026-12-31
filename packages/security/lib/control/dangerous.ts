@@ -10,23 +10,22 @@
  * widened; the ladder changed. (Bans, ASN or country bans and signing-key
  * rotation are dangerous too, and arrive with their routes.)
  */
+import type { JsonObject, JsonValue } from "@bunnery/contract";
 import { ACTION_SEVERITY } from "../engine/actions";
-import type { SecurityAction } from "../policy/types";
-
-/** A JSON object. */
-type JsonObject = Record<string, unknown>;
+import { isJsonObject } from "../policy/unchecked";
 
 /** The keyed collections whose items carry a `mode` and an `action`. */
 const COLLECTIONS: readonly (readonly [
   string,
-  (policy: JsonObject) => unknown,
+  (policy: JsonObject) => JsonValue | undefined,
 ])[] = [
   ["lists", (policy) => policy.lists],
   ["limits", (policy) => policy.limits],
   ["countedRules", (policy) => policy.countedRules],
   [
     "requestRules.rules",
-    (policy) => (policy.requestRules as JsonObject | undefined)?.rules,
+    (policy) =>
+      isJsonObject(policy.requestRules) ? policy.requestRules.rules : undefined,
   ],
 ];
 
@@ -49,18 +48,20 @@ function keyOf(item: JsonObject, at: number): string {
 }
 
 /** A collection's items by key. */
-function itemsOf(value: unknown): Map<string, JsonObject> {
+function itemsOf(value: JsonValue | undefined): Map<string, JsonObject> {
   const out = new Map<string, JsonObject>();
   if (!Array.isArray(value)) return out;
   value.forEach((item, at) => {
-    if (typeof item === "object" && item !== null)
-      out.set(keyOf(item as JsonObject, at), item as JsonObject);
+    if (isJsonObject(item)) out.set(keyOf(item, at), item);
   });
   return out;
 }
 
 /** The mode an item runs in, under the policy's own mode. */
-function modeOf(item: JsonObject | undefined, policyMode: unknown): string {
+function modeOf(
+  item: JsonObject | undefined,
+  policyMode: JsonValue | undefined,
+): string {
   if (item?.mode === "off") return "off";
   if (policyMode === "dryRun" || policyMode === "off")
     return String(policyMode);
@@ -76,11 +77,12 @@ function severityOf(item: JsonObject | undefined, collection: string): number {
       : collection === "countedRules"
         ? "ban"
         : "block";
-  return ACTION_SEVERITY[action as SecurityAction] ?? ACTION_SEVERITY.block;
+  const severities: Readonly<Record<string, number>> = ACTION_SEVERITY;
+  return severities[action] ?? ACTION_SEVERITY.block;
 }
 
 /** The prefix length of an `ip` entry's range (`/32` for a bare IPv4 address). */
-function prefixOf(ip: unknown): number | undefined {
+function prefixOf(ip: JsonValue | undefined): number | undefined {
   if (typeof ip !== "string") return undefined;
   const slash = ip.indexOf("/");
   if (slash >= 0) return Number(ip.slice(slash + 1));

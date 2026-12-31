@@ -7,19 +7,26 @@
  */
 import type { EntryKind, ListAction, ListEntryDto } from "./entries";
 import { cidrContains, isAddress, parseCidr } from "../../components/cidr";
+import { oneOf } from "../../json";
 import {
   entryKind,
   isExpired,
-  KIND_KEYS,
+  ENTRY_KINDS,
   LIST_ACTIONS,
   shownValue,
 } from "./entries";
 
+/** The expiry filter's choices beside `""` (any). */
+const EXPIRY_FILTERS = ["expiring", "permanent", "expired"] as const;
+
 /** The expiry filter's choices. */
-export type ExpiryFilter = "" | "expiring" | "permanent" | "expired";
+export type ExpiryFilter = "" | (typeof EXPIRY_FILTERS)[number];
+
+/** The origin filter's choices beside `""` (both). */
+const ORIGIN_FILTERS = ["own", "inherited"] as const;
 
 /** The origin filter's choices. */
-export type OriginFilter = "" | "own" | "inherited";
+export type OriginFilter = "" | (typeof ORIGIN_FILTERS)[number];
 
 /** The URL parameters. */
 export const FILTER_PARAMS = [
@@ -57,21 +64,11 @@ export interface ListFilters {
 /** The filters in `search`; an unknown value is no filter. */
 export function readFilters(search: string): ListFilters {
   const params = new URLSearchParams(search);
-  const kind = params.get("kind") ?? "";
-  const action = params.get("action") ?? "";
-  const expiry = params.get("expiry") ?? "";
-  const origin = params.get("origin") ?? "";
   return {
-    kind: kind in KIND_KEYS ? (kind as EntryKind) : "",
-    action: (LIST_ACTIONS as readonly string[]).includes(action)
-      ? (action as ListAction)
-      : "",
-    expiry: ["expiring", "permanent", "expired"].includes(expiry)
-      ? (expiry as ExpiryFilter)
-      : "",
-    origin: ["own", "inherited"].includes(origin)
-      ? (origin as OriginFilter)
-      : "",
+    kind: oneOf(ENTRY_KINDS, params.get("kind") ?? "") ?? "",
+    action: oneOf(LIST_ACTIONS, params.get("action") ?? "") ?? "",
+    expiry: oneOf(EXPIRY_FILTERS, params.get("expiry") ?? "") ?? "",
+    origin: oneOf(ORIGIN_FILTERS, params.get("origin") ?? "") ?? "",
     q: params.get("q") ?? "",
   };
 }
@@ -117,11 +114,11 @@ export interface ListRow {
 }
 
 /** The rows matching `filters` at `now`. */
-export function applyFilters(
-  rows: readonly ListRow[],
+export function applyFilters<TRow extends ListRow>(
+  rows: readonly TRow[],
   filters: ListFilters,
   now: number,
-): ListRow[] {
+): TRow[] {
   return rows.filter(({ entry, own }) => {
     if (filters.kind !== "" && entryKind(entry) !== filters.kind) return false;
     if (filters.action !== "" && entry.action !== filters.action) return false;

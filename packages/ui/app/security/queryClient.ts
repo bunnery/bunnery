@@ -10,7 +10,7 @@ export const POLL_INTERVAL_MS = 15_000;
 export const META_KEY = "meta";
 
 /** Retries a read that failed for a reason a retry can fix (no 4xx). */
-export function shouldRetry(failureCount: number, error: unknown): boolean {
+export function shouldRetry(failureCount: number, error: Error): boolean {
   if (isApiError(error) && error.status >= 400 && error.status < 500)
     return false;
   return failureCount < 2;

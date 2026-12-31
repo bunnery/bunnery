@@ -28,6 +28,9 @@ import {
 } from "node:crypto";
 import { Buffer } from "node:buffer";
 import { ConfigError } from "@bunnery/common";
+import { parseJson } from "@bunnery/contract";
+import type { JsonValue } from "@bunnery/contract";
+import { isJsonObject } from "../policy/unchecked";
 import { powAnswer } from "./browser/index";
 import type { PowChallengeData } from "./browser/index";
 import { clearanceNetwork } from "./clearance";
@@ -261,14 +264,14 @@ export function powChallenge(options: PowChallengeOptions): CaptchaProvider {
     async verify(answer, context): Promise<ChallengeVerdict> {
       if (answer.length > 4096)
         return { ok: false, reason: "oversized answer" };
-      let payload: Record<string, unknown>;
+      let payload: JsonValue;
       try {
-        payload = JSON.parse(
-          Buffer.from(answer, "base64").toString("utf8"),
-        ) as Record<string, unknown>;
+        payload = parseJson(Buffer.from(answer, "base64").toString("utf8"));
       } catch {
         return { ok: false, reason: "not a payload" };
       }
+      if (!isJsonObject(payload))
+        return { ok: false, reason: "malformed payload" };
       const { algorithm, challenge, number, salt, signature } = payload;
       if (
         algorithm !== "SHA-256" ||

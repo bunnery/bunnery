@@ -33,11 +33,26 @@ const save = `INSERT INTO users (id, prefs)
 await sql.unsafe(save, ["ada", dialect.jsonIn(prefs)]);
 
 // JSON text, or already parsed on Postgres.
-const rows: { prefs: string | Prefs | null }[] = await sql.unsafe(
+type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
+const rows: { prefs: Json }[] = await sql.unsafe(
   `SELECT prefs FROM users WHERE id = ${p(1)}`,
   ["ada"],
 );
-const back = dialect.jsonOut<Prefs | null>(rows[0]?.prefs, null);
+
+// jsonOut answers JSON: check it is a Prefs before using it as one.
+function readPrefs(value: Json): Prefs | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return null;
+  }
+  const { theme, tags, note } = value;
+  return (theme === "light" || theme === "dark") &&
+    Array.isArray(tags) &&
+    tags.every((tag): tag is string => typeof tag === "string") &&
+    typeof note === "string"
+    ? { theme, tags, note }
+    : null;
+}
+const back = readPrefs(dialect.jsonOut(rows[0]?.prefs, null));
 console.log(`theme ${back?.theme}, tags ${back?.tags.join(" and ")}`);
 console.log(`note is a ${typeof back?.note}: ${back?.note}`);
 await sql.close();

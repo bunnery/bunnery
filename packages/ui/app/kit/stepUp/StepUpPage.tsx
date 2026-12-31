@@ -22,6 +22,7 @@
 import type { FormEvent, ReactNode } from "react";
 import type { StepUpClient, StepUpState } from "./handler";
 import type { StepUpPageWindow } from "./message";
+import { readError } from "@bunnery/contract";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "../components/Button";
 import { Field } from "../components/Field";
@@ -205,7 +206,7 @@ export function StepUpBody({
           });
           return;
         }
-        const outcome = outcomeOf(failure);
+        const outcome = outcomeOf(readError(failure));
         setPhase({ kind: "unavailable", message: outcome.message });
       });
     return () => controller.abort();
@@ -225,7 +226,7 @@ export function StepUpBody({
     if (told) close();
   };
 
-  const fail = (failure: unknown, state: StepUpState) => {
+  const fail = (failure: Error, state: StepUpState) => {
     const outcome = outcomeOf(failure);
     if (outcome.to === "ended") {
       const signedOut =
@@ -269,7 +270,7 @@ export function StepUpBody({
     } catch (failure) {
       if (controller.signal.aborted) return;
       setPassword("");
-      fail(failure, state);
+      fail(readError(failure), state);
     } finally {
       aborts.current.delete(controller);
       if (!controller.signal.aborted) setBusy(false);
@@ -288,7 +289,7 @@ export function StepUpBody({
     } catch (failure) {
       if (controller.signal.aborted) return;
       setCode("");
-      fail(failure, state);
+      fail(readError(failure), state);
     } finally {
       aborts.current.delete(controller);
       if (!controller.signal.aborted) setBusy(false);

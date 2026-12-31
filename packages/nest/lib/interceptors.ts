@@ -6,18 +6,16 @@ import type {
 } from "@bunnery/common";
 import type {
   BunMultipartRequest,
+  CustomUploadOptions,
+  DiskUploadOptions,
+  MemoryUploadOptions,
   Storage,
   TransFormedUploadOptions,
   UploadField,
   UploadFieldMapEntry,
   UploadOptions,
 } from "@bunnery/common/lib/multipart";
-import type {
-  CallHandler,
-  ExecutionContext,
-  NestInterceptor,
-  Type,
-} from "@nestjs/common";
+import type { CallHandler, ExecutionContext, Type } from "@nestjs/common";
 // A deep path names a file, with its `.js` extension (a directory its
 // `index.js`): Nest 11's `@nestjs/*` have no `exports` map (the path is
 // resolved as a file), Nest 12's serve it through their `./*.js` entry, and a
@@ -49,8 +47,9 @@ import {
 } from "@nestjs/common";
 // A file present on both majors, with its `.js` (see `BunHttpAdapter.ts`).
 import { AbstractHttpAdapter } from "@nestjs/core/adapters/http-adapter.js";
-import { catchError, tap, throwError } from "rxjs";
+import { tap } from "rxjs";
 import { MULTER_MODULE_OPTIONS } from "./MulterModule";
+import { hasMethods, methodOf } from "./reflection";
 
 export const getMultipartRequest = (ctx: HttpArgumentsHost) => {
   const req = ctx.getRequest<BunMultipartRequest>();
@@ -70,7 +69,7 @@ export const getMultipartRequest = (ctx: HttpArgumentsHost) => {
  * (`multipart/*`), as multer asks `type-is` before reading a body. A request
  * with none, or another type, is not multipart.
  */
-function isMultipartMediaType(contentType: unknown): boolean {
+function isMultipartMediaType(contentType: string | null): boolean {
   if (!isString(contentType)) return false;
   const mediaType = contentType.split(";", 1)[0].trim().toLowerCase();
   return mediaType.startsWith("multipart/");
@@ -106,8 +105,13 @@ function resolveNonMultipart(
   moduleOptions: MulterModuleOptions | undefined,
   localOptions: MulterModuleOptions | undefined,
 ): NonMultipartPolicy {
-  const policy: unknown =
-    localOptions?.nonMultipart ?? moduleOptions?.nonMultipart ?? "reject";
+  return checkNonMultipart(
+    localOptions?.nonMultipart ?? moduleOptions?.nonMultipart ?? "reject",
+  );
+}
+
+/** `policy` when it is a {@link NonMultipartPolicy}; plain JS can give anything. */
+function checkNonMultipart(policy: unknown): NonMultipartPolicy {
   if (policy !== "reject" && policy !== "pass") {
     throw new TypeError(
       `nonMultipart must be "reject" or "pass", got ${JSON.stringify(policy)}`,
@@ -205,8 +209,8 @@ export interface UploadExceptionBody {
 export function transformUploadException(
   exception: HttpException | UploadError | PayloadTooLargeError,
 ): HttpException;
-export function transformUploadException(exception: unknown): unknown;
-export function transformUploadException(error: unknown): unknown {
+export function transformUploadException<T>(exception: T): T | HttpException;
+export function transformUploadException<T>(error: T): T | HttpException {
   if (error instanceof HttpException) {
     return error;
   }
@@ -244,7 +248,7 @@ export function transformUploadException(error: unknown): unknown {
     return error;
   }
 
-  if ((error as { statusCode?: unknown }).statusCode === 413) {
+  if ("statusCode" in error && error.statusCode === 413) {
     return new PayloadTooLargeException(error.message, { cause: error });
   }
 
@@ -293,19 +297,19 @@ async function readUpload<T>(read: () => Promise<T>): Promise<T> {
 }
 
 /** Whether `value` is a plain object, as `@nestjs/common`'s `isPlainObject` decides. */
-function isPlainObject(value: unknown): value is Record<string, unknown> {
+function isPlainObject(value: unknown): value is object {
   if (typeof value !== "object" || value === null) {
     return false;
   }
-  const proto: unknown = Object.getPrototypeOf(value);
+  const proto = Reflect.getPrototypeOf(value);
   if (proto === null) {
     return true;
   }
-  const ctor: unknown =
-    Object.hasOwn(proto as object, "constructor") &&
-    (proto as { constructor: unknown }).constructor;
+  const ctor = Object.hasOwn(proto, "constructor")
+    ? methodOf(proto, "constructor")
+    : undefined;
   return (
-    typeof ctor === "function" &&
+    ctor !== undefined &&
     ctor instanceof ctor &&
     Function.prototype.toString.call(ctor) ===
       Function.prototype.toString.call(Object)
@@ -319,10 +323,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
  * itself merges from 12.0.4 (#17818), so 12.0.0–12.0.3 differ here.
  */
 function nestMergesLimits(): boolean {
-  return (
-    typeof (AbstractHttpAdapter.prototype as { mapException?: unknown })
-      .mapException === "function"
-  );
+  return methodOf(AbstractHttpAdapter.prototype, "mapException") !== undefined;
 }
 
 /** Whether the installed Nest drops a route's nil upload options; read once. */
@@ -342,11 +343,11 @@ let dropsNilUploadOptions: boolean | undefined;
 export function nestDropsNilUploadOptions(): boolean {
   if (dropsNilUploadOptions === undefined) {
     try {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const helpers = require("@nestjs/core/helpers/assert-enhancer.js") as {
-        assertEnhancer?: unknown;
-      };
-      dropsNilUploadOptions = typeof helpers.assertEnhancer === "function";
+      dropsNilUploadOptions = hasMethods<{ assertEnhancer: () => void }>(
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        require("@nestjs/core/helpers/assert-enhancer.js"),
+        ["assertEnhancer"],
+      );
     } catch {
       dropsNilUploadOptions = false;
     }
@@ -356,24 +357,27 @@ export function nestDropsNilUploadOptions(): boolean {
 
 /** `options` without its `null` and `undefined` values, as platform-express's `withoutNil`. */
 function withoutNil<T extends object>(options: T): Partial<T> {
-  return Object.fromEntries(
-    Object.entries(options).filter(
-      ([, value]) => value !== null && value !== undefined,
-    ),
-  ) as Partial<T>;
+  const kept: Partial<T> = { ...options };
+  for (const [key, value] of Object.entries(options)) {
+    if (value === null || value === undefined) {
+      Reflect.deleteProperty(kept, key);
+    }
+  }
+  return kept;
 }
 
-/** The installed Nest's `isRejectedByPipes`; `null` once known to be absent. */
-let rejectedByPipes: ((request: unknown) => boolean) | null | undefined;
+/** Nest's `isRejectedByPipes(request)`: whether a pipe rejected the request. */
+export type RejectedByPipes = (request: object) => boolean;
 
-/** A module's `isRejectedByPipes`, if it has one. */
-function isRejectedByPipesOf(
-  module_: unknown,
-): ((request: unknown) => boolean) | undefined {
-  const found = (module_ as { isRejectedByPipes?: unknown } | undefined)
-    ?.isRejectedByPipes;
-  return typeof found === "function"
-    ? (found as (request: unknown) => boolean)
+/** The installed Nest's `isRejectedByPipes`; `null` once known to be absent. */
+let rejectedByPipes: RejectedByPipes | null | undefined;
+
+/** A module's `isRejectedByPipes`, if it has one (see `hasMethods`). */
+function readRejectedByPipes(module: unknown): RejectedByPipes | undefined {
+  return hasMethods<{ isRejectedByPipes: RejectedByPipes }>(module, [
+    "isRejectedByPipes",
+  ])
+    ? module.isRejectedByPipes
     : undefined;
 }
 
@@ -383,21 +387,23 @@ function isRejectedByPipesOf(
 // a `require` lexically inside a `try`. A failed lookup is an answer, not an
 // error: the module does not exist on that Nest.
 
-/** `@nestjs/core/internal` (Nest 12.2 and later), or `undefined`. */
-function coreInternal(): unknown {
+/** `isRejectedByPipes` of `@nestjs/core/internal` (Nest 12.2 and later), or `undefined`. */
+function coreInternal(): RejectedByPipes | undefined {
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    return require("@nestjs/core/internal");
+    return readRejectedByPipes(require("@nestjs/core/internal"));
   } catch {
     return undefined;
   }
 }
 
-/** `@nestjs/core/router/rejected-by-pipes.js` (Nest 11.2.8 and later 11), or `undefined`. */
-function coreRejectedByPipes(): unknown {
+/** `isRejectedByPipes` of `@nestjs/core/router/rejected-by-pipes.js` (Nest 11.2.8 and later 11), or `undefined`. */
+function coreRejectedByPipes(): RejectedByPipes | undefined {
   try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    return require("@nestjs/core/router/rejected-by-pipes.js");
+    return readRejectedByPipes(
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      require("@nestjs/core/router/rejected-by-pipes.js"),
+    );
   } catch {
     return undefined;
   }
@@ -411,13 +417,9 @@ function coreRejectedByPipes(): unknown {
  * `acb98de89`). Read once, synchronously: from `@nestjs/core/internal` on 12,
  * and on 11, which has no such file, from the module that holds it.
  */
-export function nestIsRejectedByPipes():
-  ((request: unknown) => boolean) | undefined {
+export function nestIsRejectedByPipes(): RejectedByPipes | undefined {
   if (rejectedByPipes === undefined) {
-    rejectedByPipes =
-      isRejectedByPipesOf(coreInternal()) ??
-      isRejectedByPipesOf(coreRejectedByPipes()) ??
-      null;
+    rejectedByPipes = coreInternal() ?? coreRejectedByPipes() ?? null;
   }
   return rejectedByPipes ?? undefined;
 }
@@ -430,7 +432,7 @@ export function nestIsRejectedByPipes():
  * which 11.2.8 did not backport with the behaviour above.
  */
 export function nestRouteDestReplacesStorage(): boolean {
-  return isRejectedByPipesOf(coreInternal()) !== undefined;
+  return coreInternal() !== undefined;
 }
 
 /**
@@ -466,12 +468,10 @@ export function mergeUploadOptions(
 ): UploadOptions {
   // From 11.2.10 and 12.5.0 a route's nil option keeps the module's (#894).
   const dropNil = nestDropsNilUploadOptions();
-  const merged: Record<string, unknown> = {
+  const merged: MergedUploadOptions = {
     ...moduleOptions,
     ...(dropNil ? withoutNil(localOptions) : localOptions),
   };
-  // The interceptor's own, not an upload option (resolveNonMultipart).
-  delete merged.nonMultipart;
   if (
     nestMergesLimits() &&
     isPlainObject(moduleOptions.limits) &&
@@ -482,32 +482,64 @@ export function mergeUploadOptions(
       ...(dropNil ? withoutNil(localOptions.limits) : localOptions.limits),
     };
   }
-  const local = localOptions as {
-    dest?: unknown;
-    storage?: unknown;
-    storageType?: unknown;
-  };
+  // `nonMultipart` is the interceptor's own, not an upload option
+  // (resolveNonMultipart).
+  const { nonMultipart: _nonMultipart, storageType, ...fields } = merged;
+  let kind = storageType;
+  const local: MergedUploadOptions = localOptions;
   if (
     local.dest &&
     !local.storage &&
     local.storageType === undefined &&
     nestRouteDestReplacesStorage()
   ) {
-    delete merged.storage;
-    merged.storageType = "disk";
+    fields.storage = undefined;
+    kind = "disk";
   }
-  if (merged.storageType === undefined) {
-    if (merged.storage) {
+  if (kind === undefined) {
+    if (fields.storage) {
       throw new TypeError(
         'Upload options with a storage require storageType "custom": set storageType: "custom" beside the storage',
       );
     }
-    merged.storageType = merged.dest ? "disk" : "memory";
+    kind = fields.dest ? "disk" : "memory";
   }
   // Plain JS can still put anything here; `transformUploadOptions`, which
-  // every interceptor runs on the result, rejects a shape it cannot build.
-  return merged as unknown as UploadOptions;
+  // every interceptor runs on the result, refuses a shape it cannot build,
+  // and these refusals word it as it does.
+  switch (kind) {
+    case "disk":
+      return { ...fields, storageType: "disk" };
+    case "memory":
+      return { ...fields, storageType: "memory" };
+    case "custom": {
+      const { storage } = fields;
+      if (!storage) {
+        throw new TypeError(
+          'Upload options with storageType "custom" requires a storage handler',
+        );
+      }
+      return { ...fields, storageType: "custom", storage };
+    }
+    default:
+      throw new TypeError(
+        `Unknown upload storageType ${JSON.stringify(kind)}: expected "disk", "memory" or "custom"`,
+      );
+  }
 }
+
+/**
+ * What a merge of two upload options can hold: any kind's fields, the
+ * interceptor's `nonMultipart` among them.
+ */
+type MergedUploadOptions = Omit<Partial<DiskUploadOptions>, "storageType"> &
+  Omit<Partial<MemoryUploadOptions>, "storageType"> &
+  Omit<Partial<CustomUploadOptions>, "storageType"> & {
+    /** The kind, when either side names one. */
+    storageType?: UploadOptions["storageType"];
+    /** The interceptor's own policy, dropped from the result. */
+    nonMultipart?: NonMultipartPolicy;
+  };
 
 /**
  * Declares an interceptor's one constructor parameter as the optional
@@ -516,9 +548,7 @@ export function mergeUploadOptions(
  * than as parameter decorators: Bun drops those when the working directory's
  * tsconfig does not enable them (oven-sh/bun#28605).
  */
-function injectModuleOptions(
-  target: Type<NestInterceptor<unknown, unknown>>,
-): void {
+function injectModuleOptions(target: Type<UploadInterceptor>): void {
   Optional()(target, undefined, 0);
   Inject(MULTER_MODULE_OPTIONS)(target, undefined, 0);
 }
@@ -537,13 +567,14 @@ function storedFiles(req: BunMultipartRequest): StorageFile[] {
  * `stream.finished(res, …)` does for platform-express; at once, a microtask
  * later, when it already has, or when there is no response to wait for.
  */
-function onResponseFinished(res: unknown, callback: () => void): void {
-  const response = res as Partial<Pick<BunResponse, "once" | "writableEnded">>;
+function onResponseFinished(
+  response: BunResponse | undefined,
+  callback: () => void,
+): void {
   if (
     typeof response !== "object" ||
-    response === null ||
     typeof response.once !== "function" ||
-    response.writableEnded === true
+    response.writableEnded
   ) {
     queueMicrotask(callback);
     return;
@@ -568,19 +599,20 @@ function onResponseFinished(res: unknown, callback: () => void): void {
  * use them; a failed removal is ignored (the request has failed already).
  * The error goes on unchanged.
  */
-function removeFilesOnPipeRejection(
-  isRejectedByPipes: (request: unknown) => boolean,
+function removeFilesOnPipeRejection<T>(
+  isRejectedByPipes: RejectedByPipes,
   storage: Storage,
   req: BunMultipartRequest,
-  res: unknown,
+  res: BunResponse | undefined,
 ) {
-  return catchError((error: unknown) => {
-    if (isRejectedByPipes(req)) {
-      onResponseFinished(res, () => {
-        removeStorageFiles(storage, storedFiles(req), true).catch(() => {});
-      });
-    }
-    return throwError(() => error);
+  return tap<T>({
+    error: () => {
+      if (isRejectedByPipes(req)) {
+        onResponseFinished(res, () => {
+          removeStorageFiles(storage, storedFiles(req), true).catch(() => {});
+        });
+      }
+    },
   });
 }
 
@@ -589,13 +621,13 @@ function removeFilesOnPipeRejection(
  * removed once the handler emits (each storage's own keep-or-remove rule),
  * and from Nest 11.2.8 and 12.2.0 also when a pipe rejects the request.
  */
-function handleUpload(
+function handleUpload<T>(
   context: ExecutionContext,
-  next: CallHandler,
+  next: CallHandler<T>,
   req: BunMultipartRequest,
   storage: Storage,
   removeAll: () => Promise<void>,
-): Observable<unknown> {
+): Observable<T> {
   const handled = next.handle().pipe(tap(removeUploadedFiles(removeAll)));
   const isRejectedByPipes = nestIsRejectedByPipes();
   return isRejectedByPipes
@@ -604,10 +636,23 @@ function handleUpload(
           isRejectedByPipes,
           storage,
           req,
-          context.switchToHttp().getResponse(),
+          context.switchToHttp().getResponse<BunResponse | undefined>(),
         ),
       )
     : handled;
+}
+
+/**
+ * An upload interceptor, as each factory below makes one: it reads the
+ * request's files, then hands the handler's values on as they are, so it
+ * fits a `NestInterceptor` of any value types.
+ */
+export interface UploadInterceptor {
+  /** Reads the upload, then runs the handler. */
+  intercept: <T>(
+    context: ExecutionContext,
+    next: CallHandler<T>,
+  ) => Promise<Observable<T>>;
 }
 
 /**
@@ -618,8 +663,8 @@ function handleUpload(
  */
 export function AnyFilesInterceptor(
   options?: MulterModuleOptions,
-): Type<NestInterceptor<unknown, unknown>> {
-  class MixinInterceptor implements NestInterceptor<unknown, unknown> {
+): Type<UploadInterceptor> {
+  class MixinInterceptor implements UploadInterceptor {
     /** The merged options, their storage built. */
     private readonly options: TransFormedUploadOptions;
 
@@ -634,10 +679,10 @@ export function AnyFilesInterceptor(
       this.nonMultipart = resolveNonMultipart(moduleOptions, options);
     }
 
-    async intercept(
+    async intercept<T>(
       context: ExecutionContext,
-      next: CallHandler,
-    ): Promise<Observable<unknown>> {
+      next: CallHandler<T>,
+    ): Promise<Observable<T>> {
       const ctx = context.switchToHttp();
       const req = multipartRequestFor(ctx, this.nonMultipart);
       if (req === undefined) return next.handle();
@@ -670,8 +715,8 @@ export function AnyFilesInterceptor(
 export function FileFieldsInterceptor(
   uploadFields: UploadField[],
   options?: MulterModuleOptions,
-): Type<NestInterceptor<unknown, unknown>> {
-  class MixinInterceptor implements NestInterceptor<unknown, unknown> {
+): Type<UploadInterceptor> {
+  class MixinInterceptor implements UploadInterceptor {
     /** The merged options, their storage built. */
     private readonly options: TransFormedUploadOptions;
 
@@ -690,10 +735,10 @@ export function FileFieldsInterceptor(
       this.fieldsMap = uploadFieldsToMap(uploadFields);
     }
 
-    async intercept(
+    async intercept<T>(
       context: ExecutionContext,
-      next: CallHandler,
-    ): Promise<Observable<unknown>> {
+      next: CallHandler<T>,
+    ): Promise<Observable<T>> {
       const ctx = context.switchToHttp();
       const req = multipartRequestFor(ctx, this.nonMultipart);
       if (req === undefined) return next.handle();
@@ -725,8 +770,8 @@ export function FileFieldsInterceptor(
 export function FileInterceptor(
   fieldname: string,
   options?: MulterModuleOptions,
-): Type<NestInterceptor<unknown, unknown>> {
-  class MixinInterceptor implements NestInterceptor<unknown, unknown> {
+): Type<UploadInterceptor> {
+  class MixinInterceptor implements UploadInterceptor {
     /** The merged options, their storage built. */
     private readonly options: TransFormedUploadOptions;
 
@@ -741,10 +786,10 @@ export function FileInterceptor(
       this.nonMultipart = resolveNonMultipart(moduleOptions, options);
     }
 
-    async intercept(
+    async intercept<T>(
       context: ExecutionContext,
-      next: CallHandler,
-    ): Promise<Observable<unknown>> {
+      next: CallHandler<T>,
+    ): Promise<Observable<T>> {
       const ctx = context.switchToHttp();
       const req = multipartRequestFor(ctx, this.nonMultipart);
       if (req === undefined) return next.handle();
@@ -778,8 +823,8 @@ export function FilesInterceptor(
   fieldname: string,
   maxCount = 1,
   options?: MulterModuleOptions,
-): Type<NestInterceptor<unknown, unknown>> {
-  class MixinInterceptor implements NestInterceptor<unknown, unknown> {
+): Type<UploadInterceptor> {
+  class MixinInterceptor implements UploadInterceptor {
     /** The merged options, their storage built. */
     private readonly options: TransFormedUploadOptions;
 
@@ -794,10 +839,10 @@ export function FilesInterceptor(
       this.nonMultipart = resolveNonMultipart(moduleOptions, options);
     }
 
-    async intercept(
+    async intercept<T>(
       context: ExecutionContext,
-      next: CallHandler,
-    ): Promise<Observable<unknown>> {
+      next: CallHandler<T>,
+    ): Promise<Observable<T>> {
       const ctx = context.switchToHttp();
       const req = multipartRequestFor(ctx, this.nonMultipart);
       if (req === undefined) return next.handle();
@@ -827,8 +872,8 @@ export function FilesInterceptor(
  */
 export function NoFilesInterceptor(
   options?: MulterModuleOptions,
-): Type<NestInterceptor<unknown, unknown>> {
-  class MixinInterceptor implements NestInterceptor<unknown, unknown> {
+): Type<UploadInterceptor> {
+  class MixinInterceptor implements UploadInterceptor {
     /** The merged options, their storage built. */
     private readonly options: TransFormedUploadOptions;
 
@@ -843,10 +888,10 @@ export function NoFilesInterceptor(
       this.nonMultipart = resolveNonMultipart(moduleOptions, options);
     }
 
-    async intercept(
+    async intercept<T>(
       context: ExecutionContext,
-      next: CallHandler,
-    ): Promise<Observable<unknown>> {
+      next: CallHandler<T>,
+    ): Promise<Observable<T>> {
       const ctx = context.switchToHttp();
       const req = multipartRequestFor(ctx, this.nonMultipart);
       if (req === undefined) return next.handle();

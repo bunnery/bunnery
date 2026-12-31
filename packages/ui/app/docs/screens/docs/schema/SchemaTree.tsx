@@ -1,3 +1,4 @@
+import type { JsonValue } from "@bunnery/contract";
 import type {
   SchemaChild,
   SchemaFact,
@@ -183,7 +184,7 @@ function childName(child: SchemaChild, t: SchemaText): string {
 /** Props of {@link SchemaTree}. */
 export interface SchemaTreeProps {
   /** The schema to render: an object, `true`/`false`, or a `{ $ref }`. */
-  schema: unknown;
+  schema: JsonValue | undefined;
   /** The document the schema came from; every `$ref` resolves against it (`#/components/schemas/X`). */
   root: SchemaRoot;
   /** Levels expanded on first render; `0` starts collapsed. Defaults to `1`. */
@@ -244,7 +245,7 @@ interface SchemaNodeProps {
   /** How the parent reached this node, or `null` at the root. */
   child: SchemaChild | null;
   /** The node's schema, possibly a `$ref`. */
-  schema: unknown;
+  schema: JsonValue | undefined;
   /** The document. */
   root: SchemaRoot;
   /** Nesting level, root = 0. */
@@ -292,8 +293,12 @@ function RefName({
 }
 
 /** A reference's facts: its target's, overridden by its own siblings' (a `default` beside a `$ref`). */
-function mergeFacts(own: SchemaObject, target: unknown): SchemaFact[] {
-  const siblings = schemaFacts({ ...own, $ref: undefined });
+function mergeFacts(
+  own: SchemaObject,
+  target: JsonValue | undefined,
+): SchemaFact[] {
+  const { $ref: _ref, ...rest } = own;
+  const siblings = schemaFacts(rest);
   const keys = new Set(siblings.map((fact) => fact.key));
   return [
     ...schemaFacts(target).filter((fact) => !keys.has(fact.key)),
@@ -430,16 +435,14 @@ function SchemaNode({
               (item.kind === "oneOf" ||
                 item.kind === "anyOf" ||
                 item.kind === "allOf") &&
-              previous?.kind !== item.kind;
+              previous?.kind !== item.kind
+                ? item.kind
+                : undefined;
             return (
               <SchemaChildItem
                 key={item.key}
                 item={item}
-                heading={
-                  composition
-                    ? t(item.kind as "oneOf" | "anyOf" | "allOf")
-                    : undefined
-                }
+                heading={composition === undefined ? undefined : t(composition)}
                 root={root}
                 level={level + 1}
                 depth={depth}

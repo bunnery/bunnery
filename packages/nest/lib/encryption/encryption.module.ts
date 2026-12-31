@@ -7,7 +7,6 @@ import type {
   NestModule,
   OnModuleInit,
 } from "@nestjs/common";
-import type { NestContainer } from "@nestjs/core";
 import type {
   DecryptorSource,
   EncryptionModuleAsyncOptions,
@@ -18,6 +17,7 @@ import { ConfigError } from "@bunnery/common";
 import { Inject, Module, Scope } from "@nestjs/common";
 import { HttpAdapterHost, ModuleRef, ModulesContainer } from "@nestjs/core";
 import { DECRYPTOR, ENCRYPTION_SERVICE } from "./encryption.constants";
+import { readContainer } from "../reflection";
 import { EncryptionService } from "./encryption.service";
 
 /** The module's providers around the one that builds `EncryptionService`. */
@@ -28,12 +28,14 @@ function moduleOf(
   >,
   global: boolean,
   imports: DynamicModule["imports"] = [],
+  built: FactoryProvider[] = [],
 ): DynamicModule {
   return {
     module: EncryptionModule,
     global,
     imports,
     providers: [
+      ...built,
       { provide: EncryptionService, ...service },
       {
         provide: DECRYPTOR,
@@ -109,7 +111,7 @@ export class EncryptionModule implements NestModule, OnModuleInit {
       throw new ConfigError(
         "EncryptionModule.forRootAsync(): inject lists a request-scoped provider (or one that depends on one), so there is no decryptor while the application starts; inject singletons",
       );
-    this.moduleRef.get(EncryptionService).check(containerOf(this.moduleRef));
+    this.moduleRef.get(EncryptionService).check(readContainer(this.moduleRef));
   }
 
   /** Whether there is one `EncryptionService` for the application. */
@@ -145,37 +147,35 @@ export class EncryptionModule implements NestModule, OnModuleInit {
    * ```
    */
   static forRootAsync(options: EncryptionModuleAsyncOptions): DynamicModule {
-    const build = options.useFactory as (
-      ...args: unknown[]
-    ) => ReturnType<EncryptionModuleAsyncOptions["useFactory"]>;
+    // The app's factory is a provider of its own, with its injections, and
+    // the service is built from what it answered.
+    const built = Symbol("ENCRYPTION_MODULE_SETTINGS");
     return moduleOf(
       {
-        useFactory: async (
+        useFactory: (
           host: HttpAdapterHost,
           modules: ModulesContainer,
-          ...args: unknown[]
-        ) => {
-          const built: DecryptorSource & EncryptionModuleSettings = await build(
-            ...args,
-          );
-          return new EncryptionService(
-            built,
+          settings: DecryptorSource & EncryptionModuleSettings,
+        ) =>
+          new EncryptionService(
+            settings,
             host,
             modules,
             "EncryptionModule.forRootAsync()",
-          );
-        },
-        inject: [HttpAdapterHost, ModulesContainer, ...(options.inject ?? [])],
+          ),
+        inject: [HttpAdapterHost, ModulesContainer, built],
       },
       options.global !== false,
       options.imports,
+      [
+        {
+          provide: built,
+          useFactory: options.useFactory,
+          inject: [...(options.inject ?? [])],
+        },
+      ],
     );
   }
-}
-
-/** Nest's container, which `ModuleRef` holds for its subclasses. */
-function containerOf(moduleRef: ModuleRef): NestContainer {
-  return (moduleRef as unknown as { container: NestContainer }).container;
 }
 
 // `@Module()` and `@Inject()` by call: Bun reads the decorator options from the

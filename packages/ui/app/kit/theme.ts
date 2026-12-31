@@ -11,7 +11,7 @@ export const THEMES: readonly UiTheme[] = ["system", "light", "dark"];
 
 /** Whether a value is a theme. */
 export function isTheme(value: unknown): value is UiTheme {
-  return THEMES.includes(value as UiTheme);
+  return THEMES.some((theme) => theme === value);
 }
 
 /** The theme after `theme` in the toggle's cycle. */

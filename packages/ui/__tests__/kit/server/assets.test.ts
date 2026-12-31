@@ -19,6 +19,7 @@ import {
   uiDistDir,
   uiEntry,
 } from "../../../lib/kit/assets";
+import { jobsConfigError } from "../../../lib/jobs/jobsUi";
 
 /** A third UI's error class. */
 class TestUiError extends Error {}
@@ -108,11 +109,8 @@ describe("the kit's assets, per UI", () => {
     expect((docsError as Error).name).toBe("ConfigError");
     expect(docsError).not.toBeInstanceOf(JobsConfigError);
     // The jobs binding takes the error it throws, as before the kit.
-    expect(() =>
-      jobsAssets.loadDistAssets(
-        corrupt,
-        (message, context) => new JobsConfigError(message, context),
-      ),
-    ).toThrow(JobsConfigError);
+    expect(() => jobsAssets.loadDistAssets(corrupt, jobsConfigError)).toThrow(
+      JobsConfigError,
+    );
   });
 });

@@ -26,12 +26,14 @@ function moduleOf(
   >,
   global: boolean,
   imports: DynamicModule["imports"] = [],
+  built: FactoryProvider[] = [],
 ): DynamicModule {
   return {
     module: I18nModule,
     global,
     imports,
     providers: [
+      ...built,
       { provide: I18nService, ...service },
       {
         provide: I18N,
@@ -136,19 +138,24 @@ export class I18nModule implements NestModule, OnModuleInit {
    * ```
    */
   static forRootAsync(options: I18nModuleAsyncOptions): DynamicModule {
-    const build = options.useFactory as (
-      ...args: unknown[]
-    ) => ReturnType<I18nModuleAsyncOptions["useFactory"]>;
+    // The app's factory is a provider of its own, with its injections, and
+    // the service is built from what it answered.
+    const built = Symbol("I18N_MODULE_SETTINGS");
     return moduleOf(
       {
-        useFactory: async (...args: unknown[]) => {
-          const built: I18nModuleSettings = await build(...args);
-          return new I18nService(built, "I18nModule.forRootAsync()");
-        },
-        inject: [...(options.inject ?? [])],
+        useFactory: (settings: I18nModuleSettings) =>
+          new I18nService(settings, "I18nModule.forRootAsync()"),
+        inject: [built],
       },
       options.global !== false,
       options.imports,
+      [
+        {
+          provide: built,
+          useFactory: options.useFactory,
+          inject: [...(options.inject ?? [])],
+        },
+      ],
     );
   }
 }

@@ -5,6 +5,7 @@
  * Browser-safe: Web APIs and the package's error types.
  */
 
+import type { JsonObject, JsonValue } from "@bunnery/contract";
 import type { RunLogLevel } from "../../api/contract/constants";
 import type { RunProgress } from "../../api/contract/types";
 import type {
@@ -12,11 +13,13 @@ import type {
   RemoteError,
   RemoteFailOutcome,
   RemoteInvokeJob,
+  RemoteOutcome,
   RemoteOutcomeLog,
   RemoteResultOutcome,
 } from "../types";
 import type { RemoteContext, RemoteJob, RemoteJobHandler } from "./types";
 import { JobTimeoutError, UnrecoverableJobError } from "../../shared/errors";
+import { readJsonClone } from "../json";
 
 /** The most log lines one outcome carries; past it the oldest are dropped. */
 export const MAX_OUTCOME_LOGS = 1000;
@@ -32,60 +35,85 @@ export type TimeLimit = "maxDurationMs" | "timeoutMs" | "deadlineAt";
 /** Own properties of an error that are serialised as fields, not as `data`. */
 const STANDARD = new Set(["name", "message", "stack", "code", "cause"]);
 
-/** A value as JSON, or `undefined` when it is not JSON-serialisable. */
-function jsonClone(value: unknown): unknown {
-  try {
-    const text = JSON.stringify(value);
-    return text === undefined ? undefined : JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-}
-
 /**
  * Serialises a thrown value as @bunnery/common's `SerializedError` shape, so the
  * gateway rebuilds it with `deserializeError()`: name, message, code, stack,
  * a bounded `cause` chain, and the error's other own properties as `data`.
  */
-export function serializeError(error: unknown, depth = 0): RemoteError {
+export function serializeError<TError>(error: TError, depth = 0): RemoteError {
   if (!(error instanceof Error)) {
-    if (error !== null && typeof error === "object") {
-      const shaped = error as { name?: unknown; message?: unknown };
-      if (typeof shaped.message === "string") {
-        return {
-          name: typeof shaped.name === "string" ? shaped.name : "Error",
-          message: shaped.message,
-        };
-      }
+    if (
+      error !== null &&
+      typeof error === "object" &&
+      "message" in error &&
+      typeof error.message === "string"
+    ) {
+      return {
+        name:
+          "name" in error && typeof error.name === "string"
+            ? error.name
+            : "Error",
+        message: error.message,
+      };
     }
     return { name: "Error", message: String(error) };
   }
   const out: RemoteError = { name: error.name, message: error.message };
-  const { code } = error as { code?: unknown };
-  if (typeof code === "string" || typeof code === "number") {
-    out.code = code;
+  if ("code" in error) {
+    const { code } = error;
+    if (typeof code === "string" || typeof code === "number") {
+      out.code = code;
+    }
   }
   if (typeof error.stack === "string") {
     out.stack = error.stack;
   }
   if (error.cause !== undefined && depth < MAX_CAUSE_DEPTH) {
-    out.cause = serializeError(error.cause, depth + 1);
+    out.cause = errorJson(serializeError(error.cause, depth + 1));
   }
-  const data: Record<string, unknown> = {};
-  for (const key of Object.keys(error)) {
+  const data: [string, JsonValue][] = [];
+  for (const [key, member] of Object.entries(error)) {
     if (!STANDARD.has(key)) {
-      const value = jsonClone(
-        (error as unknown as Record<string, unknown>)[key],
-      );
+      const value = readJsonClone(member);
       if (value !== undefined) {
-        data[key] = value;
+        data.push([key, value]);
       }
     }
   }
-  if (Object.keys(data).length > 0) {
-    out.data = data;
+  if (data.length > 0) {
+    out.data = Object.fromEntries(data);
   }
   return out;
+}
+
+/** A serialised error as the JSON it is, for a `cause` chain. */
+function errorJson(error: RemoteError): JsonObject {
+  const json: JsonObject = { name: error.name, message: error.message };
+  if (error.code !== undefined) {
+    json.code = error.code;
+  }
+  if (error.stack !== undefined) {
+    json.stack = error.stack;
+  }
+  if (error.cause !== undefined) {
+    json.cause = error.cause;
+  }
+  if (error.data !== undefined) {
+    json.data = error.data;
+  }
+  return json;
+}
+
+/**
+ * An outcome without its log lines: what a stream or a session sends once it
+ * has carried each line as a frame of its own.
+ */
+export function withoutLogs(outcome: RemoteOutcome): RemoteOutcome {
+  if (!("logs" in outcome)) {
+    return outcome;
+  }
+  const { logs: _logs, ...rest } = outcome;
+  return rest;
 }
 
 /** Something an attempt did while it ran, for a stream to carry at once. */
@@ -93,8 +121,8 @@ export type AttemptEvent =
   | {
       /** A progress value. */
       kind: "progress";
-      /** The value, any JSON. */
-      value: RunProgress;
+      /** The value, as the JSON it is sent as. */
+      value: JsonValue;
     }
   | {
       /** A log line. */
@@ -118,11 +146,7 @@ export interface AttemptInput {
   /** Where the attempt's controller is registered, so a `cancel` can abort it. */
   controller: AbortController;
   /** Forwards a handler's log line to the author's logger. */
-  onLog: (
-    level: RunLogLevel,
-    message: string,
-    fields: Record<string, unknown>,
-  ) => void;
+  onLog: (level: RunLogLevel, message: string, fields: JsonObject) => void;
   /**
    * Hears each progress value and log line as the handler makes it: what a
    * streamed invoke sends as frames. Unset on a unary invoke, where both
@@ -154,7 +178,7 @@ export function runAttempt(input: AttemptInput): AttemptRun {
   const started = Date.now();
   const logs: RemoteOutcomeLog[] = [];
   let lines = 0;
-  let progress: RunProgress | undefined;
+  let progress: JsonValue | undefined;
   let over = false;
   const fields = {
     job: job.id,
@@ -195,10 +219,12 @@ export function runAttempt(input: AttemptInput): AttemptRun {
     idempotencyKey: job.idempotencyKey,
     fence: job.fence,
     log,
-    async updateProgress(value) {
-      if (!over) {
-        progress = value;
-        input.onEvent?.({ kind: "progress", value });
+    async updateProgress(value: RunProgress) {
+      // Sent as JSON: a value JSON cannot write is dropped here, not at send.
+      const json = over ? undefined : readJsonClone(value);
+      if (json !== undefined) {
+        progress = json;
+        input.onEvent?.({ kind: "progress", value: json });
       }
     },
   };
@@ -223,7 +249,7 @@ export function runAttempt(input: AttemptInput): AttemptRun {
     ...(logs.length === 0 ? {} : { logs: [...logs] }),
   });
 
-  const failure = (error: unknown): RemoteFailOutcome => {
+  const failure = <TError>(error: TError): RemoteFailOutcome => {
     const serialized = serializeError(error);
     const fatal =
       error instanceof UnrecoverableJobError ||
@@ -245,11 +271,11 @@ export function runAttempt(input: AttemptInput): AttemptRun {
     if (controller.signal.aborted) {
       throw controller.signal.reason;
     }
-    const result: unknown = await handler(remoteJob, ctx);
+    const result = await handler(remoteJob, ctx);
     if (result === undefined) {
       return { op: "result", ...base(), status: "completed" } as const;
     }
-    const cloned = jsonClone(result);
+    const cloned = readJsonClone(result);
     if (cloned === undefined) {
       throw new TypeError(
         "The handler's result is not JSON-serialisable, so it cannot be sent back",

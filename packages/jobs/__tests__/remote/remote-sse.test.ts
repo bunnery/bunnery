@@ -8,6 +8,7 @@ import {
 } from "../../lib/remote/protocol/frame";
 import * as protocol from "../../lib/remote/protocol/sse";
 import { keysOf } from "../../lib/remote/signing";
+import type { FrameMessage } from "../../lib/remote/protocol/frame";
 
 /**
  * The remote protocol's Server-Sent Events: @bunnery/common's parser and encoder
@@ -31,7 +32,7 @@ function parseChunks(chunks: string[]): SseItem[] {
 }
 
 /** A remote attempt's messages, one of them with a line end in a field. */
-const MESSAGES = [
+const MESSAGES: FrameMessage[] = [
   { op: "accepted", job: "j", attempt: 1, fence: "f", duplicate: false },
   { op: "log", job: "j", attempt: 1, level: "info", message: "a: b\nc" },
   { op: "result", job: "j", attempt: 1, fence: "f", status: "completed" },
@@ -137,7 +138,7 @@ describe("text frames carried as SSE events (the http-stream mapping)", () => {
         },
       }),
     ).body!;
-    const decoded: unknown[] = [];
+    const decoded: (FrameMessage | false)[] = [];
     const comments: string[] = [];
     for await (const item of readSse(body)) {
       if (item.kind === "comment") {

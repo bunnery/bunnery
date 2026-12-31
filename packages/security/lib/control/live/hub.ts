@@ -33,11 +33,20 @@
  * keeps events without their request samples.
  */
 import type {
+  LiveBanMessageDto,
+  LiveControlMessageDto,
   LiveCursorDto,
+  LiveEventMessageDto,
+  LiveGapDto,
+  LiveMoreDto,
+  LiveOverviewDto,
   LiveSubscribedDto,
   LiveTopicKind,
 } from "../contract/live";
-import type { SecurityApiPermission } from "../contract/constants";
+import type {
+  SecurityApiPermission,
+  SecurityLiveEventName,
+} from "../contract/constants";
 import type {
   BanDto,
   PolicyScopeId,
@@ -52,15 +61,47 @@ import {
   LIVE_TOPIC_KINDS,
 } from "../contract/live";
 import { withTimeout } from "@bunnery/common";
+import { isOneOf } from "../../policy/unchecked";
 import { ApiProblem } from "../problems";
 import { sessionsOf } from "../sessions";
 import { parseScope } from "../scopes";
 import { eventView } from "./view";
 
-/** What a transport sends: the message's type, its data, and its id for a ring message. */
+/** Each message of the live stream and socket, by its event name: its data. */
+export type LiveMessageData = {
+  /** What a subscription answers. */
+  readonly subscribed: LiveSubscribedDto;
+  /** An activity-feed event. */
+  readonly event: LiveEventMessageDto;
+  /** A second's counters of an `overview` topic. */
+  readonly overview: LiveOverviewDto;
+  /** Events past the subscriber's rate, counted. */
+  readonly more: LiveMoreDto;
+  /** Messages were missed. */
+  readonly gap: LiveGapDto;
+  /** A ban written or lifted. */
+  readonly ban: LiveBanMessageDto;
+} & {
+  /** A policy, bundle, approval, break-glass or ban change. */
+  readonly [K in SecurityLiveEventName]: LiveControlMessageDto;
+};
+
+/** One message a transport sends: its event name, its data (typed by the name), and its id for a ring message. */
+export type LiveMessage = {
+  [K in keyof LiveMessageData]: {
+    /** The event's name. */
+    readonly event: K;
+    /** Its data. */
+    readonly data: LiveMessageData[K];
+    /** Its id, `<epoch>:<seq>`, for a ring message (a client resumes from it). */
+    readonly id?: string;
+  };
+}[keyof LiveMessageData];
+
+/** What a transport sends: one {@link LiveMessage} at a time. */
 export interface LiveTransport {
   /** Sends one message. */
-  readonly send: (type: string, data: unknown, id?: string) => void;
+  readonly send: (message: LiveMessage) => void;
   /** Bytes sent and not yet taken by the client. */
   readonly buffered: () => number;
   /** Closes the connection. */
@@ -68,20 +109,28 @@ export interface LiveTransport {
 }
 
 /** One message of the ring. */
-interface RingMessage {
+type RingMessage = RingMessageOf<RingPayload>;
+
+/** A ring message's payload, by its topic kind; `banChanged` is the unscoped stream's alone (its `ban.changed`). */
+type RingPayload =
+  | { readonly kind: "events"; readonly payload: SecurityEvent }
+  | { readonly kind: "bans"; readonly payload: BanDto }
+  | {
+      readonly kind: "policy" | "approvals" | "banChanged";
+      readonly payload: SecurityLiveEventDto;
+    };
+
+/** One message of the ring, with `TPayload`'s kind and payload (an event without its sample, a ban, or a control event). */
+type RingMessageOf<TPayload extends RingPayload> = TPayload & {
   /** Its sequence number. */
   readonly seq: number;
   /** When it was published. */
   readonly at: number;
-  /** Its topic kind; `banChanged` is the unscoped stream's alone (its `ban.changed`). */
-  readonly kind: "events" | "bans" | "policy" | "approvals" | "banChanged";
   /** The scope it concerns: a service's for an event. */
   readonly scope: string;
   /** For an event: whether it jumps the queue. */
   readonly priority: boolean;
-  /** The payload: an event (without its sample), a ban, or a control event. */
-  readonly payload: SecurityEvent | BanDto | SecurityLiveEventDto;
-}
+};
 
 /** One subscription of a session. */
 interface Subscription {
@@ -149,9 +198,9 @@ export function parseTopic(
   if (topic === "approvals") return { kind: "approvals", scope: "global" };
   const colon = topic.indexOf(":");
   if (colon < 0) return undefined;
-  const kind = topic.slice(0, colon) as LiveTopicKind;
+  const kind = topic.slice(0, colon);
   const scope = topic.slice(colon + 1);
-  if (!LIVE_TOPIC_KINDS.includes(kind) || kind === "approvals")
+  if (!isOneOf(kind, LIVE_TOPIC_KINDS) || kind === "approvals")
     return undefined;
   if (parseScope(scope) === undefined) return undefined;
   return { kind, scope };
@@ -190,7 +239,10 @@ export class LiveHub {
       b.toString(16).padStart(2, "0"),
     ).join("");
     const offEvents = plane.listen((event) => {
-      this.#push(CONTROL_KIND[event.event], event.scope, false, event);
+      this.#push(event.scope, false, {
+        kind: CONTROL_KIND[event.event],
+        payload: event,
+      });
     });
     const offAccess = plane.onAccessChanged(() => {
       void this.reauthorize();
@@ -283,12 +335,10 @@ export class LiveHub {
     for (const event of batch.events) {
       if (event.service !== service) continue;
       const { sample: _sample, ...withoutSample } = event;
-      this.#push(
-        "events",
-        `service:${service}`,
-        PRIORITY_ACTIONS.has(event.action),
-        withoutSample,
-      );
+      this.#push(`service:${service}`, PRIORITY_ACTIONS.has(event.action), {
+        kind: "events",
+        payload: withoutSample,
+      });
     }
     for (const row of batch.counters) {
       if (row.service !== service || row.metric !== "requests") continue;
@@ -306,7 +356,10 @@ export class LiveHub {
   /** After a ban is written or lifted: the record, its subject as stored, to `bans:<scope>`. */
   publishBan(ban: BanRecord): void {
     if (this.#closed) return;
-    this.#push("bans", ban.scope, false, this.#plane.banDto(ban));
+    this.#push(ban.scope, false, {
+      kind: "bans",
+      payload: this.#plane.banDto(ban),
+    });
   }
 
   /** The ring's messages after `seq`, oldest first; `undefined` when the ring no longer holds them. */
@@ -354,21 +407,15 @@ export class LiveHub {
   }
 
   /** Appends to the ring and delivers. */
-  #push(
-    kind: RingMessage["kind"],
-    scope: string,
-    priority: boolean,
-    payload: RingMessage["payload"],
-  ): void {
+  #push(scope: string, priority: boolean, payload: RingPayload): void {
     if (this.#closed) return;
     this.#seq += 1;
     const message: RingMessage = Object.freeze({
+      ...payload,
       seq: this.#seq,
       at: this.#now(),
-      kind,
       scope,
       priority,
-      payload,
     });
     this.#ring.push(message);
     if (this.#ring.length > LIVE_LIMITS.ringMessages) this.#ring.shift();
@@ -469,10 +516,13 @@ export class LiveSession {
     if (resume !== undefined && added.length > 0 && !this.#closed) {
       const replay = this.#hub.since(resume);
       if (replay === undefined) {
-        this.#later("gap", {
-          reason: "resume",
-          epoch: this.#hub.epoch,
-          seq: this.#hub.seq,
+        this.#later({
+          event: "gap",
+          data: {
+            reason: "resume",
+            epoch: this.#hub.epoch,
+            seq: this.#hub.seq,
+          },
         });
       } else {
         const only = new Set(added.map((s) => s.topic));
@@ -571,10 +621,9 @@ export class LiveSession {
     if (this.#slow) {
       if (this.#transport.buffered() > LIVE_LIMITS.recoverBytes) return;
       this.#slow = false;
-      this.#later("gap", {
-        reason: "slow",
-        epoch: this.#hub.epoch,
-        seq: this.#hub.seq,
+      this.#later({
+        event: "gap",
+        data: { reason: "slow", epoch: this.#hub.epoch, seq: this.#hub.seq },
       });
     }
     for (const subscription of this.#subscriptions.values()) {
@@ -594,10 +643,13 @@ export class LiveSession {
         }
       }
       if (any)
-        this.#later("overview", { topic: subscription.topic, at, requests });
+        this.#later({
+          event: "overview",
+          data: { topic: subscription.topic, at, requests },
+        });
     }
     for (const [topic, count] of this.#more) {
-      this.#later("more", { topic, at: at - 1_000, count });
+      this.#later({ event: "more", data: { topic, at: at - 1_000, count } });
     }
     this.#more.clear();
     this.#sent = 0;
@@ -734,13 +786,13 @@ export class LiveSession {
   #send(message: RingMessage, subscription: Subscription): void {
     const id = `${this.#hub.epoch}:${message.seq}`;
     if (message.kind === "events") {
-      const event = message.payload as SecurityEvent;
+      const event = message.payload;
       // Stripped to the operator's rights on the event's own service, when
       // it is sent: an analyst of a group sees its services' events whole
       // on any topic, and others' at a viewer's level.
-      this.#queue(async () => [
-        "event",
-        {
+      this.#queue(async () => ({
+        event: "event",
+        data: {
           topic: subscription.topic,
           epoch: this.#hub.epoch,
           seq: message.seq,
@@ -750,26 +802,26 @@ export class LiveSession {
           }),
         },
         id,
-      ]);
+      }));
       return;
     }
     if (message.kind === "bans") {
-      this.#later(
-        "ban",
-        {
+      this.#later({
+        event: "ban",
+        data: {
           topic: subscription.topic,
           epoch: this.#hub.epoch,
           seq: message.seq,
-          ban: message.payload as BanDto,
+          ban: message.payload,
         },
         id,
-      );
+      });
       return;
     }
-    const control = message.payload as SecurityLiveEventDto;
-    this.#later(
-      control.event,
-      {
+    const control = message.payload;
+    this.#later({
+      event: control.event,
+      data: {
         ...control,
         // The unscoped stream's messages name no topic, as CP2's did not.
         ...(subscription.topic.startsWith("*")
@@ -779,7 +831,7 @@ export class LiveSession {
         seq: message.seq,
       },
       id,
-    );
+    });
   }
 
   /** Whether the operator sees `service`'s events whole (`events:read` on it, groups included); asked once per service until access is re-checked. */
@@ -795,35 +847,30 @@ export class LiveSession {
   }
 
   /** Queues a message whose content is known now. */
-  #later(type: string, data: unknown, id?: string): void {
-    this.#queue(() => [type, data, id]);
+  #later(message: LiveMessage): void {
+    this.#queue(() => message);
   }
 
   /**
    * Queues a send behind every earlier one, so messages keep their order
    * while an event waits for its service's rights.
    */
-  #queue(
-    produce: () =>
-      | readonly [string, unknown, string | undefined]
-      | Promise<readonly [string, unknown, string | undefined]>,
-  ): void {
+  #queue(produce: () => LiveMessage | Promise<LiveMessage>): void {
     this.#chain = this.#chain
       .then(async () => {
         if (this.#closed) return;
-        const [type, data, id] = await produce();
-        this.#guarded(type, data, id);
+        this.#guarded(await produce());
       })
       .catch(() => undefined);
   }
 
   /** Sends unless the client is past the slow bound, which stops sending until it drains. */
-  #guarded(type: string, data: unknown, id?: string): void {
+  #guarded(message: LiveMessage): void {
     if (this.#closed) return;
     if (this.#transport.buffered() > LIVE_LIMITS.slowBytes) {
       this.#slow = true;
       return;
     }
-    this.#transport.send(type, data, id);
+    this.#transport.send(message);
   }
 }

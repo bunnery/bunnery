@@ -6,6 +6,7 @@
  * match the actual mount. Runtime behaviour is covered in `router.test.ts`;
  * these assertions prove the types report it faithfully.
  */
+import type { ParsedQuery } from "../lib/utils/queryString";
 import type { StandardSchemaV1 } from "../lib/types/standardSchema";
 import { BunHttpAdapter } from "../lib/BunHttpAdapter";
 import { BunRouter } from "../lib/BunRouter";
@@ -77,7 +78,7 @@ overriding.get("/b", validate({ query: OtherQuery }), (_req) => {
 const plain = new BunRouter();
 plain.get("/user/:id", (_req) => {
   type _p = Expect<Equal<typeof _req.params, { id: string }>>;
-  type _q = Expect<Equal<typeof _req.query, Record<string, unknown>>>;
+  type _q = Expect<Equal<typeof _req.query, ParsedQuery>>;
 });
 
 /* --- responses on a mounted router's route (V3a) ------------------- */

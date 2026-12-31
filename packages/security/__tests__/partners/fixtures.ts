@@ -148,7 +148,7 @@ export function app(
         access_token: `token-for-${client.id}`,
         token_type: tokenType,
         expires_in: 600,
-        cnf: confirmation,
+        ...(confirmation === undefined ? {} : { cnf: confirmation }),
         key_id: keyId,
         method,
       }),

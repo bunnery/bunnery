@@ -23,6 +23,7 @@
  * so a corrupt file throws {@link MmdbError} rather than hanging or
  * overflowing the stack.
  */
+import { isArray } from "@bunnery/common";
 import { parseAddress } from "../ip/address";
 import type { ParsedAddress } from "../ip/address";
 
@@ -124,18 +125,22 @@ class Decoder {
 
   /** An unsigned big-endian integer of `size` bytes (at most 16). */
   #unsigned(offset: number, size: number): number | bigint {
+    if (size <= 6) return this.#small(offset, size);
     this.#need(offset, size);
-    if (size <= 6) {
-      let value = 0;
-      for (let i = 0; i < size; i++)
-        value = value * 256 + (this.#bytes[offset + i] ?? 0);
-      return value;
-    }
     let value = 0n;
     for (let i = 0; i < size; i++) {
       value = (value << 8n) | BigInt(this.#bytes[offset + i] ?? 0);
     }
     return value <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(value) : value;
+  }
+
+  /** An unsigned integer of at most 6 bytes at `offset`, big-endian. */
+  #small(offset: number, size: number): number {
+    this.#need(offset, size);
+    let value = 0;
+    for (let i = 0; i < size; i++)
+      value = value * 256 + (this.#bytes[offset + i] ?? 0);
+    return value;
   }
 
   /**
@@ -246,7 +251,7 @@ class Decoder {
       case 8: {
         if (size > 4)
           throw new MmdbError(`an int32 of ${size} bytes at ${offset}`);
-        const raw = this.#unsigned(at, size) as number;
+        const raw = this.#small(at, size);
         return [size === 4 ? raw | 0 : raw, at + size];
       }
       case 11: {
@@ -287,7 +292,10 @@ function metadataStart(bytes: Uint8Array): number {
 }
 
 /** A number field of the metadata, or throws. */
-function field(map: Record<string, MmdbValue>, name: string): number {
+function field(
+  map: { readonly [key: string]: MmdbValue },
+  name: string,
+): number {
   const value = map[name];
   if (typeof value !== "number")
     throw new MmdbError(`metadata ${name} is missing or not a number`);
@@ -300,13 +308,12 @@ function readMetadata(bytes: Uint8Array, decoder: Decoder): MmdbMetadata {
   const [value] = decoder.decode(start, start);
   if (
     typeof value !== "object" ||
-    value === null ||
-    Array.isArray(value) ||
+    isArray(value) ||
     value instanceof Uint8Array
   ) {
     throw new MmdbError("the metadata is not a map");
   }
-  const map = value as Record<string, MmdbValue>;
+  const map = value;
   const recordSize = field(map, "record_size");
   if (recordSize !== 24 && recordSize !== 28 && recordSize !== 32) {
     throw new MmdbError(`record_size ${recordSize} is not 24, 28 or 32`);
@@ -316,21 +323,17 @@ function readMetadata(bytes: Uint8Array, decoder: Decoder): MmdbMetadata {
     throw new MmdbError(`ip_version ${ipVersion} is not 4 or 6`);
   const major = field(map, "binary_format_major_version");
   if (major !== 2) throw new MmdbError(`binary format ${major} is not 2`);
-  const languages = Array.isArray(map.languages)
-    ? (map.languages as MmdbValue[]).filter(
-        (l): l is string => typeof l === "string",
-      )
+  const languages = isArray(map.languages)
+    ? map.languages.filter((l): l is string => typeof l === "string")
     : [];
   const description: Record<string, string> = {};
   const rawDescription = map.description;
   if (
     typeof rawDescription === "object" &&
-    rawDescription !== null &&
-    !Array.isArray(rawDescription)
+    !isArray(rawDescription) &&
+    !(rawDescription instanceof Uint8Array)
   ) {
-    for (const [key, text] of Object.entries(
-      rawDescription as Record<string, MmdbValue>,
-    )) {
+    for (const [key, text] of Object.entries(rawDescription)) {
       if (typeof text === "string") description[key] = text;
     }
   }
@@ -395,7 +398,7 @@ export class MmdbReader {
   }
 
   /** The record `side` (0 left, 1 right) of `node`. */
-  #record(node: number, side: 0 | 1): number {
+  #record(node: number, side: number): number {
     const bytes = this.#bytes;
     switch (this.metadata.recordSize) {
       case 24: {
@@ -450,7 +453,7 @@ export class MmdbReader {
     for (; depth < bits && node < nodeCount; depth++) {
       const word = parsed.words[depth >>> 5] ?? 0;
       const bit = (word >>> (31 - (depth & 31))) & 1;
-      node = this.#record(node, bit as 0 | 1);
+      node = this.#record(node, bit);
     }
     if (node === nodeCount) return undefined;
     if (node < nodeCount)

@@ -647,7 +647,8 @@ bun add @bunnery/security
 ```
 
 Bun 1.4.2 or later. Its runtime dependencies are `@bunnery/common`,
-`@bunnery/sql` (the store's SQL layer) and `@bunnery/signatures` (which
+`@bunnery/contract` (which `@bunnery/common` depends on too; it has no
+dependency of its own), `@bunnery/sql` (the store's SQL layer) and `@bunnery/signatures` (which
 `./partners` verifies signatures and DPoP proofs with; it has no dependency
 of its own); `./stores` and `./sealing` need `@bunnery/cache`, and `./client`
 needs `@bunnery/client` (optional peers).

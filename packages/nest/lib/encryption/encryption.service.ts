@@ -12,11 +12,12 @@ import type {
 } from "@bunnery/common";
 import type { Decryptor } from "@bunnery/encryption/server";
 import type {
-  AbstractHttpAdapter,
   HttpAdapterHost,
   ModulesContainer,
   NestContainer,
 } from "@nestjs/core";
+import type { InstanceWrapper } from "@nestjs/core/injector/instance-wrapper.js";
+import type { ReflectedMethod } from "../reflection";
 import type {
   DecryptorSource,
   EncryptedOptions,
@@ -26,6 +27,7 @@ import { ConfigError } from "@bunnery/common";
 import { encryptedRoute, publicKeys } from "@bunnery/encryption/http";
 import { MEDIA_TYPE } from "@bunnery/encryption/lib/format";
 import { createDecryptor } from "@bunnery/encryption/server";
+import { readError } from "@bunnery/common/contract";
 import { Logger } from "@nestjs/common";
 import { MetadataScanner } from "@nestjs/core";
 import type { DeclaredGateway } from "../gatewayEncryption";
@@ -34,14 +36,22 @@ import { BunWebSocketAdapter } from "../BunWebSocketAdapter";
 import { declareGateways, gatewaysNotServed } from "../gatewayEncryption";
 import { gatewayRoute } from "../gatewayRoute";
 import { watchGateways } from "../gatewayWiring";
+import {
+  fieldOf,
+  isClass,
+  methodOf,
+  readMetadata,
+  readMetadataObject,
+  readObject,
+} from "../reflection";
 import { ENCRYPTED_METADATA } from "./encryption.constants";
 
 /** A controller, or another class Nest knows. */
-type Class = abstract new (...args: never[]) => unknown;
+type Class = abstract new (...args: never[]) => object;
 /** One of the application's modules. */
 type Module = ModulesContainer extends Map<string, infer M> ? M : never;
 /** A method of one. */
-type Method = (...args: never[]) => unknown;
+type Method = ReflectedMethod;
 
 /** Nest's `METHOD_METADATA` (`@nestjs/common/constants`), by value: what marks a method as a route. */
 const NEST_METHOD_METADATA = "method";
@@ -91,8 +101,29 @@ const isEncrypted = ({ encryption }: DeclaredGateway): boolean =>
 
 /** What `@Encrypted()` recorded on a class or a method, a base class's included. */
 function optionsOn(target: object): EncryptedOptions | undefined {
-  return Reflect.getMetadata(ENCRYPTED_METADATA, target) as
-    EncryptedOptions | undefined;
+  return readMetadata(isEncryptedOptions, ENCRYPTED_METADATA, target);
+}
+
+/** Whether `value` is what `@Encrypted()` records (a copy of the options it checked). */
+function isEncryptedOptions(value: unknown): value is EncryptedOptions {
+  return typeof value === "object" && value !== null;
+}
+
+/** Whether `value` is a class: a function with a prototype object. */
+function isClassValue(value: unknown): value is Class {
+  return isClass(value);
+}
+
+/** Whether `value` is a `socketPath` function. */
+function isSocketPath(
+  value: unknown,
+): value is NonNullable<EncryptedOptions["socketPath"]> {
+  return typeof value === "function";
+}
+
+/** A string, or `undefined` for anything else. */
+function readString(value: unknown): string | undefined {
+  return typeof value === "string" ? value : undefined;
 }
 
 /** The options that are set: one left `undefined` is one left out. */
@@ -103,26 +134,25 @@ function given(options: EncryptedOptions | undefined): EncryptedOptions {
 }
 
 /** A class's methods by name, those of its base classes included. */
-function methodsOf({ prototype }: Class): [name: string, method: Method][] {
-  const methods = prototype as Record<string, Method>;
-  return new MetadataScanner()
-    .getAllMethodNames(methods)
-    .map((name) => [name, methods[name]!]);
+function methodsOf(owner: Class): [name: string, method: Method][] {
+  const prototype = fieldOf(owner, "prototype", readObject);
+  if (prototype === undefined) return [];
+  const methods: [name: string, method: Method][] = [];
+  for (const name of new MetadataScanner().getAllMethodNames(prototype)) {
+    const method = methodOf(prototype, name);
+    if (method !== undefined) methods.push([name, method]);
+  }
+  return methods;
 }
 
 /** The classes of `wrappers`. A factory provider's metatype is its function, which has no class to look at. */
 function classesOf(
-  wrappers: Iterable<{ metatype: unknown; inject?: unknown }>,
+  wrappers: Iterable<Pick<InstanceWrapper, "metatype" | "inject">>,
 ): Class[] {
   const classes: Class[] = [];
   for (const { metatype, inject } of wrappers)
-    if (
-      typeof metatype === "function" &&
-      !Array.isArray(inject) &&
-      typeof metatype.prototype === "object" &&
-      metatype.prototype !== null
-    )
-      classes.push(metatype as Class);
+    if (!Array.isArray(inject) && isClassValue(metatype))
+      classes.push(metatype);
   return classes;
 }
 
@@ -201,7 +231,7 @@ export class EncryptionService {
         `${where}: publicKeysPath must be a path that starts with "/"`,
       );
     this.#defaults = given({ required, path, maxBytes, replay });
-    this.#socketPath = this.#checkedSocketPath(socketPath, this.where);
+    this.#socketPath = this.#checkSocketPath(socketPath, this.where);
     this.#publicKeysPath = publicKeysPath;
     // Checked here, as an app may have no route that uses them yet.
     this.#checked(() => this.#build({}));
@@ -221,7 +251,7 @@ export class EncryptionService {
    * wired the gateways: what serves them, on which port, and the module of
    * each are known by then.
    */
-  check(container: NestContainer): void {
+  check(container: NestContainer | undefined): void {
     for (const [target, name] of this.#unmarked)
       if (optionsOn(target) !== undefined)
         throw new ConfigError(
@@ -232,7 +262,7 @@ export class EncryptionService {
       this.#hasRoutes || encrypted.length > 0 ? this.#bunAdapter() : undefined;
     if (encrypted.length === 0) return;
 
-    const sockets: unknown = container.applicationConfig?.getIoAdapter();
+    const sockets = container?.applicationConfig?.getIoAdapter();
     this.#checkShared(
       sockets instanceof BunWebSocketAdapter ? sockets.port : undefined,
     );
@@ -294,13 +324,14 @@ export class EncryptionService {
   }
 
   /** `socketPath`, when it is one. */
-  #checkedSocketPath(
+  #checkSocketPath(
     socketPath: unknown,
     where: string,
   ): EncryptedOptions["socketPath"] {
-    if (socketPath !== undefined && typeof socketPath !== "function")
+    if (socketPath === undefined) return undefined;
+    if (!isSocketPath(socketPath))
       throw new ConfigError(`${where}: socketPath must be a function`);
-    return socketPath as EncryptedOptions["socketPath"];
+    return socketPath;
   }
 
   /**
@@ -319,14 +350,15 @@ export class EncryptionService {
     res: BunResponse,
   ): Promise<true> {
     return new Promise((resolve, reject) => {
-      const fail = (error: unknown) => reject(error as Error);
       const middleware = this.#middlewareOf(controller, handler);
       Promise.resolve(
-        middleware(req, res, (error?: unknown) => {
+        middleware(req, res, (error) => {
           if (error === undefined || error === null) resolve(true);
-          else fail(error);
+          else reject(readError(error));
         }),
-      ).catch(fail);
+      ).catch((error: unknown) => {
+        reject(readError(error));
+      });
     });
   }
 
@@ -375,15 +407,15 @@ export class EncryptionService {
     try {
       return make();
     } catch (error) {
-      throw new ConfigError(`${where}: ${(error as Error).message}`);
+      throw new ConfigError(`${where}: ${readError(error).message}`);
     }
   }
 
   /** The adapter, which opens requests and encrypts replies; `undefined` in an application without HTTP. */
   #bunAdapter(): BunHttpAdapter | undefined {
-    const adapter = this.host.httpAdapter as
-      AbstractHttpAdapter | null | undefined;
-    if (adapter === undefined || adapter === null) return undefined;
+    // `undefined` in an application without HTTP, whatever Nest's type says.
+    const adapter = readObject(this.host.httpAdapter);
+    if (adapter === undefined) return undefined;
     if (!(adapter instanceof BunHttpAdapter))
       throw new ConfigError(
         `${this.where}: the application must be served by @bunnery/nest's BunHttpAdapter`,
@@ -482,10 +514,7 @@ export class EncryptionService {
       for (const key of EXTENSION_METADATA)
         Reflect.defineMetadata(
           key,
-          {
-            ...(Reflect.getMetadata(key, method) as object | undefined),
-            ...EXTENSION,
-          },
+          { ...readMetadataObject(key, method), ...EXTENSION },
           method,
         );
     }
@@ -502,9 +531,9 @@ export class EncryptionService {
     modules: ModulesContainer,
   ): void {
     this.#gateways = found.map(([gateway, module]): Gateway => {
-      const { path, namespace } = new Object(
-        Reflect.getMetadata(GATEWAY.options, gateway),
-      ) as Record<"path" | "namespace", string | undefined>;
+      const options = readMetadataObject(GATEWAY.options, gateway);
+      const path = fieldOf(options, "path", readString);
+      const namespace = fieldOf(options, "namespace", readString);
       const own = optionsOn(gateway);
       if (own !== undefined) this.#checkGateway(gateway, own);
       return {
@@ -541,7 +570,7 @@ export class EncryptionService {
       throw new ConfigError(
         `${where}: ${route.join(", ")} ${route.length > 1 ? "are" : "is"} for HTTP routes; a gateway takes socketPath`,
       );
-    this.#checkedSocketPath(own.socketPath, where);
+    this.#checkSocketPath(own.socketPath, where);
   }
 }
 
@@ -564,7 +593,7 @@ function overlap(a: string, b: string): boolean {
 /** The `EncryptionService` of `module`, which Nest gave the guard of its `@Encrypted()`. */
 function serviceOf(module: Module): EncryptionService {
   for (const { instance } of module.injectables.values()) {
-    const { service } = new Object(instance) as { service?: unknown };
+    const service = fieldOf(new Object(instance), "service", readObject);
     if (service instanceof EncryptionService) return service;
   }
   throw new ConfigError(

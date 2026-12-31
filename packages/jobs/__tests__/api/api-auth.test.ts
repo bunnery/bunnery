@@ -418,7 +418,16 @@ describe("resolveConfig: construction", () => {
     expect(direct.mode).toBe("jobs");
     expect(direct.namespace).toBe("direct");
     expect(direct.driver).toBe(driver);
-    expect(direct.queues).toEqual(new Map([["mail", queue]]));
+    expect(direct.queues).not.toBe("all");
+    expect(direct.queues === "all" ? [] : [...direct.queues.keys()]).toEqual([
+      "mail",
+    ]);
+    expect(
+      Object.is(
+        direct.queues === "all" ? undefined : direct.queues.get("mail"),
+        queue,
+      ),
+    ).toBe(true);
   });
 
   it("refuses sources from different namespaces", () => {
@@ -872,7 +881,7 @@ describe("CSRF guard through router.fetch", () => {
     const r = new BunRouter();
     const ok = (
       _req: BunRequest,
-      res: { json: (body: Record<string, unknown>) => unknown },
+      res: { json: (body: Record<string, unknown>) => void },
     ) => res.json({ ok: true });
     r.post("/m", csrfGuard(config.csrf), ok);
     r.patch("/m", csrfGuard(config.csrf), ok);

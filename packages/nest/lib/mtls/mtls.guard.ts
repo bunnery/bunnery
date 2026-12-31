@@ -83,7 +83,7 @@ export class ClientCertificateGuard implements CanActivate {
     const returned = this.#check(
       http.getRequest<BunRequest>(),
       res,
-      (error?: string | Error) => {
+      (error) => {
         if (error === undefined) {
           if (pass === undefined) state = 1;
           else pass(true);

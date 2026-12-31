@@ -39,16 +39,29 @@ export type SecurityLoader = () => RequestSecurityProbe | undefined;
 /** The default loader: `require` from this package, so it finds the app's copy. */
 export const loadRequestSecurity: SecurityLoader = () => {
   try {
-    const loaded = createRequire(import.meta.url)(SECURITY_ENTRY) as {
-      requestSecurity?: unknown;
-    };
-    return typeof loaded.requestSecurity === "function"
-      ? (loaded.requestSecurity as RequestSecurityProbe)
-      : undefined;
+    return readProbe(createRequire(import.meta.url)(SECURITY_ENTRY));
   } catch {
     return undefined;
   }
 };
+
+/** @bunnery/security's `requestSecurity` export of a loaded module, when it is a function. */
+function readProbe(loaded: unknown): RequestSecurityProbe | undefined {
+  if (typeof loaded !== "object" || loaded === null) return undefined;
+  return readFunction(
+    Object.getOwnPropertyDescriptor(loaded, "requestSecurity")?.value,
+  );
+}
+
+/** `value` when it is a function: `requestSecurity`, which only a call can check further. */
+function readFunction(value: unknown): RequestSecurityProbe | undefined {
+  return isProbe(value) ? value : undefined;
+}
+
+/** Whether `value` is a function, as `requestSecurity` is. */
+function isProbe(value: unknown): value is RequestSecurityProbe {
+  return typeof value === "function";
+}
 
 /**
  * A per-mount check: resolves, for each request, which other limiter counted

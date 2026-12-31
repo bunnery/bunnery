@@ -163,6 +163,7 @@ import type {
   WorkerEventPayloads,
 } from "../../lib/shared/events";
 import type * as Workers from "../../lib/shared/workers";
+import type { JsonObject, JsonValue } from "@bunnery/common/contract";
 
 /**
  * Compile-time proof that the browser-safe contract
@@ -227,13 +228,16 @@ export type PageInfoOk = Expect<
 export type JobRefOk = Expect<
   DeepEqual<Contract.JobRefDto, Infer<typeof JobRefSchema>>
 >;
-// The schema cannot recurse, so `cause` is `unknown` there; the contract names
-// it precisely. The two agree on everything else, and the contract fits.
+// The schema cannot recurse, so its document describes `cause` as any value;
+// its type is the contract's own error, so the two are equal outright.
 export type ErrorOk = Expect<
   DeepEqual<
     Omit<Contract.ErrorDto, "cause">,
     Omit<Infer<typeof ErrorDtoSchema>, "cause">
   >
+>;
+export type ErrorCauseOk = Expect<
+  Equal<Infer<typeof ErrorDtoSchema>["cause"], Contract.ErrorDto | undefined>
 >;
 export type ErrorFits = Expect<
   Contract.ErrorDto extends Infer<typeof ErrorDtoSchema> ? true : false
@@ -250,20 +254,19 @@ export type ServerPageInfoOk = Expect<
 
 /* --- jobs ------------------------------------------------------------ */
 
-// A schema that holds an `ErrorDto` holds its loose-`cause` form: compare
-// with the contract's errors loosened the same way.
-type LooseErrors<T> = T extends Contract.ErrorDto & { cause?: unknown }
-  ? "cause" extends keyof T
-    ? Omit<T, "cause"> & { cause?: unknown }
-    : { [K in keyof T]: LooseErrors<T[K]> }
+// The contract leaves a job's data and result open (`unknown`, or the type a
+// client names), and the server reads and answers them as the JSON its driver
+// stores: compare the contract with its open payloads read as JSON.
+type AsServed<T> = unknown extends T
+  ? JsonValue
   : T extends (infer U)[]
-    ? LooseErrors<U>[]
+    ? AsServed<U>[]
     : T extends object
-      ? { [K in keyof T]: LooseErrors<T[K]> }
+      ? { [K in keyof T]: AsServed<T[K]> }
       : T;
 
-/** Contract type vs schema type, errors compared in their schema form. */
-type Matches<C, S> = DeepEqual<LooseErrors<C>, S>;
+/** Contract type vs schema type, the contract's open payloads as JSON. */
+type Matches<C, S> = DeepEqual<AsServed<C>, S>;
 
 export type JobOptionsOk = Expect<
   Matches<Contract.JobOptionsDto, Infer<typeof JobOptionsSchema>>
@@ -333,8 +336,8 @@ export type DefinitionItemSchemaOk = Expect<
   Equal<
     Contract.DefinitionDto["schema"],
     | {
-        data?: Record<string, unknown>;
-        result?: Record<string, unknown>;
+        data?: JsonObject;
+        result?: JsonObject;
       }
     | undefined
   >
@@ -395,7 +398,7 @@ export type LookupBodyOk = Expect<
   DeepEqual<Contract.LookupBody, Infer<ReturnType<typeof lookupBodySchema>>>
 >;
 export type UpdateBodyOk = Expect<
-  DeepEqual<Contract.UpdateJobBody, Infer<typeof UpdateBodySchema>>
+  Matches<Contract.UpdateJobBody, Infer<typeof UpdateBodySchema>>
 >;
 export type RetryBodyOk = Expect<
   DeepEqual<
@@ -419,7 +422,7 @@ export type RetryAllBodyOk = Expect<
   >
 >;
 export type AddBodyOk = Expect<
-  DeepEqual<Contract.AddJobBody, Infer<typeof AddBodySchema>>
+  Matches<Contract.AddJobBody, Infer<typeof AddBodySchema>>
 >;
 // A flow's node is recursive, which the schema's own inference cannot follow:
 // the body schema is declared with the contract's type (and `recursiveSchema`
@@ -1208,8 +1211,9 @@ export type CleanResultOk = Expect<
 
 /* --- runners --------------------------------------------------------- */
 
+// A run's result is the runner's own value, not read as JSON: compared as it is.
 export type RunRecordOk = Expect<
-  Matches<Contract.RunRecordDto, Infer<typeof RunRecordSchema>>
+  DeepEqual<Contract.RunRecordDto, Infer<typeof RunRecordSchema>>
 >;
 // The two run-log counters, pinned on the contract side as well as compared
 // against the schema above: optional, and a plain count when present. The
@@ -1228,7 +1232,7 @@ export type RunnerStatsOk = Expect<
   DeepEqual<Contract.RunnerStatsDto, Infer<typeof RunnerStatsSchema>>
 >;
 export type RunnerInfoOk = Expect<
-  Matches<Contract.RunnerInfoDto, Infer<typeof RunnerInfoSchema>>
+  DeepEqual<Contract.RunnerInfoDto, Infer<typeof RunnerInfoSchema>>
 >;
 export type RunnerConfigValuesSchemaOk = Expect<
   DeepEqual<Contract.RunnerConfigValues, Infer<typeof RunnerConfigValuesSchema>>
@@ -1248,7 +1252,7 @@ export type RunnerListOk = Expect<
   DeepEqual<Contract.RunnerListDto, Infer<typeof RunnerListSchema>>
 >;
 export type RunnerHistoryOk = Expect<
-  Matches<Contract.RunnerHistoryDto, Infer<typeof HistorySchema>>
+  DeepEqual<Contract.RunnerHistoryDto, Infer<typeof HistorySchema>>
 >;
 
 /* --- run logs --------------------------------------------------------- */
@@ -1317,7 +1321,7 @@ export type HistoryQueryOk = Expect<
   >
 >;
 export type TriggerBodyOk = Expect<
-  DeepEqual<Contract.TriggerRunnerBody, Infer<typeof TriggerBodySchema>>
+  Matches<Contract.TriggerRunnerBody, Infer<typeof TriggerBodySchema>>
 >;
 export type TriggerOutcomeOk = Expect<
   DeepEqual<Contract.TriggerOutcomeDto, Infer<typeof TriggerOutcomeSchema>>

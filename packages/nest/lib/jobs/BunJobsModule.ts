@@ -7,7 +7,7 @@ import type {
   RemoteWorkerOptions,
   SummonPolicy,
 } from "@bunnery/jobs";
-import type { LoggerLike } from "@bunnery/common";
+import type { LoggerLike, LogValue } from "@bunnery/common";
 import type {
   DynamicModule,
   FactoryProvider,
@@ -57,6 +57,7 @@ import {
   getWorkerToken,
 } from "./tokens";
 import type { BunJobsModuleContext } from "./moduleContext";
+import { readValue } from "../reflection";
 
 /** What every form of the module takes beside the context's own options. */
 export interface BunJobsModuleContextOptions {
@@ -849,7 +850,7 @@ export class BunJobsModule {
     const exported: InjectionToken[] = [];
     for (const entry of queues) {
       // The types refuse a string, but a JavaScript caller can pass one.
-      const given: unknown = entry;
+      const given: LogValue = readValue(entry);
       if (typeof given === "string") {
         throw new ConfigError(
           `BunJobsModule.registerQueue("${given}"): an entry is an object or a @QueueToken() class, so write { name: "${given}" }`,

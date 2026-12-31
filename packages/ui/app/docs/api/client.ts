@@ -1,5 +1,8 @@
+import type { JsonValue } from "@bunnery/contract";
+import type { ProblemDto, ProblemIssueDto } from "./errors";
+import { parseJson, readError } from "@bunnery/contract";
 import { JSON_METHODS, MUTATING_METHODS } from "./contract";
-import { ApiError, isProblem } from "./errors";
+import { ApiError } from "./errors";
 
 /**
  * The viewer's HTTP client: it fetches the document, and sends the try-it
@@ -29,7 +32,7 @@ export interface RequestOptions {
   /** Query parameters; see {@link QueryValue}. */
   query?: QueryParams;
   /** A JSON body. `undefined` sends none (the `Content-Type` still goes on POST/PUT/PATCH). */
-  body?: unknown;
+  body?: JsonValue;
   /** Aborts the request (TanStack Query passes one). An abort rejects with the fetch's own `AbortError`, never an {@link ApiError}. */
   signal?: AbortSignal;
   /**
@@ -58,7 +61,7 @@ export interface RawResponse {
   /** The response headers the caller can see, lower-cased names in alphabetical order. A browser hides `Set-Cookie`, and cross-origin ones not in `Access-Control-Expose-Headers`. */
   headers: Record<string, string>;
   /** The body: parsed JSON when the `Content-Type` is JSON and it parses, the text otherwise, `undefined` when empty. */
-  body: unknown;
+  body: JsonValue | undefined;
   /** For a non-2xx status, the {@link ApiError} `request` would have thrown (a problem's fields verbatim); `undefined` on success. */
   error: ApiError | undefined;
   /** Milliseconds from sending to the body having been read. */
@@ -76,12 +79,12 @@ export type FetchLike = (
 export interface DocsClient {
   /** The base URL requests are prefixed with. */
   readonly base: string;
-  /** Sends one request; resolves the parsed JSON (or `undefined` for a 204), rejects with an {@link ApiError}. */
-  request: <T>(
+  /** Sends one request; resolves the parsed JSON (or `undefined` for a 204, 205 or an empty body), rejects with an {@link ApiError}. */
+  request: (
     method: HttpMethod,
     path: string,
     options?: RequestOptions,
-  ) => Promise<T>;
+  ) => Promise<JsonValue | undefined>;
   /**
    * Sends one request like {@link DocsClient.request}, with the same headers,
    * credentials and problem+json parsing, and resolves the whole response
@@ -110,20 +113,30 @@ export function serializeQuery(query: QueryParams | undefined): string {
     if (value === undefined || value === null) {
       continue;
     }
-    if (Array.isArray(value)) {
-      const items = value as readonly QueryScalar[];
-      if (items.length === 0) {
-        params.append(key, "");
-      }
-      for (const item of items) {
-        params.append(key, String(item));
-      }
+    if (isScalar(value)) {
+      params.append(key, String(value));
       continue;
     }
-    params.append(key, String(value));
+    if (value.length === 0) {
+      params.append(key, "");
+    }
+    for (const item of value) {
+      params.append(key, String(item));
+    }
   }
   const text = params.toString();
   return text ? `?${text}` : "";
+}
+
+/** Whether a query value is one scalar rather than a list of them. */
+function isScalar(
+  value: QueryScalar | readonly QueryScalar[],
+): value is QueryScalar {
+  return (
+    typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "boolean"
+  );
 }
 
 /** Percent-encodes one path segment (`/` becomes `%2F`). */
@@ -138,23 +151,70 @@ function isJsonType(contentType: string): boolean {
 }
 
 /** Whether an error is the fetch's abort, which must propagate untouched. */
-function isAbort(error: unknown, signal: AbortSignal | undefined): boolean {
-  return (
-    signal?.aborted === true ||
-    (error instanceof Error && error.name === "AbortError") ||
-    (typeof DOMException !== "undefined" &&
-      error instanceof DOMException &&
-      error.name === "AbortError")
-  );
+function isAbort(error: Error, signal: AbortSignal | undefined): boolean {
+  return signal?.aborted === true || error.name === "AbortError";
 }
 
 /** Parses JSON text, or returns `undefined` when it is not JSON. */
-function tryParse(text: string): { value: unknown } | undefined {
+function tryParse(text: string): { value: JsonValue } | undefined {
   try {
-    return { value: JSON.parse(text) };
+    return { value: parseJson(text) };
   } catch {
     return undefined;
   }
+}
+
+/** One validation issue of a problem body, or `undefined` when it lacks a field. */
+function readIssue(value: JsonValue): ProblemIssueDto | undefined {
+  if (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    typeof value.target === "string" &&
+    typeof value.path === "string" &&
+    typeof value.message === "string"
+  ) {
+    return { target: value.target, path: value.path, message: value.message };
+  }
+  return undefined;
+}
+
+/**
+ * A problem body's fields, or `undefined` when it lacks one a problem must
+ * carry (`status`, `code`, `title`). An optional field of the wrong type is
+ * left out.
+ */
+function readProblem(value: JsonValue): ProblemDto | undefined {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    Array.isArray(value) ||
+    typeof value.status !== "number" ||
+    typeof value.code !== "string" ||
+    typeof value.title !== "string"
+  ) {
+    return undefined;
+  }
+  const { detail, type, issues, context, instance } = value;
+  const problem: ProblemDto = {
+    status: value.status,
+    code: value.code,
+    title: value.title,
+  };
+  if (typeof detail === "string") problem.detail = detail;
+  if (typeof type === "string") problem.type = type;
+  if (Array.isArray(issues)) {
+    problem.issues = issues.flatMap((issue) => readIssue(issue) ?? []);
+  }
+  if (
+    typeof context === "object" &&
+    context !== null &&
+    !Array.isArray(context)
+  ) {
+    problem.context = context;
+  }
+  if (typeof instance === "string") problem.instance = instance;
+  return problem;
 }
 
 /** Turns an error response into an {@link ApiError}. */
@@ -162,8 +222,9 @@ function errorFromResponse(response: Response, text: string, path: string) {
   const parsed = isJsonType(response.headers.get("content-type") ?? "")
     ? tryParse(text)
     : undefined;
-  if (parsed && isProblem(parsed.value)) {
-    return ApiError.fromProblem({ ...parsed.value, status: response.status });
+  const problem = parsed ? readProblem(parsed.value) : undefined;
+  if (problem) {
+    return ApiError.fromProblem({ ...problem, status: response.status });
   }
   const snippet = text.trim().slice(0, 300);
   return new ApiError({
@@ -239,7 +300,8 @@ export function createDocsClient(options: DocsClientOptions): DocsClient {
         ? fetcher(url, init)
         : fetcher(url, init, { encrypted }));
     } catch (error) {
-      if (isAbort(error, init.signal ?? undefined)) {
+      const failure = readError(error);
+      if (isAbort(failure, init.signal ?? undefined)) {
         throw error;
       }
       throw new ApiError({
@@ -249,28 +311,28 @@ export function createDocsClient(options: DocsClientOptions): DocsClient {
         title: "The server could not be reached",
         detail: error instanceof Error ? error.message : String(error),
         instance: path,
-        cause: error,
+        cause: failure,
       });
     }
   }
 
-  async function request<T>(
+  async function request(
     method: HttpMethod,
     path: string,
     requestOptions: RequestOptions = {},
-  ): Promise<T> {
+  ): Promise<JsonValue | undefined> {
     const { url, init } = prepare(method, path, requestOptions);
     const response = await send(url, init, path, requestOptions.encrypted);
 
     if (response.status === 204 || response.status === 205) {
-      return undefined as T;
+      return undefined;
     }
     const text = await response.text();
     if (!response.ok) {
       throw errorFromResponse(response, text, path);
     }
     if (text === "") {
-      return undefined as T;
+      return undefined;
     }
     const parsed = isJsonType(response.headers.get("content-type") ?? "")
       ? tryParse(text)
@@ -285,7 +347,7 @@ export function createDocsClient(options: DocsClientOptions): DocsClient {
         instance: path,
       });
     }
-    return parsed.value as T;
+    return parsed.value;
   }
 
   async function requestRaw(

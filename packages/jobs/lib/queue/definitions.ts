@@ -32,12 +32,21 @@ export interface JobDefinitionOptions extends JobOptions {
   concurrency?: number;
 }
 
-/** One named job: how to run it, and what its jobs carry by default. */
-export interface JobDefinition<TData = unknown, TResult = unknown> {
+/**
+ * One named job: how to run it, and what its jobs carry by default.
+ *
+ * @typeParam TChildren What its flow children answer, by name, as its
+ *   handler's job sees them.
+ */
+export interface JobDefinition<
+  TData = unknown,
+  TResult = unknown,
+  TChildren = Record<string, unknown>,
+> {
   /** The name jobs of this kind are added under. */
   name: string;
   /** What runs when one of them is claimed. */
-  handler: JobProcessor<TData, TResult>;
+  handler: JobProcessor<TData, TResult, TChildren>;
   /**
    * Merged under every job added by this name. Plain data: `define()` lifts
    * `schema`, `dataValidation` and `resultValidation` out of it, so it is
@@ -104,10 +113,12 @@ export class JobDefinitions {
    * reloading a module expects. It is not silent: the caller asked for it by
    * calling `define` again.
    */
-  set<TData, TResult>(definition: JobDefinition<TData, TResult>): void {
+  set<TData, TResult, TChildren = Record<string, unknown>>(
+    definition: JobDefinition<TData, TResult, TChildren>,
+  ): void {
     this.#byName.set(
       definition.name,
-      definition as unknown as JobDefinition<never, never>,
+      registryView<JobDefinition<never, never>>(definition),
     );
   }
 
@@ -140,4 +151,16 @@ export class JobDefinitions {
   get size(): number {
     return this.#byName.size;
   }
+}
+
+/**
+ * A registry value in the types its job map declares: a definition stored or
+ * read back, a job handed to its name's handler, the registry's worker. The
+ * object is the same; `define()` checked each handler against its name's
+ * declared types, and a job is dispatched by that name. Internal: not
+ * re-exported from the package.
+ */
+export function registryView<TView>(value: object): TView {
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the job map's registry: define() checked each handler against its name's declared types, and a job is dispatched by that name
+  return value as TView;
 }

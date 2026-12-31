@@ -20,6 +20,13 @@ import { BunResponse } from "../lib/BunResponse";
 import { BunViews } from "../lib/views";
 import { makeRequest, makeResponse } from "./helpers";
 
+declare module "../lib/BunResponse" {
+  interface BunLocals {
+    /** Set by a test layer. */
+    user?: string;
+  }
+}
+
 let root: string;
 let other: string;
 

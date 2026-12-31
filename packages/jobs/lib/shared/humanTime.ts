@@ -250,11 +250,9 @@ export function readDaySet(input: string, what: string): string | null {
     return null;
   }
 
-  const [, days, rest = ""] = match as unknown as [
-    string,
-    string,
-    string | undefined,
-  ];
+  // DAY_SET always captures the days; the rest is optional.
+  const days = match[1]!;
+  const rest = match[2] ?? "";
   const lower = days.toLowerCase();
   const field = lower.startsWith("weekday")
     ? "1-5"
@@ -582,26 +580,36 @@ const DATE_PARSER_SHAPE = `{
  * Called when a parser is configured, so a wrong one fails at construction
  * rather than the first time somebody writes a phrase.
  */
-export function assertDateParser(
-  value: unknown,
+export function assertDateParser<TValue>(
+  value: TValue,
   what = "dateParser",
 ): DateParser {
-  const candidate = value as Partial<DateParser> | null;
-
-  if (
-    typeof candidate !== "object" ||
-    candidate === null ||
-    typeof candidate.parse !== "function" ||
-    (candidate.parseDate !== undefined &&
-      typeof candidate.parseDate !== "function")
-  ) {
+  if (!isDateParser(value)) {
     throw new ConfigError(
       `${what} is not a date parser. It must be an object shaped like:\n${DATE_PARSER_SHAPE}`,
       { received: describe(value) },
     );
   }
 
-  return candidate as DateParser;
+  return value;
+}
+
+/**
+ * Whether a value is a {@link DateParser}: an object with a `parse` function,
+ * and a `parseDate` function when it has one. A function's signature cannot
+ * be checked; what it returns is, on every call (`readResults`, `readDate`).
+ */
+function isDateParser(value: unknown): value is DateParser {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  return (
+    "parse" in value &&
+    typeof value.parse === "function" &&
+    (!("parseDate" in value) ||
+      value.parseDate === undefined ||
+      typeof value.parseDate === "function")
+  );
 }
 
 /** The parser to use: the one given, or `chrono-node`. */
@@ -650,11 +658,13 @@ function readResults(
   now: number,
   what: string,
 ): DateParseResult[] {
-  const results: unknown = parser.parse(text, new Date(now), {
+  // Declared as results, and checked as a plain-JavaScript parser may
+  // return anything.
+  const results = parser.parse(text, new Date(now), {
     forwardDate: true,
   });
 
-  const fail = (problem: string, received: unknown): never => {
+  const fail = <TReceived>(problem: string, received: TReceived): never => {
     throw new ConfigError(
       `The date parser's parse returned ${problem} for "${text}" in ${what}. Each result must be shaped like { index, text, start: { date() }, end? }, with text found at index in the phrase`,
       { text, received: describe(received) },
@@ -665,7 +675,7 @@ function readResults(
     return fail("something other than an array", results);
   }
 
-  for (const result of results as Partial<DateParseResult>[]) {
+  for (const result of results) {
     if (typeof result !== "object" || result === null) {
       fail("a result that is not an object", result);
     }
@@ -698,7 +708,7 @@ function readResults(
     }
   }
 
-  return results as DateParseResult[];
+  return results;
 }
 
 /** Whether a value is a `Date` holding an actual instant. */
@@ -707,7 +717,7 @@ function isValidDate(value: unknown): value is Date {
 }
 
 /** A short description of a value, for an error's fields. */
-function describe(value: unknown): string {
+function describe<TValue>(value: TValue): string {
   if (value === null || value === undefined) {
     return String(value);
   }
@@ -739,29 +749,39 @@ function loadChrono(what: string, phrase: string): DateParser {
     return chrono;
   }
 
-  let module: unknown;
-
   try {
-    module = import.meta.require("chrono-node");
+    chrono = checkChrono(
+      import.meta.require("chrono-node"),
+      installedChronoVersion(),
+    );
   } catch (error) {
+    // The checks' own refusal stands; anything else is a failed load.
+    if (error instanceof ConfigError) {
+      throw error;
+    }
     throw missingChronoError(what, phrase, String(error));
   }
-
-  chrono = checkChrono(module, installedChronoVersion());
   return chrono;
 }
 
 /** The installed `chrono-node` version, when its manifest can be read. */
 function installedChronoVersion(): string | undefined {
   try {
-    const manifest = import.meta.require("chrono-node/package.json") as {
-      version?: unknown;
-    };
-    return typeof manifest.version === "string" ? manifest.version : undefined;
+    return readManifestVersion(import.meta.require("chrono-node/package.json"));
   } catch {
     // A package whose exports hide its manifest. The shape check still runs.
     return undefined;
   }
+}
+
+/** A package manifest's `version`, when it is a string. */
+function readManifestVersion(manifest: unknown): string | undefined {
+  if (typeof manifest !== "object" || manifest === null) {
+    return undefined;
+  }
+  return "version" in manifest && typeof manifest.version === "string"
+    ? manifest.version
+    : undefined;
 }
 
 /**

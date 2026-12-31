@@ -346,7 +346,7 @@ describe("reported to the control plane", () => {
       { ...good, bans: [{ ...good.bans[0], reason: "" }] },
       { ...good, bans: [{ ...good.bans[0], password: "x" }] },
     ]) {
-      expect(isBanReportBatch(bad as Record<string, unknown>)).toBe(false);
+      expect(isBanReportBatch(bad)).toBe(false);
     }
     // Unsigned: refused before the body is read.
     const unsigned = await cp.app.fetch(

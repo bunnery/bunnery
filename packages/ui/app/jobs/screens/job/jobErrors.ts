@@ -4,6 +4,7 @@ import { ApiError, isApiError } from "../../api/errors";
 import { getText } from "../../../kit/i18n";
 import { JOB_ERRORS_TEXT } from "./text";
 import { STATE_TEXT, stateLabel } from "../../components/stateText";
+import { isOneOf } from "../../oneOf";
 
 /** A job action whose failures get a plain-language explanation. */
 export type JobAction =
@@ -12,10 +13,7 @@ export type JobAction =
 /** The job's state from a problem's `context.state`, when it names one. */
 export function conflictState(error: ApiError): JobState | null {
   const state = error.context.state;
-  return typeof state === "string" &&
-    (JOB_STATES as readonly string[]).includes(state)
-    ? (state as JobState)
-    : null;
+  return typeof state === "string" && isOneOf(JOB_STATES, state) ? state : null;
 }
 
 /**
@@ -65,7 +63,10 @@ export function explainJobError(
  * Anything that is not an `ApiError`, or has no better explanation, is
  * returned unchanged.
  */
-export function friendlyJobError(error: unknown, action: JobAction): unknown {
+export function friendlyJobError<TError>(
+  error: TError,
+  action: JobAction,
+): TError | ApiError {
   if (!isApiError(error)) {
     return error;
   }

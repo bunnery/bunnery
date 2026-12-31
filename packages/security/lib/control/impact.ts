@@ -18,7 +18,9 @@
  *   counts from it; a service the caller cannot read analytics for is
  *   skipped.
  */
+import type { JsonObject } from "@bunnery/contract";
 import type { RequestFacts } from "../engine/facts";
+import { isJsonObject } from "../policy/unchecked";
 import type { IntelLookup, IntelRecord } from "../intel/types";
 import type { SecurityEvent } from "../store/types";
 import type { RuleImpactDto, RuleLabelDto } from "./contract/ruleTest";
@@ -50,7 +52,7 @@ export interface ImpactRun {
   /** The fleet secret, for account list entries. */
   readonly secret?: KeyingSecrets;
   /** The policy to estimate at {@link scope} in place of its draft (an approval's). */
-  readonly candidate?: Readonly<Record<string, unknown>>;
+  readonly candidate?: Readonly<JsonObject>;
   /** Test seams: the bounds. Default {@link RULE_TEST_LIMITS}'s. */
   readonly bounds?: {
     /** The most events read. */
@@ -76,16 +78,7 @@ function classOf(action: string): DecisionClass {
 
 /** An event's facts, from what it kept (its redacted sample, its route, its keyed subjects). */
 function factsOf(event: SecurityEvent): RequestFacts {
-  const sample = (
-    typeof event.sample === "object" && event.sample !== null
-      ? event.sample
-      : {}
-  ) as {
-    method?: unknown;
-    path?: unknown;
-    query?: unknown;
-    headers?: unknown;
-  };
+  const sample: JsonObject = isJsonObject(event.sample) ? event.sample : {};
   const [routeMethod, routePath] = (event.route ?? "").split(" ", 2);
   const method =
     typeof sample.method === "string" ? sample.method : routeMethod || "GET";
@@ -94,22 +87,20 @@ function factsOf(event: SecurityEvent): RequestFacts {
       ? sample.path
       : routePath || "/";
   if (path.startsWith("//")) path = `/${path.replace(/^\/+/, "")}`;
+  const given = sample.query;
   const query =
-    typeof sample.query === "object" && sample.query !== null
+    typeof given === "object" && given !== null
       ? new URLSearchParams(
-          Object.entries(sample.query as Record<string, unknown>).map(
-            ([k, v]): [string, string] => [
-              k,
-              typeof v === "string" ? v : JSON.stringify(v),
-            ],
-          ),
+          Object.entries(given).map(([k, v]): [string, string] => [
+            k,
+            typeof v === "string" ? v : JSON.stringify(v),
+          ]),
         ).toString()
       : "";
   const headers: Record<string, string> = {};
-  if (typeof sample.headers === "object" && sample.headers !== null) {
-    for (const [name, value] of Object.entries(
-      sample.headers as Record<string, unknown>,
-    )) {
+  const sent = sample.headers;
+  if (typeof sent === "object" && sent !== null) {
+    for (const [name, value] of Object.entries(sent)) {
       if (typeof value === "string") headers[name] = value;
     }
   }
@@ -248,7 +239,10 @@ export async function estimateImpact(
         throw error;
       }
     }
-    const transitions = new Map<string, number>();
+    const transitions = new Map<
+      string,
+      { from: DecisionClass; to: DecisionClass; count: number }
+    >();
     const rules = new Map<
       string,
       { newlyHit: number; noLongerHit: number; samples: string[] }
@@ -334,10 +328,10 @@ export async function estimateImpact(
         const from = classOf(before.decision.action);
         const to = classOf(after.decision.action);
         if (from === to) continue;
-        transitions.set(
-          `${from}>${to}`,
-          (transitions.get(`${from}>${to}`) ?? 0) + 1,
-        );
+        const seen = transitions.get(`${from}>${to}`);
+        if (seen === undefined)
+          transitions.set(`${from}>${to}`, { from, to, count: 1 });
+        else seen.count += 1;
         const route = event.route ?? "(unknown)";
         routes.set(route, (routes.get(route) ?? 0) + 1);
         countSubject("ip", event.subjects?.ip);
@@ -356,10 +350,11 @@ export async function estimateImpact(
       services: { replayed: services, skipped },
       events: { read, stoppedBy },
       sampledAllows: { read: allows, rates: [...rates].sort((a, b) => a - b) },
-      transitions: [...transitions].map(([key, count]) => {
-        const [from, to] = key.split(">") as [DecisionClass, DecisionClass];
-        return { from, to, count };
-      }),
+      transitions: [...transitions.values()].map(({ from, to, count }) => ({
+        from,
+        to,
+        count,
+      })),
       rules: [...rules]
         .map(([rule, entry]) => ({ rule, ...entry }))
         .sort(

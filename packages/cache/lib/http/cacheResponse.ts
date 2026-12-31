@@ -33,7 +33,12 @@ import {
   parseCacheControl,
   resolveLogger,
 } from "@bunnery/common";
-import type { Cache, CacheLoaderContext, GetOrSetOptions } from "../core/types";
+import type {
+  Cache,
+  CacheLoaderContext,
+  CacheValue,
+  GetOrSetOptions,
+} from "../core/types";
 import type { TappedBody } from "./capture";
 import {
   answerConditional,
@@ -964,9 +969,9 @@ export function cacheResponse(
    * `key` is the key the write stores at, so an invalidation can tell
    * whether it landed before it began (see {@link writing}).
    */
-  const capture = (
+  const capture = <TDone>(
     exchange: Exchange,
-    onOutcome: (outcome: Outcome) => Promise<unknown> | undefined,
+    onOutcome: (outcome: Outcome) => Promise<TDone> | undefined,
     stale?: StaleEntry,
     key?: string,
   ): CaptureHandle => {
@@ -974,7 +979,7 @@ export function cacheResponse(
     /** Settles once the outcome has been reported and what `onOutcome` returned has settled. */
     const handled = createDeferred<void>();
     const report = (outcome: Outcome): void => {
-      let done: Promise<unknown> | undefined;
+      let done: Promise<TDone> | undefined;
       try {
         done = onOutcome(outcome);
       } catch {
@@ -1586,7 +1591,7 @@ export function cacheResponse(
     const writeOptions = loadOptions();
     /** Settles once the flight has settled: for a leader, after the core wrote what it loaded (a buffered stream's end waits for it). */
     const written = createDeferred<void>();
-    let value: unknown;
+    let value: CacheValue | undefined;
     try {
       value = await cache.getOrSet(
         key,

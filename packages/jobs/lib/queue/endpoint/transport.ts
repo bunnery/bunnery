@@ -21,6 +21,7 @@ import type { Logger } from "../../shared/logger";
 import type { RemoteTlsOptions } from "./target";
 import type { DatagramResetTokens } from "../../remote/protocol/datagram";
 import { DATAGRAM_RESET } from "../../remote/protocol/datagram";
+import { readError } from "@bunnery/common/contract";
 import { executeReadiness, providerSecrets } from "../../provider/configure";
 import { providerCallContext } from "../../provider/context";
 import { ProviderError } from "../../provider/errors";
@@ -64,8 +65,8 @@ export interface TransportFailure {
   busy?: boolean;
   /** The platform's own wait before a retry, in ms. */
   retryAfterMs?: number;
-  /** What the facet threw. */
-  cause: unknown;
+  /** What the facet threw, read as an `Error`; `undefined` when nothing was thrown. */
+  cause: Error | undefined;
 }
 
 /** Thrown by {@link EndpointTransport.exchange} when the facet failed to deliver. */
@@ -97,8 +98,8 @@ export interface ExchangeRequest {
 }
 
 /** A transport error made to read as a sentence. */
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+function messageOf<TError>(error: TError): string {
+  return readError(error).message;
 }
 
 /** The schemes the built-in `tcp` facet dials. */
@@ -193,11 +194,12 @@ function fetchWithTls(
   if (httpVersion !== "1.1") {
     extra.protocol = httpVersion === "2" ? "http2" : "http3";
   }
-  const bound = (input: string | URL | Request, init?: RequestInit) =>
-    globalThis.fetch(input, { ...init, ...extra });
-  return Object.assign(bound, {
-    preconnect: globalThis.fetch.preconnect,
-  }) as typeof fetch;
+  const bound: typeof fetch = Object.assign(
+    (input: string | URL | Request, init?: RequestInit) =>
+      globalThis.fetch(input, { ...init, ...extra }),
+    { preconnect: globalThis.fetch.preconnect },
+  );
+  return bound;
 }
 
 /**
@@ -506,7 +508,7 @@ export class EndpointTransport {
         status: null,
         problem: "PROVIDER_MISCONFIGURED",
         reason: `its provider ${this.#provider!.provider.name} has no usable config: ${messageOf(error)}`,
-        cause: error,
+        cause: readError(error),
       });
     }
     if (this.#url !== undefined && this.#facet.locate !== undefined) {
@@ -558,7 +560,7 @@ export class EndpointTransport {
           status: null,
           problem: "PROVIDER_MISCONFIGURED",
           reason: `its provider located an endpoint it cannot use: ${messageOf(error)}`,
-          cause: error,
+          cause: readError(error),
         });
       }
       url.hash = "";
@@ -695,7 +697,7 @@ export class EndpointTransport {
   }
 
   /** What a facet's throw means for the attempt. */
-  #failure(error: unknown, op: string): TransportFailed {
+  #failure<TError>(error: TError, op: string): TransportFailed {
     if (error instanceof TransportFailed) {
       return error;
     }
@@ -713,7 +715,7 @@ export class EndpointTransport {
         reason: own
           ? `the request failed: ${messageOf(error)}`
           : `its provider ${name} failed to ${op === "locate" ? "locate the endpoint" : `send the ${op}`}: ${messageOf(error)}`,
-        cause: error,
+        cause: readError(error),
       });
     }
     // The built-in facet's message is already the sentence the attempt
@@ -725,7 +727,7 @@ export class EndpointTransport {
       status: error.status ?? null,
       problem: error.code,
       reason,
-      cause: own && error.cause !== undefined ? error.cause : error,
+      cause: readError(own && error.cause !== undefined ? error.cause : error),
     };
     switch (error.kind) {
       case "auth":

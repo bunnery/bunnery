@@ -1,11 +1,14 @@
+import type { JsonValue } from "@bunnery/contract";
 import type { RawResponse } from "../../../api/client";
 import type { JsonEditorState } from "../../../../kit/components/jsonParse";
 import type { PermissionProbe } from "../permissions";
-import type { SchemaRoot } from "../schema/resolve";
+import type { SchemaObject, SchemaRoot } from "../schema/resolve";
 import type { DocOperation, DocParameter } from "./model";
 import type { Text } from "../../../../kit/i18n/context";
 import type { FieldValue, InputKind, TryItRequest, TryItValues } from "./tryIt";
+import { readError } from "@bunnery/contract";
 import { useMemo, useState } from "react";
+import { isSchemaObject } from "../schema/resolve";
 import { isApiError } from "../../../api/errors";
 import { Badge } from "../../../../kit/components/Badge";
 import { Button } from "../../../../kit/components/Button";
@@ -50,7 +53,7 @@ type TryItResult =
       /** No response: a network failure (an `ApiError` of kind `network`) or anything else thrown. */
       ok: false;
       /** What was thrown. */
-      error: unknown;
+      error: Error;
       /** Milliseconds from send to failure. */
       ms: number;
     };
@@ -106,17 +109,13 @@ function exampleOf(
   kind: InputKind,
   t: TryItText,
 ): string {
-  const schema =
-    typeof parameter.schema === "object" && parameter.schema !== null
-      ? (parameter.schema as {
-          example?: unknown;
-          examples?: unknown;
-          default?: unknown;
-        })
-      : {};
+  const schema: SchemaObject = isSchemaObject(parameter.schema)
+    ? parameter.schema
+    : {};
+  const { examples } = schema;
   const given = [
     schema.example,
-    Array.isArray(schema.examples) ? schema.examples[0] : undefined,
+    Array.isArray(examples) ? examples[0] : undefined,
     schema.default,
   ].find((value) => typeof value === "string" || typeof value === "number");
   if (given !== undefined) return t("example", { value: String(given) });
@@ -168,7 +167,8 @@ function ParameterInput({
       );
     }
     case "enum-list": {
-      const picked = Array.isArray(value) ? value : [];
+      const picked =
+        value === undefined || typeof value === "string" ? [] : value;
       return (
         <div
           className="http-tryit-checks"
@@ -250,7 +250,7 @@ function BodyView({
   label,
 }: {
   /** The parsed JSON, the text, or `undefined`. */
-  body: unknown;
+  body: JsonValue | undefined;
   /** The tree's accessible label. */
   label: string;
 }) {
@@ -330,10 +330,12 @@ function ResultView({
           {note}
         </p>
       )}
-      {!response && <ProblemBanner error={error} />}
+      {!response && error !== undefined && <ProblemBanner error={error} />}
       {response && (
         <>
-          {!response.ok && <ProblemBanner error={error} />}
+          {!response.ok && error !== undefined && (
+            <ProblemBanner error={error} />
+          )}
           <HeadersView headers={response.headers} />
           <BodyView
             body={response.body}
@@ -473,7 +475,11 @@ export function TryItPanel({
         onChanged?.();
       }
     } catch (error) {
-      setResult({ ok: false, error, ms: performance.now() - started });
+      setResult({
+        ok: false,
+        error: readError(error),
+        ms: performance.now() - started,
+      });
     } finally {
       setPending(false);
     }

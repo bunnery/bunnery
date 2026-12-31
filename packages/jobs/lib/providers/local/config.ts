@@ -14,6 +14,8 @@ import { fileURLToPath } from "node:url";
 // erased; `toStandardSchema` comes from @bunnery/common, where it is defined;
 // `CHILD_BASE_ENV` is passed in by `local.ts`.
 import { resolveLogger, toStandardSchema } from "@bunnery/common";
+import { readFields, readStrings } from "./read";
+import type { LogValue } from "@bunnery/common";
 
 /**
  * `localCompute`'s config: what a user passes, what the facets receive, and
@@ -195,12 +197,12 @@ interface Issue {
 }
 
 /** A positive whole number. */
-function positive(value: unknown): value is number {
+function positive(value: LogValue): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 }
 
 /** `entry` as an absolute path, or an issue. */
-function entryPath(entry: unknown, cwd: string): string | Issue {
+function entryPath(entry: LogValue, cwd: string): string | Issue {
   const issue = (message: string): Issue => ({ message, path: ["entry"] });
   if (entry instanceof URL) {
     return entry.protocol === "file:"
@@ -240,7 +242,7 @@ function validate(input: unknown): StandardSchemaV1.Result<LocalComputeConfig> {
       ],
     };
   }
-  const given = input as Record<string, unknown>;
+  const given = readFields(input)!;
   const issues: Issue[] = [];
 
   let cwd = process.cwd();
@@ -257,11 +259,8 @@ function validate(input: unknown): StandardSchemaV1.Result<LocalComputeConfig> {
     issues.push(entry);
   }
 
-  const args = given.args ?? [];
-  if (
-    !Array.isArray(args) ||
-    !args.every((arg) => typeof arg === "string" && !arg.includes("\0"))
-  ) {
+  const args = readStrings(given.args ?? []);
+  if (args === undefined || args.some((arg) => arg.includes("\0"))) {
     issues.push({
       message: "args must be an array of strings",
       path: ["args"],
@@ -284,22 +283,27 @@ function validate(input: unknown): StandardSchemaV1.Result<LocalComputeConfig> {
     given.env !== null &&
     !Array.isArray(given.env)
   ) {
-    const entries = Object.entries(given.env);
-    if (
-      !entries.every(
-        ([name, value]) =>
-          ENV_NAME.test(name) &&
-          (value === undefined ||
-            (typeof value === "string" && !value.includes("\0"))),
-      )
-    ) {
+    const variables: Record<string, string | undefined> = {};
+    let valid = true;
+    for (const [name, value] of Object.entries(readFields(given.env) ?? {})) {
+      if (
+        ENV_NAME.test(name) &&
+        (value === undefined ||
+          (typeof value === "string" && !value.includes("\0")))
+      ) {
+        variables[name] = value;
+      } else {
+        valid = false;
+      }
+    }
+    if (!valid) {
       issues.push({
         message:
           "env must map variable names to strings (or undefined, to remove one)",
         path: ["env"],
       });
     } else {
-      env = Object.freeze(Object.fromEntries(entries));
+      env = Object.freeze(variables);
     }
   } else if (given.env !== undefined) {
     issues.push({
@@ -307,11 +311,8 @@ function validate(input: unknown): StandardSchemaV1.Result<LocalComputeConfig> {
       path: ["env"],
     });
   }
-  const passEnv = given.passEnv ?? [];
-  if (
-    !Array.isArray(passEnv) ||
-    !passEnv.every((name) => typeof name === "string" && ENV_NAME.test(name))
-  ) {
+  const passEnv = readStrings(given.passEnv ?? []);
+  if (passEnv === undefined || !passEnv.every((name) => ENV_NAME.test(name))) {
     issues.push({
       message: "passEnv must be an array of variable names",
       path: ["passEnv"],
@@ -347,11 +348,11 @@ function validate(input: unknown): StandardSchemaV1.Result<LocalComputeConfig> {
     });
   }
 
-  const shutdown = (given.shutdown ?? {}) as Record<string, unknown>;
-  const signal = shutdown.signal ?? LOCAL_DEFAULTS.signal;
-  const graceMs = shutdown.graceMs ?? LOCAL_DEFAULTS.graceMs;
+  const shutdown = readFields(given.shutdown ?? {});
+  const signal = shutdown?.signal ?? LOCAL_DEFAULTS.signal;
+  const graceMs = shutdown?.graceMs ?? LOCAL_DEFAULTS.graceMs;
   if (
-    typeof shutdown !== "object" ||
+    shutdown === undefined ||
     (signal !== "SIGTERM" && signal !== "SIGINT") ||
     typeof graceMs !== "number" ||
     !Number.isSafeInteger(graceMs) ||
@@ -386,6 +387,7 @@ function validate(input: unknown): StandardSchemaV1.Result<LocalComputeConfig> {
     try {
       output = {
         kind: "logger",
+        // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a logger option the config schema passes through: resolveLogger checks its shape and refuses one it can't wrap
         logger: resolveLogger(rawOutput.logger as LoggerLike),
       };
     } catch {
@@ -427,22 +429,35 @@ function validate(input: unknown): StandardSchemaV1.Result<LocalComputeConfig> {
     }
   }
 
-  if (issues.length > 0) {
+  // Each check below recorded an issue when it failed: repeated so the
+  // values are read as the types they were checked to be.
+  if (
+    issues.length > 0 ||
+    typeof entry !== "string" ||
+    args === undefined ||
+    typeof bun !== "string" ||
+    passEnv === undefined ||
+    !positive(maxUnits) ||
+    !positive(bootBudget) ||
+    (maxLifetime !== null && !positive(maxLifetime)) ||
+    (signal !== "SIGTERM" && signal !== "SIGINT") ||
+    typeof graceMs !== "number"
+  ) {
     return { issues };
   }
   return {
     value: {
-      entry: entry as string,
+      entry,
       cwd,
-      args: Object.freeze([...(args as string[])]),
-      bun: bun as string,
+      args: Object.freeze(args),
+      bun,
       env,
-      passEnv: Object.freeze([...(passEnv as string[])]),
-      maxUnits: maxUnits as number,
-      bootBudgetMs: bootBudget as number,
-      maxLifetimeMs: maxLifetime as number | null,
-      signal: signal as "SIGTERM" | "SIGINT",
-      graceMs: graceMs as number,
+      passEnv: Object.freeze(passEnv),
+      maxUnits,
+      bootBudgetMs: bootBudget,
+      maxLifetimeMs: maxLifetime,
+      signal,
+      graceMs,
       output,
       ...(cgroup === undefined ? {} : { cgroup }),
     },

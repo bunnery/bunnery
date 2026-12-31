@@ -1,3 +1,4 @@
+import type { JsonValue } from "@bunnery/contract";
 import type { JobsUiConfig } from "../../../lib/jobs/browser/config.ts";
 import type {
   MetaDto,
@@ -8,8 +9,10 @@ import type {
   QueueThroughput,
   WorkerList,
 } from "./types";
+import { readError } from "@bunnery/contract";
 import { JSON_METHODS, MUTATING_METHODS } from "./contract";
-import { ApiError, isProblem } from "./errors";
+import { ApiError, errorFromResponse, isJsonType, tryParse } from "./errors";
+import { typedModule } from "./typedModule";
 
 /** An HTTP method the client sends. */
 export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -33,7 +36,7 @@ export interface RequestOptions {
   /** Query parameters; see {@link QueryValue}. */
   query?: QueryParams;
   /** A JSON body. `undefined` sends none (the `Content-Type` still goes on POST/PUT/PATCH). */
-  body?: unknown;
+  body?: JsonValue;
   /** Aborts the request (TanStack Query passes one). An abort rejects with the fetch's own `AbortError`, never an {@link ApiError}. */
   signal?: AbortSignal;
 }
@@ -49,7 +52,7 @@ export interface RawResponse {
   /** The response headers the caller can see, lower-cased names in alphabetical order. A browser hides `Set-Cookie`, and cross-origin ones not in `Access-Control-Expose-Headers`. */
   headers: Record<string, string>;
   /** The body: parsed JSON when the `Content-Type` is JSON and it parses, the text otherwise, `undefined` when empty. */
-  body: unknown;
+  body: JsonValue | undefined;
   /** For a non-2xx status, the {@link ApiError} `request` would have thrown (a problem's fields verbatim); `undefined` on success. */
   error: ApiError | undefined;
   /** Milliseconds from sending to the body having been read. */
@@ -90,12 +93,18 @@ export interface ApiClient {
    * mutation when `csrfHeader` is configured. The one place those rules live.
    */
   headers: (method: string) => Record<string, string>;
-  /** Sends one request; resolves the parsed JSON (or `undefined` for a 204), rejects with an {@link ApiError}. */
-  request: <T>(
+  /**
+   * Sends one request to a path no route types (an API document that
+   * `meta.docs` names, the docs section's try-it); resolves the parsed JSON
+   * (or `undefined` for a 204 or an empty body), rejects with an
+   * {@link ApiError}. Every route the UI calls itself goes through the
+   * typed client (`api/typed.ts`) instead.
+   */
+  request: (
     method: HttpMethod,
     path: string,
     options?: RequestOptions,
-  ) => Promise<T>;
+  ) => Promise<JsonValue | undefined>;
   /**
    * Sends one request like {@link ApiClient.request}, with the same headers,
    * credentials and problem+json parsing, and resolves the whole response
@@ -147,12 +156,12 @@ export function serializeQuery(query: QueryParams | undefined): string {
     if (value === undefined || value === null) {
       continue;
     }
-    if (Array.isArray(value)) {
-      const items = value as readonly QueryScalar[];
-      if (items.length === 0) {
+    if (typeof value === "object") {
+      // A list: the only object a QueryValue holds.
+      if (value.length === 0) {
         params.append(key, "");
       }
-      for (const item of items) {
+      for (const item of value) {
         params.append(key, String(item));
       }
       continue;
@@ -168,53 +177,13 @@ export function segment(value: string): string {
   return encodeURIComponent(value);
 }
 
-/** Whether a `Content-Type` names JSON (`application/json` or any `+json`). */
-function isJsonType(contentType: string): boolean {
-  const media = contentType.split(";")[0]?.trim().toLowerCase() ?? "";
-  return media === "application/json" || media.endsWith("+json");
-}
-
-/** Whether an error is the fetch's abort, which must propagate untouched. */
-function isAbort(error: unknown, signal: AbortSignal | undefined): boolean {
+/** Whether a thrown value is the fetch's `AbortError`, which must propagate untouched. */
+function isAbortError(value: unknown): value is Error | DOMException {
   return (
-    signal?.aborted === true ||
-    (error instanceof Error && error.name === "AbortError") ||
-    (typeof DOMException !== "undefined" &&
-      error instanceof DOMException &&
-      error.name === "AbortError")
+    (value instanceof Error ||
+      (typeof DOMException !== "undefined" && value instanceof DOMException)) &&
+    value.name === "AbortError"
   );
-}
-
-/** Parses JSON text, or returns `undefined` when it is not JSON. */
-function tryParse(text: string): { value: unknown } | undefined {
-  try {
-    return { value: JSON.parse(text) };
-  } catch {
-    return undefined;
-  }
-}
-
-/** Turns an error response into an {@link ApiError}: its problem's fields when it is problem+json, else an `http` error with a snippet of the body. */
-export function errorFromResponse(
-  response: Response,
-  text: string,
-  path: string,
-): ApiError {
-  const parsed = isJsonType(response.headers.get("content-type") ?? "")
-    ? tryParse(text)
-    : undefined;
-  if (parsed && isProblem(parsed.value)) {
-    return ApiError.fromProblem({ ...parsed.value, status: response.status });
-  }
-  const snippet = text.trim().slice(0, 300);
-  return new ApiError({
-    kind: "http",
-    status: response.status,
-    code: `HTTP_${response.status}`,
-    title: response.statusText || `Request failed (${response.status})`,
-    detail: snippet || undefined,
-    instance: path,
-  });
 }
 
 /**
@@ -278,7 +247,7 @@ export function createApiClient(
     try {
       return await fetchVia(url, init);
     } catch (error) {
-      if (isAbort(error, init.signal ?? undefined)) {
+      if (init.signal?.aborted === true || isAbortError(error)) {
         throw error;
       }
       throw new ApiError({
@@ -288,28 +257,28 @@ export function createApiClient(
         title: "The API could not be reached",
         detail: error instanceof Error ? error.message : String(error),
         instance: path,
-        cause: error,
+        cause: readError(error),
       });
     }
   }
 
-  async function request<T>(
+  async function request(
     method: HttpMethod,
     path: string,
     requestOptions: RequestOptions = {},
-  ): Promise<T> {
+  ): Promise<JsonValue | undefined> {
     const { url, init } = prepare(method, path, requestOptions);
     const response = await send(url, init, path);
 
     if (response.status === 204 || response.status === 205) {
-      return undefined as T;
+      return undefined;
     }
     const text = await response.text();
     if (!response.ok) {
       throw errorFromResponse(response, text, path);
     }
     if (text === "") {
-      return undefined as T;
+      return undefined;
     }
     const parsed = isJsonType(response.headers.get("content-type") ?? "")
       ? tryParse(text)
@@ -324,7 +293,7 @@ export function createApiClient(
         instance: path,
       });
     }
-    return parsed.value as T;
+    return parsed.value;
   }
 
   async function requestRaw(
@@ -361,35 +330,83 @@ export function createApiClient(
     };
   }
 
-  return {
+  const client: ApiClient = {
     base,
     fetch: fetchVia,
     headers: headersFor,
     request,
     requestRaw,
-    getMeta: (signal) => request<MetaDto>("GET", "/meta", { signal }),
-    getPermissions: (target, signal) =>
-      request<Permissions>("GET", "/meta/permissions", {
-        query: { queue: target?.queue, runner: target?.runner },
-        signal,
-      }),
-    getOverview: (minutes, signal) =>
-      request<Overview>("GET", "/overview", { query: { minutes }, signal }),
-    listQueues: (search, signal) =>
-      request<QueueList>("GET", "/queues", {
-        // An empty search is the same as none; the key is left out.
-        query: { search: search || undefined },
-        signal,
-      }),
-    getQueueThroughput: (queue, minutes, signal) =>
-      request<QueueThroughput>("GET", `/queues/${segment(queue)}/throughput`, {
-        query: { minutes },
-        signal,
-      }),
-    listWorkers: (signal) => request<WorkerList>("GET", "/workers", { signal }),
-    pauseQueue: (queue) =>
-      request<PausedResult>("POST", `/queues/${segment(queue)}/pause`),
-    resumeQueue: (queue) =>
-      request<PausedResult>("POST", `/queues/${segment(queue)}/resume`),
+    getMeta: async (signal) => {
+      const { dataOf, typedApi } = await typedModule();
+      return dataOf(typedApi(client).client.get("/meta", { signal }), "/meta");
+    },
+    getPermissions: async (target, signal) => {
+      const { dataOf, typedApi } = await typedModule();
+      return dataOf(
+        typedApi(client).client.get("/meta/permissions", {
+          query: { queue: target?.queue, runner: target?.runner },
+          signal,
+        }),
+        "/meta/permissions",
+      );
+    },
+    getOverview: async (minutes, signal) => {
+      const { dataOf, typedApi } = await typedModule();
+      return dataOf(
+        typedApi(client).client.get("/overview", {
+          query: { minutes },
+          signal,
+        }),
+        "/overview",
+      );
+    },
+    listQueues: async (search, signal) => {
+      const { dataOf, typedApi } = await typedModule();
+      return dataOf(
+        typedApi(client).client.get("/queues", {
+          // An empty search is the same as none; the key is left out.
+          query: { search: search || undefined },
+          signal,
+        }),
+        "/queues",
+      );
+    },
+    getQueueThroughput: async (queue, minutes, signal) => {
+      const { dataOf, typedApi } = await typedModule();
+      return dataOf(
+        typedApi(client).client.get("/queues/:queue/throughput", {
+          params: { queue },
+          query: { minutes },
+          signal,
+        }),
+        `/queues/${segment(queue)}/throughput`,
+      );
+    },
+    listWorkers: async (signal) => {
+      const { dataOf, typedApi } = await typedModule();
+      return dataOf(
+        typedApi(client).client.get("/workers", { signal }),
+        "/workers",
+      );
+    },
+    pauseQueue: async (queue) => {
+      const { dataOf, typedApi } = await typedModule();
+      return dataOf(
+        typedApi(client).client.post("/queues/:queue/pause", {
+          params: { queue },
+        }),
+        `/queues/${segment(queue)}/pause`,
+      );
+    },
+    resumeQueue: async (queue) => {
+      const { dataOf, typedApi } = await typedModule();
+      return dataOf(
+        typedApi(client).client.post("/queues/:queue/resume", {
+          params: { queue },
+        }),
+        `/queues/${segment(queue)}/resume`,
+      );
+    },
   };
+  return client;
 }

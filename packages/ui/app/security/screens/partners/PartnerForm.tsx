@@ -56,6 +56,7 @@ import {
   PARTNERS_FORM_TEXT,
   PARTNERS_LIST_TEXT,
 } from "./text";
+import { readError } from "@bunnery/contract";
 
 /** Props of {@link PartnerForm}. */
 export interface PartnerFormProps {
@@ -134,7 +135,7 @@ export function PartnerForm({ scope }: PartnerFormProps) {
 /** The result of the last save, when it did not simply save. */
 type Outcome =
   | { kind: "conflict" }
-  | { kind: "error"; error: unknown }
+  | { kind: "error"; error: Error }
   | {
       kind: "issued";
       id: string;
@@ -215,7 +216,7 @@ function ClientForm({
       setOutcome(
         isApiError(error) && error.status === 409
           ? { kind: "conflict" }
-          : { kind: "error", error },
+          : { kind: "error", error: readError(error) },
       );
     } finally {
       setSaving(false);

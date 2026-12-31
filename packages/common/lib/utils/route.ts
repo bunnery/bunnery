@@ -4,14 +4,48 @@ import type {
   ResponseOutputMode,
   ResponseValidationMode,
 } from "../responseValidation";
+import type { BunResponseBody } from "../BunResponse";
+import type { ParamsDictionary } from "../types/routeParams";
 import type { CaptureKind } from "./expressPath";
+import type {
+  RouterErrorMiddlewareHandler,
+  RouterHandler,
+} from "../types/general";
 import { routejsHostRegex, routejsPathRegex } from "./routejsPath";
 
 /**
  * A route's callback: any function. A router calls it as the kind its
  * parameter count says (a handler, or an error handler with four).
+ *
+ * @internal
  */
-type RouteCallback = (...args: never[]) => void;
+export type RouteCallback = (
+  ...args: never[]
+) => BunResponseBody | void | PromiseLike<BunResponseBody | void>;
+
+/**
+ * Whether a router calls `callback` as an error handler: Express's rule, a
+ * function of four parameters.
+ *
+ * @internal
+ */
+export function isErrorCallback(
+  callback: RouteCallback,
+): callback is RouterErrorMiddlewareHandler {
+  return callback.length === 4;
+}
+
+/**
+ * Whether a router calls `callback` as a route handler or middleware: any
+ * function not of four parameters.
+ *
+ * @internal
+ */
+export function isHandlerCallback(
+  callback: RouteCallback,
+): callback is RouterHandler {
+  return callback.length !== 4;
+}
 
 /** Whether `value` is a list of callbacks (each is checked as it is copied). */
 function isRouteCallbackList(
@@ -20,8 +54,12 @@ function isRouteCallbackList(
   return Array.isArray(value);
 }
 
-/** Whether `value` can be a route's callback: a function. */
-function isRouteCallback(value: unknown): value is RouteCallback {
+/**
+ * Whether `value` can be a route's callback: a function.
+ *
+ * @internal
+ */
+export function isRouteCallback(value: unknown): value is RouteCallback {
   return typeof value === "function";
 }
 
@@ -29,20 +67,28 @@ function isRouteCallback(value: unknown): value is RouteCallback {
  * What {@link Route.match} returns for a request a route matches: the route's
  * own host, method, path and callbacks, and the request's captures.
  */
-export interface matchedRoute {
-  /** The route's host pattern, not the request's host. */
-  host: string;
-  /** The route's method(s), not the request's. */
-  method: string;
-  /** The route's path, not the request's. */
-  path: string;
+export interface matchedRoute<TMethod extends RouteMethod = RouteMethod> {
+  /** The route's host pattern, not the request's host; `null` or `undefined` for any host. */
+  host: string | null | undefined;
+  /**
+   * The route's method (upper case) or methods, not the request's; `null` or
+   * `undefined` for any. A verb's handler (`get()`, `post()`, …) sees a
+   * string, an `all()` handler `undefined`: only a route built with a list
+   * of methods holds a list.
+   */
+  method: TMethod;
+  /** The route's path, not the request's; `null` or `undefined` for middleware. */
+  path: string | null | undefined;
   /** The route's callbacks. */
   callbacks: RouteCallback[];
   /** The path's (and host's) captures, by key, decoded. */
-  params: object;
+  params: ParamsDictionary;
   /** The host pattern's captures, by key, decoded. */
   subdomains: object;
 }
+
+/** What a route's `method` holds: one method, several, or none (any). */
+export type RouteMethod = string | string[] | null | undefined;
 
 /** What `new Route(…)` takes (the public name is `RouteConstructorOption`). */
 export interface RouteOptions {
@@ -77,25 +123,25 @@ export interface RouteOptions {
  */
 export class Route {
   /** The host pattern, or `null`/`undefined` for any host. */
-  host: string;
+  host: string | null | undefined;
   /** The host pattern's regular expression; absent without a host. */
-  hostRegexp: RegExp;
+  hostRegexp: RegExp | undefined;
   /** The method (upper case), the methods, or `null`/`undefined` for any. */
-  method: string;
-  /** The exact path; `null` for middleware. */
-  path: string;
+  method: RouteMethod;
+  /** The exact path; `null` or `undefined` for middleware. */
+  path: string | null | undefined;
   /** The path's regular expression (a prefix one for middleware). */
   pathRegexp: RegExp;
   /** Builds the route's path from params, for `route(name, params)`. */
   compilePathRegexpToPath: ((params?: object) => string) | undefined;
-  /** The prefix a middleware matches, or the mount a route was flattened in through. */
-  group: string;
-  /** The route's name, set with `setName()`. */
-  name: string;
-  /** The keys of the path's captures, in order. */
-  params: string[];
-  /** The keys of the host's captures, in order. */
-  subdomains: string[];
+  /** The prefix a middleware matches, or the mount a route was flattened in through; `null` or `undefined` for neither. */
+  group: string | null | undefined;
+  /** The route's name, set with `setName()`; `null` or `undefined` until named. */
+  name: string | null | undefined;
+  /** The keys of the path's captures, in order: a name, or the index of an unnamed group. */
+  params: (string | number)[];
+  /** The keys of the host's captures, in order (a name, or an unnamed group's index); absent without a host. */
+  subdomains: (string | number)[] | undefined;
   /** The route's callbacks. */
   callbacks: RouteCallback[];
   /** Whether matching is case-sensitive. */
@@ -188,18 +234,16 @@ export class Route {
       ? compileOrReject(path, () => routejsPathRegex(path, this.caseSensitive))
       : prefixRegex(group || "/", this.caseSensitive);
 
-    // strict-types decision pending: D9, these fields are typed as routejs typed them (string), though an unset one holds null or undefined
-    this.host = host as string;
-    this.hostRegexp = hostCompiled?.regex as RegExp;
-    this.method = methods as string;
-    this.path = path as string;
+    this.host = host;
+    this.hostRegexp = hostCompiled?.regex;
+    this.method = methods;
+    this.path = path;
     this.pathRegexp = pathCompiled.regex;
     this.compilePathRegexpToPath = pathCompiled.compile;
-    this.group = group as string;
-    this.name = name as string;
-    this.params = pathCompiled.params.map((param) => param.name) as string[];
-    this.subdomains = (hostCompiled?.params.map((param) => param.name) ??
-      undefined) as string[];
+    this.group = group;
+    this.name = name;
+    this.params = pathCompiled.params.map((param) => param.name);
+    this.subdomains = hostCompiled?.params.map((param) => param.name);
     this.callbacks = isRouteCallbackList(callbacks)
       ? callbacks.map((callback) => {
           if (!isRouteCallback(callback)) {
@@ -252,10 +296,6 @@ export class Route {
     if (!isStringLike(path)) {
       throw new TypeError("request path accepts only string as an argument");
     }
-    if ((this.pathRegexp as RegExp | null) === null) {
-      return false;
-    }
-
     const params: Record<string, string> = {};
     const subdomains: Record<string, string> = {};
     const route: matchedRoute = {
@@ -273,7 +313,7 @@ export class Route {
         return false;
       }
       const names = this.subdomains;
-      if (hostMatch.length > 1 && names.length > 0) {
+      if (hostMatch.length > 1 && names !== undefined && names.length > 0) {
         for (let i = 1; i < hostMatch.length; i++) {
           if (Object.hasOwn(names, i - 1) && hostMatch[i] !== undefined) {
             subdomains[names[i - 1]] = decodeURIComponent(hostMatch[i]);
@@ -282,8 +322,7 @@ export class Route {
       }
     }
 
-    // Typed `string`, but a route made with several methods holds them all.
-    const own: string | string[] | null | undefined = this.method;
+    const own = this.method;
     if (own) {
       const upper = String(method).toUpperCase();
       if (Array.isArray(own) ? !own.includes(upper) : upper !== own) {

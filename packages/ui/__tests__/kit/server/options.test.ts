@@ -63,7 +63,7 @@ describe("the kit's option checks", () => {
     );
     for (const bad of ["admin", "/a/../b", "/a b", 7]) {
       expect(
-        thrown(() => normalizeMountPath(bad, "basePath", "UI", fail)),
+        thrown(() => normalizeMountPath(bad as never, "basePath", "UI", fail)),
       ).toBeInstanceOf(TestUiError);
     }
   });
@@ -90,8 +90,11 @@ describe("the kit's option checks", () => {
 
   it("refuse anything but an options object, naming the function", () => {
     expect(
-      (thrown(() => requireOptionsObject(null, "testUi()", fail)) as Error)
-        .message,
+      (
+        thrown(() =>
+          requireOptionsObject(null as never, "testUi()", fail),
+        ) as Error
+      ).message,
     ).toBe("testUi() needs an options object");
     expect(thrown(() => requireOptionsObject({}, "testUi()", fail))).toBe(
       undefined,
@@ -101,7 +104,7 @@ describe("the kit's option checks", () => {
   it("resolve the theme", () => {
     expect(resolveTheme(undefined, fail)).toBe("system");
     expect(resolveTheme("dark", fail)).toBe("dark");
-    expect(thrown(() => resolveTheme("blue", fail))).toBeInstanceOf(
+    expect(thrown(() => resolveTheme("blue" as never, fail))).toBeInstanceOf(
       TestUiError,
     );
   });

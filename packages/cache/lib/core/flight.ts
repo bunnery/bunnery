@@ -52,27 +52,40 @@ export interface Flight<T> {
 }
 
 /** One driver read shared by the callers that asked for its key while it ran. */
-interface SharedRead {
-  /** What every caller of the read awaits. */
-  promise: Promise<unknown>;
+interface SharedRead<TRead> {
+  /** What every caller of the read awaits; `undefined` only while the read is being started. */
+  promise: Promise<TRead> | undefined;
   /** Set when a flight for the read's key settled while it ran: its write may have landed after the read looked. */
   overtaken: boolean;
 }
 
-/** The flight map of one cache, shared by its namespace views (flights are keyed by namespace + stored key). */
-export class FlightMap {
-  readonly #flights = new Map<string, Flight<unknown>>();
+/**
+ * The flight map of one cache, shared by its namespace views (flights are
+ * keyed by namespace + stored key). `TValue` is what a flight's load
+ * answers, `TRead` what a shared read answers.
+ */
+export class FlightMap<TValue, TRead> {
+  readonly #flights = new Map<string, Flight<TValue>>();
   /** The reads running, by flight key plus the read's tier suffix. */
-  readonly #reads = new Map<string, SharedRead>();
+  readonly #reads = new Map<string, SharedRead<TRead>>();
+  /** The promise a flight holds until {@link bind} gives it its own: one, shared. */
+  readonly #unbound: Promise<TValue>;
+
+  constructor(
+    /** What a flight's promise answers until it is bound; the leader binds it before anyone can join. */
+    unbound: TValue,
+  ) {
+    this.#unbound = Promise.resolve(unbound);
+  }
 
   /** The flight for `key`, when one is running (an abandoned one included: its leader asks whether it is still current). */
-  get<T>(key: string): Flight<T> | undefined {
-    return this.#flights.get(key) as Flight<T> | undefined;
+  get(key: string): Flight<TValue> | undefined {
+    return this.#flights.get(key);
   }
 
   /** The flight for `key` a caller may join: one running that its waiters have not all left. */
-  joinable<T>(key: string): Flight<T> | undefined {
-    const flight = this.get<T>(key);
+  joinable(key: string): Flight<TValue> | undefined {
+    const flight = this.get(key);
     return flight === undefined || flight.abandoned ? undefined : flight;
   }
 
@@ -81,13 +94,13 @@ export class FlightMap {
    * one already runs for `key`. An abandoned flight is replaced: its leader
    * then finds it is no longer current, and its write is dropped.
    */
-  lead<T>(key: string, background = false): Flight<T> | undefined {
+  lead(key: string, background = false): Flight<TValue> | undefined {
     if (this.joinable(key) !== undefined) {
       return undefined;
     }
     const controller = new AbortController();
-    const flight: Flight<T> = {
-      promise: undefined as unknown as Promise<T>,
+    const flight: Flight<TValue> = {
+      promise: this.#unbound,
       abort: () => controller.abort(),
       signal: controller.signal,
       waiters: 1,
@@ -96,12 +109,12 @@ export class FlightMap {
       background,
       abandoned: false,
     };
-    this.#flights.set(key, flight as Flight<unknown>);
+    this.#flights.set(key, flight);
     return flight;
   }
 
   /** What {@link lead}'s flight resolves to; binds the promise after the leader's work is built. */
-  bind<T>(key: string, flight: Flight<T>, promise: Promise<T>): void {
+  bind(key: string, flight: Flight<TValue>, promise: Promise<TValue>): void {
     flight.promise = promise;
     // The promise's rejection reaches every waiter through the flight; keep
     // it from reading as unhandled when nobody is attached yet.
@@ -109,7 +122,7 @@ export class FlightMap {
   }
 
   /** Joins a running flight: one more waiter. */
-  join<T>(flight: Flight<T>): Promise<T> {
+  join(flight: Flight<TValue>): Promise<TValue> {
     flight.waiters++;
     return flight.promise;
   }
@@ -119,7 +132,7 @@ export class FlightMap {
    * aborted, the flight's own signal aborts — the loader's cue that nobody
    * wants the result.
    */
-  leaveOnAbort(flight: Flight<unknown>, signal: AbortSignal): void {
+  leaveOnAbort(flight: Flight<TValue>, signal: AbortSignal): void {
     if (signal.aborted) {
       this.#aborted(flight);
       return;
@@ -136,17 +149,17 @@ export class FlightMap {
    * the read began — its write may have landed after the read looked, so a
    * miss is not to be trusted — and clears the mark.
    */
-  shareRead<T>(
+  shareRead(
     key: string,
     suffix: string,
-    run: (overtaken: () => boolean) => Promise<T>,
-  ): Promise<T> {
+    run: (overtaken: () => boolean) => Promise<TRead>,
+  ): Promise<TRead> {
     const readKey = key + suffix;
-    const running = this.#reads.get(readKey);
+    const running = this.#reads.get(readKey)?.promise;
     if (running !== undefined) {
-      return running.promise as Promise<T>;
+      return running;
     }
-    const read: SharedRead = { promise: Promise.resolve(), overtaken: false };
+    const read: SharedRead<TRead> = { promise: undefined, overtaken: false };
     this.#reads.set(readKey, read);
     const promise = (async () => {
       try {
@@ -166,9 +179,9 @@ export class FlightMap {
   }
 
   /** Removes the flight for `key`, only when it is still `flight` itself, and tells the reads running for `key` that it settled. */
-  settle(key: string, flight: Flight<unknown>): void {
+  settle(key: string, flight: Flight<TValue>): void {
     flight.settled = true;
-    if (this.#flights.get(key) === (flight as Flight<unknown>)) {
+    if (this.#flights.get(key) === flight) {
       this.#flights.delete(key);
     }
     for (const suffix of READ_SUFFIXES) {
@@ -193,7 +206,7 @@ export class FlightMap {
     }
   }
 
-  #aborted(flight: Flight<unknown>): void {
+  #aborted(flight: Flight<TValue>): void {
     flight.aborted++;
     if (flight.aborted >= flight.waiters && !flight.settled) {
       flight.abandoned = true;

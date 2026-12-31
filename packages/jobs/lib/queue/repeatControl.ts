@@ -17,6 +17,7 @@ import {
 } from "./options";
 import { nextOccurrence, repeatJobId } from "./repeat";
 import { RESERVED_STATE_PREFIX, setReservedState } from "./windows";
+import type { JsonValue } from "@bunnery/common/contract";
 
 /**
  * Disabling and enabling a repeat series.
@@ -336,7 +337,7 @@ export async function replacePendingPayload(
   q: QueueRef,
   storedKey: string,
   id: string,
-  data: unknown,
+  data: JsonValue | undefined,
   now: number,
 ): Promise<JobRecord | null> {
   if (typeof driver.updateJob !== "function" || data === undefined) {
@@ -462,7 +463,7 @@ async function withJobDefaults(
   definition: RepeatRecord,
   record: JobRecord,
 ): Promise<JobRecord> {
-  const own = definition.opts as StoredJobOptions;
+  const own: StoredJobOptions = definition.opts;
 
   if (typeof own.explicit !== "number") {
     return record;

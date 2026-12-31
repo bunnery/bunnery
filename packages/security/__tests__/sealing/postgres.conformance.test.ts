@@ -35,7 +35,7 @@ if (await postgresAvailable()) {
       crossProcess: {
         module: new URL("./fixtures/sealedStores.ts", import.meta.url).pathname,
         export: "sealedPostgresStore",
-        options: () => ({ url: POSTGRES_URL, prefix: current, max: 2 }),
+        options: () => ({ url: POSTGRES_URL!, prefix: current, max: 2 }),
       },
     },
   );

@@ -3,6 +3,7 @@
  * topics, limits, close codes and the messages, browser-safe and free of
  * runtime imports, so the UI and typed clients read the same names.
  */
+import type { JsonValue } from "@bunnery/contract";
 import type { BanDto, PolicyScopeId, SecurityLiveEventDto } from "./types";
 
 /**
@@ -114,7 +115,7 @@ export interface SecurityEventViewDto {
   /** The answer's status. */
   readonly status?: number;
   /** The redacted request (`events:read`, the REST reads only). */
-  readonly sample?: unknown;
+  readonly sample?: JsonValue;
 }
 
 /** A ban written or lifted, on a `bans:<scope>` topic: the record as the store holds it. */

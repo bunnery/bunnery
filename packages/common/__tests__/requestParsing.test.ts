@@ -221,7 +221,7 @@ describe("requestParsing: body", () => {
     let reached = false;
     adapter.use("/upload", (req, res, next) => {
       reached = true;
-      requestParsing({ parseBody: true })(req, res, next);
+      void requestParsing({ parseBody: true })(req, res, next);
     });
     adapter.post("/upload", (_req, res) => res.send("ok"));
     // Refused while the request was built, before any middleware.

@@ -7,13 +7,16 @@
  * package.
  */
 import type { RouterHandler } from "@bunnery/common";
+import type { JsonValue } from "@bunnery/contract";
 import type { I18n, MessagesSource } from "@bunnery/i18n";
+import { parseJson } from "@bunnery/common";
 import { createI18n } from "@bunnery/i18n";
 import { internalsOf } from "@bunnery/i18n/lib/internals";
 import type {
   UiAlign,
   UiDensity,
   UiLayout,
+  UiLayoutOptions,
   UiLayoutScope,
   UiTheme,
 } from "./browser/shared";
@@ -22,7 +25,12 @@ import type { ConfigFail } from "./browser/mountPath";
 import { DEFAULT_PAGE_SHELL, isUiShell } from "./browser/mount";
 import { DEFAULT_UI_LAYOUT, MIN_UI_MAX_WIDTH } from "./browser/shared";
 import type { MessageTable } from "./browser/i18n/check";
-import type { UiI18nConfig } from "./browser/i18n/types";
+import type {
+  UiI18nConfig,
+  UiLocaleOptions,
+  UiMessages,
+} from "./browser/i18n/types";
+import type { UiAuthorize } from "./serve";
 import { messagesProblems, offeredLocales } from "./browser/i18n/check";
 import { canonicalLocale, localeDirection } from "./browser/i18n/locale";
 import { PSEUDO_LOCALES } from "./browser/i18n/pseudo";
@@ -43,7 +51,10 @@ export { normalizeMountPath } from "./browser/mountPath";
 const HEADER_NAME = /^[!#$%&'*+.^`|~\w-]+$/;
 
 /** Validates `theme`, defaulting to `"system"`. */
-export function resolveTheme(value: unknown, fail: ConfigFail): UiTheme {
+export function resolveTheme(
+  value: UiTheme | undefined,
+  fail: ConfigFail,
+): UiTheme {
   if (value === undefined) {
     return "system";
   }
@@ -73,7 +84,7 @@ const DENSITIES: readonly UiDensity[] = ["compact", "comfortable"];
  * prefixes its document's name).
  */
 export function resolveLayout(
-  value: unknown,
+  value: UiLayoutOptions | undefined,
   fail: ConfigFail,
   what = "layout",
 ): UiLayout {
@@ -86,9 +97,9 @@ export function resolveLayout(
       },
     );
   }
-  const given = value as Record<string, unknown>;
+  const given = value;
   const unknown = Object.keys(given).filter(
-    (key) => !(LAYOUT_KEYS as readonly string[]).includes(key),
+    (key) => !LAYOUT_KEYS.some((name) => name === key),
   );
   if (unknown.length > 0) {
     throw fail(
@@ -98,14 +109,14 @@ export function resolveLayout(
   }
   const align =
     given.align === undefined ? DEFAULT_UI_LAYOUT.align : given.align;
-  if (!ALIGNS.includes(align as UiAlign)) {
+  if (!ALIGNS.includes(align)) {
     throw fail(`${what}.align must be "left", "center" or "right"`, {
       value: given.align,
     });
   }
   const scope =
     given.scope === undefined ? DEFAULT_UI_LAYOUT.scope : given.scope;
-  if (!SCOPES.includes(scope as UiLayoutScope)) {
+  if (!SCOPES.includes(scope)) {
     throw fail(`${what}.scope must be "content" or "page"`, {
       value: given.scope,
     });
@@ -124,17 +135,12 @@ export function resolveLayout(
   }
   const density =
     given.density === undefined ? DEFAULT_UI_LAYOUT.density : given.density;
-  if (!DENSITIES.includes(density as UiDensity)) {
+  if (!DENSITIES.includes(density)) {
     throw fail(`${what}.density must be "compact" or "comfortable"`, {
       value: given.density,
     });
   }
-  return {
-    align: align as UiAlign,
-    scope: scope as UiLayoutScope,
-    maxWidth,
-    density: density as UiDensity,
-  };
+  return { align, scope, maxWidth, density };
 }
 
 /**
@@ -142,7 +148,10 @@ export function resolveLayout(
  * the UI draws, `"full"` (the default: its header and side nav), `"tabs"` or
  * `"none"`.
  */
-export function resolveShell(value: unknown, fail: ConfigFail): UiShell {
+export function resolveShell(
+  value: UiShell | undefined,
+  fail: ConfigFail,
+): UiShell {
   if (value === undefined) return DEFAULT_PAGE_SHELL;
   if (isUiShell(value)) return value;
   throw fail(`shell must be "full", "tabs" or "none"`, { value });
@@ -153,7 +162,7 @@ export function resolveShell(value: unknown, fail: ConfigFail): UiShell {
  * `fallback()` (the jobs UI asks its API; the docs viewer has none).
  */
 export function resolveCsrfHeader(
-  value: unknown,
+  value: string | false | undefined,
   fallback: () => string | null,
   fail: ConfigFail,
 ): string | null {
@@ -171,7 +180,7 @@ export function resolveCsrfHeader(
 
 /** Fails unless `options` is an object; `fn` names the function (`"jobsUi()"`). */
 export function requireOptionsObject(
-  options: unknown,
+  options: object,
   fn: string,
   fail: ConfigFail,
 ): void {
@@ -180,16 +189,16 @@ export function requireOptionsObject(
   }
 }
 
-/** The options every UI takes, as a caller may pass them (unchecked). */
+/** The options every UI takes, as a caller passes them; checked at run time too, for a caller without types. */
 export interface CommonUiOptionsInput {
   /** The page title; must be a non-empty string. */
-  title?: unknown;
+  title?: string;
   /** Handlers run before every route; must be an array of functions. */
-  middleware?: unknown;
-  /** The access check; must be a function when set. */
-  authorize?: unknown;
+  middleware?: readonly RouterHandler[];
+  /** The access check; must be a function when set (each UI's own context). */
+  authorize?: UiAuthorize<never>;
   /** Where the bundle comes from; must be a boolean when set. */
-  dev?: unknown;
+  dev?: boolean;
 }
 
 /** {@link CommonUiOptionsInput} once checked. */
@@ -215,7 +224,7 @@ export function resolveCommonOptions(
   }
   const middleware = options.middleware ?? [];
   if (
-    !Array.isArray(middleware) ||
+    !isList(middleware) ||
     !middleware.every((handler) => typeof handler === "function")
   ) {
     throw fail("middleware must be an array of functions", {});
@@ -229,24 +238,11 @@ export function resolveCommonOptions(
   if (options.dev !== undefined && typeof options.dev !== "boolean") {
     throw fail("dev must be a boolean", { dev: options.dev });
   }
-  return { title, middleware: middleware as RouterHandler[] };
+  return { title, middleware: [...middleware] };
 }
 
-/** The language options as a caller may pass them (unchecked): `UiLocaleOptions`'s fields. */
-export interface UiLocaleOptionsInput {
-  /** `"auto"` or a BCP 47 tag. */
-  locale?: unknown;
-  /** A BCP 47 tag. */
-  fallbackLocale?: unknown;
-  /** An array of BCP 47 tags. */
-  locales?: unknown;
-  /** The host's messages, by locale: objects, JSON text or source functions. */
-  messages?: unknown;
-  /** The app's instance, made by `createI18n()`. */
-  i18n?: unknown;
-  /** `"on-demand"`, `"ahead"` or `"off"`. */
-  machineTranslation?: unknown;
-}
+/** The language options as a caller passes them (`UiLocaleOptions`); checked at run time too, for a caller without types. */
+export type UiLocaleOptionsInput = UiLocaleOptions;
 
 /** What {@link resolveI18n} checks a UI's messages against, and where its page fetches them. */
 export interface I18nCatalogue {
@@ -322,7 +318,7 @@ export function resolveUiLanguage(
   fail: ConfigFail,
   catalogue: I18nCatalogue = {},
 ): ResolvedUiLanguage {
-  const tag = (value: unknown, message: string): string => {
+  const tag = (value: string, message: string): string => {
     const canonical = canonicalLocale(value);
     if (canonical === undefined) throw fail(message, { value });
     return canonical;
@@ -345,9 +341,7 @@ export function resolveUiLanguage(
     }
   }
   const machineTranslation = options.machineTranslation ?? "on-demand";
-  if (
-    !(MACHINE_TRANSLATIONS as readonly unknown[]).includes(machineTranslation)
-  ) {
+  if (!MACHINE_TRANSLATIONS.includes(machineTranslation)) {
     throw fail(`machineTranslation must be "on-demand", "ahead" or "off"`, {
       value: options.machineTranslation,
     });
@@ -379,14 +373,14 @@ export function resolveUiLanguage(
   let given: string[] | undefined =
     internals === undefined ? undefined : [...internals.locales];
   if (options.locales !== undefined) {
-    if (!Array.isArray(options.locales) || options.locales.length === 0) {
+    if (!isList(options.locales) || options.locales.length === 0) {
       throw fail("locales must be a non-empty array of BCP 47 language tags", {
         value: options.locales,
       });
     }
     given = [
       ...new Set(
-        (options.locales as unknown[]).map((each) =>
+        options.locales.map((each) =>
           tag(
             each,
             `locales: ${JSON.stringify(each)} is not a BCP 47 language tag`,
@@ -396,7 +390,7 @@ export function resolveUiLanguage(
     ];
   }
   // A locale's JSON text is its object; a function is loaded per request.
-  const statics: Record<string, unknown> = {};
+  const statics: Record<string, JsonValue | UiMessages[string]> = {};
   const functions: Record<string, SourceFunction> = {};
   if (isPlainObject(options.messages)) {
     for (const [locale, value] of Object.entries(options.messages)) {
@@ -411,13 +405,13 @@ export function resolveUiLanguage(
           locale,
           `messages[${JSON.stringify(locale)}]: ${JSON.stringify(locale)} is not a BCP 47 language tag`,
         );
-        functions[canonical] = value as SourceFunction;
+        functions[canonical] = value;
       } else if (typeof value === "string") {
         try {
-          statics[locale] = JSON.parse(value) as unknown;
+          statics[locale] = parseJson(value);
         } catch (error) {
           throw fail(
-            `messages[${JSON.stringify(locale)}] is not JSON: ${(error as Error).message}`,
+            `messages[${JSON.stringify(locale)}] is not JSON: ${error instanceof Error ? error.message : String(error)}`,
             { locale },
           );
         }
@@ -441,11 +435,9 @@ export function resolveUiLanguage(
     );
   }
   const messages: Record<string, Record<string, string>> = {};
-  for (const [locale, entries] of Object.entries(
-    statics as Record<string, Record<string, string>>,
-  )) {
+  for (const [locale, entries] of Object.entries(statics)) {
     const canonical = canonicalLocale(locale)!;
-    messages[canonical] = { ...messages[canonical], ...entries };
+    messages[canonical] = { ...messages[canonical], ...stringsOf(entries) };
   }
   const locales = offeredLocales(
     given,
@@ -487,7 +479,7 @@ export function resolveUiLanguage(
   };
   // Checked above: internalsOf() knows it.
   const sourceI18n: I18n | undefined =
-    (instance as I18n | undefined) ??
+    instance ??
     (Object.keys(functions).length === 0
       ? undefined
       : createI18n({ locales, fallbackLocale, messages: functions }));
@@ -500,18 +492,35 @@ export function resolveUiLanguage(
       i18n: sourceI18n,
       english,
       builtIn: catalogue.builtIn ?? [],
-      machineTranslation: machineTranslation as UiMachineTranslation,
+      machineTranslation,
     },
   };
 }
 
-/** A non-null object that is not an array. */
-function isPlainObject(value: unknown): value is Record<string, unknown> {
+/** Whether `value` is an array, its declared type kept (`Array.isArray` would read it as `any[]`). */
+function isList<T>(value: T): boolean {
+  return Array.isArray(value);
+}
+
+/** Whether `value` is a non-null object that is not an array. */
+function isPlainObject<T>(value: T): value is T & object {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/** A locale's messages, checked by `messagesProblems()`: its strings by key. */
+function stringsOf(
+  entries: JsonValue | UiMessages[string],
+): Record<string, string> {
+  const strings: Record<string, string> = {};
+  if (typeof entries !== "object" || entries === null) return strings;
+  for (const [key, text] of Object.entries(entries)) {
+    if (typeof text === "string") strings[key] = text;
+  }
+  return strings;
+}
+
 /** A source function of `messages`, as `createI18n()` takes it. */
-type SourceFunction = Extract<MessagesSource, (...args: never[]) => unknown>;
+type SourceFunction = Exclude<MessagesSource, string | UiMessages[string]>;
 
 /** A frozen copy of a UI's config, nested objects included (one level, as the configs are). */
 export function freezeConfig<T extends object>(config: T): Readonly<T> {

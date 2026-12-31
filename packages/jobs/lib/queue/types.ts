@@ -32,6 +32,7 @@ import type {
 import type { Job } from "./Job";
 import type { JobDefaultsPatch } from "./jobDefaults";
 import type { WorkerTarget } from "./workerTarget";
+import type { JsonValue } from "@bunnery/common/contract";
 
 /**
  * The queue's public types.
@@ -212,7 +213,7 @@ export interface FlowResult<
   /** The job. */
   job: TJob;
   /** Its children, in the order they were given. */
-  children: FlowResult[];
+  children: FlowResult<JsonValue, JsonValue>[];
 }
 
 /** Which debounce or throttle a job belongs to, and for how long. */
@@ -247,14 +248,18 @@ export interface DebounceOptions {
  * `data` field", and one spelling that always means the same thing is worth
  * more than the characters the other would save.
  */
-export interface JobTypeEntry {
+export interface JobTypeEntry<
+  TData = unknown,
+  TResult = unknown,
+  TChildren = Record<string, unknown>,
+> {
   /** What a job of this name carries. `void` for one with no payload. */
-  data: unknown;
+  data: TData;
   /**
    * What its handler answers with. Omitted means `unknown`, which is what a
    * job whose return value nothing reads should say.
    */
-  result?: unknown;
+  result?: TResult;
   /**
    * For a flow parent: what its `job.getChildrenValues()` answers, its
    * children's results keyed `queue:id`. Build it from the flow's declared
@@ -263,7 +268,7 @@ export interface JobTypeEntry {
    * (each child's result was checked at its own completion, under its own
    * `resultValidation`).
    */
-  children?: Record<string, unknown>;
+  children?: TChildren;
 }
 
 /**
@@ -1710,7 +1715,7 @@ type BunQueueWorkerBaseEvents<
   /** A job exhausted its attempts. */
   dead: (job: TJob, error: Error) => void;
   /** A dead job was copied to its dead-letter queue, as `letter`. */
-  deadLettered: (job: TJob, letter: Job<DeadLetter<TData>, unknown>) => void;
+  deadLettered: (job: TJob, letter: Job<DeadLetter<TData>>) => void;
   /** Jobs were recovered from workers that died holding them. */
   stalled: (ids: string[]) => void;
   /** A job's lock was lost mid-attempt. */

@@ -1,25 +1,31 @@
 /** Screens' hooks on the live feed: listening, wanting a topic, and counting new rows. */
-import type { LiveListener, LiveMessageName, LiveTopicKind } from "./context";
+import type {
+  LiveData,
+  LiveListener,
+  LiveMessageName,
+  LiveTopicKind,
+} from "./context";
 import { use, useEffect, useRef, useState } from "react";
 import { LiveFeedContext } from "./context";
 
 /** Calls `listener` for each message named in `names` while mounted. */
-export function useLiveMessages(
-  names: readonly LiveMessageName[],
-  listener: LiveListener,
+export function useLiveMessages<N extends LiveMessageName>(
+  names: readonly N[],
+  listener: LiveListener<N>,
 ): void {
   const feed = use(LiveFeedContext);
   const latest = useRef(listener);
   useEffect(() => {
     latest.current = listener;
   });
+  // The names as given, re-read only when their key changes.
+  const named = useRef(names);
+  named.current = names;
   const key = names.join(",");
   useEffect(() => {
-    const offs = key
-      .split(",")
-      .map((name) =>
-        feed.listen(name as LiveMessageName, (data) => latest.current(data)),
-      );
+    const offs = named.current.map((name) =>
+      feed.listen(name, (data) => latest.current(data)),
+    );
     return () => {
       for (const off of offs) off();
     };
@@ -40,9 +46,9 @@ export function useLiveTopic(kind: LiveTopicKind, enabled = true): void {
  * list's "N new — show" chip; `reset` zeroes it (when the list is
  * refetched).
  */
-export function useNewCount(
-  names: readonly LiveMessageName[],
-  matches: (data: unknown) => boolean = () => true,
+export function useNewCount<N extends LiveMessageName>(
+  names: readonly N[],
+  matches: (data: LiveData<N>) => boolean = () => true,
 ): { count: number; reset: () => void } {
   const [count, setCount] = useState(0);
   useLiveMessages(names, (data) => {

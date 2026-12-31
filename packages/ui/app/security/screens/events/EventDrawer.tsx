@@ -28,6 +28,8 @@ import { eventKeys, when } from "./eventFilters";
 import { EventSubjects } from "./EventsTable";
 import { bannableSubjects, banFormPath, listFormPath } from "./prefill";
 import { EVENT_DRAWER_TEXT } from "./text";
+import type { JsonValue } from "@bunnery/contract";
+import { objectOf } from "../../json";
 
 /** Props of {@link EventDrawer}. */
 export interface EventDrawerProps {
@@ -48,13 +50,6 @@ const BAN_LABELS = {
   ReturnType<typeof bannableSubjects>[number]["kind"],
   keyof typeof EVENT_DRAWER_TEXT.messages
 >;
-
-/** A plain record, or `undefined`. */
-function recordOf(value: unknown): Record<string, unknown> | undefined {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined;
-}
 
 /** A section of the request: a heading and its content. */
 function Part({
@@ -85,7 +80,11 @@ function Part({
  * path, headers, query, body (type, length, fields) and the answer. A
  * sample of another shape is shown as it is.
  */
-export function RequestSampleView({ sample }: { sample: unknown }) {
+export function RequestSampleView({
+  sample,
+}: {
+  sample: JsonValue | undefined;
+}) {
   const t = useText(EVENT_DRAWER_TEXT);
   if (sample === undefined || sample === null) {
     return (
@@ -97,8 +96,8 @@ export function RequestSampleView({ sample }: { sample: unknown }) {
       </p>
     );
   }
-  const record = recordOf(sample);
-  const headers = recordOf(record?.headers);
+  const record = objectOf(sample);
+  const headers = objectOf(record?.headers);
   if (
     record === undefined ||
     typeof record.method !== "string" ||
@@ -117,10 +116,10 @@ export function RequestSampleView({ sample }: { sample: unknown }) {
       </Part>
     );
   }
-  const query = recordOf(record.query);
-  const body = recordOf(record.body);
-  const answer = recordOf(record.answer);
-  const answerHeaders = recordOf(answer?.headers);
+  const query = objectOf(record.query);
+  const body = objectOf(record.body);
+  const answer = objectOf(record.answer);
+  const answerHeaders = objectOf(answer?.headers);
   return (
     <div
       className="event-sample"

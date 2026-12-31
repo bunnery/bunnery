@@ -13,7 +13,7 @@ import { BunHttpAdapter } from "../lib/BunHttpAdapter";
 import { BunNestWebsocketAdapter } from "../lib/BunWebSocketAdapter";
 
 let bunServer!: Server<unknown>;
-let httpAdapter!: BunHttpAdapter<unknown>;
+let httpAdapter!: BunHttpAdapter<object | undefined>;
 let bunRequest!: BunRequest;
 
 beforeAll(async () => {

@@ -42,7 +42,8 @@ import type {
   DocWarning,
   JsonSchemaLike,
 } from "@bunnery/common/lib/docs";
-import type { StandardSchemaV1 } from "@bunnery/common";
+import type { LogValue, StandardSchemaV1 } from "@bunnery/common";
+import type { MetadataPlace } from "./reflection";
 import {
   DiscoveryService,
   MetadataScanner,
@@ -58,6 +59,19 @@ import {
 import { MessageEventTypes } from "./BunWebSocketAdapter";
 import { ENCRYPTED_METADATA } from "./encryption/encryption.constants";
 import { gatewayRoute } from "./gatewayRoute";
+import {
+  fieldOf,
+  isNumber,
+  isStandardSchema,
+  isString,
+  methodOf,
+  propertyOf,
+  readMetadata,
+  readObject,
+} from "./reflection";
+
+/** Whether `value` is `true`: how Nest marks a gateway and a message handler. */
+const isTrue = (value: unknown): value is true => value === true;
 
 /* ------------------------------------------------------------------ *
  * The metadata keys, by value
@@ -102,12 +116,30 @@ interface GatewayInfo {
   encrypted: boolean;
 }
 
+/** One object of the document being built: JSON, and JSON Schemas as their converters gave them. */
+type DocObject = Record<string, LogValue>;
+
 /** Whether `value` is a plain object. */
-function isPlainObject(value: unknown): value is Record<string, unknown> {
+function isPlainObject(value: unknown): value is DocObject {
   if (typeof value !== "object" || value === null) return false;
-  const proto = Object.getPrototypeOf(value) as unknown;
+  const proto = Reflect.getPrototypeOf(value);
   return proto === Object.prototype || proto === null;
 }
+
+/** Whether `value` is an `@Emits` map: each event's schema, or `null` for none. */
+function isEmitsMap(
+  value: unknown,
+): value is Readonly<Record<string, StandardSchemaV1 | null>> {
+  return (
+    isPlainObject(value) &&
+    Object.values(value).every(
+      (schema) => schema === null || isStandardSchema(schema),
+    )
+  );
+}
+
+/** Nest's metadata, and this package's own read the way it always was: a value of another shape is treated as absent. */
+const AS_ABSENT: MetadataPlace = { mismatch: "ignore" };
 
 /** `chat-admin` → `ChatAdmin`, for operation ids and message keys. */
 function pascal(name: string): string {
@@ -136,25 +168,29 @@ function keySafe(id: string): string {
 }
 
 /** JSON with sorted keys and no `$schema`, so two JSON Schemas compare by content. */
-function canonicalJson(value: unknown): string {
-  return JSON.stringify(value, (_key, child: unknown) => {
-    if (typeof child !== "object" || child === null || Array.isArray(child)) {
-      return child;
+function canonicalJson(value: LogValue): string {
+  return JSON.stringify(value, sortedKeys);
+}
+
+/** {@link canonicalJson}'s replacer: an object's keys sorted, without `$schema`. */
+function sortedKeys(_key: string, child: LogValue): LogValue {
+  if (typeof child !== "object" || child === null || Array.isArray(child)) {
+    return child;
+  }
+  const sorted: DocObject = {};
+  for (const key of Object.keys(child).sort()) {
+    if (key !== "$schema") {
+      sorted[key] = propertyOf(child, key);
     }
-    const sorted: Record<string, unknown> = {};
-    for (const key of Object.keys(child).sort()) {
-      if (key !== "$schema") {
-        sorted[key] = (child as Record<string, unknown>)[key];
-      }
-    }
-    return sorted;
-  });
+  }
+  return sorted;
 }
 
 /** The gateway options a class carries (`GATEWAY_OPTIONS`), as an object. */
-function gatewayOptionsOf(metatype: object): Record<string, unknown> {
-  const options: unknown = Reflect.getMetadata(GATEWAY_OPTIONS, metatype);
-  return isPlainObject(options) ? options : {};
+function gatewayOptionsOf(metatype: object): DocObject {
+  return (
+    readMetadata(isPlainObject, GATEWAY_OPTIONS, metatype, AS_ABSENT) ?? {}
+  );
 }
 
 /**
@@ -229,8 +265,8 @@ export function gatewayAsyncApiOf(
     const gatewayOptions = gatewayOptionsOf(metatype);
     // `PORT_METADATA` is 0 unless the port was the decorator's first
     // (numeric) argument; `{ port }` in the options object is the other form.
-    const metaPort: unknown = Reflect.getMetadata(PORT_METADATA, metatype);
-    const port: unknown =
+    const metaPort = readMetadata(isNumber, PORT_METADATA, metatype, AS_ABSENT);
+    const port =
       typeof metaPort === "number" && metaPort > 0
         ? metaPort
         : gatewayOptions.port;
@@ -243,44 +279,43 @@ export function gatewayAsyncApiOf(
       namespace,
     );
     const handlers: GatewayInfo["handlers"] = [];
-    for (const methodName of scanner.getAllFilteredMethodNames(
-      metatype.prototype as object,
-    )) {
-      const callback = (metatype.prototype as Record<string, unknown>)[
-        methodName
-      ];
+    const prototype = fieldOf(metatype, "prototype", readObject) ?? {};
+    for (const methodName of scanner.getAllFilteredMethodNames(prototype)) {
+      const callback = methodOf(prototype, methodName);
       if (
-        typeof callback !== "function" ||
-        Reflect.getMetadata(MESSAGE_MAPPING_METADATA, callback) !== true
+        callback === undefined ||
+        readMetadata(isTrue, MESSAGE_MAPPING_METADATA, callback, AS_ABSENT) !==
+          true
       ) {
         continue;
       }
-      const event: unknown = Reflect.getMetadata(MESSAGE_METADATA, callback);
-      const validated: unknown = Reflect.getMetadata(
+      const event = readMetadata(
+        isString,
+        MESSAGE_METADATA,
+        callback,
+        AS_ABSENT,
+      );
+      const record = readMetadata(
+        isPlainObject,
         MESSAGE_VALIDATE_METADATA,
         callback,
+        AS_ABSENT,
       );
-      const record = isPlainObject(validated) ? validated : undefined;
+      const schema = record?.schema;
+      const ack = record?.ack;
       handlers.push({
-        event: typeof event === "string" ? event : methodName,
-        ...(record?.schema !== undefined
-          ? { schema: record.schema as StandardSchemaV1 }
-          : {}),
-        ...(record?.ack !== undefined
-          ? { ack: record.ack as StandardSchemaV1 }
-          : {}),
+        event: event ?? methodName,
+        ...(isStandardSchema(schema) ? { schema } : {}),
+        ...(isStandardSchema(ack) ? { ack } : {}),
       });
     }
-    const emits: unknown = Reflect.getMetadata(EMITS_METADATA, metatype);
     gateways.push({
-      metatype: metatype as { name?: string },
+      metatype,
       route,
       namespace: namespace ?? "/",
       port: typeof port === "number" && port > 0 ? port : 0,
       handlers,
-      emits: isPlainObject(emits)
-        ? (emits as Readonly<Record<string, StandardSchemaV1 | null>>)
-        : undefined,
+      emits: readMetadata(isEmitsMap, EMITS_METADATA, metatype, AS_ABSENT),
       encrypted:
         Reflect.getMetadata(ENCRYPTED_METADATA, metatype) !== undefined,
     });
@@ -336,10 +371,10 @@ export function gatewayAsyncApiOf(
   /* ---------------------------------------------------------------- *
    * The channels, messages, operations and servers.
    * ---------------------------------------------------------------- */
-  const channels: Record<string, unknown> = {};
-  const operations: Record<string, unknown> = {};
-  const messages: Record<string, unknown> = {};
-  const servers: Record<string, unknown> = {};
+  const channels: DocObject = {};
+  const operations: DocObject = {};
+  const messages: DocObject = {};
+  const servers: Record<string, DocObject> = {};
   const channelIds = new Map<string, string>();
 
   /** The server one port documents; port-less gateways share "app". */
@@ -378,7 +413,7 @@ export function gatewayAsyncApiOf(
       | MessageEventTypes.DISCONNECT
       | MessageEventTypes.ERROR,
     summary: string,
-  ): Record<string, unknown> => ({
+  ): DocObject => ({
     name: MessageEventTypes[type].toLowerCase(),
     summary,
     contentType: "application/json",
@@ -417,8 +452,8 @@ export function gatewayAsyncApiOf(
     }
     channelIds.set(id, gatewayName);
     const server = serverForPort(gateway.port);
-    const channelMessages: Record<string, unknown> = {};
-    const register = (key: string, message: Record<string, unknown>): void => {
+    const channelMessages: DocObject = {};
+    const register = (key: string, message: DocObject): void => {
       const messageKey = `${id}.${key}`;
       messages[messageKey] = message;
       channelMessages[keySafe(key)] = {
@@ -485,7 +520,7 @@ export function gatewayAsyncApiOf(
           { operationId, gateway: gatewayName },
         );
       }
-      let reply: Record<string, unknown> | undefined;
+      let reply: DocObject | undefined;
       if (handler.ack !== undefined) {
         const ackKey = `${key}.ack`;
         register(ackKey, {
@@ -673,7 +708,7 @@ export function gatewayAsyncApiOf(
             : { security: options.security }),
         },
   );
-  const securitySchemes: Record<string, unknown> = {};
+  const securitySchemes: Record<string, DocObject> = {};
   if (security.securitySchemes !== undefined) {
     for (const [name, scheme] of Object.entries(security.securitySchemes)) {
       const mapped = toAsyncApiSecurityScheme(scheme);
@@ -683,7 +718,7 @@ export function gatewayAsyncApiOf(
           ? {}
           : {
               description: [
-                (mapped.scheme as { description?: string }).description,
+                mapped.scheme.description,
                 `Note — ${mapped.browserNote}`,
               ]
                 .filter((part): part is string => typeof part === "string")
@@ -692,7 +727,7 @@ export function gatewayAsyncApiOf(
       };
     }
   }
-  const serverSecurity: Record<string, unknown>[] = [];
+  const serverSecurity: DocObject[] = [];
   for (const requirement of security.security ?? []) {
     const names = Object.keys(requirement);
     if (names.length !== 1) {
@@ -708,12 +743,12 @@ export function gatewayAsyncApiOf(
     serverSecurity.push(
       scopes.length === 0
         ? { $ref: `#/components/securitySchemes/${name}` }
-        : { ...(securitySchemes[name] as object), scopes: [...scopes] },
+        : { ...securitySchemes[name], scopes: [...scopes] },
     );
   }
   if (serverSecurity.length > 0) {
     for (const server of Object.values(servers)) {
-      (server as Record<string, unknown>).security = serverSecurity;
+      server.security = serverSecurity;
     }
   }
 

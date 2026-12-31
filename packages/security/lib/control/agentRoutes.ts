@@ -20,6 +20,7 @@
  * `POST /agent/heartbeat` and `GET /agent/nudge` (server-sent events) are
  * here; `POST /agent/events` is on {@link agentRequest}.
  */
+import { bodyOf } from "../store/bodies";
 import { clientCertificate } from "@bunnery/common/lib/mtls/certificate";
 import type {
   BunRequest,
@@ -37,10 +38,16 @@ import type {
   AgentRoute,
 } from "../agent/protocol";
 import { Buffer } from "node:buffer";
+import { parseJson } from "@bunnery/contract";
+import type { JsonObject, JsonValue } from "@bunnery/contract";
+import { isJsonObject } from "../policy/unchecked";
 import { gunzipSync } from "node:zlib";
 import { banBatchSigningBytes, BAN_BATCH_FORMAT } from "../bundle/bans";
-import { EventBatchError, ingestEventBatch } from "../analytics/batch";
-import type { AgentEventBatch } from "../analytics/batch";
+import {
+  acceptedBatch,
+  EventBatchError,
+  ingestEventBatch,
+} from "../analytics/batch";
 import { liveHooksOf } from "./liveHooks";
 import { MAX_PAGE_LIMIT } from "../store/types";
 import { isBanProfiles } from "../engine/banProfiles";
@@ -173,8 +180,10 @@ async function readCapped(
   const parts: Uint8Array[] = [];
   let total = 0;
   for (;;) {
-    const chunk = (await reader.read()) as { done: boolean; value: Uint8Array };
+    const chunk = await reader.read();
     if (chunk.done) break;
+    if (!(chunk.value instanceof Uint8Array))
+      throw new TypeError("a request body's chunk is not bytes");
     const value = chunk.value;
     total += value.byteLength;
     if (total > max) {
@@ -275,7 +284,7 @@ export async function checkAgentHeaders(
     if (!(error instanceof Error && error.name === "SealedFieldError")) {
       throw error;
     }
-    const { reason } = error as Error & { readonly reason?: unknown };
+    const reason = "reason" in error ? error.reason : undefined;
     logger.warn(
       "@bunnery/security agent: refused a request from an agent whose key did not open; rotate its secret to replace it",
       { route, agent, reason: typeof reason === "string" ? reason : null },
@@ -303,7 +312,7 @@ export async function checkAgentHeaders(
     );
     return { ok: false };
   }
-  const key = doc.doc as AgentKeyBody;
+  const key = bodyOf("agentKey", doc);
   const secrets = registry.secretsOf(key);
   /** Refuses a known agent: an audit event at most once a minute per agent, signed. */
   const refuseKnown = async (
@@ -568,37 +577,52 @@ export async function verifyAgentBody(
 function boundJson(
   body: Uint8Array,
   route: AgentRoute,
-): Record<string, unknown> | undefined {
+): JsonObject | undefined {
   try {
-    const value = JSON.parse(new TextDecoder().decode(body)) as unknown;
-    return typeof value === "object" &&
-      value !== null &&
-      (value as { route?: unknown }).route === route
-      ? (value as Record<string, unknown>)
-      : undefined;
+    const value = parseJson(new TextDecoder().decode(body));
+    // An array carries no route, so it is refused as before.
+    return isJsonObject(value) && value.route === route ? value : undefined;
   } catch {
     return undefined;
   }
 }
 
+/** Whether `value` is a whole number of at least `min`. */
+function isWholeAtLeast(
+  value: JsonValue | undefined,
+  min: number,
+): value is number {
+  return (
+    typeof value === "number" && Number.isSafeInteger(value) && value >= min
+  );
+}
+
+/** Whether `value` is `null` or a time (a whole number, 0 or more). */
+function isTimeOrNull(value: JsonValue | undefined): boolean {
+  return value === null || isWholeAtLeast(value, 0);
+}
+
+/** Whether `value` is text of 1 to `max` characters. */
+function isText(value: JsonValue | undefined, max: number): boolean {
+  return typeof value === "string" && value.length > 0 && value.length <= max;
+}
+
 /** Whether `value` is a heartbeat's shape. */
 export function isHeartbeat(
-  value: Record<string, unknown>,
-): value is AgentHeartbeat & Record<string, unknown> {
-  const bundle = value.bundle as Record<string, unknown> | null | undefined;
-  const bans = value.bans as Record<string, unknown> | undefined;
+  value: JsonObject,
+): value is JsonObject & AgentHeartbeat {
+  const bundle = value.bundle;
+  const bans = value.bans;
   return (
     Number.isSafeInteger(value.sentAt) &&
     typeof value.agentVersion === "string" &&
     value.agentVersion.length <= 50 &&
     (bundle === null ||
-      (typeof bundle === "object" &&
-        bundle !== undefined &&
+      (isJsonObject(bundle) &&
         Number.isSafeInteger(bundle.version) &&
         typeof bundle.keyId === "string" &&
         typeof bundle.expired === "boolean")) &&
-    typeof bans === "object" &&
-    bans !== null &&
+    isJsonObject(bans) &&
     typeof bans.seq === "string" &&
     /^\d{1,30}$/.test(bans.seq) &&
     Number.isSafeInteger(bans.count) &&
@@ -607,9 +631,7 @@ export function isHeartbeat(
       (typeof value.lastError === "string" && value.lastError.length <= 500)) &&
     (value.warnings === undefined || isWarnings(value.warnings)) &&
     (value.intel === undefined || isIntel(value.intel)) &&
-    (value.bansDropped === undefined ||
-      (Number.isSafeInteger(value.bansDropped) &&
-        (value.bansDropped as number) >= 0)) &&
+    (value.bansDropped === undefined || isWholeAtLeast(value.bansDropped, 0)) &&
     (value.crawlers === undefined || isCrawlers(value.crawlers)) &&
     (value.captcha === undefined || isCaptcha(value.captcha))
   );
@@ -619,18 +641,15 @@ export function isHeartbeat(
 const PROVIDER_NAME = /^[a-z0-9][\w.-]{0,63}$/i;
 
 /** Whether `value` is a heartbeat's CAPTCHA providers (bounded, every field checked, nothing else). */
-function isCaptcha(value: unknown): boolean {
-  if (typeof value !== "object" || value === null) return false;
-  const { providers, ...rest } = value as Record<string, unknown>;
-  const time = (v: unknown) =>
-    v === null || (Number.isSafeInteger(v) && (v as number) >= 0);
+function isCaptcha(value: JsonValue): boolean {
+  if (!isJsonObject(value)) return false;
+  const { providers, ...rest } = value;
   return (
     Object.keys(rest).length === 0 &&
     Array.isArray(providers) &&
     providers.length <= MAX_HEARTBEAT_CAPTCHA_PROVIDERS &&
-    providers.every((item: unknown) => {
-      if (typeof item !== "object" || item === null) return false;
-      const p = item as Record<string, unknown>;
+    providers.every((p) => {
+      if (!isJsonObject(p)) return false;
       return (
         Object.keys(p).every((key) =>
           [
@@ -652,10 +671,9 @@ function isCaptcha(value: unknown): boolean {
         typeof p.score === "boolean" &&
         typeof p.action === "boolean" &&
         (p.state === "up" || p.state === "down" || p.state === "trial") &&
-        Number.isSafeInteger(p.failures) &&
-        (p.failures as number) >= 0 &&
-        time(p.downUntil) &&
-        time(p.lastUnavailableAt) &&
+        isWholeAtLeast(p.failures, 0) &&
+        isTimeOrNull(p.downUntil) &&
+        isTimeOrNull(p.lastUnavailableAt) &&
         (p.lastError === undefined ||
           (typeof p.lastError === "string" &&
             p.lastError.length > 0 &&
@@ -669,20 +687,17 @@ function isCaptcha(value: unknown): boolean {
 const CRAWLER_ID = /^[a-z0-9][\w.-]{0,63}$/i;
 
 /** Whether `value` is a heartbeat's crawler conflicts (bounded, PR-AN2). */
-function isCrawlers(value: unknown): boolean {
-  if (typeof value !== "object" || value === null) return false;
-  const { conflicts, total, ...rest } = value as Record<string, unknown>;
+function isCrawlers(value: JsonValue): boolean {
+  if (!isJsonObject(value)) return false;
+  const { conflicts, total, ...rest } = value;
   return (
     Object.keys(rest).length === 0 &&
     Array.isArray(conflicts) &&
     conflicts.length <= MAX_HEARTBEAT_CONFLICTS &&
-    Number.isSafeInteger(total) &&
-    (total as number) >= conflicts.length &&
-    conflicts.every((item: unknown) => {
-      if (typeof item !== "object" || item === null) return false;
-      const c = item as Record<string, unknown>;
-      const text = (v: unknown, max: number) =>
-        typeof v === "string" && v.length > 0 && v.length <= max;
+    isWholeAtLeast(total, conflicts.length) &&
+    conflicts.every((c) => {
+      if (!isJsonObject(c)) return false;
+      const text = isText;
       return (
         Object.keys(c).every((key) =>
           ["crawler", "entry", "ban", "range"].includes(key),
@@ -701,10 +716,9 @@ function isCrawlers(value: unknown): boolean {
 
 /** Whether `value` is a batch of ban reports: bounded, every field checked, nothing else. */
 export function isBanReportBatch(
-  value: Record<string, unknown>,
-): value is AgentBanReportBatch & Record<string, unknown> {
-  const text = (v: unknown, max: number) =>
-    typeof v === "string" && v.length > 0 && v.length <= max;
+  value: JsonObject,
+): value is JsonObject & AgentBanReportBatch {
+  const text = isText;
   return (
     Object.keys(value).every((key) =>
       ["route", "sentAt", "bans"].includes(key),
@@ -712,10 +726,9 @@ export function isBanReportBatch(
     Number.isSafeInteger(value.sentAt) &&
     Array.isArray(value.bans) &&
     value.bans.length <= MAX_BAN_REPORTS &&
-    value.bans.every((item: unknown) => {
-      if (typeof item !== "object" || item === null) return false;
-      const r = item as Record<string, unknown>;
-      const subject = r.subject as Record<string, unknown> | null | undefined;
+    value.bans.every((r) => {
+      if (!isJsonObject(r)) return false;
+      const subject = r.subject;
       return (
         Object.keys(r).every((key) =>
           [
@@ -730,27 +743,22 @@ export function isBanReportBatch(
             "profiles",
           ].includes(key),
         ) &&
-        typeof subject === "object" &&
-        subject !== null &&
+        isJsonObject(subject) &&
         Object.keys(subject).every(
           (key) => key === "type" || key === "value",
         ) &&
-        ["ip", "cidr", "user", "apiKey"].includes(subject.type as string) &&
+        typeof subject.type === "string" &&
+        ["ip", "cidr", "user", "apiKey"].includes(subject.type) &&
         text(subject.value, 64) &&
         // A later version's action is read as `challenge` (readBanAction).
         readBanAction(r.action) !== undefined &&
         text(r.reason, 500) &&
         (r.rule === undefined || text(r.rule, 200)) &&
         (r.code === undefined || text(r.code, 200)) &&
-        Number.isSafeInteger(r.createdAt) &&
-        (r.createdAt as number) >= 0 &&
-        (r.expiresAt === null ||
-          (Number.isSafeInteger(r.expiresAt) &&
-            (r.expiresAt as number) >= 0)) &&
+        isWholeAtLeast(r.createdAt, 0) &&
+        (r.expiresAt === null || isWholeAtLeast(r.expiresAt, 0)) &&
         (r.step === undefined ||
-          (Number.isSafeInteger(r.step) &&
-            (r.step as number) >= 1 &&
-            (r.step as number) <= 100)) &&
+          (isWholeAtLeast(r.step, 1) && r.step <= 100)) &&
         (r.profiles === undefined || isBanProfiles(r.profiles))
       );
     })
@@ -758,18 +766,15 @@ export function isBanReportBatch(
 }
 
 /** Whether `value` is a heartbeat's intel status (bounded, PR-AN). */
-function isIntel(value: unknown): boolean {
-  if (typeof value !== "object" || value === null) return false;
-  const { feeds, ...rest } = value as Record<string, unknown>;
-  const time = (t: unknown) =>
-    t === null || (Number.isSafeInteger(t) && (t as number) >= 0);
+function isIntel(value: JsonValue): boolean {
+  if (!isJsonObject(value)) return false;
+  const { feeds, ...rest } = value;
   return (
     Object.keys(rest).length === 0 &&
     Array.isArray(feeds) &&
     feeds.length <= MAX_HEARTBEAT_FEEDS &&
-    feeds.every((item: unknown) => {
-      if (typeof item !== "object" || item === null) return false;
-      const f = item as Record<string, unknown>;
+    feeds.every((f) => {
+      if (!isJsonObject(f)) return false;
       return (
         Object.keys(f).every((key) =>
           ["id", "size", "refreshedAt", "attemptedAt", "error"].includes(key),
@@ -777,10 +782,9 @@ function isIntel(value: unknown): boolean {
         typeof f.id === "string" &&
         f.id.length > 0 &&
         f.id.length <= 64 &&
-        Number.isSafeInteger(f.size) &&
-        (f.size as number) >= 0 &&
-        time(f.refreshedAt) &&
-        time(f.attemptedAt) &&
+        isWholeAtLeast(f.size, 0) &&
+        isTimeOrNull(f.refreshedAt) &&
+        isTimeOrNull(f.attemptedAt) &&
         (f.error === undefined ||
           (typeof f.error === "string" && f.error.length <= 200))
       );
@@ -792,21 +796,19 @@ function isIntel(value: unknown): boolean {
 const WARNING_KIND = /^[a-z][a-z0-9.-]{0,59}$/;
 
 /** Whether `value` is a heartbeat's warnings (bounded, PR-CP6). */
-function isWarnings(value: unknown): boolean {
+function isWarnings(value: JsonValue): boolean {
   return (
     Array.isArray(value) &&
     value.length <= MAX_HEARTBEAT_WARNINGS &&
-    value.every((item: unknown) => {
-      if (typeof item !== "object" || item === null) return false;
-      const w = item as Record<string, unknown>;
+    value.every((w) => {
+      if (!isJsonObject(w)) return false;
       return (
         Object.keys(w).every(
           (key) => key === "kind" || key === "since" || key === "share",
         ) &&
         typeof w.kind === "string" &&
         WARNING_KIND.test(w.kind) &&
-        Number.isSafeInteger(w.since) &&
-        (w.since as number) >= 0 &&
+        isWholeAtLeast(w.since, 0) &&
         (w.share === undefined ||
           (typeof w.share === "number" && w.share >= 0 && w.share <= 1))
       );
@@ -975,7 +977,7 @@ export function addAgentEventsRoute(
           try {
             liveHooksOf(plane).publishBatch(
               request.service,
-              batch as unknown as AgentEventBatch,
+              acceptedBatch(batch),
             );
           } catch (error) {
             context.logger.error(
@@ -1013,16 +1015,8 @@ export function addAgentEventsRoute(
       next(error instanceof Error ? error : new Error(String(error)));
     }
   };
-  (
-    router as unknown as {
-      use: (path: string, handler: RouterHandler) => unknown;
-    }
-  ).use("/agent/events", guard);
-  (
-    router as unknown as {
-      post: (path: string, handler: RouterHandler) => unknown;
-    }
-  ).post("/agent/events", handle);
+  router.use("/agent/events", guard);
+  router.post("/agent/events", handle);
 }
 
 /** Registers the agent routes on `router` (under the API's base). */
@@ -1075,17 +1069,9 @@ export function addAgentRoutes(
     };
 
   const get = (path: string, handler: RouterHandler) =>
-    (
-      router as unknown as {
-        get: (path: string, handler: RouterHandler) => unknown;
-      }
-    ).get(path, handler);
+    router.get(path, handler);
   const post = (path: string, handler: RouterHandler) =>
-    (
-      router as unknown as {
-        post: (path: string, handler: RouterHandler) => unknown;
-      }
-    ).post(path, handler);
+    router.post(path, handler);
 
   get(
     "/agent/bundle",
@@ -1162,9 +1148,7 @@ export function addAgentRoutes(
   get(
     "/agent/artefacts/:sha256",
     handle(AGENT_ROUTES.artefact, async (request, req, res) => {
-      const sha256 = String(
-        (req.params as Record<string, string>).sha256 ?? "",
-      );
+      const sha256 = String(req.params.sha256 ?? "");
       // The id binds the artefact too: `artefact.<sha256>.<random>`.
       if (
         !SHA256_PATTERN.test(sha256) ||

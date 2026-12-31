@@ -1,5 +1,6 @@
 import type { Client, ClientMiddleware } from "@bunnery/client";
 import type { Queries } from "@bunnery/client/query";
+import type { JsonPrimitive } from "@bunnery/contract";
 import type { ApiClient } from "./client";
 import type { Routes } from "./routes.gen";
 import {
@@ -8,8 +9,8 @@ import {
   UnexpectedStatusError,
 } from "@bunnery/client";
 import { queries } from "@bunnery/client/query";
-import { errorFromResponse } from "./client";
-import { ApiError, isProblem } from "./errors";
+import { readError } from "@bunnery/contract";
+import { ApiError, errorFromResponse, isJsonType, isProblem } from "./errors";
 import { manifest } from "./routes.gen";
 
 /**
@@ -27,11 +28,12 @@ import { manifest } from "./routes.gen";
  * credentials. Retries and timeouts are TanStack Query's and the browser's,
  * as for the rest of the app, so the client adds none of its own. Its
  * failures reach the screens as the app's {@link ApiError}
- * ({@link toApiError}), which the error views, the retry policy and
+ * ({@link readCallError}), which the error views, the retry policy and
  * `isApiError` read.
  *
- * The pilot moved the summon domain (`api/summon.ts`); the others still use
- * `ApiClient.request`.
+ * Every domain calls the API through it. `ApiClient.request` remains for
+ * what no route types: the API documents a `meta.docs` path names, and the
+ * docs section's try-it, which sends what its reader typed.
  */
 
 /** The typed client and its query factories, over one {@link ApiClient}. */
@@ -64,6 +66,34 @@ export function typedApi(api: ApiClient): TypedApi {
   return typed;
 }
 
+/** A list's indexed key, `name[0]`: its name is the first group. */
+const INDEXED_KEY = /^([^[\]]+)\[\d+\]$/;
+
+/** Whether an API base is an absolute URL (`https://…`) rather than a path. */
+const ABSOLUTE_BASE = /^https?:\/\//i;
+
+/**
+ * A request URL as the app has always sent it: relative when the API base
+ * is a path (the typed client resolves it against the page), and its query
+ * in `URLSearchParams`' encoding with a list's key repeated, `state=a`. The
+ * typed client indexes a list of one item (`state[0]=a`) so that it parses
+ * back as a list; the API reads both forms as one, so this keeps the wire
+ * what it was before the domains moved, for an API of any version.
+ */
+export function appUrl(url: string, base: string): string {
+  const parsed = new URL(url);
+  if (parsed.search !== "") {
+    const query = new URLSearchParams();
+    for (const [key, value] of parsed.searchParams) {
+      query.append(INDEXED_KEY.exec(key)?.[1] ?? key, value);
+    }
+    parsed.search = query.toString();
+  }
+  return ABSOLUTE_BASE.test(base)
+    ? parsed.href
+    : `${parsed.pathname}${parsed.search}`;
+}
+
 /** Sends the client's `Request` through the app's `fetch`, in the `(url, init)` form it takes. */
 async function send(api: ApiClient, request: Request): Promise<Response> {
   const headers: Record<string, string> = {};
@@ -82,13 +112,7 @@ async function send(api: ApiClient, request: Request): Promise<Response> {
       init.body = body;
     }
   }
-  return api.fetch(request.url, init);
-}
-
-/** Whether a `Content-Type` names JSON (`application/json` or any `+json`). */
-function isJsonType(contentType: string): boolean {
-  const media = contentType.split(";")[0]?.trim().toLowerCase() ?? "";
-  return media === "application/json" || media.endsWith("+json");
+  return api.fetch(appUrl(request.url, api.base), init);
 }
 
 /**
@@ -129,6 +153,9 @@ export function instanceOf(api: ApiClient, url: string): string {
     : pathname;
 }
 
+/** A parsed body, as the route map types one: an object (a DTO, a list), a JSON scalar, or `undefined` for none. */
+export type Body = object | JsonPrimitive | undefined;
+
 /** A failed answer the typed client resolved: a declared error status. */
 interface Failed {
   /** Always `false`. */
@@ -136,9 +163,17 @@ interface Failed {
   /** The status. */
   status: number;
   /** The parsed body. */
-  error: unknown;
+  error: Body;
   /** The response, its body read. */
   response: Response;
+}
+
+/** A successful answer the typed client resolved: a declared 2xx status. */
+interface Succeeded {
+  /** Always `true`. */
+  ok: true;
+  /** The parsed body, typed by the route map. */
+  data: Body;
 }
 
 /**
@@ -164,16 +199,17 @@ export function failedError(failed: Failed, instance: string): ApiError {
 }
 
 /**
- * Turns what the typed client threw into what the rest of the app throws:
- * an undeclared status (its body still unread) as the {@link ApiError}
+ * Reads what the typed client threw as what the rest of the app throws: an
+ * undeclared status (its body still unread) as the {@link ApiError}
  * `ApiClient.request` would have built from it, and a failed `fetch` as a
- * `network` one. Anything else (an abort above all, or the app's own
- * {@link ApiError} from {@link jsonOnly}) is returned as it is.
+ * `network` one. An `Error` (an abort above all, or the app's own
+ * {@link ApiError} from {@link jsonOnly}) is returned as it is, and anything
+ * else thrown is wrapped in one (`readError`).
  */
-export async function toApiError(
+export async function readCallError(
   error: unknown,
   instance: string,
-): Promise<unknown> {
+): Promise<Error> {
   if (error instanceof UnexpectedStatusError) {
     const text = await error.response.text().catch(() => "");
     return errorFromResponse(error.response, text, instance);
@@ -187,14 +223,14 @@ export async function toApiError(
       title: "The API could not be reached",
       detail: cause instanceof Error ? cause.message : String(cause),
       instance,
-      cause,
+      cause: readError(cause),
     });
   }
-  return error;
+  return readError(error);
 }
 
 /** A typed call's success, or a thrown {@link ApiError}: what a query function resolves. */
-export async function dataOf<T extends { ok: true; data: unknown } | Failed>(
+export async function dataOf<T extends Succeeded | Failed>(
   call: Promise<T>,
   instance: string,
 ): Promise<Extract<T, { ok: true }>["data"]> {
@@ -202,7 +238,7 @@ export async function dataOf<T extends { ok: true; data: unknown } | Failed>(
   try {
     result = await call;
   } catch (error) {
-    throw await toApiError(error, instance);
+    throw await readCallError(error, instance);
   }
   if (result.ok) {
     return result.data;

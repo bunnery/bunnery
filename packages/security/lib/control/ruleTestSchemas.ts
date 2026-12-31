@@ -2,11 +2,7 @@
  * Test a request's and the impact estimate's schemas, in the
  * management API's documents.
  */
-import type {
-  RuleImpactDto,
-  RuleTestInput,
-  RuleTestResultDto,
-} from "./contract/ruleTest";
+import type { RuleImpactDto, RuleTestResultDto } from "./contract/ruleTest";
 import type { Schema } from "./schema";
 import { RULE_TEST_LIMITS } from "./contract/ruleTest";
 import { s } from "./schema";
@@ -44,7 +40,7 @@ const Action = s.enum([
 const Ident = s.optional(s.string({ min: 1, max: 1_024 }));
 
 /** `POST /rules/test`'s body. */
-export const RuleTestBody: Schema<RuleTestInput> = s.object({
+export const RuleTestBody = s.object({
   service: Id,
   draft: s.optional(Scope),
   method: s.string({ min: 1, max: 20, pattern: /^[A-Z]+$/i }),
@@ -98,7 +94,7 @@ export const RuleTestBody: Schema<RuleTestInput> = s.object({
       score: s.optional(s.number({ min: 0, max: RULE_TEST_LIMITS.maxAssumed })),
     }),
   ),
-}) as Schema<unknown> as Schema<RuleTestInput>;
+});
 
 /** A hit. */
 const Hit = s.object({
@@ -110,7 +106,7 @@ const Hit = s.object({
 });
 
 /** `POST /rules/test`'s answer. */
-export const RuleTestResult: Schema<RuleTestResultDto> = s.object({
+export const RuleTestResult = s.object({
   service: s.string(),
   policy: s.object({
     draft: s.nullable(s.string()),
@@ -167,7 +163,7 @@ export const RuleTestResult: Schema<RuleTestResultDto> = s.object({
     10_000,
   ),
   notEvaluated: s.array(s.string(), 50),
-}) as Schema<unknown> as Schema<RuleTestResultDto>;
+}) satisfies Schema<RuleTestResultDto>;
 
 /** `POST /policies/:scope/impact`'s body. */
 export const RuleImpactBody = s.object({
@@ -191,7 +187,7 @@ const DecisionClass = s.enum([
 ] as const);
 
 /** `POST /policies/:scope/impact`'s answer. */
-export const RuleImpact: Schema<RuleImpactDto> = s.object({
+export const RuleImpact = s.object({
   scope: s.string(),
   window: s.object({ from: s.int({ min: 0 }), to: s.int({ min: 0 }) }),
   services: s.object({
@@ -239,4 +235,4 @@ export const RuleImpact: Schema<RuleImpactDto> = s.object({
     }),
     100_000,
   ),
-}) as Schema<unknown> as Schema<RuleImpactDto>;
+}) satisfies Schema<RuleImpactDto>;

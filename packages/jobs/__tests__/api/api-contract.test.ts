@@ -1,7 +1,7 @@
 import type { BunPlugin } from "bun";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { LOG_LEVELS } from "@bunnery/common";
 import * as Contract from "@bunnery/jobs/api/contract";
 import { describe, expect, it } from "bun:test";
@@ -51,9 +51,40 @@ async function contractFiles(): Promise<string[]> {
     .map((file) => join(CONTRACT_DIR, file));
 }
 
-/** What a contract file may import: its siblings, and the live client's files their own and the contract's. */
+/**
+ * What a contract file may import: its siblings, the live client's files
+ * their own and the contract's, and `@bunnery/contract` (browser-safe, with
+ * no dependency), by its root only.
+ */
 const SIBLING =
-  /^(?:\.\/(?:constants|types|ws|live\/(?:channels|client|connect|encrypted|events|url))|\.\.\/(?:constants|types|ws)|\.\/(?:channels|client|connect|encrypted|events|url))$/;
+  /^(?:\.\/(?:constants|types|ws|live\/(?:channels|client|connect|encrypted|events|url))|\.\.\/(?:constants|types|ws)|\.\/(?:channels|client|connect|encrypted|events|url)|@bunnery\/contract)$/;
+
+/** The one package the contract may import. */
+const CONTRACT_PACKAGE = "@bunnery/contract";
+
+/** The directory `@bunnery/contract`'s files resolve to. */
+const CONTRACT_PACKAGE_DIR = dirname(
+  Bun.resolveSync(CONTRACT_PACKAGE, CONTRACT_DIR),
+);
+
+/**
+ * Whether a bundle of the contract may resolve `path` from `resolveDir`:
+ * a relative import inside the contract, `@bunnery/contract` itself, or a
+ * relative import inside that package.
+ */
+function mayResolve(path: string, resolveDir: string): boolean {
+  if (path === CONTRACT_PACKAGE) {
+    return true;
+  }
+  if (!/^\.\.?\//.test(path)) {
+    return false;
+  }
+  const target = join(resolveDir, path);
+  return (
+    target.startsWith(CONTRACT_DIR) ||
+    target.startsWith(`${CONTRACT_PACKAGE_DIR}/`)
+  );
+}
 
 /** Every module specifier a file names: static, `export … from`, type-only and dynamic alike. */
 function specifiersOf(source: string): string[] {
@@ -147,11 +178,29 @@ describe("the contract's import graph", () => {
         expect({ file, path }).toEqual({
           file,
           path: expect.stringMatching(
-            /^(?:\.\.?\/constants|\.\/live\/(?:channels|connect|url)|\.\/(?:client|encrypted|events))$/,
+            /^(?:\.\.?\/constants|\.\/live\/(?:channels|connect|url)|\.\/(?:client|encrypted|events)|@bunnery\/contract)$/,
           ),
         });
       }
     }
+  });
+
+  it("allows @bunnery/contract by its root, and refuses any other package (the control)", () => {
+    expect("@bunnery/contract").toMatch(SIBLING);
+    for (const refused of [
+      "@bunnery/common",
+      "@bunnery/common/contract",
+      "@bunnery/contract/lib/json",
+      "@bunnery/contractx",
+      "zod",
+      "node:fs",
+    ]) {
+      expect(refused).not.toMatch(SIBLING);
+      expect(mayResolve(refused, CONTRACT_DIR)).toBe(false);
+    }
+    expect(mayResolve(CONTRACT_PACKAGE, CONTRACT_DIR)).toBe(true);
+    expect(mayResolve("../../../drivers/index", CONTRACT_DIR)).toBe(false);
+    expect(mayResolve("./json", CONTRACT_PACKAGE_DIR)).toBe(true);
   });
 
   it("the scan sees an import the contract must not have (the control)", () => {
@@ -171,12 +220,18 @@ describe("the contract's import graph", () => {
           if (args.kind === "entry-point-build") {
             return undefined;
           }
-          resolved.push(args.path);
-          const target = join(args.resolveDir, `${args.path}.ts`);
-          if (!/^\.\.?\//.test(args.path) || !target.startsWith(CONTRACT_DIR)) {
+          if (!mayResolve(args.path, args.resolveDir)) {
             throw new Error(`the contract imports ${args.path}`);
           }
-          return { path: target };
+          if (`${args.resolveDir}/`.startsWith(CONTRACT_DIR)) {
+            resolved.push(args.path);
+          }
+          const target = join(args.resolveDir, `${args.path}.ts`);
+          // `@bunnery/contract` and its own files resolve as Bun would.
+          return args.path !== CONTRACT_PACKAGE &&
+            target.startsWith(CONTRACT_DIR)
+            ? { path: target }
+            : undefined;
         });
       },
     };
@@ -200,6 +255,7 @@ describe("the contract's import graph", () => {
       "./live/channels",
       "./live/connect",
       "./live/url",
+      "@bunnery/contract",
     ]);
     expect(bundle0Markers(await result.outputs[0].text())).toEqual([]);
 
@@ -448,8 +504,8 @@ describe("one definition of each constant", () => {
   });
 
   it("lists the event names the socket's schema tables declare, in their order", () => {
-    expect([...Contract.QUEUE_EVENT_TYPES]).toEqual(QUEUE_EVENT_NAMES);
-    expect([...Contract.RUNNER_EVENT_TYPES]).toEqual(RUNNER_EVENT_NAMES);
+    expect([...Contract.QUEUE_EVENT_TYPES]).toEqual([...QUEUE_EVENT_NAMES]);
+    expect([...Contract.RUNNER_EVENT_TYPES]).toEqual([...RUNNER_EVENT_NAMES]);
     // `control` belongs to the runner and the worker alike, so the filter
     // lists it once: a subscription matches on `type`, and the envelope's
     // `kind` tells the two apart.

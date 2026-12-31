@@ -1,5 +1,5 @@
 import type { JobsDriver, WorkerInfo } from "../drivers/index";
-import type { Logger } from "../shared/logger";
+import type { LogFields, Logger } from "../shared/logger";
 import type { SummonClaim } from "./claim";
 import type { PendingSummon } from "./types";
 import { listWorkerRecords } from "../drivers/index";
@@ -9,7 +9,7 @@ import {
   START_TIME_SLACK,
   tallySummonClaim,
 } from "./claim";
-import { setOwn } from "./group";
+import { readContextValue } from "../shared/errors";
 
 /**
  * A shared unit's per-queue coverage of each attempt in flight
@@ -58,7 +58,8 @@ export function coverageOf(
   /** Now, epoch ms, by the reading process's clock. */
   now: number,
 ): Readonly<Record<string, QueueCoverage>> {
-  const coverage = Object.create(null) as Record<string, QueueCoverage>;
+  // Built from entries, so every queue is an own property, "__proto__" too.
+  const coverage: [string, QueueCoverage][] = [];
   for (const queue of members) {
     const records = workers.get(queue) ?? [];
     const claim = claims.get(queue);
@@ -73,17 +74,18 @@ export function coverageOf(
       claim === undefined
         ? liveWithId(records, attempt.id) > 0
         : tally.succeeded > 0;
-    setOwn(
-      coverage,
+    coverage.push([
       queue,
       registered
         ? "registered"
         : tally.starting === 0 && now >= attempt.until + START_TIME_SLACK
           ? "missing"
           : "pending",
-    );
+    ]);
   }
-  return coverage;
+  const record = Object.fromEntries(coverage);
+  Object.setPrototypeOf(record, null);
+  return record;
 }
 
 /**
@@ -108,7 +110,7 @@ export async function withCoverage(
   /** Now, epoch ms, by the reading process's clock. */
   now: number,
   /** Told of a failed read, after which coverage is left out. */
-  onError?: (error: unknown) => void,
+  onError?: <TError>(error: TError) => void,
 ): Promise<PendingSummon[]> {
   if (pending.length === 0) {
     return [];
@@ -161,8 +163,8 @@ const WARNED_AT = new WeakMap<Logger, number>();
 export function coverageWarner(
   logger: Logger,
   /** Fields added to the warning (a queue, a group). */
-  fields: Record<string, unknown> = {},
-): (error: unknown) => void {
+  fields: LogFields = {},
+): <TError>(error: TError) => void {
   return (error) => {
     const now = Date.now();
     const last = WARNED_AT.get(logger);
@@ -172,7 +174,7 @@ export function coverageWarner(
     WARNED_AT.set(logger, now);
     logger.warn(
       "could not read a shared summon unit's claims or worker records; its status is shown without coverage",
-      { ...fields, error },
+      { ...fields, error: readContextValue(error) },
     );
   };
 }

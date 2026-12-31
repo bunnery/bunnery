@@ -1,8 +1,6 @@
-import type {
-  ComputeProviderDefinition,
-  ConfiguredProvider,
-  ProviderIdentity,
-} from "./define";
+import type { StandardSchemaV1 } from "@bunnery/common";
+import type { LogValue } from "../shared/logger";
+import type { ConfiguredProvider, ProviderIdentity } from "./define";
 
 /**
  * The per-process registry of configured providers:
@@ -21,6 +19,26 @@ import type {
 /** How far a configured provider's config has got. */
 export type ProviderReadiness = "ready" | "pending" | "failed";
 
+/**
+ * Internal: what the registry keeps of a provider's definition, whatever its
+ * config's type: its identity, its config schema and its secrets' paths.
+ */
+export interface RegisteredDefinition extends ProviderIdentity {
+  /** The config's schema, when the definition has one. */
+  readonly config?: StandardSchemaV1;
+  /** The dotted paths of the config's secrets. */
+  readonly secrets?: readonly string[];
+  /**
+   * The definition's `summon`, when it has one: only its presence is read
+   * here, since its parameter is the config's own type.
+   */
+  readonly summon?: object;
+  /** The definition's `execute`, when it has one (presence only, as `summon`). */
+  readonly execute?: object;
+  /** The definition's `validate` preflight, when it has one (presence only, as `summon`). */
+  readonly validate?: object;
+}
+
 /** Internal: one configured provider, as the registry holds it. */
 export interface RegisteredProvider {
   /** Its id, `name@version~<n>`. */
@@ -28,9 +46,9 @@ export interface RegisteredProvider {
   /** Its identity. */
   readonly identity: ProviderIdentity;
   /** The definition it was made from: its schema, whether it has a preflight. */
-  readonly definition: ComputeProviderDefinition<unknown, unknown>;
-  /** The configured instance itself. */
-  readonly configured: ConfiguredProvider;
+  readonly definition: RegisteredDefinition;
+  /** The configured instance itself, seen without its config (whose type is the provider's own). */
+  readonly configured: Omit<ConfiguredProvider, "config">;
   /**
    * Whether its config is known (`"ready"`), still validating (`"pending"`),
    * or rejected — the latest validation failed, or building the facets threw
@@ -38,12 +56,12 @@ export interface RegisteredProvider {
    */
   readonly readiness: () => ProviderReadiness;
   /** Its declared secrets' current values, for redaction. */
-  readonly secrets: () => unknown[];
+  readonly secrets: () => LogValue[];
   /**
    * What building its facets from a valid config threw, kept for good
    * (`readiness` is then `"failed"`); `undefined` otherwise.
    */
-  readonly buildError: () => unknown;
+  readonly buildError: () => LogValue;
 }
 
 /** The last `n` handed out, per `name@version`. */

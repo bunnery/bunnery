@@ -1,4 +1,3 @@
-import type { WorkerState } from "../../api/contract";
 import type { WorkerServer, WorkerServiceGroup } from "../../api/workers";
 import type { WorkerFilterValues } from "./filters";
 import { useQuery } from "@tanstack/react-query";
@@ -36,13 +35,19 @@ import {
 } from "./filters";
 import { useWorkerListLive, useWorkerRefetchInterval } from "./live";
 import { useWorkerPagesRouted } from "./routed";
-import { healthLabel, matchesHealth, REMOTE_HEALTH_STATES } from "./target";
+import {
+  healthLabel,
+  isHealthFilter,
+  matchesHealth,
+  REMOTE_HEALTH_STATES,
+} from "./target";
 import {
   WORKER_STATE_LABEL_KEYS,
   WORKER_TABLE_TEXT,
   WORKERS_TEXT,
 } from "./text";
 import { WorkerTable } from "./WorkerTable";
+import { isOneOf } from "../../oneOf";
 
 /**
  * Workers per page in a server's section.
@@ -349,7 +354,9 @@ export function WorkersListScreen() {
               choices={WORKER_STATES}
               onChange={setFilter("state")}
               labelOf={(state) =>
-                tTable(WORKER_STATE_LABEL_KEYS[state as WorkerState])
+                isOneOf(WORKER_STATES, state)
+                  ? tTable(WORKER_STATE_LABEL_KEYS[state])
+                  : state
               }
             />
             <FilterSelect
@@ -359,7 +366,7 @@ export function WorkersListScreen() {
               choices={REMOTE_HEALTH_STATES}
               onChange={setFilter("health")}
               labelOf={(state) =>
-                healthLabel(state as (typeof REMOTE_HEALTH_STATES)[number])
+                isHealthFilter(state) ? healthLabel(state) : state
               }
             />
           </>

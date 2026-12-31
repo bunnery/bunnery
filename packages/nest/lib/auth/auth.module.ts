@@ -34,12 +34,14 @@ function moduleOf(
   service: Pick<FactoryProvider<AuthService>, "inject" | "useFactory">,
   global: boolean,
   imports: DynamicModule["imports"] = [],
+  built: FactoryProvider[] = [],
 ): DynamicModule {
   return {
     module: AuthModule,
     global,
     imports,
     providers: [
+      ...built,
       { provide: AuthService, ...service },
       {
         provide: AUTH,
@@ -173,47 +175,52 @@ export class AuthModule implements OnModuleInit {
    */
   static forRootAsync(options: AuthModuleAsyncOptions): DynamicModule {
     const where = "AuthModule.forRootAsync()";
-    const build = options.useFactory as (
-      ...args: unknown[]
-    ) => ReturnType<AuthModuleAsyncOptions["useFactory"]>;
     const { encrypted } = options;
-    const extra = encryptionInject(encrypted);
+    // The app's factory is a provider of its own, which Nest calls with what
+    // `inject` resolved; `AuthService`'s provider injects its answer.
+    const built = Symbol("AUTH_MODULE_BUILT");
     return moduleOf(
       {
-        useFactory: async (
+        useFactory: (
           host: HttpAdapterHost,
           routeStage: RouterHandler | undefined,
-          ...rest: unknown[]
+          made: Omit<AuthModuleOptions, "global" | "encrypted">,
+          encryption?: RouteEncryption,
         ) => {
-          const encryption = rest[0] as RouteEncryption | undefined;
-          const built: Omit<AuthModuleOptions, "global" | "encrypted"> =
-            await build(...rest.slice(extra.length));
           if (
-            typeof built === "object" &&
-            built !== null &&
-            (built as { encrypted?: unknown }).encrypted !== undefined
+            typeof made === "object" &&
+            made !== null &&
+            "encrypted" in made &&
+            made.encrypted !== undefined
           ) {
             throw new ConfigError(
               `${where}: give encrypted to forRootAsync() itself, not from its factory`,
             );
           }
           return new AuthService(
-            encrypted === undefined ? built : { ...built, encrypted },
+            encrypted === undefined ? made : { ...made, encrypted },
             host.httpAdapter,
             where,
-            extra.length > 0 ? encryption : undefined,
+            encryption,
             routeStage,
           );
         },
         inject: [
           HttpAdapterHost,
           SECURITY_ROUTE_STAGE_INJECT,
-          ...extra,
-          ...(options.inject ?? []),
+          built,
+          ...encryptionInject(encrypted),
         ],
       },
       options.global !== false,
       options.imports,
+      [
+        {
+          provide: built,
+          useFactory: options.useFactory,
+          inject: [...(options.inject ?? [])],
+        },
+      ],
     );
   }
 }

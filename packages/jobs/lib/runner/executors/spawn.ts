@@ -22,7 +22,7 @@ import {
   OutputLimitError,
   RunKilledError,
 } from "../../shared/errors";
-import { CHILD_ENV } from "../protocol";
+import { CHILD_ENV, readChildToParent } from "../protocol";
 import { closeChildCgroup, openChildCgroup } from "./spawnHardening";
 
 /**
@@ -113,7 +113,7 @@ export class SpawnExecutor implements Executor {
      * or the spawn itself failed — as a failed run rather than a throw, so a
      * caller sees it the way it sees any other failure.
      */
-    const failToStart = (error: unknown): ExecutorHandle => {
+    const failToStart = <TError>(error: TError): ExecutorHandle => {
       const release = cgroup ? closeChildCgroup(cgroup) : Promise.resolve();
       for (const name of ["stdout", "stderr"] as const) {
         if (this.options[name] === "pipe") {
@@ -169,7 +169,11 @@ export class SpawnExecutor implements Executor {
           stdout: this.options.stdout,
           stderr: this.options.stderr,
           serialization: "json",
-          ipc: (message: ChildToParent) => {
+          ipc: (received) => {
+            const message = readChildToParent(received);
+            if (!message) {
+              return;
+            }
             this.#onMessage(message, options, {
               onReady: () => {
                 ready = true;
@@ -387,7 +391,14 @@ export class SpawnExecutor implements Executor {
    * line — never sees half a secret it would have caught in full.
    */
   #pipe<TArgs>(
-    child: Subprocess<any, any, any>,
+    child: Pick<
+      Subprocess<
+        "ignore",
+        "pipe" | "inherit" | "ignore",
+        "pipe" | "inherit" | "ignore"
+      >,
+      "stdout" | "stderr"
+    >,
     options: ExecutorStartOptions<TArgs>,
     onOverflow: (bytes: number) => void,
   ): void {

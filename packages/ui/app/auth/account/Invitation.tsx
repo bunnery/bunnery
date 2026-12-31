@@ -22,16 +22,6 @@ import { useSession } from "../session";
 import { invitationText } from "../text/account";
 import { useCall } from "../useCall";
 
-/** The invitation as `get-invitation` answers it. */
-interface ReadInvitation {
-  /** The organisation's name. */
-  organizationName: string;
-  /** Who sent it. */
-  inviterEmail: string;
-  /** The role offered. */
-  role: string;
-}
-
 /** The invitation page; see the module comment. */
 export function Invitation() {
   const { config } = useAuth();
@@ -116,7 +106,7 @@ function Answer() {
           ? "unverified"
           : null;
       }
-      return result.data as unknown as ReadInvitation;
+      return result.data;
     },
     { immediate: [] },
   );

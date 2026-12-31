@@ -70,9 +70,36 @@ const ALIASES: Readonly<Record<string, ErrorKey>> = {
   AUTH_CANCELLED: "AUTHENTICATION_FAILED",
 };
 
-/** Whether `value` is a plain object. */
-function isRecord(value: unknown): value is Record<string, unknown> {
+/** Any value a field can hold before it is checked. */
+type Unchecked =
+  string | number | boolean | bigint | symbol | object | null | undefined;
+
+/** An answer's own fields, by name, before they are checked. */
+type Fields = Readonly<Record<string, Unchecked>>;
+
+/** Whether `value` is a plain object (not an array): its fields are then whatever they hold. */
+function isFields(value: unknown): value is Fields {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Whether `value` is an array: its items are then whatever they hold. */
+function isItems(value: unknown): value is readonly Unchecked[] {
+  return Array.isArray(value);
+}
+
+/** The own fields of `value` when it is a plain object (not an array), else `undefined`. */
+function readFields(value: unknown): Fields | undefined {
+  return isFields(value) ? value : undefined;
+}
+
+/** The items of `value` when it is an array, else `[]`. */
+function readItems(value: Unchecked): readonly Unchecked[] {
+  return isItems(value) ? value : [];
+}
+
+/** Whether `code` has a text of its own. */
+function isErrorKey(code: string): code is ErrorKey {
+  return Object.hasOwn(errorText.messages, code);
 }
 
 /** The seconds a `Retry-After` or `x-retry-after` header asks for, or `null`. */
@@ -93,7 +120,7 @@ const logged = new Set<string>();
 /** The key for `code` at `status`. */
 function keyOf(code: string | null, status: number): ErrorKey {
   if (code !== null) {
-    if (Object.hasOwn(errorText.messages, code)) return code as ErrorKey;
+    if (isErrorKey(code)) return code;
     const alias = ALIASES[code];
     if (alias !== undefined) return alias;
   }
@@ -123,33 +150,33 @@ export const UNVERIFIED_FOR_INVITATIONS =
  * The code a failed answer's body carries (better-auth's `code`, or an
  * `error` string), or `null`. Reads no text, so it logs nothing.
  */
-export function codeOf(error: unknown): string | null {
-  if (!isRecord(error)) return null;
-  if (typeof error.code === "string") return error.code;
-  return typeof error.error === "string" ? error.error : null;
+export function codeOf<TError>(error: TError): string | null {
+  const body = readFields(error);
+  if (body === undefined) return null;
+  if (typeof body.code === "string") return body.code;
+  return typeof body.error === "string" ? body.error : null;
 }
 
 /**
  * Reads a failed result (`{ ok: false, status, error, headers }`) into an
  * {@link AuthProblem}.
  */
-export function problemOf(result: {
+export function problemOf<TError>(result: {
   readonly status: number;
-  readonly error: unknown;
+  readonly error: TError;
   readonly headers?: Headers;
 }): AuthProblem {
-  const body = isRecord(result.error) ? result.error : {};
+  const body = readFields(result.error) ?? {};
   const code = codeOf(result.error);
   const fields: FieldProblem[] = [];
-  if (Array.isArray(body.fields)) {
-    for (const field of body.fields) {
-      if (
-        isRecord(field) &&
-        typeof field.name === "string" &&
-        typeof field.message === "string"
-      ) {
-        fields.push({ name: field.name, message: field.message });
-      }
+  for (const item of readItems(body.fields)) {
+    const field = readFields(item);
+    if (
+      field !== undefined &&
+      typeof field.name === "string" &&
+      typeof field.message === "string"
+    ) {
+      fields.push({ name: field.name, message: field.message });
     }
   }
   const message =
@@ -168,7 +195,7 @@ export function problemOf(result: {
 }
 
 /** A thrown failure (no answer arrived) as an {@link AuthProblem}; `null` for an abort, which no page reports. */
-export function problemFromThrown(error: unknown): AuthProblem | null {
+export function problemFromThrown<TError>(error: TError): AuthProblem | null {
   if (isAbort(error)) return null;
   return {
     key: "network",

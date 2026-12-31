@@ -2,13 +2,13 @@ import type { Server as BunServerType, Serve as BunServeType } from "bun";
 import type { BusboyConfig, FieldInfo, FileInfo } from "busboy";
 import type { Buffer } from "node:buffer";
 import type { Stats } from "node:fs";
-import type { IncomingMessage } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import type {
   BunRequest,
   MultiPartParseResult,
   RawMultiPartFields,
 } from "../BunRequest";
-import type { BunResponse } from "../BunResponse";
+import type { BunResponse, BunResponseBody } from "../BunResponse";
 import type { matchedRoute } from "../BunRouter";
 import type {
   CompressionEncoding,
@@ -23,9 +23,11 @@ import type {
 import type {
   CompressionDictionaries,
   ContentEncodingAllowlist,
+  JsonObject,
   JsonValue,
 } from "../utils/native";
 import type { ParamsDictionary } from "./routeParams";
+import type { ParsedQuery } from "../utils/queryString";
 
 /**
  * What `file-type` detected from a file's leading bytes, as
@@ -65,7 +67,14 @@ export type MultiPartLimits = NonNullable<BusboyConfig["limits"]> & {
   fieldArrayIndexLimit?: number;
 };
 
-export type MultiPartOptions = Omit<BusboyConfig, "limits"> & {
+/**
+ * The options of a multipart parse. `TField` is what a custom
+ * `fieldInflator` answers, a {@link JsonValue} for the built-in one.
+ */
+export type MultiPartOptions<TField = JsonValue> = Omit<
+  BusboyConfig,
+  "limits"
+> & {
   /**
    * busboy's limits (`fieldNameSize`, `fieldSize`, `fields`, `fileSize`,
    * `files`, `parts`, `headerPairs`) and multer's field-name limits
@@ -92,25 +101,25 @@ export type MultiPartOptions = Omit<BusboyConfig, "limits"> & {
    */
   detectFileType?: boolean;
   /**
-   * Custom inflation for a field value. The result is client-supplied data,
-   * parsed but not validated — hence `unknown` values.
+   * Custom inflation for a field value: the record merged into the fields,
+   * its values `TField` (a `Date`, say). The result is client-supplied data,
+   * parsed but not validated.
    */
-  // strict-types decision pending: D11, client data nothing has validated (JsonValue would refuse an inflator that returns a Date or a Buffer)
   fieldInflator?: (
     fieldname: string,
     value: string,
     opts?: FieldInfo,
-  ) => Promise<Record<string, unknown>>;
+  ) => Promise<Record<string, TField>>;
   /**
-   * Custom inflation for an uploaded file's bytes. As with `fieldInflator`, the
-   * result is unvalidated client data.
+   * Custom inflation for an uploaded file's bytes: an object that holds the
+   * file's `Buffer` somewhere, at the paths the file is recorded under
+   * (`{ docs: { passport: file } }` is `docs[passport]`).
    */
-  // strict-types decision pending: D11, client data nothing has validated (JsonValue would refuse an inflator that returns a Date or a Buffer)
   fileInflator?: (
     fieldname: string,
     file: Buffer,
     opts?: FileInfo,
-  ) => Promise<Record<string, unknown>>;
+  ) => Promise<object>;
   /**
    * **Has no effect**, and never has with busboy 1.x, which does not read it
    * (busboy 0.x did). A part is a file when it has a `filename` or its type
@@ -126,26 +135,26 @@ export type MultiPartOptions = Omit<BusboyConfig, "limits"> & {
 };
 
 /**
- * The body shape a request carries when nothing narrower is known — the union
- * the body parsers can produce. Used as the default for the `TBody` type
- * parameter so untyped code keeps its current behaviour.
- *
- * The `unknown` members are deliberate: a parsed JSON or urlencoded body is
- * client input that nothing has validated yet. A `BunValidate` middleware
- * narrows it.
+ * The body shape a request carries when nothing narrower is known: what the
+ * built-in parsers produce. A JSON body is an object or an array (any JSON
+ * value, a number or a boolean included, with `strict: false`), a urlencoded or XML body an object, a text
+ * body a string, a raw body bytes; `null` and `undefined` when there is none.
+ * Used as the default for the `TBody` type parameter. Nothing has validated
+ * it yet: a `BunValidate` middleware narrows it.
  */
-// strict-types decision pending: D12, a parsed body nothing has validated; the request's generics are the HTTP core's
 export type DefaultRequestBody =
   | string
-  | Record<string, unknown>
+  | number
+  | boolean
+  | JsonObject
+  | JsonValue[]
   | ArrayBufferView
-  | unknown[]
   | null
   | undefined;
 
 export interface BunRequestInterface<
   TParams = ParamsDictionary,
-  TQuery = Record<string, unknown>,
+  TQuery = ParsedQuery,
   TBody = DefaultRequestBody,
   /** Shape of `cookies`; a `cookies` validator narrows it. */
   TCookies = Record<string, JsonValue> | undefined,
@@ -238,7 +247,9 @@ export interface BunRequestInterface<
     (
       options: MultiPartOptions & { inflate: false },
     ): Promise<MultiPartParseResult<RawMultiPartFields>>;
-    (options: MultiPartOptions): Promise<MultiPartParseResult>;
+    <TField = JsonValue>(
+      options: MultiPartOptions<TField>,
+    ): Promise<MultiPartParseResult<Record<string, TField>>>;
   };
 }
 
@@ -458,26 +469,32 @@ export interface SendFileOptions {
  * `next("route")` skips the rest of the current route; `next("router")` leaves
  * the current router.
  *
- * `R` defaults to `unknown` on purpose: the pipeline ignores what `next`
- * returns, so callers can neither rely on nor be constrained by it.
+ * The router's `next` answers `true` when the call was taken (the first for
+ * its layer) and nothing otherwise, so `R` defaults to `boolean | void`:
+ * `return next()` fits any handler, a lint rule for floating promises has
+ * nothing to flag on a bare `next()`, and a stand-in `next` (a test's
+ * `async () => {}`) still fits.
+ *
+ * As Express's, it takes any value: an error handler passes on what it
+ * received, `next(error)`, whatever was thrown. Any value but `"route"` and
+ * `"router"` enters error mode.
  */
-// strict-types decision pending: D13, a result the pipeline ignores (`void` refuses `async (req, res) => res.json(x)`)
-export type NextFunction<R = unknown> = (
-  type?: string | Error,
-) => R | Promise<R>;
+export type NextFunction<R = boolean | void> = <TError = string | Error>(
+  error?: TError | "route" | "router",
+) => R;
 
 /** A request-only handler — e.g. `(req) => res.json(...)` shorthands. */
-export type RouterRequestOnlyHandler<R = unknown> = (
+export type RouterRequestOnlyHandler<R = BunResponseBody | void> = (
   req: BunRequest,
 ) => R | Promise<R>;
 
 /** A request/response handler that doesn't need `next`. */
-export type RouterRequestResponseHandler<R = unknown> = (
+export type RouterRequestResponseHandler<R = BunResponseBody | void> = (
   req: BunRequest,
   res: BunResponse,
 ) => R | Promise<R>;
 
-export type RouterMiddlewareHandler<R = unknown> = (
+export type RouterMiddlewareHandler<R = BunResponseBody | void> = (
   req: BunRequest,
   res: BunResponse,
   next: NextFunction,
@@ -489,14 +506,16 @@ export type RouterMiddlewareHandler<R = unknown> = (
  * `error` is `unknown` because anything can be thrown or passed to `next()`;
  * narrow it (`error instanceof HttpError`) before reading it.
  */
-export type RouterErrorMiddlewareHandler<R = unknown> = (
+export type RouterErrorMiddlewareHandler<R = BunResponseBody | void> = (
+  // eslint-disable-next-line no-restricted-syntax -- an error handler's input: whatever was thrown or passed to next(x), a caught value it narrows
   error: unknown,
   req: BunRequest,
   res: BunResponse,
   next: NextFunction,
 ) => R | Promise<R>;
 
-export type RouterHandler<R = unknown> = RouterMiddlewareHandler<R>;
+export type RouterHandler<R = BunResponseBody | void> =
+  RouterMiddlewareHandler<R>;
 
 /**
  * A route handler whose request is narrowed to a specific route's shapes.
@@ -509,9 +528,9 @@ export type RouterHandler<R = unknown> = RouterMiddlewareHandler<R>;
  */
 export type TypedRouteHandler<
   TParams = ParamsDictionary,
-  TQuery = Record<string, unknown>,
+  TQuery = ParsedQuery,
   TBody = DefaultRequestBody,
-  R = unknown,
+  R = BunResponseBody | void,
   /** The handler's response. `BunResponse`; reserved for typed responses. */
   TRes = BunResponse,
   /**
@@ -530,10 +549,12 @@ export type TypedRouteHandler<
  * an explicit member of the union lets TypeScript pick the right contextual
  * signature for an untyped arrow at the call site.
  */
-// Every handler's `R` defaults to `unknown` on purpose: the pipeline ignores a
-// handler's return value, so a handler may return `res.send(...)`, a promise,
-// or nothing. `void` would reject `async (req, res) => res.json(x)`.
-export type RouterCallback<R = unknown> =
+// Every handler's `R` defaults to `BunResponseBody | void`: whatever
+// `res.send()` takes (a string, a number, a boolean, an object or an array, a
+// `Reply`, a `Response`, the response itself) or nothing. A handler marked with
+// `returns()` has its value sent; any other handler's is ignored. `void` alone
+// would refuse `async (req, res) => res.json(x)`.
+export type RouterCallback<R = BunResponseBody | void> =
   | RouterRequestOnlyHandler<R>
   | RouterRequestResponseHandler<R>
   | RouterHandler<R>
@@ -610,12 +631,11 @@ export interface BodyParserOptions extends BodyDecodingOptions {
 
   /**
    * Which requests the parser handles: a media type (`"application/json"`,
-   * `"text/*"`), a list of them, or a predicate whose truthy result parses. A
+   * `"text/*"`), a list of them, or a predicate that answers `true` to parse. A
    * request that does not match is skipped. Defaults to the parser kind's own
    * type (`json` → `application/json`, …).
    */
-  // strict-types decision pending: D16, a predicate whose truthy result parses, and options accepted but not read
-  type?: string | string[] | ((req: IncomingMessage) => unknown) | undefined;
+  type?: string | string[] | ((req: IncomingMessage) => boolean) | undefined;
 
   /**
    * For a JSON parser: whether a body must be an object or an array, as
@@ -627,10 +647,63 @@ export interface BodyParserOptions extends BodyDecodingOptions {
   strict?: boolean | undefined;
 
   /**
-   * Catch-all for other parser-specific options. They are accepted and not
-   * read. Opaque here, so `unknown`.
+   * body-parser's `reviver` for a JSON parser, given to `JSON.parse`.
+   * Accepted, not read: a JSON body is parsed while the request is built,
+   * with the request's own `parseBody` options (its `json.reviver`).
    */
-  [key: string]: unknown;
+  reviver?:
+    ((this: object, key: string, value: JsonValue) => JsonValue) | undefined;
+
+  /**
+   * body-parser's `verify(req, res, buf, encoding)`, called with the raw body
+   * before it is parsed. Accepted, not read.
+   */
+  verify?:
+    | ((
+        req: IncomingMessage,
+        res: ServerResponse,
+        buf: Buffer,
+        encoding: string,
+      ) => void)
+    | undefined;
+
+  /**
+   * body-parser's `extended` for a urlencoded parser (`qs` against
+   * `querystring`). Accepted, not read: the urlencoded parser always nests
+   * (`a[b]=1` is `{ a: { b: "1" } }`).
+   */
+  extended?: boolean | undefined;
+
+  /**
+   * body-parser's `parameterLimit` for a urlencoded parser, the most
+   * parameters a body may hold. Accepted, not read.
+   */
+  parameterLimit?: number | undefined;
+
+  /**
+   * body-parser's `depth` for a urlencoded parser, how deep `a[b][c]` may
+   * nest. Accepted, not read.
+   */
+  depth?: number | undefined;
+
+  /**
+   * body-parser's `defaultCharset` for a text or urlencoded body with no
+   * `charset`. Accepted, not read: a text body is decoded with the request's
+   * `parseBody` options (its `text.encoding`, `utf-8` by default).
+   */
+  defaultCharset?: string | undefined;
+
+  /**
+   * body-parser's `charsetSentinel` for a urlencoded parser (the `utf8=✓`
+   * field). Accepted, not read.
+   */
+  charsetSentinel?: boolean | undefined;
+
+  /**
+   * body-parser's `interpretNumericEntities` for a urlencoded parser
+   * (`&#9786;` read as `☺`). Accepted, not read.
+   */
+  interpretNumericEntities?: boolean | undefined;
 }
 
 export type BodyParserType = "json" | "urlencoded" | "text" | "raw";
@@ -651,13 +724,11 @@ export type MultiPartFieldRecord = FieldInfo & {
   type: "field";
   fieldname: string;
   /**
-   * The field's value: the raw string, or what it inflated to (an object,
-   * array or primitive; see `MultiPartOptions.inflate`). Client input that
-   * nothing has validated, so `unknown`. The earlier union of `unknown[]`,
-   * `Record<string, unknown>`, `string` and `null` already collapsed to it.
+   * The field's value: the raw string, or the JSON it inflated to (an
+   * object, array or primitive; see `MultiPartOptions.inflate`). Client
+   * input that nothing has validated.
    */
-  // strict-types decision pending: D11, client data nothing has validated (JsonValue would refuse an inflator that returns a Date or a Buffer)
-  value: unknown;
+  value: JsonValue;
 };
 
 export type RequestStorageFiles = BunRequest["storageFiles"];
@@ -677,7 +748,7 @@ export type Constructor<T = object> = T extends new (
   ...args: infer A
 ) => infer R
   ? new (...args: A) => R
-  : // strict-types decision pending: D15, a mixin base must take `...args: any[]` (TS2545 refuses `never[]` and `unknown[]`)
+  : // eslint-disable-next-line @typescript-eslint/no-explicit-any -- TypeScript requires a mixin base to take ...args: any[] (TS2545)
     new (...args: any[]) => T;
 
 export type Shift<AT = never, T extends AT[] = AT[]> = T extends [

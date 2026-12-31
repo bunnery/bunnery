@@ -1,5 +1,5 @@
 import type { WorkerSummonProvenance } from "../shared/workers";
-import { ConfigError } from "../shared/errors";
+import { ConfigError, readContextValue } from "../shared/errors";
 import { assertSegment } from "../shared/keys";
 
 /**
@@ -24,18 +24,16 @@ export const SUMMON_MODES = [
 export function isSummonMode(
   value: unknown,
 ): value is NonNullable<WorkerSummonProvenance["mode"]> {
-  return (
-    typeof value === "string" &&
-    (SUMMON_MODES as readonly string[]).includes(value)
-  );
+  return SUMMON_MODES.some((mode) => mode === value);
 }
 
 /** A string field of the provenance: absent, or a non-empty string. */
 function optionalText(
-  summon: Record<string, unknown>,
+  summon: WorkerSummonProvenance,
   field: "kind" | "handle" | "group",
 ): string | undefined {
-  const value = summon[field];
+  // Read as it was given: a caller without types can pass anything.
+  const value = readContextValue(summon[field]);
   if (value === undefined) {
     return undefined;
   }
@@ -106,16 +104,16 @@ export function resolveSummonProvenance(
     );
   }
 
-  const given = summon as unknown as Record<string, unknown>;
-  const id = given.id;
+  // Each field read as it was given: a caller without types can pass anything.
+  const id = readContextValue(summon.id);
   if (typeof id !== "string" || id.length === 0) {
     throw new ConfigError(
       "summon.id must be a non-empty string: the attempt id is what makes a worker summoned",
-      { id },
+      { id: readContextValue(id) },
     );
   }
 
-  const mode = given.mode;
+  const mode = readContextValue(summon.mode);
   if (mode !== undefined && !isSummonMode(mode)) {
     throw new ConfigError(
       `summon.mode must be one of ${SUMMON_MODES.map((one) => `"${one}"`).join(", ")} when given`,
@@ -123,7 +121,7 @@ export function resolveSummonProvenance(
     );
   }
 
-  const deadlineAt = given.deadlineAt;
+  const deadlineAt = readContextValue(summon.deadlineAt);
   if (
     deadlineAt !== undefined &&
     (typeof deadlineAt !== "number" ||
@@ -138,9 +136,9 @@ export function resolveSummonProvenance(
 
   // Checked just above: absent, or a non-negative whole number.
   const deadline = deadlineAt;
-  const kind = optionalText(given, "kind");
-  const handle = optionalText(given, "handle");
-  const group = optionalText(given, "group");
+  const kind = optionalText(summon, "kind");
+  const handle = optionalText(summon, "handle");
+  const group = optionalText(summon, "group");
   if (group !== undefined) {
     // Written on the record and served by the API: a queue name's rule.
     assertSegment(group, "summon.group");

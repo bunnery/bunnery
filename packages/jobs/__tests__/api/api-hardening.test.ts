@@ -216,7 +216,7 @@ describe("the generated document", () => {
     };
 
     const components = (
-      document.components as { schemas: Record<string, JsonSchema> }
+      document.components as unknown as { schemas: Record<string, JsonSchema> }
     ).schemas;
     for (const [name, schema] of Object.entries(components)) {
       visit(schema, `#/components/schemas/${name}`);

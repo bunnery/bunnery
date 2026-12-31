@@ -1,4 +1,5 @@
 import type { LogFields, Logger, LogValue } from "../shared/logger";
+import { readError } from "@bunnery/common/contract";
 import { createRedactor, DEFAULT_REDACT_REPLACEMENT } from "../runner/redact";
 import { isCredentialKey, URL_USERINFO } from "../shared/credentialKeys";
 
@@ -139,7 +140,8 @@ export function encodedForms(
   attempt(() => new URLSearchParams({ s: secret }).toString().slice(2));
   attempt(() => escapeRegExp(secret));
   attempt(() => escapeRegExp(secret).replaceAll("/", "\\/"));
-  const escape = (RegExp as { escape?: (text: string) => string }).escape;
+  // Declared by the type library, but absent from older runtimes.
+  const escape: ((text: string) => string) | undefined = RegExp.escape;
   if (typeof escape === "function") {
     attempt(() => escape(secret));
   }
@@ -151,18 +153,17 @@ export function encodedForms(
  * {@link encodedForms}), then the default patterns, a URL's userinfo, a
  * bare `Basic` credential and a signature parameter or header.
  */
-export function textRedactor(
+export function textRedactor<TSecret>(
   /** The declared secret values; short or non-string ones are ignored. */
-  secrets: readonly unknown[],
+  secrets: readonly TSecret[],
 ): (text: string) => string {
   const values = [
     ...new Set(
-      secrets
-        .filter(
-          (secret): secret is string =>
-            typeof secret === "string" && secret.length >= MIN_SECRET_LENGTH,
-        )
-        .flatMap(encodedForms),
+      secrets.flatMap((secret) =>
+        typeof secret === "string" && secret.length >= MIN_SECRET_LENGTH
+          ? encodedForms(secret)
+          : [],
+      ),
     ),
     // Longest first, so a secret containing another is replaced whole.
   ].sort((a, b) => b.length - a.length);
@@ -225,11 +226,11 @@ export function factProblem(
 export const DETAIL_MAX = 128;
 
 /** A detail from a provider, redacted by {@link textRedactor} and cut to {@link DETAIL_MAX}. */
-export function redactDetail(
+export function redactDetail<TSecret>(
   /** The detail. */
   detail: string,
   /** The provider's declared secret values. */
-  secrets: readonly unknown[],
+  secrets: readonly TSecret[],
 ): string {
   const redacted = textRedactor(secrets)(detail);
   return redacted.length > DETAIL_MAX
@@ -239,7 +240,7 @@ export function redactDetail(
 
 /** Whether a value is a plain object literal, walked as it is. */
 function isPlainObject(value: object): boolean {
-  const proto = Object.getPrototypeOf(value) as unknown;
+  const proto = Reflect.getPrototypeOf(value);
   return proto === Object.prototype || proto === null;
 }
 
@@ -275,9 +276,9 @@ const FUNCTION = "[Function]";
 const NO_TO_JSON: unique symbol = Symbol("no toJSON");
 
 /** One property of `value`, read without letting a throwing getter escape. */
-function read(value: object, key: PropertyKey): unknown {
+function read(value: object, key: PropertyKey): LogValue {
   try {
-    return Reflect.get(value, key);
+    return readLogValue(Reflect.get(value, key));
   } catch {
     return UNREADABLE;
   }
@@ -289,7 +290,7 @@ function read(value: object, key: PropertyKey): unknown {
  * `Set` as its items, any other class instance as its own enumerable fields
  * (each read on its own, so one throwing getter costs only that field).
  */
-function readable(value: object): unknown {
+function readable(value: object): LogValue {
   if (value instanceof URL) {
     return value.href;
   }
@@ -298,19 +299,26 @@ function readable(value: object): unknown {
     value instanceof URLSearchParams ||
     value instanceof Map
   ) {
-    const entries: [unknown, unknown][] = [];
-    (value as Map<unknown, unknown>).forEach((item, key) => {
-      entries.push([key, item]);
-    });
-    return Object.fromEntries(
-      entries.map(([key, item]) => [String(key), item]),
-    );
+    const entries: [string, LogValue][] = [];
+    if (value instanceof Map) {
+      value.forEach((item, key) => {
+        entries.push([String(key), readLogValue(item)]);
+      });
+    } else {
+      value.forEach((item, key) => {
+        entries.push([key, item]);
+      });
+    }
+    return Object.fromEntries(entries);
   }
   if (value instanceof Set) {
-    return [...value];
+    return Array.from(value, readLogValue);
   }
   return Object.fromEntries(
-    Object.keys(value).map((key) => [key, read(value, key)]),
+    Object.keys(value).map((key): [string, LogValue] => [
+      key,
+      read(value, key),
+    ]),
   );
 }
 
@@ -323,9 +331,9 @@ function redactField(
   owner: object,
   key: string | symbol,
   redact: (text: string) => string,
-  seen: WeakMap<object, unknown>,
+  seen: WeakMap<object, LogValue>,
   depth: number,
-): unknown {
+): LogValue {
   if (typeof key === "string" && isCredentialKey(key)) {
     const value = read(owner, key);
     return value === undefined || value === null
@@ -344,11 +352,11 @@ function redactField(
  * {@link UNREADABLE}.
  */
 function redactValue(
-  value: unknown,
+  value: LogValue,
   redact: (text: string) => string,
-  seen: WeakMap<object, unknown>,
+  seen: WeakMap<object, LogValue>,
   depth: number,
-): unknown {
+): LogValue {
   if (typeof value === "string") {
     return redact(value);
   }
@@ -374,9 +382,9 @@ function redactValue(
 function redactObject(
   value: object,
   redact: (text: string) => string,
-  seen: WeakMap<object, unknown>,
+  seen: WeakMap<object, LogValue>,
   depth: number,
-): unknown {
+): LogValue {
   const binary = binaryPlaceholder(value);
   if (binary !== undefined) {
     return binary;
@@ -410,7 +418,7 @@ function redactObject(
     }
   }
   if (Array.isArray(value)) {
-    const copy: unknown[] = [];
+    const copy: LogValue[] = [];
     seen.set(value, CIRCULAR);
     for (let index = 0; index < value.length; index++) {
       copy.push(redactValue(read(value, index), redact, seen, depth + 1));
@@ -432,7 +440,7 @@ function redactObject(
     seen.set(value, copy);
     return copy;
   }
-  return redactFields(value as LogFields, redact, seen, depth);
+  return redactFields(value, redact, seen, depth);
 }
 
 /** A `String` object's text (brand-checked, so a look-alike is not one), or `undefined`. */
@@ -451,9 +459,8 @@ function isPristineDate(value: object): boolean {
   }
   try {
     return (
-      (value as { toJSON?: unknown }).toJSON === Date.prototype.toJSON &&
-      (value as { toISOString?: unknown }).toISOString ===
-        Date.prototype.toISOString
+      value.toJSON === Date.prototype.toJSON &&
+      value.toISOString === Date.prototype.toISOString
     );
   } catch {
     return false;
@@ -478,12 +485,12 @@ const ERROR_FIELDS = ["name", "message", "stack", "code", "cause"] as const;
 function redactError(
   value: Error,
   redact: (text: string) => string,
-  seen: WeakMap<object, unknown>,
+  seen: WeakMap<object, LogValue>,
   depth: number,
 ): Error {
   const fields = new Map<
     string | symbol,
-    { value: unknown; enumerable: boolean }
+    { value: LogValue; enumerable: boolean }
   >();
   for (const key of Reflect.ownKeys(value)) {
     if (key === "toJSON") {
@@ -499,9 +506,9 @@ function redactError(
     if (fields.has(key)) {
       continue;
     }
-    let raw: unknown;
+    let raw: LogValue;
     try {
-      raw = Reflect.get(value, key);
+      raw = readLogValue(Reflect.get(value, key));
     } catch {
       raw =
         key === "name" ? "Error" : key === "message" ? UNREADABLE : undefined;
@@ -519,8 +526,8 @@ function redactError(
       enumerable: false,
     });
   }
-  const view = (): Record<string, unknown> => {
-    const plain: Record<string, unknown> = {};
+  const view = (): LogFields => {
+    const plain: LogFields = {};
     for (const key of ["name", "message", "code", "cause"] as const) {
       if (fields.has(key)) {
         plain[key] = fields.get(key)!.value;
@@ -533,8 +540,9 @@ function redactError(
     }
     return plain;
   };
-  const build = (prototype: object): Error => {
-    const copy = Object.create(prototype) as Error;
+  const build = (prototype: object | null): Error => {
+    // Its prototype is an error's, so the object is an Error as it is.
+    const copy = readError(Object.create(prototype));
     for (const [key, field] of fields) {
       Object.defineProperty(copy, key, {
         value: field.value,
@@ -551,7 +559,7 @@ function redactError(
     });
     return copy;
   };
-  const copy = build(Object.getPrototypeOf(value) as object);
+  const copy = build(Reflect.getPrototypeOf(value));
   try {
     // A host class may reach a brand-checked getter some other way.
     void `${String(copy)}${copy.name}${copy.message}${JSON.stringify(copy)}`;
@@ -574,16 +582,16 @@ function redactError(
 function viaToJSON(
   value: object,
   redact: (text: string) => string,
-  seen: WeakMap<object, unknown>,
+  seen: WeakMap<object, LogValue>,
   depth: number,
-): unknown {
-  let result: unknown;
+): LogValue | typeof NO_TO_JSON {
+  let result: LogValue;
   try {
-    const toJSON = (value as { toJSON?: unknown }).toJSON;
+    const toJSON = readLogValue(Reflect.get(value, "toJSON"));
     if (typeof toJSON !== "function") {
       return NO_TO_JSON;
     }
-    result = (toJSON as (key: string) => unknown).call(value, "");
+    result = readLogValue(Reflect.apply(toJSON, value, [""]));
   } catch {
     return UNREADABLE;
   }
@@ -594,7 +602,7 @@ function viaToJSON(
 }
 
 /** A redacted value as the field value it is: every value is a {@link LogValue}. */
-function readLogValue(value: unknown): LogValue {
+export function readLogValue(value: unknown): LogValue {
   switch (typeof value) {
     case "string":
     case "number":
@@ -611,9 +619,9 @@ function readLogValue(value: unknown): LogValue {
 
 /** A copy of a field record with every value redacted, and credential names' values replaced whole. */
 function redactFields(
-  fields: LogFields,
+  fields: object,
   redact: (text: string) => string,
-  seen: WeakMap<object, unknown> = new WeakMap(),
+  seen: WeakMap<object, LogValue> = new WeakMap(),
   depth = 0,
 ): LogFields {
   const copy: LogFields = {};
@@ -654,42 +662,47 @@ function redactMessage(
  * redacted; anything else is walked like a log field. The original is
  * untouched.
  */
-export function redactThrown(
+export function redactThrown<TThrown, TSecret>(
   /** What was thrown. */
-  thrown: unknown,
+  thrown: TThrown,
   /** The declared secret values to redact by value. */
-  secrets: readonly unknown[],
-): unknown {
-  return redactValue(thrown, textRedactor(secrets), new WeakMap(), 0);
+  secrets: readonly TSecret[],
+): LogValue {
+  return redactValue(
+    readLogValue(thrown),
+    textRedactor(secrets),
+    new WeakMap(),
+    0,
+  );
 }
 
 /** The levels a `Logger` logs at, `log` included. */
-const LEVELS = [
-  "trace",
-  "debug",
-  "info",
-  "warn",
-  "error",
-  "fatal",
-  "log",
-] as const;
+type Level = "trace" | "debug" | "info" | "warn" | "error" | "fatal" | "log";
 
 /**
  * `inner`, with every message, field and child binding redacted by
  * {@link textRedactor}. Level checks and the threshold are `inner`'s own.
  */
-export function redactingLogger(
+export function redactingLogger<TSecret>(
   /** The logger to write to. */
   inner: Logger,
   /** The declared secret values to redact by value. */
-  secrets: readonly unknown[],
+  secrets: readonly TSecret[],
 ): Logger {
   return wrap(inner, textRedactor(secrets));
 }
 
 /** The wrapper itself, reusing one compiled redactor across children. */
 function wrap(inner: Logger, redact: (text: string) => string): Logger {
-  const logger = {
+  const method =
+    (level: Level): Logger["info"] =>
+    (message, fields) => {
+      inner[level](
+        redactMessage(message, redact),
+        fields === undefined ? undefined : redactFields(fields, redact),
+      );
+    };
+  return {
     get level() {
       return inner.level;
     },
@@ -702,17 +715,12 @@ function wrap(inner: Logger, redact: (text: string) => string): Logger {
     isLevelEnabled: (level) => inner.isLevelEnabled(level),
     child: (bindings, options) =>
       wrap(inner.child(redactFields(bindings, redact), options), redact),
-  } as Logger;
-  for (const level of LEVELS) {
-    (logger as { [K in (typeof LEVELS)[number]]: Logger[K] })[level] = (
-      message,
-      fields,
-    ) => {
-      inner[level](
-        redactMessage(message, redact),
-        fields === undefined ? undefined : redactFields(fields, redact),
-      );
-    };
-  }
-  return logger;
+    trace: method("trace"),
+    debug: method("debug"),
+    info: method("info"),
+    warn: method("warn"),
+    error: method("error"),
+    fatal: method("fatal"),
+    log: method("log"),
+  };
 }

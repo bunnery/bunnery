@@ -350,7 +350,8 @@ describe("surrogateKeys over the pipeline", () => {
       header: "Surrogate-Key",
       tag: "has space",
     });
-    expect(String(warnings[1].fields.tag)).toHaveLength(101);
+    const longTag = warnings[1].fields.tag;
+    expect(typeof longTag === "string" ? longTag.length : longTag).toBe(101);
     // The entry still carries every tag: the cache invalidates by them.
     const dropped = f.cache.invalidateTags(["has space"]);
     await dropped;

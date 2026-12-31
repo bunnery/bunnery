@@ -4,6 +4,7 @@
  * an internal interface. A public bind is refused unless asked for, with
  * client certificates or a trusted proxy in front.
  */
+import type { TLSOptions } from "bun";
 import type {
   BunRequest,
   BunRouter,
@@ -62,12 +63,7 @@ export interface SecureAdminOptions {
    * `serveMtls()`, or behind a proxy that forwards the certificate
    * (`forwardedClientCertificate()`), for those keys.
    */
-  readonly tls?: Readonly<Record<string, unknown>> & {
-    /** Ask each client for a certificate. */
-    readonly requestCert?: boolean;
-    /** Refuse a client whose certificate is missing or not signed by `ca`. */
-    readonly rejectUnauthorized?: boolean;
-  };
+  readonly tls?: Readonly<TLSOptions>;
   /** The proxies in front of the listener (@bunnery/common's trust-proxy). */
   readonly trustProxy?: TrustProxyOption;
   /** An engine of the control plane's own, installed on the listener's routes. */

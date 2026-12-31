@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { EventName, JobsApiMode } from "../../../api/types";
+import type { JobsApiMode } from "../../../api/types";
 import type { WsConsole, wsModel } from "@bunnery/ui/docs/embed";
 import type { Text } from "../../../../kit/i18n";
 import { getText } from "../../../../kit/i18n";
@@ -28,8 +28,7 @@ export function eventsConsole(
     }),
     noChannelReason: (channel) =>
       t.rich("consoleNoChannel", { channel, mode, code: renderCode }),
-    channelLink: (channel, types) =>
-      eventsLink(channel, types as readonly EventName[], mode),
+    channelLink: (channel, types) => eventsLink(channel, types, mode),
     messageLink: (message, doc: wsModel.WsDoc) => {
       if (message.event === null) {
         return null;

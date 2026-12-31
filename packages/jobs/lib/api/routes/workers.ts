@@ -256,7 +256,7 @@ async function waitForAck(
 
 /** One lifecycle route. */
 function controlRoute(name: ControlName, summary: string): AnyRouteDef {
-  const action = CONTROL_ACTIONS[name] as ControlAction;
+  const action: ControlAction = CONTROL_ACTIONS[name];
   return defineRoute({
     method: "POST",
     path: `/queues/:queue/workers/:worker/${name}`,
@@ -739,11 +739,12 @@ async function checkCrossField(
   const merged: Partial<Record<WorkerConfigKey, number>> = {
     ...stored.values,
   };
-  for (const [field, value] of Object.entries(patch)) {
+  for (const field of WORKER_CONFIG_KEYS) {
+    const value = patch[field];
     if (value === null) {
-      delete merged[field as WorkerConfigKey];
+      delete merged[field];
     } else if (value !== undefined) {
-      merged[field as WorkerConfigKey] = value;
+      merged[field] = value;
     }
   }
 

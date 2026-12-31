@@ -1,12 +1,13 @@
 import type { DriverEvent } from "../../shared/events";
 import type { AuthorizeTarget } from "../auth";
 import type { ResolvedJobsApiConfig } from "../config";
-import type { AnyRouteDef, RouteMode } from "../routes/define";
+import type { RouteMode } from "../routes/define";
 import type { JobsApiWsErrorCode } from "./protocol";
 import { ConfigError } from "../../shared/errors";
 import { assertSegment } from "../../shared/keys";
 import { decodeJobId, encodeJobId } from "../contract/constants";
 import { isRouteEnabled } from "../routes/define";
+import { isList } from "../record";
 
 /**
  * The socket's channels: which exist, how a name is parsed and checked, and
@@ -156,12 +157,25 @@ export function isChannelEnabled(
   }
   // `isRouteEnabled` reads only the gating fields; a channel has no method,
   // path or handler, so it is described by exactly those.
-  const gate: Pick<AnyRouteDef, "mode" | "action" | "enabledWhen"> = {
+  const gate: Parameters<typeof isRouteEnabled>[0] = {
     mode: def.mode,
     action: "events.subscribe",
     enabledWhen: def.enabledWhen,
   };
-  return isRouteEnabled(gate as AnyRouteDef, config);
+  return isRouteEnabled(gate, config);
+}
+
+/** A one-segment channel's family: `all`, `queues`, `workers` or `runners`. */
+function singleKind(segment: string | undefined): ChannelKind | undefined {
+  switch (segment) {
+    case "all":
+    case "queues":
+    case "workers":
+    case "runners":
+      return segment;
+    default:
+      return undefined;
+  }
 }
 
 /** The channel families served under this configuration. */
@@ -205,9 +219,13 @@ export function jobIdsOf(event: DriverEvent): string[] {
     return [];
   }
   if (MULTI_JOB_EVENTS.has(event.type)) {
-    const ids = (event.payload as { ids?: unknown }).ids;
-    return Array.isArray(ids)
-      ? [...new Set(ids.filter((id): id is string => typeof id === "string"))]
+    const { payload } = event;
+    const ids =
+      typeof payload === "object" && payload !== null && "ids" in payload
+        ? payload.ids
+        : undefined;
+    return isList(ids)
+      ? [...new Set(ids.filter((id) => typeof id === "string"))]
       : [];
   }
   return event.id === undefined ? [] : [event.id];
@@ -281,11 +299,9 @@ export function parseChannel(
   let jobId: string | undefined;
   let runner: string | undefined;
 
-  if (
-    parts.length === 1 &&
-    ["all", "queues", "workers", "runners"].includes(parts[0])
-  ) {
-    kind = parts[0] as ChannelKind;
+  const single = parts.length === 1 ? singleKind(parts[0]) : undefined;
+  if (single !== undefined) {
+    kind = single;
   } else if (
     parts[0] === "queue" &&
     (parts.length === 2 || parts.length === 3 || parts.length === 4)
@@ -362,7 +378,7 @@ export function parseChannel(
   }
   if (
     runner !== undefined &&
-    Array.isArray(config.runners) &&
+    isList(config.runners) &&
     !config.runners.some((candidate) => candidate.id === runner)
   ) {
     return {

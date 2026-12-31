@@ -16,7 +16,11 @@ import { randomUUID } from "node:crypto";
 import process from "node:process";
 import { ConfigError, createLogger, resolveLogger } from "@bunnery/common";
 import type { Logger, LoggerLike } from "@bunnery/common";
+import { parseJson } from "@bunnery/contract";
+import type { JsonObject, JsonValue } from "@bunnery/contract";
 import type { SharedStateStore } from "../engine/shared";
+import { isJsonObject } from "../policy/unchecked";
+import type { Unchecked } from "../policy/unchecked";
 import { replayCache } from "./replay";
 import type { ReplayCache } from "./replay";
 import type {
@@ -103,19 +107,19 @@ const MAX_ANSWER_BYTES = 65_536;
 /** The fields read from a provider's verify answer. */
 export interface SiteVerify {
   /** Whether the token is good. */
-  readonly success?: unknown;
+  readonly success?: JsonValue;
   /** The hostname the widget was solved on. */
-  readonly hostname?: unknown;
+  readonly hostname?: JsonValue;
   /** The widget's action (Turnstile, reCAPTCHA). */
-  readonly action?: unknown;
+  readonly action?: JsonValue;
   /** The widget's customer data (Turnstile). */
-  readonly cdata?: unknown;
+  readonly cdata?: JsonValue;
   /** The score: hCaptcha Enterprise's risk (`0` safe, `1` a bot), reCAPTCHA v3's (`1` a person). */
-  readonly score?: unknown;
+  readonly score?: JsonValue;
   /** Turnstile's metadata: `result_with_testing_key` marks a test key's answer. */
-  readonly metadata?: unknown;
+  readonly metadata?: JsonValue;
   /** Why not. */
-  readonly "error-codes"?: unknown;
+  readonly "error-codes"?: JsonValue;
 }
 
 /** One hosted CAPTCHA's shape. */
@@ -148,7 +152,7 @@ export interface CaptchaKind {
   /** An inline script the challenge page runs (reCAPTCHA v3's execute), or `undefined`. */
   readonly inline?: (siteKey: string, action: string | undefined) => string;
   /** What the browser needs beside the site key and field to draw the widget (reCAPTCHA's version, size and host), added to the descriptor's `data`. */
-  readonly data?: Readonly<Record<string, unknown>>;
+  readonly data?: Readonly<JsonObject>;
   /** What its answers carry. */
   readonly answers: CaptchaAnswers;
   /** Its published test secrets. */
@@ -207,11 +211,11 @@ export interface CaptchaProtocol {
     signal: AbortSignal,
   ) => VerifyRequest | VerifyOutcome | Promise<VerifyRequest | VerifyOutcome>;
   /** Sorts a `2xx` answer. */
-  readonly read: (answer: Record<string, unknown>) => VerifyOutcome;
+  readonly read: (answer: JsonObject) => VerifyOutcome;
   /** Sorts any other status, with its JSON body when it had one. */
   readonly failure: (
     status: number,
-    body: Record<string, unknown> | undefined,
+    body: JsonObject | undefined,
   ) => VerifyOutcome;
 }
 
@@ -262,26 +266,29 @@ function codesOf(answer: SiteVerify): readonly string[] {
     : NO_CODES;
 }
 
+/** A body's chunks, for a `for await` that cancels the rest when it leaves early. */
+function chunksOf(body: ReadableStream<Uint8Array>): AsyncIterable<Uint8Array> {
+  return body;
+}
+
 /** Reads at most {@link MAX_ANSWER_BYTES} of a JSON object answer. */
 export async function readVerifyAnswer(
   response: Response,
-): Promise<Record<string, unknown>> {
+): Promise<JsonObject> {
   const declared = Number(response.headers.get("content-length"));
   if (declared > MAX_ANSWER_BYTES) throw new Error("answer too large");
   if (response.body === null) throw new Error("empty answer");
   const chunks: Uint8Array[] = [];
   let total = 0;
   // Leaving the loop early cancels the rest of the body.
-  for await (const chunk of response.body as AsyncIterable<Uint8Array>) {
+  for await (const chunk of chunksOf(response.body)) {
     total += chunk.byteLength;
     if (total > MAX_ANSWER_BYTES) throw new Error("answer too large");
     chunks.push(chunk);
   }
-  const parsed: unknown = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    throw new Error("answer is not an object");
-  }
-  return parsed as Record<string, unknown>;
+  const parsed = parseJson(Buffer.concat(chunks).toString("utf8"));
+  if (!isJsonObject(parsed)) throw new Error("answer is not an object");
+  return parsed;
 }
 
 /** What one call to the verify endpoint came to. */
@@ -291,7 +298,7 @@ type Outcome = VerifyOutcome;
 function isRequest(
   value: VerifyRequest | VerifyOutcome,
 ): value is VerifyRequest {
-  return (value as { kind?: unknown }).kind === undefined;
+  return !("kind" in value);
 }
 
 /** The interstitial's expectations: the provider's own options alone. */
@@ -301,7 +308,7 @@ const NO_EXPECTATION: CaptchaExpectation = {};
 const PASSED: ChallengeVerdict = { ok: true };
 
 /** The message of a thrown value. */
-function messageOf(error: unknown): string {
+function messageOf<TError>(error: TError): string {
   return error instanceof Error ? error.message : String(error);
 }
 
@@ -351,6 +358,7 @@ export function siteverifyCaptcha(
   }
   const sendClientIp = options.sendClientIp !== false;
   const post: VerifyFetch<URLSearchParams | string> =
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a provider's fetch posts the body its own kind builds: a form, or JSON text with a protocol
     (options.fetch as VerifyFetch<URLSearchParams | string> | undefined) ??
     ((input, init) => fetch(input, init));
   const logger: Logger = resolveLogger(
@@ -416,7 +424,7 @@ export function siteverifyCaptcha(
       };
     }
     if (protocol !== undefined) {
-      let answer: Record<string, unknown>;
+      let answer: JsonObject;
       try {
         answer = await readVerifyAnswer(response);
       } catch (error) {
@@ -478,10 +486,8 @@ export function siteverifyCaptcha(
   ): CaptchaAssessment => {
     const codes = codesOf(answer);
     const marked =
-      typeof answer.metadata === "object" &&
-      answer.metadata !== null &&
-      (answer.metadata as { result_with_testing_key?: unknown })
-        .result_with_testing_key === true;
+      isJsonObject(answer.metadata) &&
+      answer.metadata.result_with_testing_key === true;
     const testKey = testSecret || marked;
     if (answer.success !== true) {
       return result(
@@ -717,7 +723,8 @@ export function hcaptcha(
 ): CaptchaProvider {
   // A caller without the types (JavaScript, a cast) still gets the refusal:
   // with `action` set, the shared check would refuse every good token.
-  if ((options as CaptchaOptions).action !== undefined) {
+  const given: Unchecked<"action"> = options;
+  if (given.action !== undefined) {
     throw new ConfigError(
       "hcaptcha(): action is not supported, because hCaptcha's verify answer names no action and every token would be refused; remove the action option",
     );

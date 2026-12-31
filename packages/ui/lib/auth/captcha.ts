@@ -5,6 +5,7 @@
  */
 import type { AuthUiDescription } from "@bunnery/auth/ui";
 import type { ConfigFail } from "../kit/options";
+import type { AuthUiOptions } from "./types";
 import type { AuthUiCaptcha, AuthUiCaptchaHosts } from "./browser/config";
 
 /** The widgets a request defence may ask the pages to draw (the `captcha.widgets` option). */
@@ -76,14 +77,15 @@ const KEYS = ["siteKey", "version", "widgets"];
 
 /** Checks the `captcha` option. */
 export function resolveCaptchaOptions(
-  input: unknown,
+  input: AuthUiOptions["captcha"],
   fail: ConfigFail,
 ): ResolvedCaptchaOptions {
   if (input === undefined) return { siteKey: null, version: 3, widgets: [] };
-  if (typeof input !== "object" || input === null || Array.isArray(input)) {
+  // Checked at run time too: a caller without types may pass anything.
+  if (typeof input !== "object" || input === null || isList(input)) {
     throw fail("captcha must be an object", { captcha: input });
   }
-  const options = input as Record<string, unknown>;
+  const options = input;
   for (const key of Object.keys(options)) {
     if (!KEYS.includes(key)) {
       throw fail(`captcha.${key} is not an option (${KEYS.join(", ")})`, {
@@ -103,22 +105,17 @@ export function resolveCaptchaOptions(
   }
   const names: AuthUiCaptchaWidgetName[] = [];
   if (widgets !== undefined) {
-    if (!Array.isArray(widgets)) {
+    if (!isList(widgets)) {
       throw fail("captcha.widgets must be an array", { widgets });
     }
-    for (const name of widgets as unknown[]) {
-      if (
-        typeof name !== "string" ||
-        !(AUTH_UI_CAPTCHA_WIDGETS as readonly string[]).includes(name)
-      ) {
+    for (const name of widgets) {
+      if (typeof name !== "string" || !isWidgetName(name)) {
         throw fail(
           `captcha.widgets may name ${AUTH_UI_CAPTCHA_WIDGETS.map((n) => `"${n}"`).join(", ")}`,
           { widget: name },
         );
       }
-      if (!names.includes(name as AuthUiCaptchaWidgetName)) {
-        names.push(name as AuthUiCaptchaWidgetName);
-      }
+      if (!names.includes(name)) names.push(name);
     }
   }
   return {
@@ -202,4 +199,14 @@ export function pageCaptcha(
     endpoints,
     hosts: merge(drawn.map((name) => HOSTS[name])),
   };
+}
+
+/** Whether `name` is one of {@link AUTH_UI_CAPTCHA_WIDGETS}. */
+function isWidgetName(name: string): name is AuthUiCaptchaWidgetName {
+  return AUTH_UI_CAPTCHA_WIDGETS.some((widget) => widget === name);
+}
+
+/** Whether `value` is an array, its declared type kept (`Array.isArray` would read it as `any[]`). */
+function isList<T>(value: T): boolean {
+  return Array.isArray(value);
 }

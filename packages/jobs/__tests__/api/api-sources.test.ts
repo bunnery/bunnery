@@ -1,5 +1,6 @@
 import type { BunRequest } from "@bunnery/common";
 import type {
+  JobsApiConfig,
   ResolvedJobsApiConfig,
   ResolvedJobsApiSerializers,
 } from "../../lib/api/config";
@@ -28,6 +29,7 @@ import {
 } from "../../lib/api/serialize";
 import { parseSegment, QueueSource, RunnerSource } from "../../lib/api/sources";
 import { BunJobs, BunQueue, MemoryDriver, runnerKey } from "../../lib/index";
+import type { JsonValue } from "@bunnery/common/contract";
 
 const contexts: BunJobs[] = [];
 
@@ -279,7 +281,8 @@ describe("QueueSource", () => {
     jobs.listQueues = async () => {
       throw new Error("must not be called");
     };
-    const instance = new BunQueue("direct", {
+    // An instance of any job types is accepted as it is.
+    const instance = new BunQueue<{ to: string; at: Date }, number>("direct", {
       namespace: "api-sources",
       driver: jobs.driver,
     });
@@ -288,8 +291,10 @@ describe("QueueSource", () => {
     );
 
     expect(await source.names()).toEqual(["direct", "mail"]);
-    expect(await source.get("direct")).toBe(instance);
-    expect(await source.get("mail")).toBe(jobs.queue("mail"));
+    expect(Object.is(await source.get("direct"), instance)).toBe(true);
+    expect(await source.get("mail")).toBe(
+      jobs.queue<JsonValue, JsonValue>("mail"),
+    );
     await expectApiError(source.get("reports"), "QUEUE_NOT_FOUND", 404);
   });
 });
@@ -762,3 +767,17 @@ describe("serializers", () => {
     });
   });
 });
+
+// The `queues` option takes a queue of any job types, and nothing that only
+// looks like one: an object with a name and a namespace and no driver is
+// refused at compile time.
+export const typedQueueAccepted: JobsApiConfig["queues"] = [
+  new BunQueue<{ at: Date }, bigint>("typed", {
+    namespace: "api-sources",
+    driver: new MemoryDriver(),
+  }),
+];
+export const plainObjectRefused: JobsApiConfig["queues"] = [
+  // @ts-expect-error -- negative control: not a queue.
+  { name: "x", namespace: "y" },
+];

@@ -7,11 +7,9 @@
  * permission probe, the read-only flag, and the query invalidation after a
  * mutation.
  */
-import type { JobsApiAction } from "../../../api/contract";
 import type {
   ApiError as DocsApiErrorShape,
   DocsClient,
-  SpecDocument,
 } from "@bunnery/ui/docs/embed";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
@@ -28,6 +26,7 @@ import { useText } from "../../../../kit/i18n";
 import { useApiClient, useUiConfig } from "../../../context";
 import { useCanFn, useMeta } from "../../../meta/hooks";
 import { DOCS_TEXT } from "../text";
+import { isKnownAction } from "../ws/links";
 
 /** The app's ApiError as the package's (same fields; the class is the package's). */
 function toDocsApiError(error: DocsApiErrorShape | undefined) {
@@ -134,10 +133,10 @@ export function HttpDocsScreen() {
   return (
     <DocsUiConfigContext value={pageConfig}>
       <HttpReference
-        doc={spec.data as SpecDocument}
+        doc={spec.data}
         pathBase="/docs"
         client={client}
-        probe={(action) => can(action as JobsApiAction)}
+        probe={(action) => (isKnownAction(action) ? can(action) : undefined)}
         readOnly={meta.readOnly}
         onChanged={() =>
           void queryClient.invalidateQueries({

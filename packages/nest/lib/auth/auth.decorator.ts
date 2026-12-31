@@ -26,7 +26,7 @@ import { readSession } from "./auth.service";
  * ```
  */
 export const Session = createParamDecorator(
-  (_data: unknown, context: ExecutionContext) => readSession(context),
+  (_data: undefined, context: ExecutionContext) => readSession(context),
 );
 
 /**
@@ -42,7 +42,7 @@ export const Session = createParamDecorator(
  * ```
  */
 export const CurrentUser = createParamDecorator(
-  (_data: unknown, context: ExecutionContext) =>
+  (_data: undefined, context: ExecutionContext) =>
     readSession(context)?.user ?? null,
 );
 

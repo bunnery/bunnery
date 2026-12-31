@@ -8,9 +8,11 @@ import type {
   BunRequest,
   BunResponse,
   BunRouter,
+  ResponseSchemas,
   RouterHandler,
 } from "@bunnery/common";
 import { validate } from "@bunnery/common";
+import type { JsonValue } from "@bunnery/contract";
 import type { CsrfGuard } from "../http/csrf";
 import type { SecurityApiPermission } from "./contract/constants";
 import type { PolicyScopeId } from "./contract/types";
@@ -64,7 +66,7 @@ export interface RouteContext<P, Q, B> {
 export type RouteAnswer =
   | {
       readonly status: number;
-      readonly body?: unknown;
+      readonly body?: JsonValue | object;
       readonly headers?: Readonly<Record<string, string>>;
     }
   | undefined;
@@ -86,9 +88,7 @@ export interface RouteSpec<P, Q, B> {
   /** The body. */
   readonly body?: Schema<B>;
   /** Every status it answers, with its body's schema (`null`: none). Problems are added. */
-  readonly responses: Readonly<
-    Record<number, Schema<unknown> | null | Readonly<Record<string, unknown>>>
-  >;
+  readonly responses: ResponseSchemas;
   /** The problem statuses it may answer, besides 400, 401 and 500. */
   readonly problems?: readonly number[];
   /** Taken without an operator (the break-glass login); the CSRF check still applies. */
@@ -99,6 +99,34 @@ export interface RouteSpec<P, Q, B> {
   readonly ownSession?: boolean;
   /** Handles it. */
   readonly handle: (context: RouteContext<P, Q, B>) => Promise<RouteAnswer>;
+}
+
+/** A route, ready to register: its declaration, its types kept inside. */
+export interface Route {
+  /** The method. */
+  readonly method: RouteSpec<never, never, never>["method"];
+  /** The path under the API's base. */
+  readonly path: string;
+  /** Registers it on `router`. */
+  readonly add: (
+    router: BunRouter,
+    options: ResolvedSecurityApiOptions,
+    plane: ControlPlane,
+    csrf: CsrfGuard | undefined,
+  ) => void;
+}
+
+/** Declares a route: its handler's params, query and body are typed from its schemas. */
+export function route<P = undefined, Q = undefined, B = undefined>(
+  spec: RouteSpec<P, Q, B>,
+): Route {
+  return {
+    method: spec.method,
+    path: spec.path,
+    add: (router, options, plane, csrf) => {
+      addRoute(router, spec, options, plane, csrf);
+    },
+  };
 }
 
 /** The operator authenticated for a request. */
@@ -194,7 +222,9 @@ export function addRoute<P, Q, B>(
   };
 
   const statuses = [400, 401, 403, 500, ...(spec.problems ?? [])];
-  const responses: Record<number, unknown> = { ...spec.responses };
+  const responses: Record<number, ResponseSchemas[number]> = {
+    ...spec.responses,
+  };
   for (const status of statuses)
     responses[status] ??= { content: { "application/problem+json": Problem } };
 
@@ -207,8 +237,11 @@ export function addRoute<P, Q, B>(
     const context: RouteContext<P, Q, B> = {
       req,
       res,
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a route's checked parts: validate() in the same chain checked each against the route's schema and stored its output
       params: req.params as P,
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a route's checked parts: validate() in the same chain checked each against the route's schema and stored its output
       query: req.query as Q,
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a route's checked parts: validate() in the same chain checked each against the route's schema and stored its output
       body: req.body as B,
       operator,
       plane,
@@ -264,13 +297,13 @@ export function addRoute<P, Q, B>(
       if (answer.body === undefined) {
         res.status(answer.status).send("");
       } else {
-        res.status(answer.status).json(answer.body as never);
+        res.status(answer.status).json(answer.body);
       }
     } catch (error) {
       if (OPERATORS.has(req.request)) {
         await auditRefusal(plane, audit, error, {
           route: `${req.method} ${spec.path}`,
-          target: req.params as Record<string, string>,
+          target: checkedParams(req),
           ...(denied === undefined ? {} : { denied }),
         });
       }
@@ -278,27 +311,28 @@ export function addRoute<P, Q, B>(
     }
   };
 
-  const route = (
-    router as unknown as Record<
-      string,
-      (
-        path: string,
-        ...handlers: RouterHandler[]
-      ) => { describe?: (doc: unknown) => unknown }
-    >
-  )[spec.method].call(
-    router,
-    spec.path,
-    authenticate,
-    validate(
-      {
-        ...(spec.params === undefined ? {} : { params: spec.params }),
-        ...(spec.query === undefined ? {} : { query: spec.query }),
-        ...(spec.body === undefined ? {} : { body: spec.body }),
-      },
-      { responses: responses as never },
-    ),
-    handler,
+  const checks: RouterHandler = validate(
+    {
+      ...(spec.params === undefined ? {} : { params: spec.params }),
+      ...(spec.query === undefined ? {} : { query: spec.query }),
+      ...(spec.body === undefined ? {} : { body: spec.body }),
+    },
+    { responses },
   );
-  route?.describe?.({ summary: spec.summary, tags: [spec.tag] });
+  const handlers = [authenticate, checks, handler];
+  const registered =
+    spec.method === "get"
+      ? router.get(spec.path, ...handlers)
+      : spec.method === "post"
+        ? router.post(spec.path, ...handlers)
+        : spec.method === "put"
+          ? router.put(spec.path, ...handlers)
+          : router.delete(spec.path, ...handlers);
+  registered.describe({ summary: spec.summary, tags: [spec.tag] });
+}
+
+/** A request's path parameters as its validator left them (`/audit/:n`'s `n` a number). */
+function checkedParams(req: BunRequest): Readonly<Record<string, JsonValue>> {
+  const params: Readonly<Record<string, JsonValue>> = req.params;
+  return params;
 }

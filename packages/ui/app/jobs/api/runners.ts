@@ -7,7 +7,8 @@ import type {
   RunnerStatsDto,
 } from "./types";
 import { segment } from "./client";
-import { assertShape, hasStrings } from "./shape";
+import { checkShape } from "./shape";
+import { typedModule } from "./typedModule";
 
 /**
  * The runner screens' reads and query keys.
@@ -63,11 +64,12 @@ function base(id: string, suffix = ""): string {
  * `GET /runners`: local runners (with name and status), then the ids of those
  * registered in other processes.
  */
-export function listRunners(
+export async function listRunners(
   api: ApiClient,
   signal?: AbortSignal,
 ): Promise<RunnerListDto> {
-  return api.request<RunnerListDto>("GET", "/runners", { signal });
+  const { dataOf, typedApi } = await typedModule();
+  return dataOf(typedApi(api).client.get("/runners", { signal }), "/runners");
 }
 
 /**
@@ -80,11 +82,19 @@ export async function getRunner(
   id: string,
   signal?: AbortSignal,
 ): Promise<RunnerInfoDto> {
+  const { dataOf, typedApi } = await typedModule();
   const path = base(id);
-  const body = await api.request<unknown>("GET", path, { signal });
-  return assertShape<RunnerInfoDto>(
-    body,
-    (fields) => hasStrings(fields, "id", "name"),
+  const runner = await dataOf(
+    typedApi(api).client.get("/runners/:runner", {
+      params: { runner: id },
+      signal,
+    }),
+    path,
+  );
+  return checkShape(
+    runner,
+    (fields) =>
+      typeof fields.id === "string" && typeof fields.name === "string",
     "a runner",
     path,
   );
@@ -107,23 +117,39 @@ export interface HistoryWindow {
 }
 
 /** `GET /runners/:runner/history`: one window of the runner's stored runs. */
-export function getRunnerHistory(
+export async function getRunnerHistory(
   api: ApiClient,
   id: string,
   window: HistoryWindow,
   signal?: AbortSignal,
 ): Promise<RunnerHistoryDto> {
-  return api.request<RunnerHistoryDto>("GET", base(id, "/history"), {
-    query: { offset: window.offset, limit: window.limit, order: window.order },
-    signal,
-  });
+  const { dataOf, typedApi } = await typedModule();
+  return dataOf(
+    typedApi(api).client.get("/runners/:runner/history", {
+      params: { runner: id },
+      query: {
+        offset: window.offset,
+        limit: window.limit,
+        order: window.order,
+      },
+      signal,
+    }),
+    base(id, "/history"),
+  );
 }
 
 /** `GET /runners/:runner/stats`. */
-export function getRunnerStats(
+export async function getRunnerStats(
   api: ApiClient,
   id: string,
   signal?: AbortSignal,
 ): Promise<RunnerStatsDto> {
-  return api.request<RunnerStatsDto>("GET", base(id, "/stats"), { signal });
+  const { dataOf, typedApi } = await typedModule();
+  return dataOf(
+    typedApi(api).client.get("/runners/:runner/stats", {
+      params: { runner: id },
+      signal,
+    }),
+    base(id, "/stats"),
+  );
 }

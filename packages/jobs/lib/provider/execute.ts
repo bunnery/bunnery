@@ -375,8 +375,8 @@ function malformed(
 }
 
 /** Whether a value is a whole number of at least 1. */
-function positiveWhole(value: unknown): boolean {
-  return Number.isSafeInteger(value) && (value as number) >= 1;
+function positiveWhole(value: number | undefined): boolean {
+  return value !== undefined && Number.isSafeInteger(value) && value >= 1;
 }
 
 /**
@@ -386,7 +386,7 @@ function positiveWhole(value: unknown): boolean {
  */
 function checkSessionMembers(
   identity: ProviderIdentity | undefined,
-  candidate: Partial<ExecuteFacet> & Record<string, unknown>,
+  candidate: Partial<ExecuteFacet>,
   capabilities: Partial<TransportCapabilities>,
 ): void {
   if (capabilities.direction === "reverse") {
@@ -445,15 +445,18 @@ const BINDING = /^[a-z0-9][a-z0-9-]{0,31}$/;
 export function checkExecuteFacet(
   /** The provider, for the message; `undefined` from {@link exchangeTransport}. */
   identity: ProviderIdentity | undefined,
-  /** What the definition's `execute` returned. */
-  facet: unknown,
+  /**
+   * What the definition's `execute` returned: its type says what it should
+   * be, and a provider written in JavaScript can still answer anything.
+   */
+  facet: ExecuteFacet,
 ): ExecuteFacet {
   if (typeof facet !== "object" || facet === null) {
     throw malformed(identity, "must be an object");
   }
-  const candidate = facet as Partial<ExecuteFacet> & Record<string, unknown>;
-  const capabilities = candidate.capabilities as
-    Partial<TransportCapabilities> | undefined;
+  const candidate: Partial<ExecuteFacet> = facet;
+  const capabilities: Partial<TransportCapabilities> | undefined =
+    candidate.capabilities;
   if (typeof capabilities !== "object" || capabilities === null) {
     throw malformed(identity, "needs capabilities");
   }
@@ -467,7 +470,7 @@ export function checkExecuteFacet(
       );
     }
     for (const member of ["open", "listen"] as const) {
-      if (candidate[member] !== undefined) {
+      if (Reflect.get(candidate, member) !== undefined) {
         throw malformed(
           identity,
           `has shape "exchange" and must not have ${member}, a session member`,
@@ -543,5 +546,5 @@ export function checkExecuteFacet(
       );
     }
   }
-  return facet as ExecuteFacet;
+  return facet;
 }

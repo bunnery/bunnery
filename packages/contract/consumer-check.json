@@ -18,9 +18,11 @@
         "ConfigError",
         "channelContract",
         "channelErrorFrame",
-        "wsTransport"
+        "wsTransport",
+        "parseJson"
       ],
       "types": [
+        "JsonReviver",
         "GuardOptions",
         "ValidationIssue",
         "ContractEntry",

@@ -8,9 +8,10 @@
  * Kept beside the compiled policy (a `WeakMap`), as the request rules
  * are; validated through one call in `policy/schema.ts`.
  */
-import { toDurationMs } from "@bunnery/common";
+import { isArray, toDurationMs } from "@bunnery/common";
 import type { Duration } from "@bunnery/common";
 import type { CompiledPolicy } from "../policy/compile";
+import { isOneOf, isRecord } from "../policy/unchecked";
 import type { LimitRule } from "../policy/types";
 import { compileGlob, globRefusal } from "../rules/glob";
 import type { GlobMatcher } from "../rules/glob";
@@ -104,11 +105,6 @@ export interface CrawlerIssue {
 /** A crawler id. */
 const ID_RE = /^[a-z0-9][\w.-]{0,63}$/i;
 
-/** Whether `value` is a plain object. */
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 /** `"3000/1m"` as a count and a window, or why not. */
 export function parseCrawlerLimit(
   text: string,
@@ -120,13 +116,13 @@ export function parseCrawlerLimit(
     return `must be "<count>/<window>" ("3000/1m"); got ${JSON.stringify(text)}`;
   }
   try {
-    if (toDurationMs(window as Duration, "crawlers.limit") < 1000) {
+    if (toDurationMs(window, "crawlers.limit") < 1000) {
       return "its window must be at least a second";
     }
   } catch (error) {
     return error instanceof Error ? error.message : String(error);
   }
-  return { limit: count, window: window as Duration };
+  return { limit: count, window };
 }
 
 /** Every problem in a policy's `crawlers` option (none when absent). */
@@ -156,16 +152,16 @@ export function validateCrawlers(input: unknown): CrawlerIssue[] {
   }
   if (
     input.mode !== undefined &&
-    !["enforce", "dryRun", "off"].includes(input.mode as string)
+    !isOneOf(input.mode, ["enforce", "dryRun", "off"])
   ) {
     at(["mode"], 'must be "enforce", "dryRun" or "off"');
   }
   const customIds = new Set<string>();
   if (input.custom !== undefined) {
-    if (!Array.isArray(input.custom) || input.custom.length > 64) {
+    if (!isArray(input.custom) || input.custom.length > 64) {
       at(["custom"], "must be a list of at most 64 crawlers");
     } else {
-      input.custom.forEach((crawler: unknown, i: number) => {
+      input.custom.forEach((crawler, i) => {
         if (!isRecord(crawler)) {
           at(["custom", i], "must be an object");
           return;
@@ -176,7 +172,7 @@ export function validateCrawlers(input: unknown): CrawlerIssue[] {
             "must be an id (letters, digits, _, . and -)",
           );
         } else if (
-          (CRAWLER_IDS as readonly string[]).includes(crawler.id) ||
+          isOneOf(crawler.id, CRAWLER_IDS) ||
           customIds.has(crawler.id)
         ) {
           at(["custom", i, "id"], `${JSON.stringify(crawler.id)} is taken`);
@@ -184,11 +180,10 @@ export function validateCrawlers(input: unknown): CrawlerIssue[] {
           customIds.add(crawler.id);
         }
         if (
-          !Array.isArray(crawler.tokens) ||
+          !isArray(crawler.tokens) ||
           crawler.tokens.length === 0 ||
           crawler.tokens.some(
-            (t: unknown) =>
-              typeof t !== "string" || t.length < 3 || t.length > 64,
+            (t) => typeof t !== "string" || t.length < 3 || t.length > 64,
           )
         ) {
           at(
@@ -199,9 +194,9 @@ export function validateCrawlers(input: unknown): CrawlerIssue[] {
         if (crawler.ranges !== undefined) {
           let ok = false;
           try {
-            ok = ["http:", "https:"].includes(
-              new URL(crawler.ranges as string).protocol,
-            );
+            ok =
+              typeof crawler.ranges === "string" &&
+              ["http:", "https:"].includes(new URL(crawler.ranges).protocol);
           } catch {
             ok = false;
           }
@@ -210,9 +205,9 @@ export function validateCrawlers(input: unknown): CrawlerIssue[] {
         }
         if (
           crawler.rdns !== undefined &&
-          (!Array.isArray(crawler.rdns) ||
+          (!isArray(crawler.rdns) ||
             crawler.rdns.some(
-              (d: unknown) =>
+              (d) =>
                 typeof d !== "string" || !/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(d),
             ))
         ) {
@@ -229,14 +224,12 @@ export function validateCrawlers(input: unknown): CrawlerIssue[] {
     }
   }
   if (input.allow !== undefined) {
-    if (!Array.isArray(input.allow))
-      at(["allow"], "must be a list of crawler ids");
+    if (!isArray(input.allow)) at(["allow"], "must be a list of crawler ids");
     else {
-      input.allow.forEach((id: unknown, i: number) => {
+      input.allow.forEach((id, i) => {
         if (
           typeof id !== "string" ||
-          (!(CRAWLER_IDS as readonly string[]).includes(id) &&
-            !customIds.has(id))
+          (!isOneOf(id, CRAWLER_IDS) && !customIds.has(id))
         ) {
           at(
             ["allow", i],
@@ -248,17 +241,15 @@ export function validateCrawlers(input: unknown): CrawlerIssue[] {
   }
   if (
     input.verify !== undefined &&
-    !["ranges", "rdns", "ranges-then-rdns"].includes(input.verify as string)
+    !isOneOf(input.verify, ["ranges", "rdns", "ranges-then-rdns"])
   ) {
     at(["verify"], 'must be "ranges", "rdns" or "ranges-then-rdns"');
   }
   if (input.methods !== undefined) {
     if (
-      !Array.isArray(input.methods) ||
+      !isArray(input.methods) ||
       input.methods.length === 0 ||
-      input.methods.some(
-        (m: unknown) => !["GET", "HEAD", "OPTIONS"].includes(m as string),
-      )
+      input.methods.some((m) => !isOneOf(m, ["GET", "HEAD", "OPTIONS"]))
     ) {
       at(["methods"], "must list GET, HEAD or OPTIONS (never more)");
     }
@@ -273,11 +264,11 @@ export function validateCrawlers(input: unknown): CrawlerIssue[] {
       for (const side of ["include", "exclude"] as const) {
         const list = input.paths[side];
         if (list === undefined) continue;
-        if (!Array.isArray(list) || list.length > 100) {
+        if (!isArray(list) || list.length > 100) {
           at(["paths", side], "must be a list of at most 100 path globs");
           continue;
         }
-        list.forEach((glob: unknown, i: number) => {
+        list.forEach((glob, i) => {
           const refusal =
             typeof glob !== "string" || !glob.startsWith("/")
               ? "must be a path glob starting with /"
@@ -288,11 +279,10 @@ export function validateCrawlers(input: unknown): CrawlerIssue[] {
     }
   }
   if (input.exempt !== undefined) {
-    if (!Array.isArray(input.exempt))
-      at(["exempt"], "must be a list of exemptions");
+    if (!isArray(input.exempt)) at(["exempt"], "must be a list of exemptions");
     else {
-      input.exempt.forEach((name: unknown, i: number) => {
-        if (!(CRAWLER_EXEMPTIONS as readonly unknown[]).includes(name)) {
+      input.exempt.forEach((name, i) => {
+        if (!isOneOf(name, CRAWLER_EXEMPTIONS)) {
           at(["exempt", i], `must be one of ${CRAWLER_EXEMPTIONS.join(", ")}`);
         }
       });
@@ -311,7 +301,7 @@ export function validateCrawlers(input: unknown): CrawlerIssue[] {
       const { action, weight } = input.spoofed;
       if (
         action !== undefined &&
-        !["log", "block", "challenge", "drop"].includes(action as string)
+        !isOneOf(action, ["log", "block", "challenge", "drop"])
       ) {
         at(
           ["spoofed", "action"],
@@ -363,7 +353,7 @@ const COMPILED = new WeakMap<CompiledPolicy, CompiledCrawlers>();
 
 /** The source option of a policy. */
 function sourceOf(policy: CompiledPolicy): CrawlersPolicy | undefined {
-  return (policy.source as { crawlers?: CrawlersPolicy }).crawlers;
+  return policy.source.crawlers;
 }
 
 /** A policy's crawler allowance, compiled once (the policy was validated). */
@@ -382,9 +372,8 @@ export function crawlersOf(policy: CompiledPolicy): CompiledCrawlers {
         }),
       ]),
     );
-    const allowed = (source.allow ?? DEFAULT_CRAWLERS).map(
-      (id) =>
-        (CRAWLERS as Record<string, CrawlerDefinition>)[id] ?? custom.get(id),
+    const allowed = (source.allow ?? DEFAULT_CRAWLERS).map((id) =>
+      isOneOf(id, CRAWLER_IDS) ? CRAWLERS[id] : custom.get(id),
     );
     compiled = Object.freeze({
       mode: source.mode ?? "enforce",

@@ -11,6 +11,13 @@ import {
 } from "@bunnery/common";
 import { z } from "zod";
 
+declare module "@bunnery/common" {
+  interface BunLocals {
+    /** The uploaded photo, set by readPhoto. */
+    photo?: Photo;
+  }
+}
+
 const Caption = z.object({ caption: z.string().max(80) });
 const Saved = z.object({
   caption: z.string(),
@@ -56,7 +63,8 @@ export const app = new BunHttpAdapter();
 
 app
   .post("/photos", readPhoto, checkCaption, (req, res) => {
-    const photo = res.locals.photo as Photo;
+    const { photo } = res.locals;
+    if (photo === undefined) throw new Error("readPhoto sets the photo");
     res.status(201).json({
       caption: req.body.caption,
       name: photo.originalFilename,

@@ -37,6 +37,8 @@ import { servicesKeys, useAllGroups, useCanOn } from "./queries";
 import { ServiceCaptcha } from "./ServiceCaptcha";
 import { SERVICE_FORM_TEXT } from "./serviceFormText";
 import { ServicesNav } from "./ServicesNav";
+import { parseJson, readError } from "@bunnery/contract";
+import { stringRecordOf } from "../../json";
 
 /** The service's id in the delete confirmation, as code. */
 function codeTag(children: ReactNode) {
@@ -131,15 +133,13 @@ function ServiceFormView({
     "services:write",
   );
   const [draft, setDraft] = useState<Draft>(() => draftOf(service));
-  const [error, setError] = useState<unknown>(null);
+  const [error, setError] = useState<Error | null>(null);
   const [conflict, setConflict] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   let labels: Record<string, string> | null = null;
   try {
-    const parsed = JSON.parse(draft.labels) as unknown;
-    if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed))
-      labels = parsed as Record<string, string>;
+    labels = stringRecordOf(parseJson(draft.labels)) ?? null;
   } catch {
     labels = null;
   }
@@ -182,7 +182,7 @@ function ServiceFormView({
         navigate(`/services/${encodeURIComponent(saved.id)}`);
     } catch (caught) {
       if (isConflict(caught)) setConflict(true);
-      else setError(caught);
+      else setError(readError(caught));
     } finally {
       setSaving(false);
     }

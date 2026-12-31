@@ -15,6 +15,7 @@ import { formatNumber } from "../../../format";
 import { getText } from "../../../../kit/i18n";
 import type { PlainKey } from "../text";
 import { RUNNER_CONFIG_TEXT } from "./text";
+import { ownValue } from "../../../oneOf";
 
 /** A key of {@link RUNNER_CONFIG_TEXT} shown as it is. */
 type ConfigTextKey = PlainKey<typeof RUNNER_CONFIG_TEXT>;
@@ -58,9 +59,7 @@ export const EXECUTION_MODE_LABELS: Readonly<
  * words for (a newer server's), which `Select` then shows by its value.
  */
 export function executionModeLabel(mode: ExecutionModeDto): string | undefined {
-  const key = (
-    EXECUTION_MODE_LABELS as Readonly<Record<string, ConfigTextKey | undefined>>
-  )[mode];
+  const key = ownValue(EXECUTION_MODE_LABELS, mode);
   return key === undefined ? undefined : getText(RUNNER_CONFIG_TEXT)(key);
 }
 
@@ -124,9 +123,7 @@ export const CONFIG_KEY_LABELS: Readonly<
 
 /** A setting's name; a key this build does not know reads as itself. */
 export function configKeyLabel(key: RunnerConfigKey): string {
-  const label = (
-    CONFIG_KEY_LABELS as Readonly<Record<string, ConfigTextKey | undefined>>
-  )[key];
+  const label = ownValue(CONFIG_KEY_LABELS, key);
   return label === undefined ? key : getText(RUNNER_CONFIG_TEXT)(label);
 }
 

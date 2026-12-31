@@ -63,6 +63,8 @@
  *   and connecting to a cluster node fails, naming the issue.
  */
 import { RedisClient } from "bun";
+import { isArray } from "@bunnery/common";
+import { parseTags } from "../core/wire";
 import type { RedisOptions } from "bun";
 import { redisBus } from "../bus/redis";
 import type {
@@ -75,7 +77,10 @@ import type {
   TagFence,
 } from "../core/types";
 import type { ThrottleCounters } from "../core/throttle-counters";
-import { counterNumber, THROTTLE_COUNTERS } from "../core/throttle-counters";
+import {
+  readCounterNumber,
+  THROTTLE_COUNTERS,
+} from "../core/throttle-counters";
 import { encodeSegment } from "./file-names";
 import type { ConnectionInput } from "./sql-connection";
 import { resolveConnectionUrl } from "./sql-connection";
@@ -816,6 +821,46 @@ function chunkFrames<T extends { frame: Uint8Array }>(
 const ENCODER = new TextEncoder();
 const DECODER = new TextDecoder();
 
+/** A reply from the server, as far as this driver reads one; arrays are read element by element. */
+type RedisReply =
+  string | number | bigint | boolean | null | undefined | object;
+
+/** A reply as a {@link RedisReply}: what Bun's client answered (its declarations say `any`). */
+function readRedisReply(value: unknown): RedisReply {
+  switch (typeof value) {
+    case "string":
+    case "number":
+    case "bigint":
+    case "boolean":
+    case "undefined":
+      return value;
+    case "object":
+      return value;
+    default:
+      throw new TypeError(
+        `redisDriver: the server answered a ${typeof value}, not a reply`,
+      );
+  }
+}
+
+/** A reply's elements, or none when it is not an array. */
+function replyList(reply: RedisReply): readonly RedisReply[] {
+  return isArray(reply) ? reply.map((each) => readRedisReply(each)) : [];
+}
+
+/**
+ * Script keys and arguments, or a command's (`send`), as Bun's client takes
+ * them: its declarations say `string | number` (`string` for `send`), and it
+ * also sends a `Uint8Array` as its bytes, unchanged (measured), which is how
+ * a frame reaches a script or its staging `SET`.
+ */
+function scriptArguments(values: (string | Uint8Array)[]): string[] {
+  // bun-types 1.5.0 declares these arguments as KeyLike | number (oven-sh/bun#49499,
+  // docs/bun-bugs/redis-eval-args-declared-string-number.md); this goes once the catalog's bun-types reaches it.
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- Bun's client sends a Uint8Array script argument as its bytes, unchanged; its declarations say string | number (measured)
+  return values as string[];
+}
+
 /** The Redis driver. See the module header and {@link RedisDriverOptions}. */
 export class RedisCacheDriver implements CacheDriver {
   /** `"redis"`. */
@@ -843,7 +888,7 @@ export class RedisCacheDriver implements CacheDriver {
     window: async (ns, name, step) => {
       await this.#ready();
       const base = this.#base(ns);
-      const answer = (await this.#run(
+      const answer = await this.#run(
         THROTTLE_WINDOW,
         [`${base}n:${name}`],
         [
@@ -855,11 +900,12 @@ export class RedisCacheDriver implements CacheDriver {
           step.now === undefined ? "" : String(step.now),
           String(step.margin),
         ],
-      )) as unknown[];
+      );
+      const [current, previous, now] = replyList(answer);
       return {
-        current: counterNumber(answer[0]),
-        previous: counterNumber(answer[1]),
-        now: counterNumber(answer[2]),
+        current: readCounterNumber(current),
+        previous: readCounterNumber(previous),
+        now: readCounterNumber(now),
       };
     },
     deleteWindow: async (ns, name, window, now) => {
@@ -873,7 +919,7 @@ export class RedisCacheDriver implements CacheDriver {
     },
     gcra: async (ns, key, step) => {
       await this.#ready();
-      const answer = (await this.#run(
+      const answer = await this.#run(
         THROTTLE_GCRA,
         [`${this.#base(ns)}n:${key}`],
         [
@@ -882,11 +928,12 @@ export class RedisCacheDriver implements CacheDriver {
           step.now === undefined ? "" : String(Math.floor(step.now)),
           String(step.margin),
         ],
-      )) as unknown[];
+      );
+      const [allowed, tat, now] = replyList(answer);
       return {
-        allowed: counterNumber(answer[0]) === 1,
-        tat: counterNumber(answer[1]),
-        now: counterNumber(answer[2]),
+        allowed: readCounterNumber(allowed) === 1,
+        tat: readCounterNumber(tat),
+        now: readCounterNumber(now),
       };
     },
   };
@@ -1042,9 +1089,9 @@ export class RedisCacheDriver implements CacheDriver {
 
   /** Fails when the server is a Redis Cluster node (see the module header). A server that will not answer `INFO` is let through. */
   async #refuseCluster(): Promise<void> {
-    let info: unknown;
+    let info: RedisReply;
     try {
-      info = await this.#client.send("INFO", ["cluster"]);
+      info = readRedisReply(await this.#client.send("INFO", ["cluster"]));
     } catch {
       return;
     }
@@ -1054,7 +1101,7 @@ export class RedisCacheDriver implements CacheDriver {
   }
 
   /** A connect failure as an error naming the server (Bun's own says only "Connection closed"). Wraps once. */
-  #connectError(error: unknown): Error {
+  #connectError<TError>(error: TError): Error {
     const prefix = `no connection to ${this.#endpoint}`;
     const message = error instanceof Error ? error.message : String(error);
     return message.startsWith(prefix) && error instanceof Error
@@ -1110,20 +1157,22 @@ export class RedisCacheDriver implements CacheDriver {
     which: Script,
     keys: readonly string[],
     args: readonly (string | Uint8Array)[],
-  ): Promise<unknown> {
+  ): Promise<RedisReply> {
     const text = this.#keyLocking ? which.keyLocked : which;
-    // Bun's declarations say `string | number`; its client also takes a
-    // `Uint8Array` and sends the bytes unchanged (measured, PR-C5).
-    const rest = [...keys, ...args] as unknown as string[];
+    const rest = scriptArguments([...keys, ...args]);
     try {
-      return await this.#client.evalsha(text.sha, keys.length, ...rest);
+      return readRedisReply(
+        await this.#client.evalsha(text.sha, keys.length, ...rest),
+      );
     } catch (error) {
       if (!/NOSCRIPT/i.test(error instanceof Error ? error.message : "")) {
         throw this.#scriptError(error);
       }
     }
     try {
-      return await this.#client.eval(text.source, keys.length, ...rest);
+      return readRedisReply(
+        await this.#client.eval(text.source, keys.length, ...rest),
+      );
     } catch (error) {
       throw this.#scriptError(error);
     }
@@ -1135,7 +1184,7 @@ export class RedisCacheDriver implements CacheDriver {
    * shebang" (Redis 8.0.5, measured), Redis 6 cannot compile the `#!` line.
    * That is reported naming the option, the server's message kept.
    */
-  #scriptError(error: unknown): unknown {
+  #scriptError<TError>(error: TError): TError | Error {
     const message = error instanceof Error ? error.message : String(error);
     if (
       !this.#keyLocking ||
@@ -1181,7 +1230,7 @@ export class RedisCacheDriver implements CacheDriver {
     }
     let tags: string[];
     try {
-      tags = JSON.parse(match[2]) as string[];
+      tags = parseTags(match[2]);
     } catch {
       return undefined;
     }
@@ -1367,7 +1416,7 @@ export class RedisCacheDriver implements CacheDriver {
         args,
         staged,
       );
-      if (!Array.isArray(answered) || answered.length !== chunk.length) {
+      if (!isArray(answered) || answered.length !== chunk.length) {
         throw new TypeError(
           `redisDriver: setManyFenced's script answered ${JSON.stringify(answered)} for ${chunk.length} entries`,
         );
@@ -1410,26 +1459,26 @@ export class RedisCacheDriver implements CacheDriver {
     keys: readonly string[],
     args: readonly (string | Uint8Array)[],
     staged: readonly StagedFrame[],
-  ): Promise<unknown> {
+  ): Promise<RedisReply> {
     // Each staging write's failure is caught as it happens (it is awaited
     // only after the script): a rejection left unhandled meanwhile would be
     // reported as one.
     const writes = staged.map(
-      async ({ key, frame }): Promise<{ error: unknown } | undefined> => {
+      async ({ key, frame }): Promise<(() => never) | undefined> => {
         try {
-          await this.#client.send("SET", [
-            key,
-            frame as unknown as string,
-            "PX",
-            String(STAGE_TTL_MS),
-          ]);
+          await this.#client.send(
+            "SET",
+            scriptArguments([key, frame, "PX", String(STAGE_TTL_MS)]),
+          );
           return undefined;
         } catch (error) {
-          return { error };
+          return () => {
+            throw error;
+          };
         }
       },
     );
-    let answered: unknown;
+    let answered: RedisReply;
     try {
       answered = await this.#run(which, keys, args);
     } catch (error) {
@@ -1444,14 +1493,17 @@ export class RedisCacheDriver implements CacheDriver {
           )
           .catch(() => undefined);
       }
-      throw failed === undefined ? error : failed.error;
+      if (failed !== undefined) {
+        failed();
+      }
+      throw error;
     }
     const failed = (await Promise.all(writes)).find(
       (each) => each !== undefined,
     );
     if (failed !== undefined) {
       // Not reached: the script checks every staging key exists first.
-      throw failed.error;
+      failed();
     }
     return answered;
   }

@@ -3,22 +3,18 @@
  * `presets` switches, `profiles.login`, and `identifiers`. Kept apart from
  * `schema.ts`, which adds what they find to its own.
  */
-import { toDurationMs } from "@bunnery/common";
-import type { Duration } from "@bunnery/common";
+import { isArray, toDurationMs } from "@bunnery/common";
 import type { PolicyIssue } from "./errors";
 import { globRefusal } from "../rules/glob";
 import { PRESET_IDS } from "./presets";
+import { isOneOf, isRecord } from "./unchecked";
+import type { Unchecked } from "./unchecked";
 
 /** Issues as they are found. */
 type Issues = PolicyIssue[];
 
-/** Whether `value` is a plain object. */
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 /** A short description of a value, for messages. */
-function describe(value: unknown): string {
+function describe<TValue>(value: TValue): string {
   if (value === null) return "null";
   if (Array.isArray(value)) return "an array";
   if (typeof value === "string") return JSON.stringify(value.slice(0, 40));
@@ -38,18 +34,18 @@ function add(
 }
 
 /** Checks an object with only `known` keys (and `$…`). */
-function object(
+function object<const K extends string>(
   issues: Issues,
   path: readonly (string | number)[],
   value: unknown,
-  known: readonly string[],
-): value is Record<string, unknown> {
+  known: readonly K[],
+): value is Unchecked<K> {
   if (!isRecord(value)) {
     add(issues, path, `must be an object; got ${describe(value)}`);
     return false;
   }
   for (const key of Object.keys(value)) {
-    if (!key.startsWith("$") && !known.includes(key)) {
+    if (!key.startsWith("$") && !known.some((each) => each === key)) {
       add(issues, [...path, key], `unknown key (known: ${known.join(", ")})`);
     }
   }
@@ -61,7 +57,7 @@ function count(
   issues: Issues,
   path: readonly (string | number)[],
   value: unknown,
-): void {
+): value is number | undefined {
   if (
     value !== undefined &&
     !(typeof value === "number" && Number.isSafeInteger(value) && value >= 1)
@@ -71,40 +67,50 @@ function count(
       path,
       `must be a positive whole number; got ${describe(value)}`,
     );
+    return false;
   }
+  return true;
 }
 
 /** Checks an optional duration with its unit, within `min` and `max` ms. */
-function duration(
+function readDuration(
   issues: Issues,
   path: readonly (string | number)[],
   value: unknown,
   min: number,
   max: number,
-): void {
-  if (value === undefined) return;
+): number | undefined {
+  if (value === undefined) return undefined;
   if (typeof value === "number") {
     add(
       issues,
       path,
       `a bare number is ambiguous (milliseconds or seconds?); write the unit: "${value}s"`,
     );
-    return;
+    return undefined;
   }
   let ms: number;
   try {
-    ms = toDurationMs(value as Duration, path.join("."));
+    if (
+      typeof value !== "string" &&
+      (typeof value !== "object" || value === null)
+    ) {
+      throw new TypeError("not a duration");
+    }
+    ms = toDurationMs(value, path.join("."));
   } catch {
     add(
       issues,
       path,
       `must be a duration such as "15m"; got ${describe(value)}`,
     );
-    return;
+    return undefined;
   }
   if (ms < min || ms > max) {
     add(issues, path, `must be from ${min} ms to ${max} ms; got ${ms} ms`);
+    return undefined;
   }
+  return ms;
 }
 
 /** The identifier kinds. */
@@ -127,7 +133,7 @@ const CODE_RE = /^[a-z][a-z0-9_.-]{0,63}$/;
  * Why `pattern` cannot be an identifier pattern, or `undefined`: at most 256
  * characters, `*` and `?` its only wildcards, at least 4 literal characters.
  */
-export function patternProblem(pattern: unknown): string | undefined {
+export function checkPattern(pattern: unknown): string | undefined {
   if (typeof pattern !== "string" || pattern.length === 0) {
     return "must be a non-empty string";
   }
@@ -153,7 +159,7 @@ function validateFailureRate(
   issues: Issues,
   at: readonly (string | number)[],
   rate: unknown,
-): void {
+): readonly PolicyIssue[] {
   if (
     rate === undefined ||
     !object(issues, at, rate, [
@@ -167,17 +173,17 @@ function validateFailureRate(
       "limit",
     ])
   ) {
-    return;
+    return issues;
   }
-  duration(issues, [...at, "window"], rate.window, 60_000, 3_600_000);
-  duration(
+  readDuration(issues, [...at, "window"], rate.window, 60_000, 3_600_000);
+  readDuration(
     issues,
     [...at, "baseline"],
     rate.baseline,
     3_600_000,
     7 * 86_400_000,
   );
-  duration(issues, [...at, "hold"], rate.hold, 0, 86_400_000);
+  readDuration(issues, [...at, "hold"], rate.hold, 0, 86_400_000);
   if (
     rate.factor !== undefined &&
     !(
@@ -196,7 +202,7 @@ function validateFailureRate(
   count(issues, [...at, "minFailures"], rate.minFailures);
   if (
     rate.respond !== undefined &&
-    !["challenge", "tag", "limit"].includes(rate.respond as string)
+    !isOneOf(rate.respond, ["challenge", "tag", "limit"])
   ) {
     add(
       issues,
@@ -206,11 +212,10 @@ function validateFailureRate(
   }
   if (rate.to !== undefined) {
     if (
-      !Array.isArray(rate.to) ||
+      !isArray(rate.to) ||
       rate.to.length === 0 ||
       rate.to.some(
-        (target: unknown) =>
-          !["hosting", "newDevice", "all"].includes(target as string),
+        (target) => !isOneOf(target, ["hosting", "newDevice", "all"]),
       )
     ) {
       add(
@@ -226,11 +231,14 @@ function validateFailureRate(
     object(issues, [...at, "limit"], limit, ["attempts", "window", "by"])
   ) {
     count(issues, [...at, "limit", "attempts"], limit.attempts);
-    duration(issues, [...at, "limit", "window"], limit.window, 1000, 3_600_000);
-    if (
-      limit.by !== undefined &&
-      !["asn", "hosting"].includes(limit.by as string)
-    ) {
+    readDuration(
+      issues,
+      [...at, "limit", "window"],
+      limit.window,
+      1000,
+      3_600_000,
+    );
+    if (limit.by !== undefined && !isOneOf(limit.by, ["asn", "hosting"])) {
       add(
         issues,
         [...at, "limit", "by"],
@@ -239,8 +247,8 @@ function validateFailureRate(
     }
   }
   const baseline =
-    rate.baseline === undefined ? 86_400_000 : safeMs(rate.baseline);
-  const window = rate.window === undefined ? 300_000 : safeMs(rate.window);
+    rate.baseline === undefined ? 86_400_000 : readMs(rate.baseline);
+  const window = rate.window === undefined ? 300_000 : readMs(rate.window);
   if (baseline !== undefined && window !== undefined && baseline < 4 * window) {
     add(
       issues,
@@ -248,14 +256,19 @@ function validateFailureRate(
       "must be at least four windows long, so the baseline is the route's history and not its present",
     );
   }
+  return issues;
 }
 
 /** A duration's milliseconds, or `undefined` when it is not one. */
-function safeMs(value: unknown): number | undefined {
+function readMs(value: unknown): number | undefined {
+  if (
+    typeof value !== "string" &&
+    (typeof value !== "object" || value === null)
+  ) {
+    return undefined;
+  }
   try {
-    return typeof value === "number"
-      ? undefined
-      : toDurationMs(value as Duration, "duration");
+    return toDurationMs(value, "duration");
   } catch {
     return undefined;
   }
@@ -263,7 +276,7 @@ function safeMs(value: unknown): number | undefined {
 
 /** The checks of `presets`, `profiles` and `identifiers`. */
 export function validateSensitive(
-  input: Record<string, unknown>,
+  input: Unchecked<"presets" | "profiles" | "identifiers">,
 ): PolicyIssue[] {
   const issues: Issues = [];
   const presets = input.presets;
@@ -316,24 +329,28 @@ export function validateSensitive(
           "maxDelay",
         ])
       ) {
-        duration(
+        readDuration(
           issues,
           [...at, "failures", "window"],
           failures.window,
           1000,
           86_400_000,
         );
-        for (const key of ["delayAfter", "challengeAfter", "lockAfter"]) {
+        for (const key of [
+          "delayAfter",
+          "challengeAfter",
+          "lockAfter",
+        ] as const) {
           count(issues, [...at, "failures", key], failures[key]);
         }
-        duration(
+        readDuration(
           issues,
           [...at, "failures", "lockFor"],
           failures.lockFor,
           1000,
           86_400_000,
         );
-        duration(
+        readDuration(
           issues,
           [...at, "failures", "maxDelay"],
           failures.maxDelay,
@@ -370,7 +387,7 @@ export function validateSensitive(
           "banFor",
         ])
       ) {
-        duration(
+        readDuration(
           issues,
           [...at, "distinctUsernames", "window"],
           users.window,
@@ -383,7 +400,7 @@ export function validateSensitive(
           users.challengeAt,
         );
         count(issues, [...at, "distinctUsernames", "banAt"], users.banAt);
-        duration(
+        readDuration(
           issues,
           [...at, "distinctUsernames", "banFor"],
           users.banFor,
@@ -400,7 +417,7 @@ export function validateSensitive(
           "stepUpAt",
         ])
       ) {
-        duration(
+        readDuration(
           issues,
           [...at, "distinctAddresses", "window"],
           addresses.window,
@@ -433,7 +450,7 @@ export function validateSensitive(
             `must be a cookie name; got ${describe(device.cookie)}`,
           );
         }
-        duration(
+        readDuration(
           issues,
           [...at, "device", "maxAge"],
           device.maxAge,
@@ -449,7 +466,7 @@ export function validateSensitive(
       }
       if (
         login.mode !== undefined &&
-        !["enforce", "dryRun", "off"].includes(login.mode as string)
+        !isOneOf(login.mode, ["enforce", "dryRun", "off"])
       ) {
         add(
           issues,
@@ -471,7 +488,7 @@ export function validateSensitive(
   ) {
     const patterns = identifiers.patterns;
     if (patterns !== undefined) {
-      if (!Array.isArray(patterns)) {
+      if (!isArray(patterns)) {
         add(issues, ["identifiers", "patterns"], "must be a list");
       } else if (patterns.length > MAX_IDENTIFIER_PATTERNS) {
         add(
@@ -481,7 +498,7 @@ export function validateSensitive(
         );
       } else {
         const ids = new Map<string, number>();
-        patterns.forEach((entry: unknown, i: number) => {
+        patterns.forEach((entry, i) => {
           const path = ["identifiers", "patterns", i];
           if (
             !object(issues, path, entry, [
@@ -500,7 +517,7 @@ export function validateSensitive(
               `must be one of email, phone, username, domain; got ${describe(entry.kind)}`,
             );
           }
-          const problem = patternProblem(entry.pattern);
+          const problem = checkPattern(entry.pattern);
           if (problem !== undefined) add(issues, [...path, "pattern"], problem);
           const id =
             entry.id ?? `${String(entry.kind)}:${String(entry.pattern)}`;
@@ -527,7 +544,7 @@ export function validateSensitive(
           }
           if (
             entry.mode !== undefined &&
-            !["enforce", "dryRun", "off"].includes(entry.mode as string)
+            !isOneOf(entry.mode, ["enforce", "dryRun", "off"])
           ) {
             add(
               issues,
@@ -546,14 +563,14 @@ export function validateSensitive(
     }
     const own = identifiers.ownDomains;
     if (own !== undefined) {
-      if (!Array.isArray(own) || own.length > 1000) {
+      if (!isArray(own) || own.length > 1000) {
         add(
           issues,
           ["identifiers", "ownDomains"],
           "must be a list of at most 1000 domains",
         );
       } else {
-        own.forEach((domain: unknown, i: number) => {
+        own.forEach((domain, i) => {
           if (typeof domain !== "string" || !DOMAIN_RE.test(domain)) {
             add(
               issues,

@@ -1,7 +1,7 @@
 import type { EndpointConfigKey, WorkerConfigKey } from "../../shared/workers";
-import type { Optional, Schema } from "../schema/builder";
 import { WORKER_STOP_TIMEOUT_MAX } from "../../queue/workerControl";
 import {
+  ENDPOINT_CONFIG_KEYS,
   isEndpointConfigKey,
   WORKER_CONFIG_BOUNDS,
   WORKER_CONFIG_KEYS,
@@ -11,6 +11,7 @@ import {
   WORKER_TARGET_KINDS,
 } from "../../shared/workers";
 import { s } from "../schema/builder";
+import { recordFrom } from "../record";
 
 /**
  * Schemas for the worker routes: the record a worker reports, the overrides
@@ -68,24 +69,20 @@ function boundNote(key: WorkerConfigKey): string {
  * `lockDuration`), and what a worker *reports* is a fact, not a request to
  * validate. The bounds belong on the patch body, which is the request.
  */
-const reportedValues = () =>
-  Object.fromEntries(
-    WORKER_CONFIG_KEYS.map((key) => [
-      key,
-      s.number({ minimum: 0, description: boundNote(key) }),
-    ]),
-  ) as { [K in WorkerConfigKey]: Schema<number> };
+const reportedValue = (key: WorkerConfigKey) =>
+  s.number({ minimum: 0, description: boundNote(key) });
+
+/** The settings every worker has: all but the endpoint ones, in their order. */
+const OWN_CONFIG_KEYS = WORKER_CONFIG_KEYS.filter(
+  (key): key is Exclude<WorkerConfigKey, EndpointConfigKey> =>
+    !isEndpointConfigKey(key),
+);
 
 /** The reported settings, the endpoint ones optional: only an endpoint worker has them. */
-const reportedConfig = () =>
-  Object.fromEntries(
-    Object.entries(reportedValues()).map(([key, schema]) => [
-      key,
-      isEndpointConfigKey(key) ? s.optional(schema) : schema,
-    ]),
-  ) as {
-    [K in Exclude<WorkerConfigKey, EndpointConfigKey>]: Schema<number>;
-  } & { [K in EndpointConfigKey]: Optional<Schema<number>> };
+const reportedConfig = () => ({
+  ...recordFrom(OWN_CONFIG_KEYS, reportedValue),
+  ...recordFrom(ENDPOINT_CONFIG_KEYS, (key) => s.optional(reportedValue(key))),
+});
 
 /** Every editable worker setting and its value. Mirrors `WorkerConfigValues`. */
 export const WorkerConfigValuesSchema = s.named(
@@ -100,12 +97,7 @@ export const WorkerConfigValuesSchema = s.named(
 export const WorkerConfigPatchSchema = s.named(
   "WorkerConfigPatch",
   s.object(
-    Object.fromEntries(
-      Object.entries(reportedValues()).map(([key, schema]) => [
-        key,
-        s.optional(schema),
-      ]),
-    ) as { [K in WorkerConfigKey]: Optional<Schema<number>> },
+    recordFrom(WORKER_CONFIG_KEYS, (key) => s.optional(reportedValue(key))),
     {
       description:
         "The settings an override replaces; a key absent from it is left at the worker's own value.",
@@ -741,24 +733,17 @@ export const WorkerControlResultSchema = s.named(
 export const WorkerConfigBodySchema = s.named(
   "WorkerConfigBody",
   s.object({
-    ...(Object.fromEntries(
-      WORKER_CONFIG_KEYS.map((key) => {
-        const { min, max } = WORKER_CONFIG_BOUNDS[key];
-        return [
-          key,
-          s.optional(
-            s.nullable(
-              s.integer({
-                minimum: min,
-                maximum: max,
-                description: `${boundNote(key)} \`null\` clears the override.`,
-              }),
-            ),
-          ),
-        ];
-      }),
-    ) as {
-      [K in WorkerConfigKey]: Optional<Schema<number | null>>;
+    ...recordFrom(WORKER_CONFIG_KEYS, (key) => {
+      const { min, max } = WORKER_CONFIG_BOUNDS[key];
+      return s.optional(
+        s.nullable(
+          s.integer({
+            minimum: min,
+            maximum: max,
+            description: `${boundNote(key)} \`null\` clears the override.`,
+          }),
+        ),
+      );
     }),
     expectedSeq: s.optional(
       s.integer({

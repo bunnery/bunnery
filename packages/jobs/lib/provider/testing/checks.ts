@@ -9,12 +9,12 @@ import type {
 import type { ProviderErrorKind } from "../errors";
 import type { FactProblem } from "../redact";
 import type { FakePlatform, FakeRequestRecord } from "./fake";
-import type { KitRun } from "./run";
+import type { CallOutcome, KitRun } from "./run";
 import { SUMMON_ARGS } from "../../summon/args";
 import { CODE_SHAPED } from "../../summon/controller";
 import { dedupeKeyFor } from "../../summon/marker";
 import { ProviderError, providerErrorFacts } from "../errors";
-import { factProblem } from "../redact";
+import { factProblem, readLogValue } from "../redact";
 import {
   describeThrown,
   DIRECT_QUEUE,
@@ -24,12 +24,26 @@ import {
 } from "./run";
 import { trackTimers } from "./scan";
 import { FIXTURE_ENV } from "./worker";
+import type { LogValue } from "../../shared/logger";
 
 /**
  * The summon kit's direct check groups (plugins §12.2): each calls the facet
  * with the kit's context, against the fake, and reads what the fake saw.
  * Internal; `runProviderConformance` runs them in order.
  */
+
+/** Whether `value` is one of `allowed`. */
+function isOneOf(
+  allowed: readonly string[],
+  value: string | undefined,
+): boolean {
+  return allowed.some((item) => item === value);
+}
+
+/** What a call threw, or `undefined` when it answered. */
+function errorOf<T>(outcome: CallOutcome<T>): LogValue {
+  return outcome.ok ? undefined : outcome.error;
+}
 
 /** A positive whole number. */
 function positiveInt(value: unknown): value is number {
@@ -56,11 +70,11 @@ function charsetOf(charset: string): string[] | undefined {
 
 /** What is wrong with a declaration, or `undefined` when it is well-formed. */
 function malformed(capabilities: SummonCapabilities): string | undefined {
-  const c = capabilities as Partial<SummonCapabilities>;
-  if (!["launch", "scale", "wake"].includes(c.style as string)) {
+  const c: Partial<SummonCapabilities> = capabilities;
+  if (!isOneOf(["launch", "scale", "wake"], c.style)) {
     return `style is ${JSON.stringify(c.style)}`;
   }
-  if (!["argv", "none", "lookup"].includes(c.passes ?? "")) {
+  if (!isOneOf(["argv", "none", "lookup"], c.passes)) {
     return `passes is ${JSON.stringify(c.passes)}`;
   }
   if (!positiveInt(c.bootBudgetMs)) {
@@ -95,14 +109,15 @@ function malformed(capabilities: SummonCapabilities): string | undefined {
   if (c.poolSize !== undefined && !positiveInt(c.poolSize)) {
     return "poolSize is not a positive whole number";
   }
-  const isolation = c.isolation as Partial<SummonIsolation> | undefined;
+  const isolation: Partial<SummonIsolation> | undefined = c.isolation;
   if (isolation !== undefined) {
     if (typeof isolation !== "object" || isolation === null) {
       return "isolation is not { boundary, perJob, egress }";
     }
     if (
-      !["none", "container", "gvisor", "microvm", "vm"].includes(
-        isolation.boundary as string,
+      !isOneOf(
+        ["none", "container", "gvisor", "microvm", "vm"],
+        isolation.boundary,
       )
     ) {
       return `isolation.boundary is ${JSON.stringify(isolation.boundary)}`;
@@ -110,7 +125,7 @@ function malformed(capabilities: SummonCapabilities): string | undefined {
     if (typeof isolation.perJob !== "boolean") {
       return "isolation.perJob is not a boolean";
     }
-    if (!["none", "restricted", "open"].includes(isolation.egress as string)) {
+    if (!isOneOf(["none", "restricted", "open"], isolation.egress)) {
       return `isolation.egress is ${JSON.stringify(isolation.egress)}`;
     }
   }
@@ -137,7 +152,7 @@ function malformed(capabilities: SummonCapabilities): string | undefined {
       }
     }
   } else if (dedupe.kind !== "none") {
-    return `dedupe.kind is ${JSON.stringify((dedupe as { kind?: unknown }).kind)}`;
+    return `dedupe.kind is ${JSON.stringify(readLogValue(Reflect.get(dedupe, "kind")))}`;
   }
   return undefined;
 }
@@ -428,7 +443,7 @@ export async function dedupeChecks(run: KitRun): Promise<void> {
     run.set(
       "summon.dedupe.same-key-one-unit",
       "fail",
-      `summon threw ${describeThrown(second.ok ? (first as { error: unknown }).error : second.error)}`,
+      `summon threw ${describeThrown(second.ok ? errorOf(first) : second.error)}`,
     );
   } else if (
     startedBySecond !== 0 ||
@@ -476,7 +491,7 @@ export async function purityChecks(run: KitRun): Promise<void> {
     run.set(
       "summon.purity.identical-requests",
       "fail",
-      `summon threw ${describeThrown(first.ok ? (second as { error: unknown }).error : first.error)}`,
+      `summon threw ${describeThrown(first.ok ? errorOf(second) : first.error)}`,
     );
     return;
   }
@@ -538,9 +553,7 @@ export async function concurrencyChecks(run: KitRun): Promise<void> {
     const started = run.unitCount() - before;
     const problems: string[] = [];
     if (thrown !== undefined) {
-      problems.push(
-        `a call threw ${describeThrown((thrown as { error: unknown }).error)}`,
-      );
+      problems.push(`a call threw ${describeThrown(errorOf(thrown))}`);
     }
     if (started !== n) {
       problems.push(`${n} concurrent calls started ${started} units`);
@@ -549,8 +562,10 @@ export async function concurrencyChecks(run: KitRun): Promise<void> {
       // Each call's handles must name the unit its own request started.
       outcomes.forEach((outcome, index) => {
         const request = requests[index];
-        const result = (outcome as { value: SummonResult }).value;
-        for (const handle of handlesOf(result)) {
+        if (!outcome.ok) {
+          return;
+        }
+        for (const handle of handlesOf(outcome.value)) {
           // A self-hosted provider's units carry no recorded argv: the
           // handoff is what proves its arguments reach the unit.
           const unit = run.internals?.unit(handle);
@@ -617,7 +632,7 @@ export async function concurrencyChecks(run: KitRun): Promise<void> {
     "summon.concurrency.same-id-one-unit",
     thrown === undefined && started === 1 ? "pass" : "fail",
     thrown !== undefined
-      ? `a call threw ${describeThrown((thrown as { error: unknown }).error)}`
+      ? `a call threw ${describeThrown(errorOf(thrown))}`
       : started === 1
         ? undefined
         : `8 concurrent calls with one id started ${started} units`,
@@ -772,7 +787,7 @@ export async function scaleChecks(run: KitRun): Promise<void> {
   const counted = live() - base;
   const threw =
     !first.ok || !second.ok
-      ? `summon threw ${describeThrown(first.ok ? (second as { error: unknown }).error : first.error)}`
+      ? `summon threw ${describeThrown(first.ok ? errorOf(second) : first.error)}`
       : undefined;
   if (run.capabilities.passes === "lookup") {
     // A lookup pool sizes from its own count: each call raises it by
@@ -1302,7 +1317,9 @@ async function selfHostedTimeoutChecks(run: KitRun): Promise<void> {
     }),
   ]);
   if (aborted !== undefined) {
-    run.scanned.push(aborted.rejected ? aborted.error : aborted.value);
+    run.scanned.push(
+      readLogValue(aborted.rejected ? aborted.error : aborted.value),
+    );
     if (!aborted.rejected) {
       for (const handle of handlesOf(aborted.value)) {
         run.handles.add(handle);
@@ -1366,7 +1383,7 @@ export async function timeoutChecks(run: KitRun): Promise<void> {
   const abort = new AbortController();
   const context = run.context(abort.signal);
   let abortedAt = 0;
-  let settled: { at: number; rejected: boolean; error?: unknown } | undefined;
+  let settled: { at: number; rejected: boolean; error?: LogValue } | undefined;
   const request = run.request();
   const timers = trackTimers();
   let left: number;
@@ -1384,12 +1401,13 @@ export async function timeoutChecks(run: KitRun): Promise<void> {
     abortTimer = started.abortTimer;
     const watched = started.call.then(
       (value) => {
-        run.scanned.push(value);
+        run.scanned.push(readLogValue(value));
         settled = { at: Date.now(), rejected: false };
       },
       (error: unknown) => {
-        run.scanned.push(error);
-        settled = { at: Date.now(), rejected: true, error };
+        const thrown = readLogValue(error);
+        run.scanned.push(thrown);
+        settled = { at: Date.now(), rejected: true, error: thrown };
       },
     );
     await Promise.race([

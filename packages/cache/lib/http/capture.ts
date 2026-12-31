@@ -188,10 +188,10 @@ export type TappedBody =
  * an endless stream kept being pulled after the client aborted). Here the client's reads
  * drive the source, and its cancel reaches it.
  */
-export function tapStream(
+export function tapStream<TClose>(
   source: ReadableStream<Uint8Array>,
   maxBytes: number,
-  beforeClose?: () => Promise<unknown>,
+  beforeClose?: () => Promise<TClose>,
 ): {
   /** The stream to send in the source's place. */
   stream: ReadableStream<Uint8Array>;

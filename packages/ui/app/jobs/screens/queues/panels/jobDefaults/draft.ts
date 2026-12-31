@@ -17,6 +17,7 @@ import {
 import { getText } from "../../../../../kit/i18n";
 import { formatNumber } from "../../../../format";
 import { formatMs } from "../../duration";
+import { isOneOf } from "../../../../oneOf";
 import { JOB_DEFAULTS_TEXT } from "./text";
 
 /**
@@ -108,14 +109,25 @@ export interface RetentionDraft {
   ttl: number | undefined;
 }
 
-/** The form's value of one key. */
-export type DraftOf<K extends JobDefaultKey> = K extends JobDefaultKey
-  ? (typeof KEY_KIND)[K] extends "number"
+/** The form's value of each key. */
+type DraftMap = {
+  [K in JobDefaultKey]: (typeof KEY_KIND)[K] extends "number"
     ? number | undefined
     : (typeof KEY_KIND)[K] extends "backoff"
       ? BackoffDraft
-      : RetentionDraft
-  : never;
+      : RetentionDraft;
+};
+
+/** The form's value of one key. */
+export type DraftOf<K extends JobDefaultKey> = DraftMap[K];
+
+/** The value each key is stored as: what a save sends for it. */
+type StoredMap = {
+  [K in JobDefaultKey]: NonNullable<JobDefaultsBody[K]>;
+};
+
+/** The value to store for one key. */
+export type StoredOf<K extends JobDefaultKey> = StoredMap[K];
 
 /** A key marked "use the code value": the save sends `null` for it. */
 export const USE_CODE = "code" as const;
@@ -128,11 +140,6 @@ export type Draft = {
   [K in JobDefaultKey]?: DraftOf<K> | typeof USE_CODE;
 };
 
-/** Whether a backoff strategy may be stored remotely. */
-function isStorableType(type: unknown): type is JobDefaultBackoffType {
-  return (JOB_DEFAULT_BACKOFF_TYPES as readonly unknown[]).includes(type);
-}
-
 /** The form's starting value of a backoff: a bare number is a fixed delay; a strategy that cannot be stored starts as `fixed`. */
 export function backoffDraft(
   value: JobDefaultsValues["backoff"],
@@ -141,7 +148,8 @@ export function backoffDraft(
     return { type: "fixed", delay: value, max: undefined, jitter: undefined };
   }
   return {
-    type: isStorableType(value.type) ? value.type : "fixed",
+    // A strategy that may not be stored remotely starts as `fixed`.
+    type: isOneOf(JOB_DEFAULT_BACKOFF_TYPES, value.type) ? value.type : "fixed",
     delay: value.delay,
     max: value.max,
     // A code value may say `jitter: true`, which a stored default cannot.
@@ -163,19 +171,27 @@ export function retentionDraft(value: RetentionDto): RetentionDraft {
   return { mode: "limit", count: value.count, ttl: value.ttl };
 }
 
+/** Each key's form value, from the value the API sent. */
+const DRAFT_OF: {
+  [K in JobDefaultKey]: (value: JobDefaultsValues[K]) => DraftMap[K];
+} = {
+  attempts: (value) => value,
+  backoff: backoffDraft,
+  timeout: (value) => value,
+  priority: (value) => value,
+  removeOnComplete: retentionDraft,
+  removeOnFail: retentionDraft,
+  keepLogs: (value) => value,
+  keepStacktraces: (value) => value,
+};
+
 /** The form's value of `key`, starting from a value the API sent. */
 export function draftOf<K extends JobDefaultKey>(
   key: K,
   value: JobDefaultsValues[K],
 ): DraftOf<K> {
-  const kind: KeyKind = KEY_KIND[key];
-  if (kind === "backoff") {
-    return backoffDraft(value as JobDefaultsValues["backoff"]) as DraftOf<K>;
-  }
-  if (kind === "retention") {
-    return retentionDraft(value as RetentionDto) as DraftOf<K>;
-  }
-  return value as DraftOf<K>;
+  const toDraft: (value: JobDefaultsValues[K]) => DraftMap[K] = DRAFT_OF[key];
+  return toDraft(value);
 }
 
 /** Which field a whole number is, for its messages: a plain value when none of these. */
@@ -282,24 +298,38 @@ export function parseRetention(draft: RetentionDraft): Parsed<RetentionDto> {
   };
 }
 
+/** A number key's value to store, from its form value. */
+function numberParser(key: NumberKey) {
+  return (draft: number | undefined): Parsed<number> => {
+    const problem = wholeProblem(draft, numberBounds(key), "value");
+    // `wholeProblem` refuses an empty box, so `draft` is set when it passes.
+    return problem !== undefined || draft === undefined
+      ? { error: problem ?? "" }
+      : { value: draft };
+  };
+}
+
+/** Each key's value to store, from its form value. */
+const PARSE: {
+  [K in JobDefaultKey]: (draft: DraftMap[K]) => Parsed<StoredMap[K]>;
+} = {
+  attempts: numberParser("attempts"),
+  backoff: parseBackoff,
+  timeout: numberParser("timeout"),
+  priority: numberParser("priority"),
+  removeOnComplete: parseRetention,
+  removeOnFail: parseRetention,
+  keepLogs: numberParser("keepLogs"),
+  keepStacktraces: numberParser("keepStacktraces"),
+};
+
 /** The value to store for one key, from its form value. */
-export function parseKey(
-  key: JobDefaultKey,
-  draft: DraftOf<JobDefaultKey>,
-): Parsed<unknown> {
-  const kind: KeyKind = KEY_KIND[key];
-  if (kind === "backoff") {
-    return parseBackoff(draft as BackoffDraft);
-  }
-  if (kind === "retention") {
-    return parseRetention(draft as RetentionDraft);
-  }
-  const problem = wholeProblem(
-    draft as number | undefined,
-    numberBounds(key as NumberKey),
-    "value",
-  );
-  return problem ? { error: problem } : { value: draft };
+export function parseKey<K extends JobDefaultKey>(
+  key: K,
+  draft: DraftOf<K>,
+): Parsed<StoredOf<K>> {
+  const parse: (draft: DraftMap[K]) => Parsed<StoredMap[K]> = PARSE[key];
+  return parse(draft);
 }
 
 /**
@@ -307,15 +337,18 @@ export function parseKey(
  * equal: a bare-number backoff is a fixed delay, a bare-number retention a
  * count, and object keys are sorted with absent fields dropped.
  */
-export function canonical(key: JobDefaultKey, value: unknown): string {
-  let normal = value;
+export function canonical<K extends JobDefaultKey>(
+  key: K,
+  value: StoredOf<K> | JobDefaultsValues[K],
+): string {
+  let normal: Comparable = value;
   if (KEY_KIND[key] === "backoff" && typeof value === "number") {
     normal = { type: "fixed", delay: value };
   } else if (KEY_KIND[key] === "retention" && typeof value === "number") {
     normal = { count: value };
   }
-  if (typeof normal === "object" && normal !== null) {
-    const record = normal as Record<string, unknown>;
+  if (typeof normal === "object") {
+    const record = normal;
     return JSON.stringify(
       Object.fromEntries(
         Object.keys(record)
@@ -327,6 +360,12 @@ export function canonical(key: JobDefaultKey, value: unknown): string {
   }
   return JSON.stringify(normal);
 }
+
+/** Any key's value, as {@link canonical} compares it. */
+type Comparable =
+  | number
+  | boolean
+  | Readonly<Record<string, string | number | boolean | undefined>>;
 
 /** What a save would send, and what stops it. */
 export interface PatchPlan {
@@ -346,36 +385,46 @@ export interface PatchPlan {
  * save racing another answers 409 instead of overwriting it.
  */
 export function planPatch(defaults: JobDefaultsDto, draft: Draft): PatchPlan {
-  const body: JobDefaultsBody = {};
-  const fields = body as Record<string, unknown>;
-  const changed: JobDefaultKey[] = [];
-  const errors: Partial<Record<JobDefaultKey, string>> = {};
+  const plan: PatchPlan = { body: {}, changed: [], errors: {} };
   for (const key of JOB_DEFAULT_KEYS) {
-    if (!(key in draft)) {
-      continue;
-    }
-    const edited = draft[key];
-    if (edited === USE_CODE) {
-      if (defaults.overridden.includes(key)) {
-        fields[key] = null;
-        changed.push(key);
-      }
-      continue;
-    }
-    const parsed = parseKey(key, edited);
-    if ("error" in parsed) {
-      errors[key] = parsed.error;
-      continue;
-    }
-    if (
-      canonical(key, parsed.value) !== canonical(key, defaults.effective[key])
-    ) {
-      fields[key] = parsed.value;
-      changed.push(key);
-    }
+    planKey(plan, defaults, draft, key);
   }
-  body.expectedSeq = defaults.seq;
-  return { body, changed, errors };
+  plan.body.expectedSeq = defaults.seq;
+  return plan;
+}
+
+/** Adds one key of a draft to a {@link PatchPlan}. */
+function planKey<K extends JobDefaultKey>(
+  plan: PatchPlan,
+  defaults: JobDefaultsDto,
+  draft: Draft,
+  key: K,
+): void {
+  if (!(key in draft)) {
+    return;
+  }
+  const edited: DraftOf<K> | typeof USE_CODE | undefined = draft[key];
+  if (edited === USE_CODE) {
+    if (defaults.overridden.includes(key)) {
+      plan.body[key] = null;
+      plan.changed.push(key);
+    }
+    return;
+  }
+  if (edited === undefined) {
+    return;
+  }
+  const parsed = parseKey(key, edited);
+  if ("error" in parsed) {
+    plan.errors[key] = parsed.error;
+    return;
+  }
+  if (
+    canonical(key, parsed.value) !== canonical(key, defaults.effective[key])
+  ) {
+    plan.body[key] = parsed.value;
+    plan.changed.push(key);
+  }
 }
 
 /** A retention in words. */
@@ -427,26 +476,30 @@ function describeBackoff(value: JobDefaultsValues["backoff"]): string {
   return parts.join(", ");
 }
 
+/** Each key's value in words. */
+const DESCRIBE: {
+  [K in JobDefaultKey]: (value: JobDefaultsValues[K]) => string;
+} = {
+  attempts: formatNumber,
+  backoff: describeBackoff,
+  timeout: (value) =>
+    value === 0 ? getText(JOB_DEFAULTS_TEXT)("none") : formatMs(value),
+  priority: formatNumber,
+  removeOnComplete: describeRetention,
+  removeOnFail: describeRetention,
+  keepLogs: (value) =>
+    value === 0 ? getText(JOB_DEFAULTS_TEXT)("everyLine") : formatNumber(value),
+  keepStacktraces: formatNumber,
+};
+
 /** One key's value in words, for the summary and the dialogs. */
-export function describeValue(key: JobDefaultKey, value: unknown): string {
-  if (value === undefined || value === null) {
+export function describeValue<K extends JobDefaultKey>(
+  key: K,
+  value: JobDefaultsValues[K] | undefined,
+): string {
+  if (value === undefined) {
     return "—";
   }
-  switch (key) {
-    case "backoff":
-      return describeBackoff(value);
-    case "removeOnComplete":
-    case "removeOnFail":
-      return describeRetention(value);
-    case "timeout":
-      return value === 0
-        ? getText(JOB_DEFAULTS_TEXT)("none")
-        : formatMs(value as number);
-    case "keepLogs":
-      return value === 0
-        ? getText(JOB_DEFAULTS_TEXT)("everyLine")
-        : formatNumber(value as number);
-    default:
-      return formatNumber(value as number);
-  }
+  const describe: (value: JobDefaultsValues[K]) => string = DESCRIBE[key];
+  return describe(value);
 }

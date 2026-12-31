@@ -29,26 +29,32 @@ export function parseHex(hex: string): [number, number, number] {
     match[1].length === 3
       ? [...match[1]].map((digit) => digit + digit).join("")
       : match[1];
-  return [0, 2, 4].map((at) =>
-    Number.parseInt(digits.slice(at, at + 2), 16),
-  ) as [number, number, number];
+  const channel = (at: number): number =>
+    Number.parseInt(digits.slice(at, at + 2), 16);
+  return [channel(0), channel(2), channel(4)];
+}
+
+/** A channel of 0 to 255, linearised (WCAG 2). */
+function linearChannel(channel: number): number {
+  const value = channel / 255;
+  return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
 }
 
 /** WCAG 2 relative luminance of a hex colour, 0 (black) to 1 (white). */
 export function relativeLuminance(hex: string): number {
-  const [r, g, b] = parseHex(hex).map((channel) => {
-    const value = channel / 255;
-    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-  }) as [number, number, number];
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const [r, g, b] = parseHex(hex);
+  return (
+    0.2126 * linearChannel(r) +
+    0.7152 * linearChannel(g) +
+    0.0722 * linearChannel(b)
+  );
 }
 
 /** WCAG 2 contrast ratio of two hex colours, 1 to 21, in either order. */
 export function contrastRatio(a: string, b: string): number {
-  const [light, dark] = [relativeLuminance(a), relativeLuminance(b)].sort(
-    (x, y) => y - x,
-  ) as [number, number];
-  return (light + 0.05) / (dark + 0.05);
+  const first = relativeLuminance(a);
+  const second = relativeLuminance(b);
+  return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
 }
 
 /** One colour pair the UIs draw. */

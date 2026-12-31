@@ -13,6 +13,7 @@
  *    the session id and a random nonce, in a cookie and echoed in a header
  *    or form field, compared in constant time.
  */
+import { isRecord } from "../policy/unchecked";
 import { Buffer } from "node:buffer";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type {
@@ -190,8 +191,7 @@ export function csrf(options: CsrfOptions = {}): CsrfGuard {
 
   /** The token `req`'s cookie holds. */
   const cookieToken = (req: BunRequest): string | undefined => {
-    const cookies = req.cookies as Record<string, unknown> | undefined;
-    const value = cookies?.[cookieName(req)];
+    const value = req.cookies?.[cookieName(req)];
     return typeof value === "string" ? value : undefined;
   };
 
@@ -199,9 +199,9 @@ export function csrf(options: CsrfOptions = {}): CsrfGuard {
   const echoedToken = (req: BunRequest): string | undefined => {
     const fromHeader = req.headersObj.get(header);
     if (fromHeader) return fromHeader;
-    const body: unknown = req.body;
-    if (typeof body === "object" && body !== null && !Array.isArray(body)) {
-      const value = (body as Record<string, unknown>)[field];
+    const body = req.body;
+    if (isRecord(body)) {
+      const value = body[field];
       if (typeof value === "string") return value;
     }
     return undefined;

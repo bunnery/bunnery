@@ -94,7 +94,7 @@ export function sharedPerson(
   approval: ApprovalDto,
 ): RealActor | null {
   const theirs = new Set([approval.author]);
-  const real = approval.authorRealActor as RealActor | null | undefined;
+  const real = approval.authorRealActor;
   if (real !== null && real !== undefined) theirs.add(real.id);
   const mine: RealActor[] = [
     typeof me.name === "string" ? { id: me.id, name: me.name } : { id: me.id },

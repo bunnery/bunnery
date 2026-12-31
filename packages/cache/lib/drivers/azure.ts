@@ -44,6 +44,9 @@
  *   never retried blindly: one that landed but whose answer was lost would be
  *   applied twice.
  */
+import { parseJson } from "@bunnery/common";
+import { readError } from "../core/read-error";
+import { readLockBody, readStampBody } from "../core/wire";
 import { Buffer } from "node:buffer";
 import type {
   CacheDriver,
@@ -453,10 +456,10 @@ export function resolveAzureTarget(
     ],
     ["the url", options.url === undefined ? {} : parseAzureUrl(options.url)],
   ];
-  const merged: AzureBlobConnection = Object.assign(
+  const merged = layers.reduce<AzureBlobConnection>(
+    (into, [, layer]) => ({ ...into, ...layer }),
     {},
-    ...layers.map(([, layer]) => layer),
-  ) as AzureBlobConnection;
+  );
   if (merged.container === undefined || merged.container === "") {
     throw new TypeError(
       "azureBlobDriver: no container (from the url, the connection's fields or its connectionString)",
@@ -946,8 +949,8 @@ export class AzureBlobCacheDriver implements CacheDriver {
         return undefined;
       }
       try {
-        const stamp = JSON.parse(DECODER.decode(blob.bytes)) as StampBody;
-        return stamp.until > now ? stamp.at : undefined;
+        const stamp = readStampBody(parseJson(DECODER.decode(blob.bytes)));
+        return stamp !== undefined && stamp.until > now ? stamp.at : undefined;
       } catch {
         return undefined;
       }
@@ -987,7 +990,7 @@ export class AzureBlobCacheDriver implements CacheDriver {
       let held: StampBody | undefined;
       if (read !== undefined) {
         try {
-          held = JSON.parse(DECODER.decode(read.bytes)) as StampBody;
+          held = readStampBody(parseJson(DECODER.decode(read.bytes)));
         } catch {
           // Not a stamp this driver wrote: replace it.
         }
@@ -1066,7 +1069,7 @@ export class AzureBlobCacheDriver implements CacheDriver {
           }
         } catch (error) {
           for (const call of batch) {
-            call.reject(error);
+            call.reject(readError(error));
           }
         }
       }
@@ -1196,7 +1199,7 @@ export class AzureBlobCacheDriver implements CacheDriver {
         }
         let held: LockBody | undefined;
         try {
-          held = JSON.parse(DECODER.decode(read.bytes)) as LockBody;
+          held = readLockBody(parseJson(DECODER.decode(read.bytes)));
         } catch {
           // Not a lock this driver wrote: nothing holds it.
         }
@@ -1224,8 +1227,8 @@ export class AzureBlobCacheDriver implements CacheDriver {
         return false;
       }
       try {
-        const held = JSON.parse(DECODER.decode(read.bytes)) as LockBody;
-        if (held.owner !== owner) {
+        const held = readLockBody(parseJson(DECODER.decode(read.bytes)));
+        if (held?.owner !== owner) {
           return false;
         }
       } catch {

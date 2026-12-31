@@ -75,8 +75,10 @@ export function authRateLimitStorage(
   if (
     typeof cache !== "object" ||
     cache === null ||
-    typeof (cache as { increment?: unknown }).increment !== "function" ||
-    typeof (cache as { namespace?: unknown }).namespace !== "function"
+    !("increment" in cache) ||
+    typeof cache.increment !== "function" ||
+    !("namespace" in cache) ||
+    typeof cache.namespace !== "function"
   ) {
     throw new ConfigError(
       `${where}: cache must be a @bunnery/cache Cache (createCache({...}))`,

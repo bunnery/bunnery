@@ -1,4 +1,3 @@
-import type { RemoteOutcome } from "../../remote/types";
 import type { ProviderCallContext } from "../context";
 import type { ComputeProvider, ConfiguredProvider } from "../define";
 import type {
@@ -26,6 +25,9 @@ import { isComputeProvider } from "./conformance";
 import { FAKE_HANDLERS } from "./executeFake";
 import { buildReport } from "./report";
 import { describeThrown } from "./run";
+import { readLogValue } from "../redact";
+import type { LogValue } from "../../shared/logger";
+import { configureProvider } from "../define";
 
 /**
  * The execute kit, host side: runs a provider's execute facet against a
@@ -115,6 +117,40 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
   return a.length === b.length && a.every((byte, at) => byte === b[at]);
 }
 
+/** Whether an execute facet is an exchange with its `send`. */
+function hasSend(
+  facet: ExecuteFacet,
+): facet is ExecuteFacet & { send: NonNullable<ExecuteFacet["send"]> } {
+  return typeof facet.send === "function";
+}
+
+/** An envelope's id, when it is a string. */
+function readEnvelopeId(id: unknown): string | undefined {
+  return typeof id === "string" ? id : undefined;
+}
+
+/**
+ * Reads the first outcome of an invoke's answer: its `op` and `result`, as
+ * far as the checks look, or `undefined` when the answer has none.
+ */
+function readFirstOutcome(
+  body: unknown,
+): { op: LogValue; result: LogValue } | undefined {
+  if (typeof body !== "object" || body === null) {
+    return undefined;
+  }
+  const outcomes = readLogValue(Reflect.get(body, "outcomes"));
+  const first = Array.isArray(outcomes) ? readLogValue(outcomes[0]) : undefined;
+  if (typeof first !== "object" || first === null) {
+    return undefined;
+  }
+  return {
+    ...first,
+    op: readLogValue(Reflect.get(first, "op")),
+    result: readLogValue(Reflect.get(first, "result")),
+  };
+}
+
 /**
  * Runs the execute facet of `provider` against `platform`. Never throws for
  * a failing provider: that is what the report says.
@@ -128,7 +164,8 @@ export async function runExecuteConformance<TInput, TConfig>(
     | ConfiguredProvider<TConfig>,
   options: ExecuteConformanceOptions<TInput>,
 ): Promise<ConformanceReport> {
-  if ((options.platform as unknown) === undefined) {
+  // Required by the type; a caller in JavaScript can still leave it out.
+  if (Reflect.get(options, "platform") === undefined) {
     throw new ConfigError(
       "runExecuteConformance: platform is required: a fakeExecutePlatform()",
     );
@@ -203,7 +240,7 @@ export async function runExecuteConformance<TInput, TConfig>(
     if (
       typeof provider !== "object" ||
       provider === null ||
-      typeof (provider as Partial<ConfiguredProvider>).provider !== "object"
+      typeof Reflect.get(provider, "provider") !== "object"
     ) {
       throw new ConfigError(
         "runExecuteConformance needs a provider from defineComputeProvider, or one configured",
@@ -218,11 +255,7 @@ export async function runExecuteConformance<TInput, TConfig>(
   } else {
     await check("execute.config.accepts", async () => {
       try {
-        const made = (
-          provider as unknown as (
-            config: unknown,
-          ) => ConfiguredProvider<TConfig>
-        )(options.config);
+        const made = configureProvider(provider, options.config);
         await made.ready;
         configured = made;
       } catch (error) {
@@ -232,10 +265,7 @@ export async function runExecuteConformance<TInput, TConfig>(
       }
     });
   }
-  const identity = isUnconfigured
-    ? (provider as unknown as { definition: ConfiguredProvider["provider"] })
-        .definition
-    : configured!.provider;
+  const identity = isUnconfigured ? provider.definition : configured!.provider;
   const finish = (): ConformanceReport => {
     for (const id of checks.keys()) {
       if (!reached.has(id)) {
@@ -319,16 +349,14 @@ export async function runExecuteConformance<TInput, TConfig>(
     });
   }
 
-  if (capabilities.shape !== "exchange" || typeof facet.send !== "function") {
+  if (capabilities.shape !== "exchange" || !hasSend(facet)) {
     skipWhere(
       EXCHANGE_GROUPS,
       "a session transport: this kit's exchange checks do not apply to it",
     );
   } else {
     await exchangeChecks({
-      facet: facet as ExecuteFacet & {
-        send: NonNullable<ExecuteFacet["send"]>;
-      },
+      facet,
       platform,
       endpoint,
       context,
@@ -457,8 +485,7 @@ async function exchangeChecks(run: ExchangeRun): Promise<void> {
   /** The single outcome of an invoke's answer. */
   const outcomeOf = async (response: Response) => {
     const answer = await read(client, response);
-    const outcome = (answer.body as { outcomes?: RemoteOutcome[] } | undefined)
-      ?.outcomes?.[0];
+    const outcome = readFirstOutcome(answer.body);
     return { answer, outcome };
   };
 
@@ -468,7 +495,9 @@ async function exchangeChecks(run: ExchangeRun): Promise<void> {
     // Raw non-ASCII and CRLF line breaks in the body itself, both of which
     // a re-encoding or a text normalisation on the way would change.
     const text = JSON.stringify(envelope, null, 1).replaceAll("\n", "\r\n");
-    const request = await post(client, text, { id: envelope.id as string });
+    const request = await post(client, text, {
+      id: readEnvelopeId(envelope.id),
+    });
     const sent = new Uint8Array(await request.clone().arrayBuffer());
     const before = platform.requests().length;
     const { answer, outcome } = await outcomeOf(await send(request));
@@ -507,14 +536,16 @@ async function exchangeChecks(run: ExchangeRun): Promise<void> {
       platform.executorMaxBodyBytes,
       platform.limits.maxMessageBytes ?? Number.POSITIVE_INFINITY,
     );
-    const job = invokeJob(client, FAKE_HANDLERS.echo, { pad: "" });
+    // Held by the job as its data, so the pad is set after measuring the rest.
+    const padded = { pad: "" };
+    const job = invokeJob(client, FAKE_HANDLERS.echo, padded);
     const envelope = invokeEnvelope(client, [job]);
     const base = new TextEncoder().encode(JSON.stringify(envelope)).length;
-    (job.data as { pad: string }).pad = "x".repeat(
-      Math.max(0, limit - 1 - base),
-    );
+    padded.pad = "x".repeat(Math.max(0, limit - 1 - base));
     const text = JSON.stringify(envelope);
-    const request = await post(client, text, { id: envelope.id as string });
+    const request = await post(client, text, {
+      id: readEnvelopeId(envelope.id),
+    });
     const size = new TextEncoder().encode(text).length;
     const { answer, outcome } = await outcomeOf(await send(request));
     expect(

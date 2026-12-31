@@ -10,6 +10,7 @@ import type {
   WorkerState,
 } from "./constants";
 import type { RunProgress, SummonEventDto } from "./types";
+import type { JsonValue } from "@bunnery/contract";
 
 /**
  * The live-events socket's wire protocol as named types: every frame a client
@@ -43,13 +44,16 @@ export interface ErrorWire {
   /** The stack; only with `serialize.exposeStacks`. */
   stack?: string;
   /** Extra own properties the error carried. */
-  data?: Record<string, unknown>;
+  data?: Record<string, JsonValue>;
   /** The cause, shaped as an error. */
-  cause?: unknown;
+  cause?: ErrorWire;
 }
 
-/** What each queue event carries, by name. */
-export interface QueueEventPayloadsWire {
+/**
+ * What each queue event carries, by name. `TResult` is the type of a
+ * completed job's return value, which nothing on the wire checks.
+ */
+export interface QueueEventPayloadsWire<TResult = unknown> {
   /** A job was added. */
   added: { id: string };
   /** An add matched an existing id, so nothing was added. */
@@ -63,7 +67,7 @@ export interface QueueEventPayloadsWire {
   /** A job reported progress. */
   progress: { id: string; progress: RunProgress };
   /** A job completed. */
-  completed: { id: string; returnValue: unknown };
+  completed: { id: string; returnValue: TResult };
   /** An attempt failed. */
   failed: { id: string; error: ErrorWire };
   /** An attempt failed and another is due. */

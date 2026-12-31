@@ -1,6 +1,7 @@
 import type { WorkerConfigKey } from "../../../api/contract";
 import type { WorkerDto } from "../../../api/types";
 import { WORKER_CONFIG_KEYS } from "../../../api/contract";
+import { ownValue } from "../../../oneOf";
 
 /**
  * Each setting's one-line hint in `WORKER_CONFIG_TEXT`: under its input in
@@ -54,7 +55,5 @@ export function settingsOf(worker: WorkerDto | undefined): WorkerConfigKey[] {
 export function derivedHintKey(
   setting: WorkerConfigKey,
 ): (typeof DERIVED_HINT_KEYS)[keyof typeof DERIVED_HINT_KEYS] {
-  return Object.hasOwn(DERIVED_HINT_KEYS, setting)
-    ? DERIVED_HINT_KEYS[setting as keyof typeof DERIVED_HINT_KEYS]
-    : "derivedHint";
+  return ownValue(DERIVED_HINT_KEYS, setting) ?? "derivedHint";
 }

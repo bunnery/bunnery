@@ -198,6 +198,9 @@ export interface SignatureBaseResultDto {
   readonly error?: string;
 }
 
+/** The overlaps a rotation offers, in days. */
+const OVERLAP_DAYS: readonly (1 | 7 | 30)[] = [1, 7, 30];
+
 /** The partner routes' limits. */
 export const PARTNER_API_LIMITS = /* @__PURE__ */ Object.freeze({
   /** The longest PEM a key or certificate route takes, in characters. */
@@ -207,5 +210,5 @@ export const PARTNER_API_LIMITS = /* @__PURE__ */ Object.freeze({
   /** The longest header value it takes, in characters. */
   maxHeaderValue: 8_192,
   /** The overlaps a rotation offers, in days. */
-  overlapDays: [1, 7, 30] as readonly (1 | 7 | 30)[],
+  overlapDays: OVERLAP_DAYS,
 });

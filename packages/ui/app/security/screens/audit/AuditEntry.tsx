@@ -27,6 +27,8 @@ import { auditKeys, phaseOf } from "./auditQueries";
 import { AUDIT_ENTRY_TEXT } from "./entryText";
 import { OperatorName } from "../../components/OperatorName";
 import { actorKindOf } from "../../components/operatorNames";
+import type { JsonValue } from "@bunnery/contract";
+import { objectOf } from "../../json";
 
 /** Props of {@link AuditEntry}. */
 export interface AuditEntryProps {
@@ -35,16 +37,19 @@ export interface AuditEntryProps {
 }
 
 /** Whether `value` is a diff's list of changes. */
-function isChanges(value: unknown): value is ChangeRow[] {
-  return (
-    Array.isArray(value) &&
-    value.every(
-      (item) =>
-        typeof item === "object" &&
-        item !== null &&
-        typeof (item as { path?: unknown }).path === "string",
-    )
-  );
+function changesOf(value: JsonValue | undefined): ChangeRow[] | null {
+  if (!Array.isArray(value)) return null;
+  const rows: ChangeRow[] = [];
+  for (const item of value) {
+    const row = objectOf(item);
+    if (row === undefined || typeof row.path !== "string") return null;
+    rows.push({
+      path: row.path,
+      ...(row.before === undefined ? {} : { before: row.before }),
+      ...(row.after === undefined ? {} : { after: row.after }),
+    });
+  }
+  return rows;
 }
 
 /** See the module's description. */
@@ -88,11 +93,8 @@ export function AuditEntry({ scope }: AuditEntryProps) {
   }
   if (entry.data === undefined) return <Spinner label={t("loading")} />;
   const data = entry.data;
-  const { before, after, diff, changes, ...rest } = data.entry as Record<
-    string,
-    unknown
-  >;
-  const listed = isChanges(diff) ? diff : isChanges(changes) ? changes : null;
+  const { before, after, diff, changes, ...rest } = data.entry;
+  const listed = changesOf(diff) ?? changesOf(changes);
   return (
     <div
       className="screen"

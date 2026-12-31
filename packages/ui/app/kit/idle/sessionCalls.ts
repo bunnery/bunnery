@@ -24,7 +24,15 @@ import type {
   ControlPlaneSessionCallsOptions,
   SessionFetch,
 } from "../../../lib/kit/browser/idle.ts";
-import type { IdleAnswer, IdleSession, IdleUnlockInput } from "./types";
+import type { JsonObject, JsonValue } from "@bunnery/contract";
+import type {
+  IdleActivityKind,
+  IdleAnswer,
+  IdleSession,
+  IdleUnlockInput,
+  IdleUnlockWith,
+} from "./types";
+import { parseJson } from "@bunnery/contract";
 
 export type {
   ControlPlaneSessionCalls,
@@ -44,32 +52,68 @@ export function idleChannelName(apiBase: string): string {
   return `bun-ui:security:idle:${apiBase}`;
 }
 
+/** Whether `value` is a JSON object (not an array, not `null`). */
+function isObject(value: JsonValue | undefined): value is JsonObject {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 /** A JSON object, or `null` for a body that is not one. */
-async function jsonObject(
-  response: Response,
-): Promise<Record<string, unknown> | null> {
+async function jsonObject(response: Response): Promise<JsonObject | null> {
   try {
-    const body: unknown = await response.json();
-    return typeof body === "object" && body !== null && !Array.isArray(body)
-      ? (body as Record<string, unknown>)
-      : null;
+    const body = parseJson(await response.text());
+    return isObject(body) ? body : null;
   } catch {
     return null;
   }
 }
 
-/** Whether `value` reads as the session routes' `idle` object. */
-function isIdleSession(value: unknown): value is IdleSession {
-  if (typeof value !== "object" || value === null) return false;
-  const idle = value as Record<string, unknown>;
-  return (
-    (idle.state === "active" || idle.state === "locked") &&
-    typeof idle.remainingMs === "number" &&
-    typeof idle.warnBeforeMs === "number" &&
-    Array.isArray(idle.activity) &&
-    (idle.onExpire === "logout" || idle.onExpire === "lock") &&
-    typeof idle.unlockWith === "string"
-  );
+/** Every kind of activity, as the session routes name them. */
+const ACTIVITY_KINDS: readonly IdleActivityKind[] = [
+  "pointer",
+  "keyboard",
+  "scroll",
+  "navigation",
+  "read",
+  "write",
+];
+
+/** Every way a locked session unlocks. */
+const UNLOCK_WITH: readonly IdleUnlockWith[] = [
+  "password",
+  "totp",
+  "password+totp",
+];
+
+/**
+ * The session routes' `idle` object, or `undefined` when `value` is not
+ * one. Its other members are kept; a kind of activity this page does not
+ * know is left out.
+ */
+function readIdleSession(
+  value: JsonValue | undefined,
+): IdleSession | undefined {
+  if (!isObject(value)) return undefined;
+  const { state, remainingMs, warnBeforeMs, activity, onExpire } = value;
+  const unlockWith = UNLOCK_WITH.find((known) => known === value.unlockWith);
+  if (
+    (state !== "active" && state !== "locked") ||
+    typeof remainingMs !== "number" ||
+    typeof warnBeforeMs !== "number" ||
+    !Array.isArray(activity) ||
+    (onExpire !== "logout" && onExpire !== "lock") ||
+    unlockWith === undefined
+  ) {
+    return undefined;
+  }
+  return {
+    ...value,
+    state,
+    remainingMs,
+    warnBeforeMs,
+    activity: ACTIVITY_KINDS.filter((kind) => activity.includes(kind)),
+    onExpire,
+    unlockWith,
+  };
 }
 
 /** The four calls over the control plane's session routes under `apiBase`. */
@@ -87,8 +131,8 @@ export function controlPlaneSessionCalls(
     method: "GET" | "POST",
     path: string,
     signal: AbortSignal,
-    body?: Record<string, unknown>,
-  ): Promise<{ response: Response; json: Record<string, unknown> | null }> => {
+    body?: JsonObject,
+  ): Promise<{ response: Response; json: JsonObject | null }> => {
     const headers: Record<string, string> = { accept: "application/json" };
     if (method === "POST") headers[csrfHeader] = "1";
     if (body !== undefined) headers["content-type"] = "application/json";
@@ -110,21 +154,18 @@ export function controlPlaneSessionCalls(
     method: "GET" | "POST",
     path: string,
     signal: AbortSignal,
-    body?: Record<string, unknown>,
+    body?: JsonObject,
   ): Promise<IdleAnswer> => {
     const { response, json } = await call(method, path, signal, body);
     const code = typeof json?.code === "string" ? json.code : null;
     if (response.ok) {
-      const idle = json?.idle;
-      if (
-        typeof json?.operatorId !== "string" ||
-        !(idle === null || isIdleSession(idle))
-      )
+      const given = json?.idle;
+      const idle = given === null ? null : readIdleSession(given);
+      if (typeof json?.operatorId !== "string" || idle === undefined)
         throw new Error(
           `the session answer from ${base}${path} is not one the idle timeout reads`,
         );
-      const length: unknown =
-        idle === null ? undefined : Reflect.get(idle, "timeoutMs");
+      const length = isObject(given) ? given.timeoutMs : undefined;
       if (typeof length === "number") timeoutMs = length;
       return { kind: "session", operatorId: json.operatorId, idle };
     }

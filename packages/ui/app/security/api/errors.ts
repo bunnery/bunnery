@@ -3,10 +3,13 @@
  * the management API answered, or a network failure (status 0). The kit's
  * error views recognise it through `isApiError`.
  */
+import type { JsonObject, JsonValue } from "@bunnery/contract";
 import type {
   ApiProblemLike,
   ProblemIssueLike,
 } from "../../kit/components/apiProblem";
+import { parseJson } from "@bunnery/contract";
+import { objectOf, stringsOf } from "../json";
 
 /** A failed call. */
 export class ApiError extends Error implements ApiProblemLike {
@@ -21,7 +24,7 @@ export class ApiError extends Error implements ApiProblemLike {
   /** Validation issues. */
   readonly issues: readonly ProblemIssueLike[];
   /** Safe context: `stepUpUrl` for a step-up, `dangerous` (what made a change dangerous) for a `428`, `current` for a `409`, `attemptsLeft` for a `422 unlock_failed`, `clients` for a `409 partner_certificate_source_in_use`. */
-  readonly context: Readonly<Record<string, unknown>>;
+  readonly context: Readonly<JsonObject>;
 
   /**
    * @param init The error's fields.
@@ -32,7 +35,7 @@ export class ApiError extends Error implements ApiProblemLike {
     title: string;
     detail?: string;
     issues?: readonly ProblemIssueLike[];
-    context?: Readonly<Record<string, unknown>>;
+    context?: Readonly<JsonObject>;
   }) {
     super(init.detail ?? init.title);
     this.name = "ApiError";
@@ -59,7 +62,7 @@ export function isApiError(value: unknown): value is ApiError {
 }
 
 /** A path segment as text (a string or a number; anything else is unreadable). */
-function segmentText(segment: unknown): string {
+function segmentText(segment: JsonValue | undefined): string {
   return typeof segment === "string" || typeof segment === "number"
     ? String(segment)
     : "";
@@ -67,21 +70,26 @@ function segmentText(segment: unknown): string {
 
 /** The `ApiError` of a failed response (a problem body, or the status alone). */
 export async function errorFromResponse(response: Response): Promise<ApiError> {
-  let body: Record<string, unknown> = {};
+  let body: JsonObject = {};
   try {
-    body = (await response.clone().json()) as Record<string, unknown>;
+    body = objectOf(parseJson(await response.clone().text())) ?? {};
   } catch {
     // Not JSON: the status alone.
   }
   const issues = Array.isArray(body.issues)
-    ? (body.issues as { message?: unknown; path?: unknown }[]).map((issue) => ({
-        target: "request",
-        path: Array.isArray(issue.path)
-          ? issue.path.map(segmentText).join(".")
-          : segmentText(issue.path),
-        message: typeof issue.message === "string" ? issue.message : "",
-      }))
+    ? body.issues.map((item) => {
+        const issue = objectOf(item) ?? {};
+        return {
+          target: "request",
+          path: Array.isArray(issue.path)
+            ? issue.path.map(segmentText).join(".")
+            : segmentText(issue.path),
+          message: typeof issue.message === "string" ? issue.message : "",
+        };
+      })
     : [];
+  const dangerous = stringsOf(body.dangerous);
+  const clients = stringsOf(body.clients);
   return new ApiError({
     status: response.status,
     code: typeof body.code === "string" ? body.code : `HTTP_${response.status}`,
@@ -96,10 +104,7 @@ export async function errorFromResponse(response: Response): Promise<ApiError> {
         ? { stepUpUrl: body.stepUpUrl }
         : {}),
       // What made a change dangerous (`428 confirmation_required`).
-      ...(Array.isArray(body.dangerous) &&
-      body.dangerous.every((item) => typeof item === "string")
-        ? { dangerous: body.dangerous as string[] }
-        : {}),
+      ...(dangerous === undefined ? {} : { dangerous }),
       // The current state of what changed under the request (a `409`).
       ...(body.current === undefined ? {} : { current: body.current }),
       // The tries left before a locked session is signed out (`422 unlock_failed`).
@@ -107,10 +112,7 @@ export async function errorFromResponse(response: Response): Promise<ApiError> {
         ? { attemptsLeft: body.attemptsLeft }
         : {}),
       // The partner clients a change would strand (`409 partner_certificate_source_in_use`).
-      ...(Array.isArray(body.clients) &&
-      body.clients.every((item) => typeof item === "string")
-        ? { clients: body.clients as string[] }
-        : {}),
+      ...(clients === undefined ? {} : { clients }),
     },
   });
 }

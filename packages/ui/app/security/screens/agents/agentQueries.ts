@@ -2,6 +2,7 @@
 import type { BadgeTone } from "../../../kit/components/Badge";
 import type { Routes } from "../../api/routes.gen";
 import type { AGENT_STATUS_TEXT } from "./statusText";
+import { isApiError } from "../../api/errors";
 
 /** An agent as the API returns it. */
 export type AgentDto = Routes["GET /agents"]["responses"][200]["items"][number];
@@ -33,10 +34,6 @@ export const STATUS: Record<
 };
 
 /** Whether the API answered that a feature is not configured: a `404` on its route (agents, alerts). */
-export function notConfigured(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    (error as { status?: unknown }).status === 404
-  );
+export function notConfigured(error: Error | null): boolean {
+  return isApiError(error) && error.status === 404;
 }

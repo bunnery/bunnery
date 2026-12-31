@@ -10,7 +10,7 @@ import { ConfigError as BunCommonConfigError } from "@bunnery/common";
 import type { OpenApiSecurity } from "@bunnery/common/lib/docs/security";
 import { openApiSecurity as openApiSecurityBase } from "@bunnery/common/lib/docs/security";
 import type { ResolvedJobsApiDocsOptions } from "../config";
-import { ConfigError } from "../../shared/errors";
+import { ConfigError, readContext } from "../../shared/errors";
 
 export {
   type AsyncApiSecurityScheme,
@@ -32,7 +32,7 @@ export function openApiSecurity(
     return openApiSecurityBase(docs);
   } catch (error) {
     if (error instanceof BunCommonConfigError) {
-      throw new ConfigError(error.message, error.details);
+      throw new ConfigError(error.message, readContext(error.details));
     }
     throw error;
   }

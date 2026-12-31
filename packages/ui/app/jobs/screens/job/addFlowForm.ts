@@ -4,7 +4,13 @@ import type { AddJobField, AddJobForm } from "./addJobForm";
 import { MAX_NAME_LENGTH, NAME_PARAM_PATTERN } from "../../api/contract";
 import { getText } from "../../../kit/i18n";
 import { ADD_FLOW_TEXT } from "./addFlowText";
-import { addBody, checkJobId, validateAddForm } from "./addJobForm";
+import {
+  ADD_JOB_FIELDS,
+  addBody,
+  checkJobId,
+  validateAddForm,
+} from "./addJobForm";
+import { isOneOf } from "../../oneOf";
 import { explainJobError } from "./jobErrors";
 
 /**
@@ -303,8 +309,10 @@ export function validateFlow(
   let tooDeep = false;
   placed.forEach((entry, index) => {
     const { node, queue, level, parent } = entry;
-    for (const [field, message] of Object.entries(validateAddForm(node.form))) {
-      put(errors, node.key, field as AddJobField, message);
+    const formErrors = validateAddForm(node.form);
+    for (const field of ADD_JOB_FIELDS) {
+      const message = formErrors[field];
+      if (message !== undefined) put(errors, node.key, field, message);
     }
     if (parent !== null) {
       const queueProblem = checkFlowQueue(node.queue);
@@ -384,7 +392,7 @@ export interface PlacedFlowProblem {
 }
 
 /** The fields an issue path's remainder can name directly. */
-const PLACEABLE_FIELDS: ReadonlySet<string> = new Set<FlowField>([
+const PLACEABLE_FIELDS = [
   "name",
   "data",
   "queue",
@@ -396,7 +404,7 @@ const PLACEABLE_FIELDS: ReadonlySet<string> = new Set<FlowField>([
   "opts.backoff",
   "opts.timeout",
   "opts.ignoreFailure",
-]);
+] as const satisfies readonly FlowField[];
 
 /**
  * The node a body path points into, and the field below it: `children.1.name`
@@ -427,8 +435,8 @@ export function resolveFlowPath(
   const field: FlowField =
     rest === ""
       ? "node"
-      : PLACEABLE_FIELDS.has(rest)
-        ? (rest as FlowField)
+      : isOneOf(PLACEABLE_FIELDS, rest)
+        ? rest
         : rest.startsWith("data.")
           ? "data"
           : "node";
@@ -527,7 +535,7 @@ function fieldValue(
   placed: readonly PlacedFlowNode[],
   key: string,
   field: FlowField,
-): unknown {
+): string | number | boolean | undefined {
   const entry = placed.find((candidate) => candidate.node.key === key);
   if (entry === undefined) {
     return undefined;

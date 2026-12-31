@@ -1,4 +1,5 @@
 import { ConfigError, JobsError } from "../shared/errors";
+import { readLogValue } from "./redact";
 
 /**
  * What a provider throws when the platform did not answer normally,
@@ -41,6 +42,11 @@ const KINDS: ReadonlySet<string> = new Set<ProviderErrorKind>([
   "misconfigured",
   "conflict",
 ]);
+
+/** Whether a string is a {@link ProviderErrorKind}. */
+function isProviderErrorKind(value: string): value is ProviderErrorKind {
+  return KINDS.has(value);
+}
 
 /** A kind's `code`: `"PROVIDER_"` and the kind in capitals, e.g. `"PROVIDER_THROTTLED"`. */
 function codeOf(kind: ProviderErrorKind): string {
@@ -110,7 +116,7 @@ export class ProviderError extends JobsError {
       /** Try no sooner than this many ms from now. Honoured for `throttled` and `quota`. */
       retryAfterMs?: number;
       /** The original error, kept as `cause`. Redacted before it is logged. */
-      cause?: unknown;
+      cause?: ErrorOptions["cause"];
     },
   ) {
     if (!KINDS.has(kind)) {
@@ -161,26 +167,27 @@ export class ProviderError extends JobsError {
  * by another copy of this package (a plugin with its own install) still
  * counts.
  */
-export function providerErrorFacts(
-  value: unknown,
+export function providerErrorFacts<TValue>(
+  value: TValue,
 ):
   | Pick<ProviderError, "kind" | "code" | "platformCode" | "retryAfterMs">
   | undefined {
   if (!(value instanceof Error)) {
     return undefined;
   }
-  const { kind, code, platformCode, retryAfterMs } = value as Partial<
-    Record<"kind" | "code" | "platformCode" | "retryAfterMs", unknown>
-  >;
+  const kind = readLogValue(Reflect.get(value, "kind"));
+  const code = readLogValue(Reflect.get(value, "code"));
+  const platformCode = readLogValue(Reflect.get(value, "platformCode"));
+  const retryAfterMs = readLogValue(Reflect.get(value, "retryAfterMs"));
   if (
     typeof kind !== "string" ||
-    !KINDS.has(kind) ||
-    code !== codeOf(kind as ProviderErrorKind)
+    !isProviderErrorKind(kind) ||
+    code !== codeOf(kind)
   ) {
     return undefined;
   }
   return {
-    kind: kind as ProviderErrorKind,
+    kind,
     code,
     ...(typeof platformCode === "string" && platformCode.length > 0
       ? { platformCode }

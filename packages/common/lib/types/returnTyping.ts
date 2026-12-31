@@ -212,7 +212,7 @@ export type ReturnForMap<M> =
   | null
   | void
   | Error
-  | BunResponse<unknown, never>;
+  | BunResponse<object | undefined, never>;
 
 /** The variant names a `reply()` to spec `Sp` may give: its own, or none. */
 type VariantFor<Sp> = Sp extends { variant: infer N extends string }

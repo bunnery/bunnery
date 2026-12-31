@@ -14,6 +14,8 @@
  * circuit breaker the engine relies on to never wait on a sick store.
  */
 import type { ThrottleStore } from "@bunnery/common";
+import { readError } from "@bunnery/contract";
+import type { JsonValue } from "@bunnery/contract";
 
 /** Whether the shared store is answering (for `status()` and the `store.unavailable` warning). */
 export interface StoreHealth {
@@ -50,12 +52,16 @@ export interface SharedStateStore {
   readonly hybrid?: ThrottleStore;
   /** The background intervals. */
   readonly intervals: SharedStateIntervals;
-  /** Reads one value; `undefined` when there is none. */
-  get: (key: string) => Promise<unknown>;
+  /** Reads one value (the JSON data {@link set} wrote); `undefined` when there is none. */
+  get: (key: string) => Promise<JsonValue | undefined>;
   /** Reads several values, in order, `undefined` per miss. */
-  getMany: (keys: readonly string[]) => Promise<unknown[]>;
+  getMany: (keys: readonly string[]) => Promise<(JsonValue | undefined)[]>;
   /** Writes a value for `ttl` milliseconds (`null`: until deleted). */
-  set: (key: string, value: unknown, ttl: number | null) => Promise<void>;
+  set: <TValue extends JsonValue | object>(
+    key: string,
+    value: TValue,
+    ttl: number | null,
+  ) => Promise<void>;
   /** Adds `by` to the counter at `key`, atomically; creates it with `ttl` (`null`: none); answers the new value. `by` `0` reads it. */
   increment: (key: string, by: number, ttl: number | null) => Promise<number>;
   /** Moves `key`'s expiry to `ttl` milliseconds from now; nothing when it is gone. */
@@ -88,8 +94,8 @@ export class SharedStoreError extends Error {
   constructor(
     /** What went wrong. */
     message: string,
-    /** What the store threw, if anything. */
-    cause?: unknown,
+    /** What the store threw, if anything (a value that is not an `Error` is wrapped in one, kept as its `cause`). */
+    cause?: Error,
   ) {
     super(message, { cause });
     this.name = "SharedStoreError";
@@ -183,7 +189,10 @@ export class StoreGuard {
       }
       throw error instanceof SharedStoreError
         ? error
-        : new SharedStoreError(`the shared store's ${what} failed`, error);
+        : new SharedStoreError(
+            `the shared store's ${what} failed`,
+            readError(error),
+          );
     } finally {
       if (timer !== undefined) clearTimeout(timer);
       if (probe) this.#probing = false;

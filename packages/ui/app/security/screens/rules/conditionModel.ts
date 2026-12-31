@@ -6,8 +6,12 @@
  * as text, and written back as it is. A `regex` is checked as it is typed
  * with the control plane's own check (`regexRefusal`, from the contract).
  */
-import type { JsonObject, JsonValue } from "@bunnery/contract";
+import type { JsonObject } from "@bunnery/contract";
+import type { JsonObject as PolicyObject, PolicyJson } from "../policies/paths";
+import { parseJson } from "@bunnery/contract";
 import { regexRefusal } from "@bunnery/security/control/contract";
+import { oneOf } from "../../json";
+import { isObject } from "../policies/paths";
 import { getText } from "../../../kit/i18n/context";
 import { CONDITIONS_TEXT } from "./matcherText";
 
@@ -127,51 +131,13 @@ export function newMatch(): MatchNode {
   };
 }
 
-/** Whether `value` is a plain object. */
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-/** `value` as JSON, or `undefined` when any part of it is not JSON. */
-function readJsonValue(value: unknown): JsonValue | undefined {
-  if (
-    value === null ||
-    typeof value === "string" ||
-    typeof value === "boolean" ||
-    (typeof value === "number" && Number.isFinite(value))
-  )
-    return value;
-  if (Array.isArray(value)) {
-    const out: JsonValue[] = [];
-    for (const item of value) {
-      const json = readJsonValue(item);
-      if (json === undefined) return undefined;
-      out.push(json);
-    }
-    return out;
-  }
-  return isObject(value) ? readJsonObject(value) : undefined;
-}
-
-/** `value` as a JSON object, or `undefined` when it is not one. */
-function readJsonObject(value: unknown): JsonObject | undefined {
-  if (!isObject(value)) return undefined;
-  const out: JsonObject = {};
-  for (const [key, item] of Object.entries(value)) {
-    const json = readJsonValue(item);
-    if (json === undefined) return undefined;
-    out[key] = json;
-  }
-  return out;
-}
-
 /** Kept as written. */
-function raw(value: unknown): ConditionNode {
+function raw(value: PolicyJson | undefined): ConditionNode {
   return { kind: "raw", json: JSON.stringify(value, null, 2) };
 }
 
 /** A list value as the builder types it: one per line. */
-function lines(list: unknown): string | undefined {
+function lines(list: PolicyJson | undefined): string | undefined {
   return Array.isArray(list) &&
     list.every((item) => typeof item === "string" || typeof item === "number")
     ? list.join("\n")
@@ -181,7 +147,7 @@ function lines(list: unknown): string | undefined {
 /** Reads one comparison object (`{ glob: "…" }`, `{ length: { gt: 4 } }`). */
 function comparison(
   kind: TargetSpec["kind"],
-  matcher: Record<string, unknown>,
+  matcher: PolicyObject,
 ): Pick<MatchNode, "op" | "lengthOp" | "value" | "ignoreCase"> | undefined {
   const { ignoreCase, ...rest } = matcher;
   if (ignoreCase !== undefined && typeof ignoreCase !== "boolean")
@@ -192,9 +158,9 @@ function comparison(
   const value = rest[op];
   const base = { lengthOp: "gt" as const, ignoreCase };
   if (kind === "number") {
-    return (NUMBER_OPS as readonly string[]).includes(op) &&
-      typeof value === "number"
-      ? { ...base, op: op as MatchOp, value: String(value) }
+    const numberOp = oneOf(NUMBER_OPS, op);
+    return numberOp !== undefined && typeof value === "number"
+      ? { ...base, op: numberOp, value: String(value) }
       : undefined;
   }
   if (kind === "asn") {
@@ -218,25 +184,20 @@ function comparison(
     if (!isObject(value)) return undefined;
     const inner = Object.entries(value);
     if (inner.length !== 1) return undefined;
-    const [lengthOp, n] = inner[0]!;
-    return (NUMBER_OPS as readonly string[]).includes(lengthOp) &&
-      typeof n === "number"
-      ? {
-          ...base,
-          op,
-          lengthOp: lengthOp as MatchNode["lengthOp"],
-          value: String(n),
-        }
+    const [name, n] = inner[0]!;
+    const lengthOp = oneOf(NUMBER_OPS, name);
+    return lengthOp !== undefined && typeof n === "number"
+      ? { ...base, op, lengthOp, value: String(n) }
       : undefined;
   }
-  return (STRING_OPS as readonly string[]).includes(op) &&
-    typeof value === "string"
-    ? { ...base, op: op as MatchOp, value }
+  const stringOp = oneOf(STRING_OPS, op);
+  return stringOp !== undefined && typeof value === "string"
+    ? { ...base, op: stringOp, value }
     : undefined;
 }
 
 /** A condition from the policy's JSON; what it does not know is kept raw. */
-export function parseCondition(value: unknown): ConditionNode {
+export function parseCondition(value: PolicyJson | undefined): ConditionNode {
   if (!isObject(value)) return raw(value);
   const keys = Object.keys(value);
   if (keys.length === 1 && (keys[0] === "all" || keys[0] === "any")) {
@@ -249,12 +210,13 @@ export function parseCondition(value: unknown): ConditionNode {
     return { kind: "not", child: parseCondition(value.not) };
   // A named target carries its name beside the comparison.
   for (const named of ["header", "queryParam"] as const) {
-    if (typeof value[named] === "string") {
-      const { [named]: name, ...matcher } = value;
+    const name = value[named];
+    if (typeof name === "string") {
+      const { [named]: _name, ...matcher } = value;
       const parsed = comparison("string", matcher);
       return parsed === undefined
         ? raw(value)
-        : { kind: "match", target: named, name: name as string, ...parsed };
+        : { kind: "match", target: named, name, ...parsed };
     }
   }
   if (typeof value.cookie === "string") {
@@ -432,9 +394,8 @@ export function conditionJson(
     }
     case "raw":
       try {
-        const parsed: unknown = JSON.parse(node.json);
-        const json = readJsonObject(parsed);
-        return json === undefined
+        const json = parseJson(node.json);
+        return typeof json !== "object" || json === null || Array.isArray(json)
           ? { error: getText(CONDITIONS_TEXT)("rawNotAnObject") }
           : { json };
       } catch {

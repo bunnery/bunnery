@@ -19,9 +19,15 @@ export interface StepUpApiPath {
   readonly contextKey: string;
 }
 
+/** The `stepUp` option as the UIs declare it. */
+interface StepUpOption {
+  /** The step-up handler's base path, on the UI's own origin. */
+  readonly endpoint: string;
+}
+
 /** The checked endpoint, or `null` without the option. */
 export function resolveStepUpEndpoint(
-  value: unknown,
+  value: StepUpOption | undefined,
   basePath: string,
   api: StepUpApiPath | undefined,
   fail: ConfigFail,
@@ -41,7 +47,7 @@ export function resolveStepUpEndpoint(
       },
     );
   }
-  const { endpoint } = value as { endpoint?: unknown };
+  const { endpoint } = value;
   if (
     typeof endpoint === "string" &&
     (endpoint.startsWith("//") || /^[a-z][a-z\d+.-]*:/i.test(endpoint))

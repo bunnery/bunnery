@@ -65,7 +65,7 @@ const sendProblem = problemSender("urn:bun-auth-ui:error:");
  * on another origin (`authBase` a URL) the pages could not reach it.
  */
 function resolveAuthStepUp(
-  value: unknown,
+  value: AuthUiOptions["stepUp"],
   basePath: string,
   apiPath: string | undefined,
 ): AuthUiConfig["stepUp"] {
@@ -108,13 +108,11 @@ export interface AuthUiInternals {
 }
 
 /** better-auth's base path for `auth`, as `mountAuth` mounts it. */
-function betterAuthBasePath(auth: { options?: unknown }): string {
-  const options = (auth.options ?? {}) as {
-    baseURL?: unknown;
-    basePath?: unknown;
-  };
+function betterAuthBasePath(auth: AuthUiOptions["auth"]): string {
+  // `null` passes createAuthUi()'s `typeof` check: read as possibly missing.
+  const options: AuthUiOptions["auth"]["options"] | null = auth.options;
   const trim = (path: string): string => path.replace(/\/+$/, "");
-  if (typeof options.baseURL === "string") {
+  if (typeof options?.baseURL === "string") {
     try {
       const path = trim(new URL(options.baseURL).pathname);
       if (path !== "") return path;
@@ -122,7 +120,7 @@ function betterAuthBasePath(auth: { options?: unknown }): string {
       // better-auth refuses it itself.
     }
   }
-  const { basePath } = options;
+  const basePath = options?.basePath;
   if (typeof basePath === "string" && basePath !== "" && basePath !== "/") {
     return trim(basePath.startsWith("/") ? basePath : `/${basePath}`);
   }
@@ -130,7 +128,8 @@ function betterAuthBasePath(auth: { options?: unknown }): string {
 }
 
 /** A path on this origin: one leading `/`, no `//`, no space, control character or backslash. */
-function localPath(value: unknown, what: string): string {
+function localPath(value: string, what: string): string {
+  // Checked at run time too, as every option here: a caller without types may pass anything.
   if (
     typeof value !== "string" ||
     !value.startsWith("/") ||
@@ -165,21 +164,20 @@ function webUrl(value: string, what: string): URL {
 }
 
 /** Checks `returnOrigins`: `http(s)` origins with no path. */
-function resolveReturnOrigins(value: unknown): readonly string[] {
+function resolveReturnOrigins(
+  value: AuthUiOptions["returnOrigins"],
+): readonly string[] {
   if (value === undefined) return Object.freeze([]);
-  if (!Array.isArray(value)) {
+  if (!isList(value)) {
     throw fail("returnOrigins must be an array of http(s) origins", {
       returnOrigins: value,
     });
   }
   return Object.freeze(
-    value.map((origin: unknown) => {
+    value.map((origin) => {
       const url =
         typeof origin === "string" ? webUrl(origin, "returnOrigins") : null;
-      if (
-        url === null ||
-        url.origin !== (origin as string).replace(/\/+$/, "")
-      ) {
+      if (url === null || url.origin !== origin.replace(/\/+$/, "")) {
         throw fail(
           "returnOrigins must hold origins with no path, like https://admin.example.com",
           { origin },
@@ -191,16 +189,16 @@ function resolveReturnOrigins(value: unknown): readonly string[] {
 }
 
 /** Checks `pages`. */
-function resolvePages(value: unknown): AuthUiConfig["pages"] {
+function resolvePages(value: AuthUiOptions["pages"]): AuthUiConfig["pages"] {
   const pages = { signUp: true, forgotPassword: true };
   if (value === undefined) return pages;
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+  if (typeof value !== "object" || value === null || isList(value)) {
     throw fail("pages must be an object of page names and false", {
       pages: value,
     });
   }
-  for (const [name, shown] of Object.entries(value) as [string, unknown][]) {
-    if (!(AUTH_UI_HIDEABLE_PAGES as readonly string[]).includes(name)) {
+  for (const [name, shown] of Object.entries(value)) {
+    if (!isHideablePage(name)) {
       throw fail(
         `pages.${name} is not a page that can be hidden: use ${AUTH_UI_HIDEABLE_PAGES.join(", ")}`,
         { page: name },
@@ -209,15 +207,17 @@ function resolvePages(value: unknown): AuthUiConfig["pages"] {
     if (typeof shown !== "boolean") {
       throw fail(`pages.${name} must be a boolean`, { [name]: shown });
     }
-    pages[name as keyof typeof pages] = shown;
+    pages[name] = shown;
   }
   return pages;
 }
 
 /** Checks `twoFactor`. */
-function resolveTwoFactor(value: unknown): AuthUiConfig["twoFactor"] {
+function resolveTwoFactor(
+  value: AuthUiOptions["twoFactor"],
+): AuthUiConfig["twoFactor"] {
   if (value === undefined) return { trustDevice: false };
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+  if (typeof value !== "object" || value === null || isList(value)) {
     throw fail("twoFactor must be an object: { trustDevice? }", {
       twoFactor: value,
     });
@@ -229,7 +229,7 @@ function resolveTwoFactor(value: unknown): AuthUiConfig["twoFactor"] {
       });
     }
   }
-  const { trustDevice } = value as { trustDevice?: unknown };
+  const { trustDevice } = value;
   if (trustDevice !== undefined && typeof trustDevice !== "boolean") {
     throw fail("twoFactor.trustDevice must be a boolean", { trustDevice });
   }
@@ -237,7 +237,7 @@ function resolveTwoFactor(value: unknown): AuthUiConfig["twoFactor"] {
 }
 
 /** A non-empty string or `null`. */
-function optionalText(value: unknown, what: string): string | null {
+function optionalText(value: string | undefined, what: string): string | null {
   if (value === undefined) return null;
   if (typeof value !== "string" || value.trim() === "") {
     throw fail(`${what} must be a non-empty string`, { [what]: value });
@@ -246,15 +246,15 @@ function optionalText(value: unknown, what: string): string | null {
 }
 
 /** Checks `fields`: presentation by field name. */
-function resolveFields(value: unknown): AuthUiConfig["fields"] {
+function resolveFields(value: AuthUiOptions["fields"]): AuthUiConfig["fields"] {
   if (value === undefined) return {};
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+  if (typeof value !== "object" || value === null || isList(value)) {
     throw fail("fields must be an object of field names", { fields: value });
   }
   const keys = new Set(["label", "placeholder", "help", "order", "hidden"]);
   const fields: Record<string, AuthUiConfig["fields"][string]> = {};
-  for (const [name, given] of Object.entries(value) as [string, unknown][]) {
-    if (typeof given !== "object" || given === null || Array.isArray(given)) {
+  for (const [name, given] of Object.entries(value)) {
+    if (typeof given !== "object" || given === null || isList(given)) {
       throw fail(`fields.${name} must be an object`, { [name]: given });
     }
     for (const key of Object.keys(given)) {
@@ -265,7 +265,7 @@ function resolveFields(value: unknown): AuthUiConfig["fields"] {
         );
       }
     }
-    const entry = given as Record<string, unknown>;
+    const entry = given;
     if (
       entry.order !== undefined &&
       (typeof entry.order !== "number" || !Number.isFinite(entry.order))
@@ -294,7 +294,7 @@ function resolveFields(value: unknown): AuthUiConfig["fields"] {
 }
 
 /** A logo: a path on this origin, or a `data:image/svg+xml` URL. */
-function resolveLogo(value: unknown, what: string): string | null {
+function resolveLogo(value: string | undefined, what: string): string | null {
   if (value === undefined) return null;
   if (typeof value === "string" && /^data:image\/svg\+xml[;,]/i.test(value)) {
     return value;
@@ -314,14 +314,14 @@ function resolveLogo(value: unknown, what: string): string | null {
 }
 
 /** Checks `brand`. */
-function resolveBrand(value: unknown): AuthUiConfig["brand"] {
+function resolveBrand(value: AuthUiOptions["brand"]): AuthUiConfig["brand"] {
   if (value === undefined) return null;
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+  if (typeof value !== "object" || value === null || isList(value)) {
     throw fail("brand must be { name, logo?, logoDark?, homeUrl? }", {
       brand: value,
     });
   }
-  const brand = value as Record<string, unknown>;
+  const brand = value;
   for (const key of Object.keys(brand)) {
     if (!["name", "logo", "logoDark", "homeUrl"].includes(key)) {
       throw fail(
@@ -363,8 +363,8 @@ export function createAuthUi(
   if (
     typeof auth !== "object" ||
     auth === null ||
-    typeof (auth as { handler?: unknown }).handler !== "function" ||
-    typeof (auth as { options?: unknown }).options !== "object"
+    typeof auth.handler !== "function" ||
+    typeof auth.options !== "object"
   ) {
     throw fail("auth must be the app's betterAuth({...}) instance", {});
   }
@@ -406,7 +406,7 @@ export function createAuthUi(
     DEFAULT_TITLE,
     fail,
   );
-  if ((options as { authorize?: unknown }).authorize !== undefined) {
+  if ("authorize" in options && options.authorize !== undefined) {
     throw fail(
       "authorize is not an option: these pages are for people not signed in yet. Put a host's own check in middleware",
       {},
@@ -623,4 +623,16 @@ export function authUiConfigOf(
   ui: AuthUi,
 ): Promise<Readonly<AuthUiConfig>> | undefined {
   return configs.get(ui)?.();
+}
+
+/** Whether `name` is a page the `pages` option may hide. */
+function isHideablePage(
+  name: string,
+): name is (typeof AUTH_UI_HIDEABLE_PAGES)[number] {
+  return AUTH_UI_HIDEABLE_PAGES.some((page) => page === name);
+}
+
+/** Whether `value` is an array, its declared type kept (`Array.isArray` would read it as `any[]`). */
+function isList<T>(value: T): boolean {
+  return Array.isArray(value);
 }

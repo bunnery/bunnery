@@ -128,7 +128,7 @@ async function _bodyParsing() {
 
   const _inflated = await req.getMultiParts({});
   type _inflatedType = Expect<
-    Equal<typeof _inflated.fields, Record<string, unknown>>
+    Equal<typeof _inflated.fields, Record<string, JsonValue>>
   >;
 }
 

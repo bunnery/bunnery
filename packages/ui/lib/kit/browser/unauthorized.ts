@@ -8,6 +8,8 @@
  * (a server function, a mount's entry) carries them, not every screen.
  */
 
+import type { ConfigFail } from "./mountPath";
+
 /** A status that can trigger the redirect: 401 (not signed in) or 403 (not allowed). */
 export type UiUnauthorizedStatus = 401 | 403;
 
@@ -66,12 +68,7 @@ export const DEFAULT_UNAUTHORIZED_STATUSES: readonly UiUnauthorizedStatus[] =
  * mount a `TypeError`), so a refusal is the class that caller's users
  * already catch.
  */
-export type UnauthorizedConfigError = (
-  /** What is wrong, starting with the option's name. */
-  message: string,
-  /** The offending values, for the error's context. */
-  context: Record<string, unknown>,
-) => Error;
+export type UnauthorizedConfigError = ConfigFail;
 
 /** Any origin, used to parse a path target as a URL and print it back as a path. */
 const PATH_ORIGIN = "http://unauthorized.invalid";
@@ -85,12 +82,14 @@ export function isUiUnauthorized(value: unknown): value is UiUnauthorized {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     return false;
   }
-  const record = value as Record<string, unknown>;
   return (
-    typeof record.redirectTo === "string" &&
-    (record.returnParam === null || typeof record.returnParam === "string") &&
-    Array.isArray(record.statuses) &&
-    record.statuses.every((status) => status === 401 || status === 403)
+    "redirectTo" in value &&
+    typeof value.redirectTo === "string" &&
+    "returnParam" in value &&
+    (value.returnParam === null || typeof value.returnParam === "string") &&
+    "statuses" in value &&
+    Array.isArray(value.statuses) &&
+    value.statuses.every((status) => status === 401 || status === 403)
   );
 }
 
@@ -123,7 +122,7 @@ export function unauthorizedRedirectUrl(
   }
   // A value no check saw (plain JavaScript) may leave `returnParam` out:
   // it means the default, as it does to the server functions.
-  const returnParam: unknown = redirect.returnParam;
+  const returnParam: string | undefined = redirect.returnParam;
   const param =
     typeof returnParam === "string" ? returnParam : DEFAULT_RETURN_PARAM;
   const isPath = redirect.redirectTo.startsWith("/");

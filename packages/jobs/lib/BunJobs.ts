@@ -67,7 +67,8 @@ import {
 import { JobsNotifier } from "./notifier";
 import { BackoffStrategies } from "./queue/backoff";
 import { MAX_TIMER_MS } from "./queue/BunQueueWorker";
-import { JobDefinitions } from "./queue/definitions";
+import { readAddOptions } from "./queue/BunQueue";
+import { JobDefinitions, registryView } from "./queue/definitions";
 import {
   BunQueue,
   BunQueueWorker,
@@ -103,6 +104,7 @@ import {
   SummonController,
 } from "./summon/controller";
 import { expandSummonOption, sharedUnitGroup } from "./summon/groups";
+import type { LocalWorker } from "./queue/WorkerController";
 
 /** Options for a {@link BunJobs} context. */
 export interface BunJobsOptions {
@@ -121,8 +123,13 @@ export interface BunJobsOptions {
   logger?: LoggerLike;
   /** Defaults merged under every job added through a queue from here. */
   defaultJobOptions?: JobOptions;
-  /** Options merged under every runner created here. */
-  runnerDefaults?: Partial<Omit<BunRunnerOptions, "id" | "namespace" | "file">>;
+  /**
+   * Options merged under every runner created here: everything but `id`,
+   * `namespace`, `file` and `args`, which belong to each runner.
+   */
+  runnerDefaults?: Partial<
+    Omit<BunRunnerOptions, "id" | "namespace" | "file" | "args">
+  >;
   /**
    * The queue `define`/`now`/`schedule`/`every` use. Defaults to `"jobs"`.
    *
@@ -385,6 +392,34 @@ export type RegistryWorker<TJobs extends JobMapOf<TJobs>> = BunQueueWorker<
  * `registryQueue` option must say the same name — declare it here and pass it
  * there: `new BunJobs<Jobs, "work">({ registryQueue: "work", ... })`.
  */
+/**
+ * What this context does with a worker it created, whatever its job types:
+ * tell it to look at its instructions again, hand it the registry's checks,
+ * name its queue, and close it. Structural, so a worker of any data and
+ * result types is one.
+ */
+interface AdoptedWorker extends LocalWorker {
+  /** The queue it consumes. */
+  readonly queueName: string;
+  /** The registry's per-name checks, once any definition has a schema. */
+  [JOB_CHECKS]: JobCheckLookup | undefined;
+  /** Stops it, as {@link BunQueueWorker.close} does. */
+  close: BunQueueWorker["close"];
+}
+
+/**
+ * The builder a registry verb answers for a defined name: what the verbs'
+ * implementation signature answers beside the untyped builder.
+ */
+type RegistryJobBuilder<
+  TJobs extends JobMapOf<TJobs>,
+  TName extends TypedJobName<TJobs>,
+> = JobBuilder<
+  JobDataOf<TJobs, TName>,
+  JobResultOf<TJobs, TName>,
+  TypedJob<TJobs, TName>
+>;
+
 export class BunJobs<
   TJobs extends JobMapOf<TJobs> = JobMap,
   TRegistryQueue extends string = "jobs",
@@ -417,7 +452,7 @@ export class BunJobs<
   /** The driver as a config, when one was given, for handing to children. */
   readonly #childDriver?: DriverConfig;
   /** Queues created here, by name, so `close()` can close them. */
-  readonly #queues = new Map<string, BunQueue<any, any, any>>();
+  readonly #queues = new Map<string, BunQueue>();
   /**
    * The options each queue in `#queues` was created with, as resolved here
    * (context defaults filled in), so a later `queue()` call can tell whether
@@ -427,7 +462,7 @@ export class BunJobs<
   /** Names already warned about ignored options, so each warns only once. */
   readonly #warnedQueueOptions = new Set<string>();
   /** Workers created here. */
-  readonly #workers = new Set<BunQueueWorker<any, any>>();
+  readonly #workers = new Set<AdoptedWorker>();
   /** Jobs defined by name, and how to run them. */
   readonly #definitions = new JobDefinitions();
   /**
@@ -654,7 +689,7 @@ export class BunJobs<
       ...options,
       ...this.#mergeMetrics(this.#runnerDefaults?.metrics, options.metrics),
       logger: options.logger ?? this.#loggerOption,
-    } as Omit<BunRunnerOptions<TArgs>, "namespace"> & { namespace?: string });
+    });
   }
 
   /**
@@ -712,12 +747,13 @@ export class BunJobs<
     options?: Omit<BunQueueOptions, "namespace" | "driver"> &
       QueueValidationOptions<TData, TResult>,
   ): BunQueue<TData, TResult, TName>;
-  // `any` is the implementation-signature widening the two overloads above
-  // hide; `#queues` has held queues of mixed types all along.
+  // The implementation answers the untyped view of the instance: the
+  // overloads above, whose type arguments the compatibility check does not
+  // hold it to, are what callers see. `#queues` holds queues of mixed types.
   queue(
     name: string,
     options?: QueueCreateOptions,
-  ): BunQueue<any, any, any, any> {
+  ): RegistryQueue<TJobs> | BunQueue {
     this.#assertOpen("queue", "queue()");
     const existing = this.#queues.get(name);
     if (existing) {
@@ -902,7 +938,7 @@ export class BunJobs<
       if (
         entry.shared &&
         error instanceof ConfigError &&
-        (error.context as { at?: unknown } | undefined)?.at === undefined
+        error.context?.at === undefined
       ) {
         throw new ConfigError(`${error.message} (at ${entry.at})`, {
           ...error.context,
@@ -973,15 +1009,24 @@ export class BunJobs<
     }
 
     // A field given as `undefined` is not an answer, so it does not hide the
-    // layer below it.
-    const merged: Record<string, unknown> = {};
-    for (const layer of layers) {
-      for (const [field, value] of Object.entries(layer)) {
-        if (value !== undefined) {
-          merged[field] = value;
-        }
-      }
-    }
+    // layer below it: each field is the last layer's that gives one.
+    const last = <TKey extends keyof MetricsOptions>(
+      key: TKey,
+    ): MetricsOptions[TKey] =>
+      layers.reduce<MetricsOptions[TKey]>(
+        (found, layer) => layer[key] ?? found,
+        undefined,
+      );
+    // Every field named, so a new one cannot be dropped here unnoticed.
+    const merged: {
+      [TKey in keyof Required<MetricsOptions>]: MetricsOptions[TKey];
+    } = {
+      resolution: last("resolution"),
+      secondRetentionMs: last("secondRetentionMs"),
+      workers: last("workers"),
+      runners: last("runners"),
+      durations: last("durations"),
+    };
 
     return { metrics: merged };
   }
@@ -1003,8 +1048,7 @@ export class BunJobs<
       new BunQueueWorker<TData, TResult>(
         name,
         processor,
-        this.#workerOptions(name, options) as BunQueueWorkerOptions &
-          WorkerValidationOptions<TData, TResult>,
+        this.#workerOptions(name, options ?? {}),
       ),
     );
   }
@@ -1035,10 +1079,7 @@ export class BunJobs<
       new RemoteWorker<TData, TResult>(
         name,
         endpoint,
-        this.#workerOptions(name, options) as RemoteWorkerOptions<
-          TData,
-          TResult
-        >,
+        this.#workerOptions(name, options ?? {}),
       ),
     );
   }
@@ -1075,18 +1116,18 @@ export class BunJobs<
       forwardLogs: _forwardLogs,
       ...defaults
     } = this.#runnerDefaults ?? {};
-    return this.runners.add<TArgs, TResult>(
-      new RemoteRunner<TArgs, TResult>(id, endpoint, {
-        ...defaults,
-        ...(this.#publishEvents ? { publish: true } : {}),
-        publishGate: this.#publishGate,
-        ...options,
-        ...this.#mergeMetrics(this.#runnerDefaults?.metrics, options?.metrics),
-        namespace: this.namespace,
-        driver: this.driver,
-        logger: options?.logger ?? this.#loggerOption,
-      } as RemoteRunnerOptions<TArgs>),
-    ) as RemoteRunner<TArgs, TResult>;
+    const runner = new RemoteRunner<TArgs, TResult>(id, endpoint, {
+      ...defaults,
+      ...(this.#publishEvents ? { publish: true } : {}),
+      publishGate: this.#publishGate,
+      ...options,
+      ...this.#mergeMetrics(this.#runnerDefaults?.metrics, options?.metrics),
+      namespace: this.namespace,
+      driver: this.driver,
+      logger: options?.logger ?? this.#loggerOption,
+    });
+    this.runners.add(runner);
+    return runner;
   }
 
   /**
@@ -1094,10 +1135,9 @@ export class BunJobs<
    * and its key's ordinal. The caller's options carry its schemas too, which
    * this passes through untouched.
    */
-  #workerOptions(
-    name: string,
-    options: Omit<BunQueueWorkerOptions, "namespace" | "driver"> | undefined,
-  ): BunQueueWorkerOptions {
+  #workerOptions<
+    TOptions extends Omit<BunQueueWorkerOptions, "namespace" | "driver">,
+  >(name: string, options: TOptions): TOptions & BunQueueWorkerOptions {
     const ordinal = (this.#workerOrdinals.get(name) ?? 0) + 1;
     this.#workerOrdinals.set(name, ordinal);
     return {
@@ -1107,17 +1147,16 @@ export class BunJobs<
       keyOrdinal: ordinal,
       control: this.#workerControl,
       ...options,
-      ...this.#mergeMetrics(options?.metrics),
+      ...this.#mergeMetrics(options.metrics),
       namespace: this.namespace,
       driver: this.driver,
-      logger: options?.logger ?? this.#loggerOption,
-      backoffStrategies: options?.backoffStrategies ?? this.#backoffs,
+      logger: options.logger ?? this.#loggerOption,
+      backoffStrategies: options.backoffStrategies ?? this.#backoffs,
     };
   }
 
   /** Registers a new worker with this context: checks, the close list, notifiers. */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- any worker, whatever its job types: the set below holds them all
-  #adopt<TWorker extends BunQueueWorker<any, any>>(
+  #adopt<TWorker extends AdoptedWorker>(
     name: string,
     worker: TWorker,
   ): TWorker {
@@ -1201,10 +1240,11 @@ export class BunJobs<
         schema?: undefined;
       },
   ): this;
-  // Implementation-signature widening; callers only ever see the three above.
+  // The implementation takes a handler of any job: one whose job is `never`,
+  // which every handler accepts; callers only ever see the three above.
   define(
     name: string,
-    handler: JobProcessor<any, any, any>,
+    handler: JobProcessor<never, never, never>,
     options: JobDefinitionOptions & JobValidationOptions = {},
   ): this {
     this.#define(name, handler, options);
@@ -1254,11 +1294,11 @@ export class BunJobs<
   }
 
   /** What `define()` and `defineByName()` do: checks, lifts the validation out of the options, and records the definition, which it answers with. */
-  #define<TData, TResult>(
+  #define<TData, TResult, TChildren = Record<string, unknown>>(
     name: string,
-    handler: JobProcessor<TData, TResult>,
+    handler: JobProcessor<TData, TResult, TChildren>,
     options: JobDefinitionOptions & JobValidationOptions,
-  ): JobDefinition<TData, TResult> {
+  ): JobDefinition<TData, TResult, TChildren> {
     if (typeof name !== "string" || name.length === 0) {
       throw new ConfigError("A job definition needs a name", { name });
     }
@@ -1278,7 +1318,7 @@ export class BunJobs<
     }
 
     const check = compileJobCheck(validation, `define("${name}")`, name);
-    const definition: JobDefinition<TData, TResult> = {
+    const definition: JobDefinition<TData, TResult, TChildren> = {
       name,
       handler,
       options: plain,
@@ -1364,7 +1404,7 @@ export class BunJobs<
   definitions(): JobDefinitionOf<TJobs>[] {
     // The same objects `define` stored; only the declared map can say which
     // handler type goes with which name, and it is the map that is asked.
-    return this.#definitions.all() as JobDefinitionOf<TJobs>[];
+    return registryView<JobDefinitionOf<TJobs>[]>(this.#definitions.all());
   }
 
   /**
@@ -1406,7 +1446,10 @@ export class BunJobs<
     data?: TData,
   ): JobBuilder<TData, TResult>;
   // Implementation-signature widening; callers only ever see the two above.
-  schedule(name: string, data?: unknown): JobBuilder<any, any> {
+  schedule<TName extends TypedJobName<TJobs>, TData = unknown>(
+    name: TName | string,
+    data?: TData,
+  ): RegistryJobBuilder<TJobs, TName> | JobBuilder<TData> {
     return this.#schedule(name, data);
   }
 
@@ -1418,9 +1461,9 @@ export class BunJobs<
    * overload's name parameter is resolved while `TJobs` is still a type
    * parameter. Every internal caller goes through here instead.
    */
-  #schedule(name: string, data?: unknown): JobBuilder<unknown, unknown> {
-    return new JobBuilder<unknown, unknown>(
-      this.queue<unknown, unknown>(this.#registryQueue),
+  #schedule<TData>(name: string, data?: TData): JobBuilder<TData> {
+    return new JobBuilder<TData>(
+      this.queue<TData>(this.#registryQueue),
       name,
       data,
     )[JOB_ROUTER](this.#router);
@@ -1439,7 +1482,7 @@ export class BunJobs<
    *   decides its own. Applying them instead would be this one line.
    */
   #routeJob(queue: string, name: string): JobRoute {
-    const target = this.queue<unknown, unknown>(queue);
+    const target = this.queue(queue);
 
     if (queue !== this.#registryQueue) {
       return { queue: target, defaults: {} };
@@ -1473,7 +1516,10 @@ export class BunJobs<
     data?: TData,
   ): JobBuilder<TData, TResult>;
   // Implementation-signature widening; callers only ever see the two above.
-  run(name: string, data?: unknown): JobBuilder<any, any> {
+  run<TName extends TypedJobName<TJobs>, TData = unknown>(
+    name: TName | string,
+    data?: TData,
+  ): RegistryJobBuilder<TJobs, TName> | JobBuilder<TData> {
     return this.#schedule(name, data);
   }
 
@@ -1492,7 +1538,10 @@ export class BunJobs<
     data?: TData,
   ): JobBuilder<TData, TResult>;
   // Implementation-signature widening; callers only ever see the two above.
-  process(name: string, data?: unknown): JobBuilder<any, any> {
+  process<TName extends TypedJobName<TJobs>, TData = unknown>(
+    name: TName | string,
+    data?: TData,
+  ): RegistryJobBuilder<TJobs, TName> | JobBuilder<TData> {
     return this.#schedule(name, data);
   }
 
@@ -1517,11 +1566,16 @@ export class BunJobs<
     data?: TData,
     options?: JobOptions,
   ): Promise<Job<TData>>;
-  // Implementation-signature widening; callers only ever see the two above.
-  // A plain rest, because the checked overload's arguments are a tuple
-  // TypeScript cannot relate to fixed parameters while it is generic.
-  async now(name: string, ...args: unknown[]): Promise<Job<any, any>> {
-    const [data, options] = args as [unknown, JobOptions | undefined];
+  // The implementation, generic over the name as the checked overload is:
+  // its arguments are a tuple TypeScript cannot relate to fixed parameters
+  // while it is generic. Callers only ever see the two above.
+  async now<TName extends TypedJobName<TJobs>, TData = unknown>(
+    name: TName | string,
+    ...args:
+      JobAddArgs<JobDataOf<TJobs, TName>> | [data?: TData, options?: JobOptions]
+  ): Promise<TypedJob<TJobs, TName> | Job<TData> | Job> {
+    const [data, given] = args;
+    const options = readAddOptions(given);
     const builder = this.#schedule(name, data);
     return await (options ? builder.withOptions(options) : builder).start();
   }
@@ -1559,7 +1613,7 @@ export class BunJobs<
     data?: TData,
   ): JobDraft<TData, TResult>;
   // Implementation-signature widening; callers only ever see the two above.
-  create(name: string, data?: unknown): JobDraft<any, any> {
+  create<TData = unknown>(name: string, data?: TData): JobDraft<TData> {
     return new JobDraft(this.#schedule(name, data), name);
   }
 
@@ -1653,7 +1707,7 @@ export class BunJobs<
 
     await this.#storeDefinitionLimits();
 
-    const worker = this.worker<unknown, unknown>(
+    const worker = this.worker(
       this.#registryQueue,
       async (job, context) => {
         const definition = this.#definitions.get(job.name);
@@ -1668,7 +1722,7 @@ export class BunJobs<
           });
         }
 
-        return await definition.handler(job as never, context);
+        return await definition.handler(registryView<never>(job), context);
       },
       {
         // Beneath the call's own options, which were said later.
@@ -1686,7 +1740,7 @@ export class BunJobs<
 
     // The worker's listeners hear the map's types; the processor above, which
     // dispatches every name, is the untyped side of the same object.
-    const registryWorker = worker as unknown as RegistryWorker<TJobs>;
+    const registryWorker = registryView<RegistryWorker<TJobs>>(worker);
     this.#registryWorker = registryWorker;
 
     // Resolved once the worker is ready (connected, its queue created), or
@@ -1736,7 +1790,7 @@ export class BunJobs<
       return;
     }
 
-    const queue = this.queue<unknown, unknown>(this.#registryQueue);
+    const queue = this.queue(this.#registryQueue);
     const current = await queue.getLimits();
     const names = { ...current?.names };
     let changed = false;
@@ -1763,9 +1817,7 @@ export class BunJobs<
 
   /** Removes every pending job from the registry's queue. */
   async drain(options?: { delayed?: boolean }): Promise<number> {
-    return await this.queue<unknown, unknown>(this.#registryQueue).drain(
-      options,
-    );
+    return await this.queue(this.#registryQueue).drain(options);
   }
 
   /** Runner ids the backend knows about in this namespace. */
@@ -2056,11 +2108,13 @@ export function jobsFromContext<
 
   // The options were checked against the declared name at the call; the
   // conditional that did it cannot be resolved here, while it is generic.
-  return new BunJobs<TJobs, TRegistryQueue>({
-    ...options,
-    namespace: context.namespace,
-    driver,
-  } as BunJobsConfig<TJobs, TRegistryQueue>);
+  return new BunJobs<TJobs, TRegistryQueue>(
+    registryView<BunJobsConfig<TJobs, TRegistryQueue>>({
+      ...options,
+      namespace: context.namespace,
+      driver,
+    }),
+  );
 }
 
 /**
@@ -2146,6 +2200,12 @@ const IDENTITY_QUEUE_OPTIONS: ReadonlySet<string> = new Set<
   keyof QueueCreateOptions
 >(["logger", "dateParser", "publishGate", "schema"]);
 
+/** {@link QueueCreateOptions} as a record of its values, by key. */
+interface QueueOptionsByKey {
+  /** An option's value. */
+  readonly [key: string]: QueueCreateOptions[keyof QueueCreateOptions];
+}
+
 /**
  * The top-level keys of `passed` whose value differs from the one in
  * `created`, sorted. Only keys `passed` gives a defined value count: a key
@@ -2161,8 +2221,11 @@ function differingQueueOptions(
   /** What a later call passed. */
   passed: QueueCreateOptions,
 ): string[] {
-  const createdByKey = created as Record<string, unknown>;
-  return Object.entries(passed)
+  // As plain records of the options' values: a spread has the index
+  // signature an interface lacks.
+  const createdByKey: QueueOptionsByKey = { ...created };
+  const passedByKey: QueueOptionsByKey = { ...passed };
+  return Object.entries(passedByKey)
     .filter(([key, value]) => {
       if (value === undefined) {
         return false;

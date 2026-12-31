@@ -62,6 +62,7 @@
  *   secondary, and a client the application lends keeps its own preference
  *   for everything else.
  */
+import { parseJson } from "@bunnery/common";
 import type {
   BusMessage,
   CacheDriver,
@@ -79,6 +80,8 @@ import { resolveConnectionUrl } from "./sql-connection";
 import type { EntryOrCounterReader, StoredCounter } from "../core/read";
 import { ENTRY_OR_COUNTER } from "../core/read";
 import { NETWORK_DEFAULT_TIMEOUT } from "./defaults";
+import { readError } from "../core/read-error";
+import { deliverBusValue, errorCode, readBusMessage } from "../core/wire";
 
 /* ------------------------------------------------------------------ */
 /* The `mongodb` surface this driver uses (after @bunnery/jobs'             */
@@ -93,8 +96,15 @@ import { NETWORK_DEFAULT_TIMEOUT } from "./defaults";
  * Only what this driver calls is declared.
  */
 
+/**
+ * A value a BSON document holds, as this driver sees one: a string, a
+ * number, a date, binary, a timestamp, a nested document or array. Only the
+ * fields the driver writes are read back with their types.
+ */
+type BsonValue = string | number | boolean | bigint | null | undefined | object;
+
 /** A query or update document. */
-type DocLike = Record<string, unknown>;
+type DocLike = Record<string, BsonValue>;
 
 /** A cursor over `find()` results (and a tailable one over the bus). */
 interface FindCursorLike<TDoc> {
@@ -112,16 +122,16 @@ interface FindCursorLike<TDoc> {
   readonly closed: boolean;
 }
 
-/** A change stream, as `watch()` answers it. */
-interface ChangeStreamLike {
-  /** The next change, or `null` when none arrived within `maxAwaitTimeMS`. */
-  tryNext: () => Promise<DocLike | null>;
+/** A change stream, as `watch()` answers it, over a collection of `TDoc`. */
+interface ChangeStreamLike<TDoc> {
+  /** The next change, or `null` when none arrived within `maxAwaitTimeMS`; `fullDocument` is the inserted one. */
+  tryNext: () => Promise<{ fullDocument?: TDoc } | null>;
   /** Closes the stream. */
   close: () => Promise<void>;
   /** Whether the stream is closed (invalidated, errored past resuming, or closed). */
   readonly closed: boolean;
-  /** Where the stream has read up to: the last change's token, or the server's post-batch one. */
-  readonly resumeToken: unknown;
+  /** Where the stream has read up to: the last change's token, or the server's post-batch one (a document). */
+  readonly resumeToken: object | undefined;
 }
 
 /** One collection, with the operations this driver performs on it. */
@@ -155,7 +165,7 @@ interface CollectionLike<TDoc> {
   /** How many documents match. */
   countDocuments: (filter: DocLike) => Promise<number>;
   /** Several writes in one round trip. */
-  bulkWrite: (operations: DocLike[], options?: DocLike) => Promise<unknown>;
+  bulkWrite: (operations: DocLike[], options?: DocLike) => Promise<object>;
   /** Creates one index, answering with its name. */
   createIndex: (
     key: Record<string, 1 | -1>,
@@ -164,11 +174,11 @@ interface CollectionLike<TDoc> {
   /** Every index on the collection. */
   indexes: () => Promise<{ name?: string; key: DocLike }[]>;
   /** Drops one index by name. */
-  dropIndex: (name: string) => Promise<unknown>;
+  dropIndex: (name: string) => Promise<object>;
   /** Opens a change stream on the collection. */
-  watch: (pipeline: DocLike[], options?: DocLike) => ChangeStreamLike;
+  watch: (pipeline: DocLike[], options?: DocLike) => ChangeStreamLike<TDoc>;
   /** Drops the collection. */
-  drop: () => Promise<unknown>;
+  drop: () => Promise<boolean>;
 }
 
 /** The options this driver passes when it obtains a collection. */
@@ -185,7 +195,7 @@ interface DbLike {
     options?: CollectionOptionsLike,
   ) => CollectionLike<TDoc>;
   /** Creates a collection (the capped bus). */
-  createCollection: (name: string, options?: DocLike) => Promise<unknown>;
+  createCollection: (name: string, options?: DocLike) => Promise<object>;
   /** The collections matching `filter`, described. */
   listCollections: (filter: DocLike) => {
     toArray: () => Promise<{ name: string; options?: DocLike }[]>;
@@ -197,15 +207,15 @@ interface DbLike {
 /**
  * A client, as the `client` option accepts one: the smallest shape this
  * driver needs, because every member named here is one a real `MongoClient`
- * must match. The database is `unknown` and asserted as {@link DbLike} at the
- * one place it is obtained (@bunnery/jobs measured that typing `db()` fully made a
- * real client unassignable).
+ * must match. The database is an `object`, checked to be a database at the
+ * one place it is obtained (typing `db()` fully made a real client
+ * unassignable).
  */
 export interface MongoClientLike {
-  /** Connects, or resolves at once when already connected. */
-  connect: () => Promise<unknown>;
+  /** Connects, or resolves at once when already connected; resolves the client. */
+  connect: () => Promise<object>;
   /** A database by name. */
-  db: (name?: string) => unknown;
+  db: (name?: string) => object;
   /** Closes the client. */
   close: () => Promise<void>;
 }
@@ -213,8 +223,55 @@ export interface MongoClientLike {
 /** The `MongoClient` class, as this driver constructs it. */
 type MongoClientConstructor = new (
   url: string,
-  options?: Record<string, unknown>,
+  options?: object,
 ) => MongoClientLike;
+
+/**
+ * Whether `value` can be the `MongoClient` constructor: a function. Its
+ * signature is the `mongodb` package's own, which a module loaded by name at
+ * run time cannot show this check.
+ */
+function isMongoClientConstructor(
+  value: unknown,
+): value is MongoClientConstructor {
+  return typeof value === "function";
+}
+
+/** The `MongoClient` a loaded `mongodb` module exports, under either export shape (named, or on a CommonJS `default`). */
+function readMongoClient(module: unknown): MongoClientConstructor | undefined {
+  if (typeof module !== "object" || module === null) {
+    return undefined;
+  }
+  if ("MongoClient" in module && isMongoClientConstructor(module.MongoClient)) {
+    return module.MongoClient;
+  }
+  return "default" in module &&
+    typeof module.default === "object" &&
+    module.default !== null &&
+    "MongoClient" in module.default &&
+    isMongoClientConstructor(module.default.MongoClient)
+    ? module.default.MongoClient
+    : undefined;
+}
+
+/**
+ * Whether `value`, what a client's `db()` answered, is a database: an object
+ * with the `collection`, `createCollection`, `listCollections` and `command`
+ * this driver calls. Their signatures are the `mongodb` package's own, which
+ * no run-time check can see.
+ */
+function isDbLike(value: object): value is DbLike {
+  return (
+    "collection" in value &&
+    typeof value.collection === "function" &&
+    "createCollection" in value &&
+    typeof value.createCollection === "function" &&
+    "listCollections" in value &&
+    typeof value.listCollections === "function" &&
+    "command" in value &&
+    typeof value.command === "function"
+  );
+}
 
 /** Every collection read from the primary (see the module header). */
 const COLLECTION_OPTIONS: CollectionOptionsLike = { readPreference: "primary" };
@@ -320,8 +377,8 @@ const CAPPED_POSITION_LOST = 136;
 const CHANGE_STREAM_FATAL = new Set([260, 280, 286]);
 
 /** The error's server `code`, when it has one. */
-function codeOf(error: unknown): number | undefined {
-  const code = (error as { code?: unknown } | null)?.code;
+function codeOf<TError>(error: TError): number | undefined {
+  const code = errorCode(error);
   return typeof code === "number" ? code : undefined;
 }
 
@@ -351,7 +408,7 @@ export interface MongoDriverOptions extends ConnectionInput {
    */
   client?: MongoClientLike;
   /** Options for the `MongoClient` the driver creates; ignored with `client`. */
-  clientOptions?: Record<string, unknown>;
+  clientOptions?: object;
   /**
    * The database. Defaults to `connection.database`, then the URL's path,
    * then `bun_cache`.
@@ -459,10 +516,22 @@ interface LockDoc {
 interface BusDoc {
   /** A random id, so a publish is an upsert that can stamp a server timestamp. */
   _id: string;
-  /** The server's timestamp at the write: orders the tailing cursor. */
-  ts?: unknown;
+  /** The server's timestamp at the write (a BSON `Timestamp`): orders the tailing cursor. */
+  ts?: object;
   /** The message; absent on the sentinel that keeps the collection non-empty. */
   m?: BusMessage;
+}
+
+/** The documents each collection holds, by the driver's name for it. */
+interface MongoCacheDocs {
+  /** The entries. */
+  entries: EntryDoc;
+  /** The stale stamps. */
+  stamps: StampDoc;
+  /** The locks. */
+  locks: LockDoc;
+  /** The capped bus. */
+  bus: BusDoc;
 }
 
 /** A live bus subscription. */
@@ -502,7 +571,7 @@ export class MongoCacheDriver implements CacheDriver {
   /** The connection URL, when the driver builds its own client. */
   readonly #url: string | undefined;
   /** Options for that client. */
-  readonly #clientOptions: Record<string, unknown> | undefined;
+  readonly #clientOptions: object | undefined;
   /** Whether the client is the driver's own, so `close()` closes it. */
   readonly #ownsClient: boolean;
   /** The client, once built or given. */
@@ -522,7 +591,9 @@ export class MongoCacheDriver implements CacheDriver {
         /** The database the handles belong to. */
         db: DbLike;
         /** Each collection's handle, by the driver's name for it. */
-        byName: Map<MongoCacheCollection, CollectionLike<unknown>>;
+        byName: {
+          [C in MongoCacheCollection]?: CollectionLike<MongoCacheDocs[C]>;
+        };
       }
     | undefined;
   /** The `syncSchema` option. */
@@ -644,12 +715,8 @@ export class MongoCacheDriver implements CacheDriver {
         // without the optional peer, just as a static import is. Both export
         // shapes, since no literal means no CommonJS interop analysis.
         const specifier: string = "mongodb";
-        const loaded = (await import(specifier)) as {
-          MongoClient?: MongoClientConstructor;
-          default?: { MongoClient?: MongoClientConstructor };
-        };
-        const constructor = loaded.MongoClient ?? loaded.default?.MongoClient;
-        if (typeof constructor !== "function") {
+        const constructor = readMongoClient(await import(specifier));
+        if (constructor === undefined) {
           throw new TypeError("mongodb did not export MongoClient");
         }
         MongoClient = constructor;
@@ -664,7 +731,12 @@ export class MongoCacheDriver implements CacheDriver {
     await this.#client.connect();
     // The one place the database is obtained, and so the one place its
     // internal shape is asserted (see MongoClientLike).
-    const db = this.#client.db(this.database) as DbLike;
+    const db = this.#client.db(this.database);
+    if (!isDbLike(db)) {
+      throw new TypeError(
+        "the MongoDB client's db() answered something that is not a database",
+      );
+    }
     const hello = await db.command({ hello: 1 });
     if (typeof hello.maxBsonObjectSize === "number") {
       this.capabilities.maxEntryBytes = hello.maxBsonObjectSize - 64 * 1024;
@@ -703,7 +775,7 @@ export class MongoCacheDriver implements CacheDriver {
         );
       } catch (error) {
         throw new Error(
-          `The MongoDB cache driver could not create the index ${indexName(index.key)} on ${this.collections[index.collection]}: ${(error as Error).message}. An index of that name with other options (one made by hand) must be dropped first.`,
+          `The MongoDB cache driver could not create the index ${indexName(index.key)} on ${this.collections[index.collection]}: ${readError(error).message}. An index of that name with other options (one made by hand) must be dropped first.`,
           { cause: error },
         );
       }
@@ -737,20 +809,25 @@ export class MongoCacheDriver implements CacheDriver {
   }
 
   /** A collection, read from the primary; its handle is built once per database. */
-  async #collection<TDoc>(
-    which: MongoCacheCollection,
-  ): Promise<CollectionLike<TDoc>> {
+  async #collection<C extends MongoCacheCollection>(
+    which: C,
+  ): Promise<CollectionLike<MongoCacheDocs[C]>> {
     const db = await this.#db();
     if (this.#handles?.db !== db) {
-      this.#handles = { db, byName: new Map() };
+      this.#handles = { db, byName: {} };
     }
-    let handle = this.#handles.byName.get(which);
+    const byName: {
+      [K in C]?: CollectionLike<MongoCacheDocs[K]>;
+    } = this.#handles.byName;
+    let handle = byName[which];
     if (handle === undefined) {
-      handle = db.collection(this.collections[which], COLLECTION_OPTIONS);
-      this.#handles.byName.set(which, handle);
+      handle = db.collection<MongoCacheDocs[C]>(
+        this.collections[which],
+        COLLECTION_OPTIONS,
+      );
+      byName[which] = handle;
     }
-    // The documents' shape is the caller's to name, as `db.collection<TDoc>` lets it.
-    return handle as CollectionLike<TDoc>;
+    return handle;
   }
 
   /* ---------------------------------------------------------------- */
@@ -793,7 +870,9 @@ export class MongoCacheDriver implements CacheDriver {
           ),
       );
     }
-    const changes: (SchemaChange & { apply: () => Promise<unknown> })[] = [];
+    const changes: (SchemaChange & {
+      apply: () => Promise<object | string>;
+    })[] = [];
     for (const index of INDEXES) {
       const collection = this.collections[index.collection];
       const name = indexName(index.key);
@@ -891,7 +970,7 @@ export class MongoCacheDriver implements CacheDriver {
     // eslint-disable-next-line @typescript-eslint/unbound-method -- compared by identity, never called (core/read.ts)
     getCounter: MongoCacheDriver.prototype.getCounter,
     read: async (ns, key) => {
-      const entries = await this.#collection<EntryDoc>("entries");
+      const entries = await this.#collection("entries");
       const doc = await entries.findOne(
         { _id: { ns, k: key } },
         { promoteBuffers: true },
@@ -920,7 +999,7 @@ export class MongoCacheDriver implements CacheDriver {
    * 145 against 196 µs a read). The answer is the same document either way.
    */
   async get(ns: string, key: string): Promise<StoredEntry | undefined> {
-    const entries = await this.#collection<EntryDoc>("entries");
+    const entries = await this.#collection("entries");
     const doc = await entries.findOne(
       { _id: { ns, k: key } },
       { promoteBuffers: true },
@@ -937,7 +1016,7 @@ export class MongoCacheDriver implements CacheDriver {
     if (keys.length === 0) {
       return [];
     }
-    const entries = await this.#collection<EntryDoc>("entries");
+    const entries = await this.#collection("entries");
     const docs = await entries
       .find(
         {
@@ -985,7 +1064,7 @@ export class MongoCacheDriver implements CacheDriver {
     entry: StoredEntry,
     fence?: TagFence,
   ): Promise<"stored" | "fenced"> {
-    const entries = await this.#collection<EntryDoc>("entries");
+    const entries = await this.#collection("entries");
     const fencing = fence !== undefined && fence.tags.length > 0;
     if (fencing && (await this.#stampedSince(ns, fence))) {
       return "fenced";
@@ -1010,7 +1089,7 @@ export class MongoCacheDriver implements CacheDriver {
     if (entries.length === 0) {
       return;
     }
-    const collection = await this.#collection<EntryDoc>("entries");
+    const collection = await this.#collection("entries");
     await upsertRetrying(
       async () =>
         await collection.bulkWrite(
@@ -1047,7 +1126,7 @@ export class MongoCacheDriver implements CacheDriver {
     if (writes.length === 0) {
       return [];
     }
-    const collection = await this.#collection<EntryDoc>("entries");
+    const collection = await this.#collection("entries");
     const fenced = (write: FencedWrite, stamps: Map<string, number>): boolean =>
       write.fence !== undefined &&
       write.fence.tags.some(
@@ -1115,7 +1194,7 @@ export class MongoCacheDriver implements CacheDriver {
     if (keys.length === 0) {
       return 0;
     }
-    const entries = await this.#collection<EntryDoc>("entries");
+    const entries = await this.#collection("entries");
     const twin = sketchNamespace(ns);
     const result = await entries.deleteMany({
       _id: {
@@ -1129,7 +1208,7 @@ export class MongoCacheDriver implements CacheDriver {
   }
 
   async clear(ns: string): Promise<void> {
-    const entries = await this.#collection<EntryDoc>("entries");
+    const entries = await this.#collection("entries");
     await entries.deleteMany({ "_id.ns": { $in: [ns, sketchNamespace(ns)] } });
   }
 
@@ -1147,7 +1226,7 @@ export class MongoCacheDriver implements CacheDriver {
     elements: readonly string[],
     ttl: number | null,
   ): Promise<boolean> {
-    const entries = await this.#collection<EntryDoc>("entries");
+    const entries = await this.#collection("entries");
     const id = { ns: sketchNamespace(ns), k: key };
     const live = {
       $and: [
@@ -1202,7 +1281,7 @@ export class MongoCacheDriver implements CacheDriver {
   }
 
   async pfCount(ns: string, keys: readonly string[]): Promise<number> {
-    const entries = await this.#collection<EntryDoc>("entries");
+    const entries = await this.#collection("entries");
     const twin = sketchNamespace(ns);
     const docs = await entries
       .find(
@@ -1232,7 +1311,7 @@ export class MongoCacheDriver implements CacheDriver {
     key: string,
     expiresAt: number | null,
   ): Promise<boolean> {
-    const entries = await this.#collection<EntryDoc>("entries");
+    const entries = await this.#collection("entries");
     const result = await entries.updateOne(
       { _id: { ns, k: key }, ...this.#live() },
       { $set: { exp: expiresAt === null ? null : new Date(expiresAt) } },
@@ -1255,7 +1334,7 @@ export class MongoCacheDriver implements CacheDriver {
     // The stamps first, the delete second: the fence's re-check relies on
     // that order (see the module header).
     await this.setStamps(ns, tags, this.#now(), stampUntil);
-    const entries = await this.#collection<EntryDoc>("entries");
+    const entries = await this.#collection("entries");
     const result = await entries.deleteMany({
       "_id.ns": ns,
       tags: { $in: [...tags] },
@@ -1272,7 +1351,7 @@ export class MongoCacheDriver implements CacheDriver {
     if (tags.length === 0) {
       return out;
     }
-    const stamps = await this.#collection<StampDoc>("stamps");
+    const stamps = await this.#collection("stamps");
     const docs = await stamps
       .find({
         _id: { $in: [...new Set(tags)].map((tag) => ({ ns, tag })) },
@@ -1294,7 +1373,7 @@ export class MongoCacheDriver implements CacheDriver {
     if (tags.length === 0) {
       return;
     }
-    const stamps = await this.#collection<StampDoc>("stamps");
+    const stamps = await this.#collection("stamps");
     await upsertRetrying(
       async () =>
         await stamps.bulkWrite(
@@ -1325,7 +1404,7 @@ export class MongoCacheDriver implements CacheDriver {
         `MongoDB cache counters are integers; cannot add ${by}`,
       );
     }
-    const entries = await this.#collection<EntryDoc>("entries");
+    const entries = await this.#collection("entries");
     const now = this.#now();
     // A live counter: `n` is a number and `exp` has not passed. Anything
     // else under the key — nothing, an entry, an expired counter — is
@@ -1375,7 +1454,7 @@ export class MongoCacheDriver implements CacheDriver {
   ): Promise<
     { value: number; expiresAt: number | null; createdAt: number } | undefined
   > {
-    const entries = await this.#collection<EntryDoc>("entries");
+    const entries = await this.#collection("entries");
     const doc = await entries.findOne({
       _id: { ns, k: key },
       n: { $exists: true },
@@ -1395,7 +1474,7 @@ export class MongoCacheDriver implements CacheDriver {
     owner: string,
     ttlMs: number,
   ): Promise<boolean> {
-    const locks = await this.#collection<LockDoc>("locks");
+    const locks = await this.#collection("locks");
     const now = this.#now();
     try {
       // Taken when absent, lapsed, or already ours (a re-acquire refreshes
@@ -1419,7 +1498,7 @@ export class MongoCacheDriver implements CacheDriver {
   }
 
   async releaseLock(ns: string, key: string, owner: string): Promise<boolean> {
-    const locks = await this.#collection<LockDoc>("locks");
+    const locks = await this.#collection("locks");
     const result = await locks.deleteOne({ _id: { ns, k: key }, owner });
     return result.deletedCount > 0;
   }
@@ -1434,7 +1513,7 @@ export class MongoCacheDriver implements CacheDriver {
    * Answers how many expired entries went.
    */
   async sweep(now: number, limit: number): Promise<number> {
-    const entries = await this.#collection<EntryDoc>("entries");
+    const entries = await this.#collection("entries");
     const expired = { exp: { $lte: new Date(now) } };
     const ids = await entries
       .find(expired, { projection: { _id: 1 } })
@@ -1611,7 +1690,10 @@ export class MongoCacheDriver implements CacheDriver {
       };
       json = JSON.stringify(flush);
     }
-    const m = JSON.parse(json) as BusMessage;
+    const m = readBusMessage(parseJson(json));
+    if (m === undefined) {
+      throw new TypeError("a cache bus message did not survive JSON");
+    }
     // An upsert rather than an insert, so the server stamps the document with
     // its own increasing timestamp — what a tailing cursor positions by.
     await bus.updateOne(
@@ -1633,19 +1715,12 @@ export class MongoCacheDriver implements CacheDriver {
     };
     /** Hands a bus document's message to the subscriber, unless it is the sentinel, not a message, or the subscription stopped. */
     const deliver = (doc: BusDoc | null | undefined): void => {
-      const m = doc?.m as Partial<BusMessage> | null | undefined;
-      if (
-        subscription.stopped ||
-        typeof m !== "object" ||
-        m === null ||
-        typeof m.type !== "string" ||
-        typeof m.namespace !== "string"
-      ) {
+      const m = doc?.m;
+      if (subscription.stopped || m === undefined) {
         return;
       }
-      // Delivered as it was published: publish stored every field and
-      // nothing undefined.
-      onMessage(m as BusMessage);
+      // Read as any other bus's message is: one that is not a message is a gap.
+      deliverBusValue(m, onMessage, onGap);
     };
     // Positioned here, before subscribe resolves, so a message published
     // after it is never missed.
@@ -1720,7 +1795,7 @@ export class MongoCacheDriver implements CacheDriver {
     // answered, else the point it opened at. A read that fails still reads
     // the token, since one read is the aggregate and a getMore together: when
     // the getMore fails, the aggregate's batch token is already there.
-    let token: unknown;
+    let token: object | undefined;
     const opened = Object.keys(start).length === 0 ? undefined : start;
     return {
       source: stream,
@@ -1731,7 +1806,7 @@ export class MongoCacheDriver implements CacheDriver {
             ? stream.closed
               ? "closed"
               : null
-            : (change.fullDocument as BusDoc);
+            : (change.fullDocument ?? null);
         } finally {
           token = stream.resumeToken ?? token;
         }
@@ -1750,7 +1825,7 @@ export class MongoCacheDriver implements CacheDriver {
    */
   async #openTail(
     bus: CollectionLike<BusDoc>,
-    after: unknown,
+    after: object | undefined,
   ): Promise<BusSource> {
     let from = after;
     if (from === undefined) {
@@ -1798,7 +1873,8 @@ export class MongoCacheDriver implements CacheDriver {
     let current = first;
     let backoff = 10;
     while (!subscription.stopped) {
-      let lost: unknown;
+      /** Set when the source was lost: the error's server code, when it had one. */
+      let lost: { code: number | undefined } | undefined;
       try {
         for (;;) {
           const doc = await current.next();
@@ -1811,7 +1887,7 @@ export class MongoCacheDriver implements CacheDriver {
           deliver(doc);
         }
       } catch (error) {
-        lost = error;
+        lost = { code: codeOf(error) };
       }
       if (subscription.stopped) {
         return;
@@ -1835,7 +1911,7 @@ export class MongoCacheDriver implements CacheDriver {
             const resumable =
               lost !== undefined &&
               from !== undefined &&
-              !CHANGE_STREAM_FATAL.has(codeOf(lost) ?? 0);
+              !CHANGE_STREAM_FATAL.has(lost.code ?? 0);
             current = await this.#openStream(bus, resumable ? from : undefined);
             subscription.source = current.source;
             if (!resumable) {
@@ -1847,7 +1923,7 @@ export class MongoCacheDriver implements CacheDriver {
             this.#busReady = undefined;
             const fresh = await this.#bus();
             const missed =
-              codeOf(lost) === CAPPED_POSITION_LOST ||
+              lost?.code === CAPPED_POSITION_LOST ||
               !(await this.#stillHolds(fresh, after));
             current = await this.#openTail(fresh, after);
             subscription.source = current.source;
@@ -1872,7 +1948,7 @@ export class MongoCacheDriver implements CacheDriver {
    */
   async #stillHolds(
     bus: CollectionLike<BusDoc>,
-    after: unknown,
+    after: object | undefined,
   ): Promise<boolean> {
     if (after === undefined) {
       return false;
@@ -1889,7 +1965,7 @@ interface BusSource {
   /** The next document, `null` for an empty wait, `"closed"` once the source is dead. */
   next: () => Promise<BusDoc | null | "closed">;
   /** The tailing cursor's last timestamp read (`undefined` for a change stream). */
-  lastTs: () => unknown;
+  lastTs: () => object | undefined;
   /**
    * Where a change stream resumes from: `{ resumeAfter }` with the token of
    * the last change or batch it answered, else the `startAtOperationTime` it
@@ -1906,7 +1982,18 @@ interface TimestampLike {
   /** The ordinal of the operation within that second. */
   readonly i: number;
   /** Its class, which makes the next one. */
-  readonly constructor: new (value: { t: number; i: number }) => unknown;
+  readonly constructor: new (value: { t: number; i: number }) => object;
+}
+
+/** Whether `time` reads as a BSON `Timestamp`: numeric `t` and `i`, and a constructor. */
+function isTimestampLike(time: object): time is TimestampLike {
+  return (
+    "t" in time &&
+    typeof time.t === "number" &&
+    "i" in time &&
+    typeof time.i === "number" &&
+    typeof time.constructor === "function"
+  );
 }
 
 /**
@@ -1915,17 +2002,13 @@ interface TimestampLike {
  * increment is spent. Built with `time`'s own class, so the driver imports
  * no BSON library (`mongodb` is an optional peer, loaded on first use).
  */
-function nextTimestamp(time: unknown): unknown {
-  const { t, i, constructor: Timestamp } = time as TimestampLike;
-  if (
-    typeof t !== "number" ||
-    typeof i !== "number" ||
-    typeof Timestamp !== "function"
-  ) {
+function nextTimestamp(time: BsonValue): object {
+  if (typeof time !== "object" || time === null || !isTimestampLike(time)) {
     throw new TypeError(
       "the MongoDB server answered an operationTime that is not a BSON Timestamp",
     );
   }
+  const { t, i, constructor: Timestamp } = time;
   return i >= 0xff_ff_ff_ff
     ? new Timestamp({ t: t + 1, i: 0 })
     : new Timestamp({ t, i: i + 1 });
@@ -1960,13 +2043,13 @@ export function resolveMongoCollections(
   collections: Partial<Record<string, string>> | undefined,
 ): Record<MongoCacheCollection, string> {
   for (const key of Object.keys(collections ?? {})) {
-    if (!(MONGO_CACHE_COLLECTIONS as readonly string[]).includes(key)) {
+    if (!MONGO_CACHE_COLLECTIONS.some((name) => name === key)) {
       throw new TypeError(
         `${what}: collections.${key} is not a collection name (${MONGO_CACHE_COLLECTIONS.join(", ")})`,
       );
     }
   }
-  const resolved = {} as Record<MongoCacheCollection, string>;
+  const resolved: Partial<Record<MongoCacheCollection, string>> = {};
   const seen = new Map<string, MongoCacheCollection>();
   for (const which of MONGO_CACHE_COLLECTIONS) {
     const given = collections?.[which];
@@ -1991,7 +2074,9 @@ export function resolveMongoCollections(
     seen.set(name, which);
     resolved[which] = name;
   }
-  return resolved;
+  const { entries, stamps, locks, bus } = resolved;
+  // Every name was set by the loop over MONGO_CACHE_COLLECTIONS.
+  return { entries: entries!, stamps: stamps!, locks: locks!, bus: bus! };
 }
 
 /** A MongoDB driver. See {@link MongoCacheDriver} and {@link MongoDriverOptions}. */

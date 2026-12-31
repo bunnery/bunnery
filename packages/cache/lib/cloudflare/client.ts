@@ -24,6 +24,8 @@
  */
 import { Buffer } from "node:buffer";
 import process from "node:process";
+import { isArray, parseJson } from "@bunnery/common";
+import type { JsonObject, JsonValue } from "@bunnery/common/contract";
 
 /** The REST API's base, before the account. */
 export const CLOUDFLARE_API_BASE = "https://api.cloudflare.com/client/v4";
@@ -85,7 +87,7 @@ export interface D1Statement {
 /** One statement's result from D1's `/query`. */
 export interface D1QueryResult {
   /** The rows, as objects keyed by column. A BLOB comes as an array of byte values; read `hex(col)` instead. */
-  results: Record<string, unknown>[];
+  results: Record<string, string | number | null | number[]>[];
   /** Whether the statement succeeded. */
   success: boolean;
   /** D1's statistics (`changes` counts trigger rows too, measured). */
@@ -98,7 +100,7 @@ export interface D1QueryResult {
     rows_read?: number;
     /** Rows written (billed). */
     rows_written?: number;
-  } & Record<string, unknown>;
+  } & JsonObject;
 }
 
 /** One statement's result from D1's `/raw`: column names and row arrays. */
@@ -108,12 +110,12 @@ export interface D1RawResult {
     /** The column names. */
     columns: string[];
     /** Each row's values, in column order. */
-    rows: unknown[][];
+    rows: (string | number | null | number[])[][];
   };
   /** Whether the statement succeeded. */
   success: boolean;
   /** As {@link D1QueryResult.meta}. */
-  meta: Record<string, unknown>;
+  meta: D1QueryResult["meta"];
 }
 
 /** One pair of a KV bulk write. */
@@ -136,6 +138,287 @@ interface Envelope<T> {
   result?: T;
   /** Paging, on a listing. */
   result_info?: { cursor?: string };
+}
+
+/**
+ * The REST API's envelope, with its `result` read by `read`; `undefined`
+ * when `value` is not an object. A malformed `errors` or `result_info` is
+ * left out; a result `read` refuses is `result: undefined` with
+ * `unreadResult: true`.
+ */
+function readEnvelope<T>(
+  value: unknown,
+  read: (result: unknown) => T | undefined,
+): (Envelope<T> & { unreadResult: boolean }) | undefined {
+  if (typeof value !== "object" || value === null) {
+    return undefined;
+  }
+  const errors: { code?: number; message?: string }[] = [];
+  if ("errors" in value && isArray(value.errors)) {
+    for (const error of value.errors) {
+      if (typeof error === "object" && error !== null) {
+        errors.push({
+          ...("code" in error && typeof error.code === "number"
+            ? { code: error.code }
+            : {}),
+          ...("message" in error && typeof error.message === "string"
+            ? { message: error.message }
+            : {}),
+        });
+      }
+    }
+  }
+  const info =
+    "result_info" in value &&
+    typeof value.result_info === "object" &&
+    value.result_info !== null &&
+    "cursor" in value.result_info &&
+    typeof value.result_info.cursor === "string"
+      ? { cursor: value.result_info.cursor }
+      : undefined;
+  const result = read("result" in value ? value.result : undefined);
+  return {
+    success: "success" in value && value.success === true,
+    errors,
+    result,
+    ...(info === undefined ? {} : { result_info: info }),
+    unreadResult: result === undefined && "result" in value,
+  };
+}
+
+/** Any result, read as nothing: for a call whose answer only says it succeeded. */
+function readNothing(): null {
+  return null;
+}
+
+/** A D1 cell as the REST API answers it: text, a number, `null`, or a BLOB's byte values. */
+function readD1Cell(
+  value: unknown,
+): string | number | null | number[] | undefined {
+  if (
+    value === null ||
+    typeof value === "string" ||
+    typeof value === "number"
+  ) {
+    return value;
+  }
+  if (isArray(value) && value.every((byte) => typeof byte === "number")) {
+    return value.map(Number);
+  }
+  return undefined;
+}
+
+/** A JSON value parsed from the answer, as JSON; `undefined` for anything else. */
+function readJson(value: unknown): JsonValue | undefined {
+  if (
+    value === null ||
+    typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "boolean"
+  ) {
+    return value;
+  }
+  if (isArray(value)) {
+    const out: JsonValue[] = [];
+    for (const item of value) {
+      const read = readJson(item);
+      if (read === undefined) {
+        return undefined;
+      }
+      out.push(read);
+    }
+    return out;
+  }
+  if (typeof value === "object") {
+    const out: JsonObject = {};
+    for (const [key, item] of Object.entries(value)) {
+      const read = readJson(item);
+      if (read === undefined) {
+        return undefined;
+      }
+      out[key] = read;
+    }
+    return out;
+  }
+  return undefined;
+}
+
+/** D1's statistics, the counts it documents read as numbers when they are. */
+function readD1Meta(value: unknown): D1QueryResult["meta"] | undefined {
+  const meta = readJson(value);
+  if (typeof meta !== "object" || meta === null || Array.isArray(meta)) {
+    return undefined;
+  }
+  for (const field of [
+    "changes",
+    "last_row_id",
+    "rows_read",
+    "rows_written",
+  ] as const) {
+    const count = meta[field];
+    if (count !== undefined && typeof count !== "number") {
+      return undefined;
+    }
+  }
+  return meta;
+}
+
+/** `/query`'s results, or `undefined` when the answer is not a list of them. */
+function readD1QueryResults(value: unknown): D1QueryResult[] | undefined {
+  if (!isArray(value)) {
+    return undefined;
+  }
+  const out: D1QueryResult[] = [];
+  for (const item of value) {
+    if (
+      typeof item !== "object" ||
+      item === null ||
+      !("results" in item) ||
+      !isArray(item.results) ||
+      !("success" in item) ||
+      typeof item.success !== "boolean"
+    ) {
+      return undefined;
+    }
+    const meta = readD1Meta("meta" in item ? item.meta : {});
+    if (meta === undefined) {
+      return undefined;
+    }
+    const rows: D1QueryResult["results"] = [];
+    for (const row of item.results) {
+      if (typeof row !== "object" || row === null) {
+        return undefined;
+      }
+      const cells: D1QueryResult["results"][number] = {};
+      for (const [column, cell] of Object.entries(row)) {
+        const read = readD1Cell(cell);
+        if (read === undefined) {
+          return undefined;
+        }
+        cells[column] = read;
+      }
+      rows.push(cells);
+    }
+    out.push({ results: rows, success: item.success, meta });
+  }
+  return out;
+}
+
+/** `/raw`'s results, or `undefined` when the answer is not a list of them. */
+function readD1RawResults(value: unknown): D1RawResult[] | undefined {
+  if (!isArray(value)) {
+    return undefined;
+  }
+  const out: D1RawResult[] = [];
+  for (const item of value) {
+    if (
+      typeof item !== "object" ||
+      item === null ||
+      !("results" in item) ||
+      typeof item.results !== "object" ||
+      item.results === null ||
+      !("columns" in item.results) ||
+      !isArray(item.results.columns) ||
+      !("rows" in item.results) ||
+      !isArray(item.results.rows) ||
+      !("success" in item) ||
+      typeof item.success !== "boolean"
+    ) {
+      return undefined;
+    }
+    const columns: string[] = [];
+    for (const column of item.results.columns) {
+      if (typeof column !== "string") {
+        return undefined;
+      }
+      columns.push(column);
+    }
+    const rows: D1RawResult["results"]["rows"] = [];
+    for (const row of item.results.rows) {
+      if (!isArray(row)) {
+        return undefined;
+      }
+      const cells: D1RawResult["results"]["rows"][number] = [];
+      for (const cell of row) {
+        const read = readD1Cell(cell);
+        if (read === undefined) {
+          return undefined;
+        }
+        cells.push(read);
+      }
+      rows.push(cells);
+    }
+    const meta = readD1Meta("meta" in item ? item.meta : {});
+    if (meta === undefined) {
+      return undefined;
+    }
+    out.push({ results: { columns, rows }, success: item.success, meta });
+  }
+  return out;
+}
+
+/** A bulk write's answer: the keys it could not write (none when it names none). */
+function readUnsuccessfulKeys(value: unknown): string[] | undefined {
+  if (value === null) {
+    return [];
+  }
+  if (typeof value !== "object") {
+    return undefined;
+  }
+  if (!("unsuccessful_keys" in value) || value.unsuccessful_keys == null) {
+    return [];
+  }
+  const keys = value.unsuccessful_keys;
+  return isArray(keys) && keys.every((key) => typeof key === "string")
+    ? keys.map(String)
+    : undefined;
+}
+
+/** A bulk read's answer: each key's text, `null` for a missing one. */
+function readBulkValues(
+  value: unknown,
+): Record<string, string | null> | undefined {
+  if (typeof value !== "object" || value === null) {
+    return undefined;
+  }
+  const values = "values" in value ? value.values : undefined;
+  if (values === undefined || values === null) {
+    return {};
+  }
+  if (typeof values !== "object" || isArray(values)) {
+    return undefined;
+  }
+  const out: Record<string, string | null> = {};
+  for (const [key, text] of Object.entries(values)) {
+    if (typeof text === "string") {
+      out[key] = text;
+    } else if (text === null) {
+      out[key] = null;
+    } else {
+      return undefined;
+    }
+  }
+  return out;
+}
+
+/** A key listing's names. */
+function readKeyNames(value: unknown): string[] | undefined {
+  if (!isArray(value)) {
+    return undefined;
+  }
+  const names: string[] = [];
+  for (const each of value) {
+    if (
+      typeof each !== "object" ||
+      each === null ||
+      !("name" in each) ||
+      typeof each.name !== "string"
+    ) {
+      return undefined;
+    }
+    names.push(each.name);
+  }
+  return names;
 }
 
 /** KV's "key not found" error code. */
@@ -365,12 +648,16 @@ export class CloudflareClient {
   async #json<T>(
     what: string,
     response: Response,
+    read: (result: unknown) => T | undefined,
   ): Promise<{ result: T; envelope: Envelope<T> }> {
     const text = await response.text();
-    let envelope: Envelope<T>;
+    let envelope: (Envelope<T> & { unreadResult: boolean }) | undefined;
     try {
-      envelope = JSON.parse(text) as Envelope<T>;
+      envelope = readEnvelope(parseJson(text), read);
     } catch {
+      envelope = undefined;
+    }
+    if (envelope === undefined) {
       throw new Error(
         `${this.#caller}: ${what} answered ${response.status} with no JSON: ${text.slice(0, 200)}`,
       );
@@ -380,7 +667,12 @@ export class CloudflareClient {
         `${this.#caller}: ${what} answered ${response.status}: ${describeErrors(envelope)}`,
       );
     }
-    return { result: envelope.result as T, envelope };
+    if (envelope.result === undefined) {
+      throw new Error(
+        `${this.#caller}: ${what} answered ${response.status} with ${envelope.unreadResult ? "a result of an unexpected shape" : "no result"}`,
+      );
+    }
+    return { result: envelope.result, envelope };
   }
 
   /* ---------------------------------------------------------------- */
@@ -430,9 +722,9 @@ export class CloudflareClient {
   /** A 404 "key not found" is a miss; anything else throws. */
   async #throwUnlessMissing(what: string, response: Response): Promise<void> {
     const text = await response.text();
-    let envelope: Envelope<unknown> = {};
+    let envelope: Envelope<null> = {};
     try {
-      envelope = JSON.parse(text) as Envelope<unknown>;
+      envelope = readEnvelope(parseJson(text), readNothing) ?? {};
     } catch {
       // Not JSON: reported below.
     }
@@ -462,7 +754,7 @@ export class CloudflareClient {
       body: value,
       headers: { "content-type": "application/octet-stream" },
     });
-    await this.#json("PUT values", response);
+    await this.#json("PUT values", response, readNothing);
   }
 
   /**
@@ -524,10 +816,12 @@ export class CloudflareClient {
           headers: { "content-type": "application/json" },
         },
       );
-      const { result } = await this.#json<{
-        unsuccessful_keys?: string[];
-      } | null>("PUT bulk", response);
-      const failed = new Set(result?.unsuccessful_keys ?? []);
+      const { result } = await this.#json(
+        "PUT bulk",
+        response,
+        readUnsuccessfulKeys,
+      );
+      const failed = new Set(result);
       if (failed.size === 0) {
         return;
       }
@@ -561,11 +855,13 @@ export class CloudflareClient {
           headers: { "content-type": "application/json" },
         },
       );
-      const { result } = await this.#json<{
-        values?: Record<string, string | null>;
-      }>("POST bulk/get", response);
+      const { result } = await this.#json(
+        "POST bulk/get",
+        response,
+        readBulkValues,
+      );
       for (const key of slice) {
-        const value = result.values?.[key];
+        const value = result[key];
         out.push(typeof value === "string" ? value : undefined);
       }
     }
@@ -586,7 +882,7 @@ export class CloudflareClient {
           headers: { "content-type": "application/json" },
         },
       );
-      await this.#json("POST bulk/delete", response);
+      await this.#json("POST bulk/delete", response, readNothing);
     }
   }
 
@@ -612,13 +908,14 @@ export class CloudflareClient {
       "GET",
       `${this.#kv(namespaceId)}/keys?${query}`,
     );
-    const { result, envelope } = await this.#json<{ name: string }[]>(
+    const { result, envelope } = await this.#json(
       "GET keys",
       response,
+      readKeyNames,
     );
     const cursor = envelope.result_info?.cursor;
     return {
-      keys: result.map((each) => each.name),
+      keys: result,
       cursor: cursor === undefined || cursor === "" ? undefined : cursor,
     };
   }
@@ -660,7 +957,8 @@ export class CloudflareClient {
         headers: { "content-type": "application/json" },
       },
     );
-    return (await this.#json<D1QueryResult[]>("POST query", response)).result;
+    return (await this.#json("POST query", response, readD1QueryResults))
+      .result;
   }
 
   /** As {@link d1Query}, through `/raw`: rows as arrays, with the column names. */
@@ -672,12 +970,12 @@ export class CloudflareClient {
       body: this.#d1Body(statements),
       headers: { "content-type": "application/json" },
     });
-    return (await this.#json<D1RawResult[]>("POST raw", response)).result;
+    return (await this.#json("POST raw", response, readD1RawResults)).result;
   }
 }
 
 /** Cloudflare's errors, as one line. */
-function describeErrors(envelope: Envelope<unknown>): string {
+function describeErrors<T>(envelope: Envelope<T>): string {
   const errors = envelope.errors ?? [];
   if (errors.length === 0) {
     return "no error given";

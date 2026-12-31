@@ -187,11 +187,15 @@ export function useHref(): RouterContextValue["href"] {
   return useRouter().href;
 }
 
-/** The params the matched route bound. */
+/**
+ * The params the matched route bound, by the names `T` gives them. Each may
+ * be absent: the route the screen is mounted under, not `T`, decides which
+ * it binds.
+ */
 export function useParams<
   T extends Record<string, string> = Record<string, string>,
->(): Readonly<T> {
-  return use(ParamsContext) as Readonly<T>;
+>(): Readonly<Record<Extract<keyof T, string>, string | undefined>> {
+  return use(ParamsContext);
 }
 
 /** The current query string, parsed. */

@@ -14,6 +14,7 @@ import {
   signWebhook,
 } from "../../lib/control/index";
 import { isHeartbeat } from "../../lib/control/agentRoutes";
+import type { JsonObject, JsonValue } from "@bunnery/contract";
 import { testApi } from "./helpers";
 
 const closers: (() => void)[] = [];
@@ -613,14 +614,14 @@ describe("the delivery log and dead letters", () => {
 });
 
 describe("heartbeat warnings are bounded", () => {
-  const beat = (warnings: unknown) => ({
+  const beat = (warnings?: JsonValue): JsonObject => ({
     route: "heartbeat",
     sentAt: 1,
     agentVersion: "1",
     bundle: null,
     bans: { seq: "0", count: 0 },
     health: "ok",
-    warnings,
+    ...(warnings === undefined ? {} : { warnings }),
   });
   it("at most 16, each a kind, since and share only", () => {
     const one = { kind: "store.unavailable", since: 1, share: 1 };
@@ -631,7 +632,7 @@ describe("heartbeat warnings are bounded", () => {
     expect(isHeartbeat(beat([{ ...one, message: "x" }]))).toBe(false);
     expect(isHeartbeat(beat([{ ...one, share: 2 }]))).toBe(false);
     expect(isHeartbeat(beat([{ ...one, kind: "Not A Kind" }]))).toBe(false);
-    const { warnings: _w, ...older } = beat(undefined);
+    const { warnings: _w, ...older } = beat();
     expect(isHeartbeat(older)).toBe(true);
   });
 });

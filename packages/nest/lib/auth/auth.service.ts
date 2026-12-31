@@ -17,7 +17,8 @@ import type { ExecutionContext } from "@nestjs/common";
 import type { AbstractHttpAdapter } from "@nestjs/core";
 import type { BunNestWebSocketClient } from "../BunWebSocketAdapter";
 import type { AuthModuleOptions, RouteEncryption } from "./auth.interface";
-import { ConfigError } from "@bunnery/common";
+import { ConfigError, isArray } from "@bunnery/common";
+import { readError } from "@bunnery/common/contract";
 import { getAuthSession, mountAuth } from "@bunnery/auth";
 import { assertAuthInstance } from "@bunnery/auth/lib/options";
 import { resolveSession } from "@bunnery/auth/lib/session";
@@ -46,7 +47,7 @@ const PENDING = new WeakMap<object, Promise<AuthSession | null>>();
  * with a request-scoped one) is not affected.
  */
 export function encryptionInject(
-  encrypted: unknown,
+  encrypted: AuthModuleOptions["encrypted"],
 ): { token: symbol; optional: true }[] {
   return encrypted === undefined
     ? []
@@ -181,7 +182,7 @@ export class AuthService {
       });
     }
     this.refusals = refusals;
-    if (!Array.isArray(before)) {
+    if (!isArray(before)) {
       throw new ConfigError(
         `${where}: before must be an array of middleware functions`,
         { before: typeof before },
@@ -238,7 +239,7 @@ export class AuthService {
     req: BunRequest,
     res: BunResponse,
     next: NextFunction,
-  ): unknown => {
+  ): ReturnType<RouterHandler> => {
     const stage = this.#routeStage;
     if (stage === undefined) {
       next();
@@ -262,7 +263,7 @@ export class AuthService {
         HANDSHAKES.set(req.headersObj, session);
         next();
       },
-      (error: unknown) => next(error as Error),
+      (error: unknown) => next(readError(error)),
     );
   };
 
@@ -314,9 +315,11 @@ function isSession(value: unknown): value is AuthSession {
   return (
     typeof value === "object" &&
     value !== null &&
-    typeof (value as AuthSession).session === "object" &&
-    (value as AuthSession).session !== null &&
-    typeof (value as AuthSession).user === "object" &&
-    (value as AuthSession).user !== null
+    "session" in value &&
+    typeof value.session === "object" &&
+    value.session !== null &&
+    "user" in value &&
+    typeof value.user === "object" &&
+    value.user !== null
   );
 }

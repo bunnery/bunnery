@@ -15,6 +15,7 @@
  * The install ends with a boot self-test: one marked request through the
  * adapter's socket-free `fetch()`, which must pass all three.
  */
+import { readError } from "@bunnery/contract";
 import { randomUUID } from "node:crypto";
 import type {
   BeforeWriteContext,
@@ -140,15 +141,14 @@ function isUpgrade(request: Request): boolean {
  * ```
  */
 export async function installSecurity<
-  customWebsocketDataType,
+  customWebsocketDataType extends object | undefined,
   routesType extends string,
 >(
   app: BunHttpAdapter<customWebsocketDataType, routesType>,
   security: Security<BunRequest>,
   options: InstallSecurityOptions = {},
 ): Promise<SecurityInstallation> {
-  // The hooks read only `requestIP` of the server, whatever its socket data.
-  const adapter = app as unknown as BunHttpAdapter;
+  const adapter = app;
   const logger: Logger = resolveLogger(
     options.logger,
     createLogger({ name: "bun-security" }),
@@ -212,7 +212,7 @@ export async function installSecurity<
   /** The engine failed in the early stage: read on unchecked, or refuse with `503`. */
   const failed = (
     request: Request,
-    error: unknown,
+    error: Error,
   ): Response | undefined | Promise<Response> => {
     logger.error(
       "@bunnery/security: the engine threw; the request was not checked",
@@ -246,13 +246,13 @@ export async function installSecurity<
         return Promise.resolve(explained).then(
           () => undefined,
           (error: unknown) => {
-            trace.error = error;
+            trace.error = readError(error);
             return undefined;
           },
         );
       }
     } catch (error) {
-      trace.error = error;
+      trace.error = readError(error);
     }
     return undefined;
   };
@@ -272,12 +272,12 @@ export async function installSecurity<
         stage: "early",
       });
     } catch (error) {
-      return failed(request, error);
+      return failed(request, readError(error));
     }
     if (isThenable(decided)) {
       return Promise.resolve(decided).then(
         (decision) => act(request, facts, decision),
-        (error: unknown) => failed(request, error),
+        (error: unknown) => failed(request, readError(error)),
       );
     }
     return act(request, facts, decided);

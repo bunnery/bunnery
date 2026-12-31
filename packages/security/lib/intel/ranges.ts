@@ -16,6 +16,8 @@ import { mkdir, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
 import { ConfigError, toDurationMs } from "@bunnery/common";
+import { parseJson } from "@bunnery/contract";
+import type { JsonValue } from "@bunnery/contract";
 import type { Duration } from "@bunnery/common";
 import { parseCidr } from "../ip/address";
 import type { ParsedCidr } from "../ip/address";
@@ -92,9 +94,9 @@ function parseLines(body: string): string[] {
 }
 
 /** Every string in a JSON document that is an address or a range. */
-function parseJson(body: string): string[] {
+function rangesInJson(body: string): string[] {
   const out: string[] = [];
-  const walk = (value: unknown, depth: number): void => {
+  const walk = (value: JsonValue, depth: number): void => {
     if (depth > 32) return;
     if (typeof value === "string") {
       if (value.length <= 64 && /[.:]/.test(value) && parseCidr(value) !== null)
@@ -105,7 +107,7 @@ function parseJson(body: string): string[] {
       for (const item of Object.values(value)) walk(item, depth + 1);
     }
   };
-  walk(JSON.parse(body) as unknown, 0);
+  walk(parseJson(body), 0);
   return out;
 }
 
@@ -153,7 +155,7 @@ export function rangeFeed(options: RangeFeedOptions): RangeFeed {
       : format === "lines"
         ? parseLines
         : format === "json"
-          ? parseJson
+          ? rangesInJson
           : undefined;
   if (parse === undefined) {
     throw new ConfigError(
@@ -358,7 +360,7 @@ export class FeedState {
         await response.body?.cancel();
         return fail(`${length} bytes, more than maxBytes ${feed.maxBytes}`);
       }
-      body = await readCapped(response, feed.maxBytes);
+      body = await readCapped(response.body, feed.maxBytes);
       this.etag = response.headers.get("etag") ?? undefined;
     } catch (error) {
       return fail(
@@ -388,20 +390,18 @@ export class FeedState {
 }
 
 /** The body as text, refusing more than `max` bytes. */
-async function readCapped(response: Response, max: number): Promise<string> {
-  const reader = response.body?.getReader();
-  if (reader === undefined) return "";
+async function readCapped(
+  body: ReadableStream<Uint8Array> | null,
+  max: number,
+): Promise<string> {
+  if (body === null) return "";
   const chunks: Uint8Array[] = [];
   let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > max) {
-      await reader.cancel();
-      throw new Error(`more than maxBytes ${max}`);
-    }
-    chunks.push(value);
+  // Leaving the loop (the throw) cancels the stream.
+  for await (const chunk of body) {
+    total += chunk.byteLength;
+    if (total > max) throw new Error(`more than maxBytes ${max}`);
+    chunks.push(chunk);
   }
   const bytes = new Uint8Array(total);
   let at = 0;

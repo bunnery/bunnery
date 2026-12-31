@@ -6,6 +6,9 @@
  */
 
 /** Where the session is kept. */
+import { parseJson } from "@bunnery/contract";
+import { objectOf } from "../json";
+
 export const BREAK_GLASS_STORAGE_KEY = "bun-security-ui:break-glass";
 
 /** A held session. */
@@ -56,12 +59,20 @@ export function breakGlassStore(
         return memory;
       }
       try {
-        const session = JSON.parse(raw) as BreakGlassSession;
-        if (typeof session.token !== "string" || !(session.expiresAt > now())) {
+        const stored = objectOf(parseJson(raw));
+        const token = stored?.token;
+        const expiresAt = stored?.expiresAt;
+        const header = stored?.header;
+        if (
+          typeof token !== "string" ||
+          typeof header !== "string" ||
+          typeof expiresAt !== "number" ||
+          !(expiresAt > now())
+        ) {
           clear();
           return null;
         }
-        return session;
+        return { token, expiresAt, header };
       } catch {
         clear();
         return null;

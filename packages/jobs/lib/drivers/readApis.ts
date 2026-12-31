@@ -36,6 +36,7 @@ import {
   mergeCounterBuckets,
   PendingBuffer,
 } from "./metrics";
+import { isWorkerInfo } from "./readers";
 
 /**
  * What a management UI reads, and the fallbacks that make each read work on a
@@ -688,9 +689,9 @@ export async function listWorkerRecords(
 
     for (const name of names) {
       const entry = await driver.getQueueState!(q, name);
-      const worker = entry?.value as WorkerInfo | undefined;
+      const worker = entry?.value;
 
-      if (!entry || !worker) {
+      if (!entry || !isWorkerInfo(worker)) {
         continue;
       }
 
@@ -834,7 +835,7 @@ export type DemandRead = (typeof DEMAND_READ_ORDER)[number];
 
 /**
  * A test seam on a separate-read driver: set under
- * {@link DEMAND_READ_PROBE} on the driver instance, it runs code between
+ * {@link setDemandReadProbe} on the driver instance, it runs code between
  * `countDemand`'s reads, and can reorder them for a negative control. Nothing
  * in the package sets it.
  */
@@ -848,23 +849,31 @@ export interface DemandReadProbe {
   after?: (read: DemandRead) => Promise<void> | void;
 }
 
-/** The property a {@link DemandReadProbe} is set under on a driver instance. */
-export const DEMAND_READ_PROBE: unique symbol = Symbol.for(
-  "@bunnery/jobs:demand-read-probe",
-);
+/** The {@link DemandReadProbe} set on each driver instance, by {@link setDemandReadProbe}. */
+const DEMAND_READ_PROBES = new WeakMap<object, DemandReadProbe>();
+
+/** Sets the {@link DemandReadProbe} `driver`'s reads run under, or clears it. */
+export function setDemandReadProbe(
+  driver: object,
+  probe: DemandReadProbe | undefined,
+): void {
+  if (probe === undefined) {
+    DEMAND_READ_PROBES.delete(driver);
+  } else {
+    DEMAND_READ_PROBES.set(driver, probe);
+  }
+}
 
 /**
  * Takes a separate-read driver's `countDemand` reads in
- * {@link DEMAND_READ_ORDER}, or as a {@link DemandReadProbe} set on `driver`
+ * {@link DEMAND_READ_ORDER}, or as a {@link DemandReadProbe} set for `driver`
  * says.
  */
 export async function runDemandReads(
   driver: object,
   reads: Record<DemandRead, () => Promise<void>>,
 ): Promise<void> {
-  const probe = (driver as { [DEMAND_READ_PROBE]?: DemandReadProbe })[
-    DEMAND_READ_PROBE
-  ];
+  const probe = DEMAND_READ_PROBES.get(driver);
 
   for (const read of probe?.order ?? DEMAND_READ_ORDER) {
     await reads[read]();
@@ -1093,7 +1102,7 @@ export interface ThroughputWriteResult extends BufferWriteResult<PendingThroughp
    * The first failure behind them, when there was one. The flush that wrote
    * the batch rejects with it once the unwritten counts are back.
    */
-  error?: unknown;
+  error?: Error;
 }
 
 /**

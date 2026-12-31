@@ -35,6 +35,7 @@ const ALLOWED = new Set(
     "remote/protocol/sse-session.ts",
     "remote/aead.ts",
     "remote/constants.ts",
+    "remote/json.ts",
     "remote/mac.ts",
     "remote/signing.ts",
     "shared/errors.ts",
@@ -48,6 +49,8 @@ const SSE_ENTRY = "@bunnery/common/sse";
 const ENVELOPE_ENTRIES = [
   "@bunnery/common/envelope",
   "@bunnery/common/lib/envelope/mac",
+  // @bunnery/contract's root: the JSON reader the frames are parsed with.
+  "@bunnery/contract",
 ];
 
 /** @bunnery/common's package directory, and @bunnery/contract's, which its contract modules re-export. */

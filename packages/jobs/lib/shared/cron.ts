@@ -1,4 +1,5 @@
 import { ConfigError } from "./errors";
+import { readError } from "@bunnery/common/contract";
 
 /**
  * Cron with **optional seconds**.
@@ -171,7 +172,7 @@ export function parseCron(
     Bun.cron.parse(minuteExpression, undefined, options);
   } catch (error) {
     throw new ConfigError(
-      `Invalid cron expression "${trimmed}": ${(error as Error).message}`,
+      `Invalid cron expression "${trimmed}": ${readError(error).message}`,
       { expression: trimmed, tz: options?.tz },
     );
   }

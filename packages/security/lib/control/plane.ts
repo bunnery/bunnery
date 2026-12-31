@@ -4,6 +4,9 @@
  * inheritance, bundles, approvals and role bindings, over a security
  * store. The routes (`./routes`) call it; nothing here reads a request.
  */
+import { bodyOf } from "../store/bodies";
+import type { JsonObject, JsonValue } from "@bunnery/contract";
+import { isJsonObject } from "../policy/unchecked";
 import { createHash, randomUUID } from "node:crypto";
 import type {
   BanInputRecord,
@@ -30,7 +33,12 @@ import {
 } from "./banOps";
 import { eventView } from "./live/view";
 import type { Logger } from "@bunnery/common";
-import { ConfigError, noopLogger, toDurationMs } from "@bunnery/common";
+import {
+  ConfigError,
+  isArray,
+  noopLogger,
+  toDurationMs,
+} from "@bunnery/common";
 import type { SecurityApiPermission, SecurityRole } from "./contract/constants";
 import type {
   ApprovalDto,
@@ -73,7 +81,7 @@ import { validatePolicy } from "../policy/schema";
 import type { PartnerSettings } from "../partners/types";
 import { partnersOf, savePartnerSettings } from "./partnerSettings";
 import { dangerousChanges } from "./dangerous";
-import { diffPolicies, mergePolicies } from "./merge";
+import { diffJsonPolicies, mergeJsonPolicies } from "./merge";
 import {
   holdsAccountIds,
   keyListsForRead,
@@ -84,13 +92,19 @@ import {
   showAuditBody,
   showPolicyWith,
 } from "./accountLists";
-import { ApiProblem, conflict, notFound } from "./problems";
+import {
+  ApiProblem,
+  asWritten,
+  conflict,
+  notFound,
+  writtenObject,
+} from "./problems";
 import { AuditLog } from "./audit/log";
 import { AgentRegistry } from "./agents";
 import { liveHooksOf } from "./liveHooks";
 import { sessionsOf } from "./sessions";
 import { breakGlassOperators } from "./audit/context";
-import type { AuditIntentInput } from "./audit/log";
+import type { AuditBody, AuditIntentInput } from "./audit/log";
 import { ENTITY_ID, groupScope, parseScope, serviceScope } from "./scopes";
 import { signBundle } from "./signing";
 
@@ -107,18 +121,59 @@ const CLAIM_TTL_MS = 60_000;
 const STEP_UP_UNAVAILABLE =
   "step-up unavailable: a second operator approves instead";
 
+/**
+ * A service identity as a write takes it: its `verifier` as the request
+ * gave it, which the policy's validator checks (a malformed one is the
+ * identity's `422`, as the rest of it is).
+ */
+export type IdentityInput = Omit<ServiceIdentityInput, "verifier"> & {
+  /** The token's verifier, `sha256:<hex>`, or several; checked by the policy's validator. */
+  readonly verifier?: JsonValue | readonly string[];
+};
+
+/** A verifier as an identity stores it: the text, or a copy of the list (the validator refused any other before it is stored). */
+function verifierOf(
+  verifier: JsonValue | readonly string[],
+): string | string[] {
+  if (typeof verifier === "string") return verifier;
+  return isArray(verifier)
+    ? verifier.filter((each) => typeof each === "string")
+    : [];
+}
+
 /** Whether a bundle's `policyVersions` are `wanted`, in any order. */
-function sameVersions(have: unknown, wanted: readonly string[]): boolean {
+function sameVersions(
+  have: JsonValue | undefined,
+  wanted: readonly string[],
+): boolean {
   if (!Array.isArray(have) || have.length !== wanted.length) return false;
   const set = new Set(wanted);
   return have.every((id) => typeof id === "string" && set.has(id));
 }
 
-/** A JSON object. */
-type JsonObject = Record<string, unknown>;
+/** A bundle's member `name`, when the stored bundle is an object. */
+function bundleMember(bundle: JsonValue, name: string): JsonValue | undefined {
+  return isJsonObject(bundle) ? bundle[name] : undefined;
+}
+
+/** A policy's stored body: its head version and how many versions it has. */
+export interface PolicyHeadBody {
+  /** The head version's id. */
+  head: string;
+  /** The head version's number. */
+  number: number;
+}
+
+/** A stored version's (or draft's) policy, or `{}`. */
+function policyOf(
+  version: { readonly policy?: JsonValue } | undefined,
+): JsonObject {
+  const policy = version?.policy;
+  return isJsonObject(policy) ? policy : {};
+}
 
 /** A service's stored body. */
-interface ServiceBody {
+export interface ServiceBody {
   name: string;
   groups: string[];
   environment: string;
@@ -129,14 +184,14 @@ interface ServiceBody {
 }
 
 /** A group's stored body. */
-interface GroupBody {
+export interface GroupBody {
   name: string;
   parent: string | null;
   labels: Record<string, string>;
 }
 
 /** A service identity's stored body. */
-interface IdentityBody {
+export interface IdentityBody {
   verifier?: string | string[];
   certificate?: string[];
   forwardsClientIp: boolean;
@@ -145,7 +200,7 @@ interface IdentityBody {
 }
 
 /** A draft's stored body. */
-interface DraftBody {
+export interface DraftBody {
   policy: JsonObject;
   baseHead: string | null;
   updatedBy: string;
@@ -165,7 +220,7 @@ type ApprovalPayload =
   | {
       kind: "serviceIdentity.put";
       id: string;
-      input: ServiceIdentityInput;
+      input: IdentityInput;
       revision: number | null;
     }
   | { kind: "serviceIdentity.delete"; id: string; revision: number }
@@ -183,7 +238,7 @@ type ApprovalPayload =
     };
 
 /** An approval's stored body. */
-interface ApprovalBody {
+export interface ApprovalBody {
   action: ApprovalDto["action"];
   scope: PolicyScopeId;
   status: ApprovalDto["status"];
@@ -203,7 +258,7 @@ interface ApprovalBody {
 }
 
 /** A role binding's stored body. */
-interface BindingBody {
+export interface BindingBody {
   operator: string;
   role: SecurityRole;
   scope: PolicyScopeId;
@@ -234,7 +289,7 @@ export type PublishOutcome =
 const MAX_WALK_PAGES = 100;
 
 /** A store's refusal of a list query (a foreign or malformed cursor) as a `400`; anything else as it is. */
-function badCursor(error: unknown): unknown {
+function badCursor<TError>(error: TError): TError | ApiProblem {
   return error instanceof ConfigError
     ? new ApiProblem(
         400,
@@ -375,7 +430,7 @@ export class ControlPlane {
   async #audited<T>(
     intent: AuditIntentInput,
     run: () => Promise<T>,
-    done: (result: T) => JsonObject = () => ({}),
+    done: (result: T) => AuditBody = () => ({}),
   ): Promise<T> {
     const handle = await this.audit.intent(intent);
     let result: T;
@@ -392,7 +447,10 @@ export class ControlPlane {
   }
 
   /** A document's current body, for an entry's before. */
-  async #before(kind: StoredDoc["kind"], id: string): Promise<unknown> {
+  async #before(
+    kind: StoredDoc["kind"],
+    id: string,
+  ): Promise<JsonValue | undefined> {
     return (await this.store.get(kind, id).catch(() => undefined))?.doc;
   }
 
@@ -472,7 +530,7 @@ export class ControlPlane {
 
   /** A stored service as its DTO. */
   #service(doc: StoredDoc): ServiceDto {
-    const body = doc.doc as ServiceBody;
+    const body = bodyOf("service", doc);
     return {
       id: doc.id,
       ...body,
@@ -561,7 +619,7 @@ export class ControlPlane {
 
   /** A stored group as its DTO. */
   #group(doc: StoredDoc): GroupDto {
-    const body = doc.doc as GroupBody;
+    const body = bodyOf("group", doc);
     return {
       id: doc.id,
       ...body,
@@ -621,7 +679,7 @@ export class ControlPlane {
       }
       const doc: StoredDoc | undefined = await this.store.get("group", at);
       if (doc === undefined) throw notFound(`group "${at}"`);
-      at = (doc.doc as GroupBody).parent;
+      at = bodyOf("group", doc).parent;
     }
     return chain;
   }
@@ -665,8 +723,8 @@ export class ControlPlane {
     const services = await this.#all("service");
     const groups = await this.#all("group");
     if (
-      services.some((doc) => (doc.doc as ServiceBody).groups.includes(id)) ||
-      groups.some((doc) => (doc.doc as GroupBody).parent === id)
+      services.some((doc) => bodyOf("service", doc).groups.includes(id)) ||
+      groups.some((doc) => bodyOf("group", doc).parent === id)
     ) {
       throw new ApiProblem(409, "conflict", `group "${id}" still has members`);
     }
@@ -684,7 +742,7 @@ export class ControlPlane {
 
   /** A stored identity as its DTO. */
   #identity(doc: StoredDoc): ServiceIdentityDto {
-    const body = doc.doc as IdentityBody;
+    const body = bodyOf("serviceIdentity", doc);
     return {
       id: doc.id,
       ...body,
@@ -718,19 +776,14 @@ export class ControlPlane {
   /** Creates (`revision` null) or updates an identity; the services it may call are recompiled. */
   async #putIdentityNow(
     id: string,
-    input: ServiceIdentityInput,
+    input: IdentityInput,
     revision: number | null,
   ): Promise<ServiceIdentityDto> {
     if (!ENTITY_ID.test(id))
       throw new ApiProblem(400, "invalid_request", `"${id}" is not an id`);
+    const verifier = input.verifier;
     const body: IdentityBody = {
-      ...(input.verifier === undefined
-        ? {}
-        : {
-            verifier: Array.isArray(input.verifier)
-              ? [...input.verifier]
-              : (input.verifier as string),
-          }),
+      ...(verifier === undefined ? {} : { verifier: verifierOf(verifier) }),
       ...(input.certificate === undefined
         ? {}
         : { certificate: [...input.certificate] }),
@@ -745,7 +798,7 @@ export class ControlPlane {
         services: [
           {
             id,
-            ...(body.verifier === undefined ? {} : { verifier: body.verifier }),
+            ...(verifier === undefined ? {} : { verifier }),
             ...(body.certificate === undefined
               ? {}
               : { certificate: body.certificate }),
@@ -788,7 +841,7 @@ export class ControlPlane {
         this.#identity(current),
       );
     }
-    await this.#recompileFor((current.doc as IdentityBody).services);
+    await this.#recompileFor(bodyOf("serviceIdentity", current).services);
   }
 
   /** Recompiles the named services, or every service for an empty list. */
@@ -830,7 +883,7 @@ export class ControlPlane {
   ): Promise<{ id: string; number: number } | null> {
     const doc = await this.store.get("policy", scope);
     if (doc === undefined) return null;
-    const head = doc.doc as { head: string; number: number };
+    const head = bodyOf("policy", doc);
     return { id: head.head, number: head.number };
   }
 
@@ -843,7 +896,7 @@ export class ControlPlane {
     const version = await this.store.getVersion(scope, head.id);
     return {
       id: head.id,
-      policy: this.#readPolicy((version?.policy ?? {}) as JsonObject),
+      policy: this.#readPolicy(policyOf(version)),
     };
   }
 
@@ -898,7 +951,7 @@ export class ControlPlane {
 
   /** A stored draft as its DTO. */
   #draft(doc: StoredDoc): PolicyDraftDto {
-    const body = doc.doc as DraftBody;
+    const body = bodyOf("policyDraft", doc);
     return {
       policy: this.showPolicy(body.policy),
       baseHead: body.baseHead,
@@ -928,7 +981,10 @@ export class ControlPlane {
       baseHead:
         revision === null
           ? (head?.id ?? null)
-          : ((existing?.doc as DraftBody | undefined)?.baseHead ??
+          : ((existing === undefined
+              ? undefined
+              : bodyOf("policyDraft", existing)
+            )?.baseHead ??
             head?.id ??
             null),
       updatedBy: operator.id,
@@ -953,7 +1009,7 @@ export class ControlPlane {
     policy: JsonObject,
   ): Promise<void> {
     const layers = await this.#layersAbove(scope);
-    const merged = mergePolicies([...layers, { scope, policy }]);
+    const merged = mergeJsonPolicies([...layers, { scope, policy }]);
     if (merged.locked.length > 0) {
       throw new ApiProblem(
         422,
@@ -1000,18 +1056,18 @@ export class ControlPlane {
     );
   }
 
+  /** A service's stored body, or `undefined`. */
+  async #serviceBody(serviceId: string): Promise<ServiceBody | undefined> {
+    const doc = await this.store.get("service", serviceId);
+    return doc === undefined ? undefined : bodyOf("service", doc);
+  }
+
   /** The group scopes a service inherits, outermost first, each group's chain in turn. */
   async #groupScopesOf(
     serviceId: string,
     groups?: readonly string[],
   ): Promise<PolicyScopeId[]> {
-    const own =
-      groups ??
-      (
-        (await this.store.get("service", serviceId))?.doc as
-          ServiceBody | undefined
-      )?.groups ??
-      [];
+    const own = groups ?? (await this.#serviceBody(serviceId))?.groups ?? [];
     const out: PolicyScopeId[] = [];
     for (const group of own) {
       for (const at of await this.groupChain(group)) {
@@ -1071,7 +1127,7 @@ export class ControlPlane {
       layers.push({ scope, policy: head.policy });
       if (head.id !== null) versions.push(head.id);
     }
-    const merged = mergePolicies(layers);
+    const merged = mergeJsonPolicies(layers);
     if (merged.locked.length > 0) {
       throw new ApiProblem(
         422,
@@ -1144,7 +1200,7 @@ export class ControlPlane {
         scope,
         id: version.id,
         number: version.number,
-        policy: this.showPolicy(version.policy as JsonObject),
+        policy: this.showPolicy(policyOf(version)),
         createdAt: version.createdAt,
         createdBy: version.createdBy ?? null,
         message: version.message ?? null,
@@ -1167,7 +1223,7 @@ export class ControlPlane {
       scope,
       id: version.id,
       number: version.number,
-      policy: this.showPolicy(version.policy as JsonObject),
+      policy: this.showPolicy(policyOf(version)),
       createdAt: version.createdAt,
       createdBy: version.createdBy ?? null,
       message: version.message ?? null,
@@ -1180,13 +1236,13 @@ export class ControlPlane {
     if (ref === "draft") {
       const draft = await this.store.get("policyDraft", scope);
       if (draft === undefined) throw notFound(`a draft of ${scope}`);
-      return this.#readPolicy((draft.doc as DraftBody).policy);
+      return this.#readPolicy(bodyOf("policyDraft", draft).policy);
     }
     if (ref === "head") return (await this.#headPolicy(scope)).policy;
     // The stored version, read (not shown: this policy is used, not displayed).
     await this.getVersion(scope, ref);
     const version = await this.store.getVersion(scope, ref);
-    return this.#readPolicy((version?.policy ?? {}) as JsonObject);
+    return this.#readPolicy(policyOf(version));
   }
 
   /** The services a change at `scope` reaches. */
@@ -1239,7 +1295,7 @@ export class ControlPlane {
       layers.push({ scope, policy: head.policy });
       if (head.id !== null) versions.push(head.id);
     }
-    const merged = mergePolicies(layers);
+    const merged = mergeJsonPolicies(layers);
     if (merged.locked.length > 0) {
       throw new ApiProblem(
         422,
@@ -1260,11 +1316,15 @@ export class ControlPlane {
           identity.services.includes(serviceId),
       );
     if (identities.length > 0) {
-      const section = (policy.serviceIdentity ?? { services: [] }) as {
-        services?: JsonObject[];
-      };
-      const own = (section.services ?? []).filter(
-        (entry) => !identities.some((identity) => identity.id === entry.id),
+      const given = policy.serviceIdentity;
+      const section: JsonObject = isJsonObject(given) ? given : {};
+      const listed = Array.isArray(section.services) ? section.services : [];
+      const own = listed.filter(
+        (entry) =>
+          !(
+            isJsonObject(entry) &&
+            identities.some((identity) => identity.id === entry.id)
+          ),
       );
       policy.serviceIdentity = {
         ...section,
@@ -1274,12 +1334,16 @@ export class ControlPlane {
             id: identity.id,
             ...(identity.verifier === undefined
               ? {}
-              : { verifier: identity.verifier }),
+              : {
+                  verifier: isArray(identity.verifier)
+                    ? [...identity.verifier]
+                    : identity.verifier,
+                }),
             ...(identity.certificate === undefined
               ? {}
-              : { certificate: identity.certificate }),
+              : { certificate: [...identity.certificate] }),
             forwardsClientIp: identity.forwardsClientIp,
-            exempt: identity.exempt,
+            exempt: [...identity.exempt],
           })),
         ],
       };
@@ -1391,22 +1455,17 @@ export class ControlPlane {
       } catch {
         continue;
       }
-      const have = (current.bundle as { policyVersions?: unknown })
-        .policyVersions;
+      const have = bundleMember(current.bundle, "policyVersions");
       // A bundle compiled before list entries were keyed (PR-U3) still
       // names accounts by their ids: recompiled, so it holds only keys.
       const unkeyed =
         (this.options.banKeys !== undefined &&
-          holdsAccountIds(
-            (current.bundle as { effective?: unknown }).effective,
-          )) ||
-        othersHoldAccountIds(
-          (current.bundle as { effective?: unknown }).effective,
-        );
+          holdsAccountIds(bundleMember(current.bundle, "effective") ?? null)) ||
+        othersHoldAccountIds(bundleMember(current.bundle, "effective") ?? null);
       const behind = !sameVersions(have, wanted) || unkeyed;
       // An up-to-date bundle is re-signed once less than half its
       // lifetime is left, so a policy nobody changes never expires (#1136).
-      const expiresAt = (current.bundle as { expiresAt?: unknown }).expiresAt;
+      const expiresAt = bundleMember(current.bundle, "expiresAt");
       const expiring =
         typeof expiresAt === "string" &&
         Date.parse(expiresAt) - this.options.now() <
@@ -1627,7 +1686,7 @@ export class ControlPlane {
 
   /** A stored approval as its DTO, expired when its time passed. */
   #approval(doc: StoredDoc): ApprovalDto {
-    const body = doc.doc as ApprovalBody;
+    const body = bodyOf("approval", doc);
     const status =
       body.status === "pending" && this.options.now() >= body.expiresAt
         ? "expired"
@@ -1690,7 +1749,7 @@ export class ControlPlane {
     scope: PolicyScopeId,
     operator: Operator,
     payload: ApprovalPayload,
-    summary: JsonObject,
+    summary: AuditBody,
     dangerous: readonly string[] = [STEP_UP_UNAVAILABLE],
   ): Promise<ApprovalDto> {
     return await this.#openApproval({
@@ -1700,7 +1759,7 @@ export class ControlPlane {
       authorRealActor: realActorOf(operator),
       status: "pending",
       dangerous: [...dangerous],
-      summary,
+      summary: writtenObject(summary),
       payload,
     });
   }
@@ -1742,15 +1801,16 @@ export class ControlPlane {
   }> {
     const doc = await this.store.get("approval", id);
     if (doc === undefined) throw notFound(`approval "${id}"`);
-    const { payload } = doc.doc as ApprovalBody;
+    const { payload } = bodyOf("approval", doc);
     if (payload.kind !== "publish")
       throw notFound(`a policy change in approval "${id}"`);
     const from =
       payload.expectedHead === null
         ? {}
         : this.#readPolicy(
-            ((await this.store.getVersion(payload.scope, payload.expectedHead))
-              ?.policy ?? {}) as JsonObject,
+            policyOf(
+              await this.store.getVersion(payload.scope, payload.expectedHead),
+            ),
           );
     return {
       scope: payload.scope,
@@ -1786,17 +1846,17 @@ export class ControlPlane {
     approve: boolean,
     reason: string | undefined,
     operator: Operator,
-  ): Promise<{ approval: ApprovalDto; result?: unknown }> {
+  ): Promise<{ approval: ApprovalDto; result?: JsonValue | object }> {
     const doc = await this.store.get("approval", id);
     if (doc === undefined) throw notFound(`approval "${id}"`);
     const approval = this.#approval(doc);
-    const body = doc.doc as ApprovalBody;
+    const body = bodyOf("approval", doc);
     if (approval.status !== "pending" && approval.status !== "review") {
       throw new ApiProblem(
         409,
         "approval_closed",
         `approval "${id}" is ${approval.status}`,
-        { current: approval },
+        { current: asWritten(approval) },
       );
     }
     // The accountable people on each side: the operator and whoever acted
@@ -1825,7 +1885,7 @@ export class ControlPlane {
     }
     if (doc.revision !== revision)
       throw conflict(`approval "${id}" changed`, approval);
-    let result: unknown;
+    let result: JsonValue | object | undefined;
     let status: ApprovalDto["status"] = approve ? "approved" : "rejected";
     if (approve && approval.status === "pending") {
       try {
@@ -1860,7 +1920,7 @@ export class ControlPlane {
         "conflict",
         "the change no longer applies: what it was based on moved",
         {
-          current: out,
+          current: asWritten(out),
         },
       );
     }
@@ -1871,7 +1931,7 @@ export class ControlPlane {
   async #carryOut(
     payload: ApprovalPayload,
     approval: ApprovalDto,
-  ): Promise<unknown> {
+  ): Promise<JsonValue | object | undefined> {
     const author: Operator = { id: approval.author };
     switch (payload.kind) {
       case "publish": {
@@ -1945,7 +2005,7 @@ export class ControlPlane {
 
   /** A stored binding as its DTO. */
   #binding(doc: StoredDoc): RoleBindingDto {
-    const body = doc.doc as BindingBody;
+    const body = bodyOf("roleBinding", doc);
     return { id: doc.id, ...body, revision: doc.revision };
   }
 
@@ -2035,7 +2095,7 @@ export class ControlPlane {
     if (this.options.owners.has(operatorId))
       out.push({ role: "owner", scope: "global", source: "owners" });
     for (const doc of await this.#all("roleBinding")) {
-      const body = doc.doc as BindingBody;
+      const body = bodyOf("roleBinding", doc);
       if (body.operator === operatorId)
         out.push({ role: body.role, scope: body.scope, source: "binding" });
     }
@@ -2098,7 +2158,7 @@ export class ControlPlane {
   async audited<T>(
     intent: AuditIntentInput,
     run: () => Promise<T>,
-    done: (result: T) => JsonObject = () => ({}),
+    done: (result: T) => AuditBody = () => ({}),
   ): Promise<T> {
     return await this.#audited(intent, run, done);
   }
@@ -2720,10 +2780,7 @@ export class ControlPlane {
    */
   #shownAudit(entries: AuditEntryDto[]): AuditEntryDto[] {
     return entries.map((dto) => {
-      const entry = showAuditBody(
-        dto.entry as Record<string, unknown>,
-        this.options.banKeys,
-      );
+      const entry = showAuditBody(dto.entry, this.options.banKeys);
       return entry === dto.entry ? dto : { ...dto, entry };
     });
   }
@@ -2745,7 +2802,7 @@ export class ControlPlane {
     for (let grew = true; grew;) {
       grew = false;
       for (const doc of groups) {
-        const parent = (doc.doc as GroupBody).parent;
+        const parent = bodyOf("group", doc).parent;
         if (parent !== null && under.has(parent) && !under.has(doc.id)) {
           under.add(doc.id);
           grew = true;
@@ -2754,7 +2811,7 @@ export class ControlPlane {
     }
     const scopes = [...under].map((id) => groupScope(id));
     for (const doc of await this.#all("service")) {
-      if ((doc.doc as ServiceBody).groups.some((group) => under.has(group))) {
+      if (bodyOf("service", doc).groups.some((group) => under.has(group))) {
         scopes.push(serviceScope(doc.id));
       }
     }
@@ -2853,7 +2910,7 @@ export class ControlPlane {
   /** Creates (`revision` null) or updates a service identity. Audited. */
   async putIdentity(
     id: string,
-    input: ServiceIdentityInput,
+    input: IdentityInput,
     revision: number | null,
   ): Promise<ServiceIdentityDto> {
     return await this.#audited(
@@ -2894,11 +2951,9 @@ export class ControlPlane {
     operator: Operator,
   ): Promise<PolicyDraftDto> {
     const keyed = this.#writePolicy(policy);
+    const drafted = await this.#before("policyDraft", scope);
     const previous = this.#readPolicy(
-      (
-        (await this.#before("policyDraft", scope)) as
-          { policy?: JsonObject } | undefined
-      )?.policy ?? {},
+      policyOf(isJsonObject(drafted) ? drafted : undefined),
     );
     const draft = await this.#audited(
       {
@@ -2909,7 +2964,7 @@ export class ControlPlane {
           id: scope,
           revision: (revision ?? 0) + 1,
         },
-        after: { diff: diffPolicies(previous, keyed.policy) },
+        after: { diff: diffJsonPolicies(previous, keyed.policy) },
       },
       async () =>
         await this.#putDraftNow(scope, keyed.policy, revision, operator),
@@ -2947,7 +3002,7 @@ export class ControlPlane {
         action: request.action ?? "policy.publish",
         scope,
         target: { kind: "version", id: versionId, scope },
-        after: { diff: diffPolicies(head.policy, policy) },
+        after: { diff: diffJsonPolicies(head.policy, policy) },
         extra: {
           expectedHead: request.expectedHead,
           ...(request.message === undefined
@@ -3017,7 +3072,7 @@ export class ControlPlane {
     scope: PolicyScopeId,
     operator: Operator,
     payload: ApprovalPayload,
-    summary: JsonObject,
+    summary: AuditBody,
     dangerous?: readonly string[],
   ): Promise<ApprovalDto> {
     return await this.#requestApprovalNow(
@@ -3037,12 +3092,14 @@ export class ControlPlane {
     approve: boolean,
     reason: string | undefined,
     operator: Operator,
-  ): Promise<{ approval: ApprovalDto; result?: unknown }> {
+  ): Promise<{ approval: ApprovalDto; result?: JsonValue | object }> {
     const approval = await this.store.get("approval", id);
     return await this.#audited(
       {
         action: approve ? "approval.approve" : "approval.reject",
-        scope: (approval?.doc as ApprovalBody | undefined)?.scope ?? "global",
+        scope:
+          (approval === undefined ? undefined : bodyOf("approval", approval))
+            ?.scope ?? "global",
         target: { kind: "approval", id, revision: revision + 1 },
         extra: { approvalId: id, ...(reason === undefined ? {} : { reason }) },
       },
@@ -3076,7 +3133,10 @@ export class ControlPlane {
     await this.#audited(
       {
         action: "roleBinding.delete",
-        scope: (before as { scope?: string } | undefined)?.scope ?? "global",
+        scope:
+          isJsonObject(before) && typeof before.scope === "string"
+            ? before.scope
+            : "global",
         target: { kind: "roleBinding", id, deleted: true },
         before,
       },

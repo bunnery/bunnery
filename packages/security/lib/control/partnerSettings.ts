@@ -3,6 +3,7 @@
  * an approval carries out: the gateway settings. Kept apart from the
  * routes so the plane can apply an approved change without importing them.
  */
+import { bodyOf } from "../store/bodies";
 import type { PartnerRegistry, PartnerSettings } from "../partners/types";
 import type { SecurityStoreDriver, StoredDoc } from "../store/types";
 import { PARTNER_SETTINGS_ID } from "../partners/registry";
@@ -26,13 +27,10 @@ const NAMED_CLIENTS = 20;
 
 /** Whether a stored client relies on a client certificate: it authenticates with one, or binds its tokens to one. */
 function usesCertificate(doc: StoredDoc): boolean {
-  const body = doc.doc as {
-    clientAuth?: { method?: unknown };
-    tokenBinding?: { mode?: unknown };
-  };
+  const body = bodyOf("partnerClient", doc);
   return (
-    body.clientAuth?.method === "tls_client_auth" ||
-    body.tokenBinding?.mode === "certificate"
+    body.clientAuth.method === "tls_client_auth" ||
+    body.tokenBinding.mode === "certificate"
   );
 }
 
@@ -80,10 +78,7 @@ export async function storedSettings(store: SecurityStoreDriver): Promise<{
     changedBy: _by,
     changeReason: _reason,
     ...settings
-  } = doc.doc as PartnerSettings & {
-    changedBy?: string;
-    changeReason?: string;
-  };
+  } = bodyOf("partnerSettings", doc);
   return { settings, doc };
 }
 

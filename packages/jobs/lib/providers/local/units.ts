@@ -110,7 +110,7 @@ interface LineSink {
 function sinkFor(
   config: LocalComputeConfig,
   handle: string,
-  warnOnce: (message: string, error: unknown) => void,
+  warnOnce: <TError>(message: string, error: TError) => void,
 ): LineSink {
   const output = config.output;
   switch (output.kind) {
@@ -439,7 +439,7 @@ export interface UnitStart {
   /** Called once it has exited. */
   onExit: (unit: LocalUnit) => void;
   /** Warns, once per configured instance, that its output could not be written. */
-  warnOnce: (message: string, error: unknown) => void;
+  warnOnce: <TError>(message: string, error: TError) => void;
   /**
    * Runs `fn` in the configured instance's own async context, not the
    * calling `summon`'s: the lifetime timers belong to the unit, which
@@ -512,7 +512,7 @@ export function startUnit(
       killSignal: "SIGKILL",
       detached: true,
       ...(cgroup === undefined ? {} : { cgroup }),
-    }) as Bun.Subprocess<"ignore", "pipe" | "ignore", "pipe">;
+    });
   } catch (error) {
     sink.close();
     if (cgroup !== undefined) {

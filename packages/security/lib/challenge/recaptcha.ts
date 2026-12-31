@@ -16,6 +16,7 @@
 import { ConfigError } from "@bunnery/common";
 import { attribute, siteverifyCaptcha } from "./captcha";
 import type { CaptchaKind, CaptchaOptions } from "./captcha";
+import type { Unchecked } from "../policy/unchecked";
 import type { CaptchaProvider } from "./types";
 
 /** The hosts reCAPTCHA is served from. */
@@ -56,6 +57,12 @@ export interface RecaptchaV3Options extends RecaptchaCommonOptions {
 /** Options for {@link recaptcha}. */
 export type RecaptchaOptions = RecaptchaV2Options | RecaptchaV3Options;
 
+/** The v2 widget's size, as either version's options may be read. */
+interface SizeOption {
+  /** The widget's size (v2 only). */
+  readonly size?: RecaptchaV2Options["size"];
+}
+
 /** reCAPTCHA's published test secret (v2): any token passes, on `testkey.google.com`. */
 const TEST_SECRETS = ["6LeIxAcTAAAAAGG-vFI1TnRWxMZNFuojJ4WifJWe"];
 
@@ -88,7 +95,9 @@ function originsOf(host: RecaptchaHost) {
  * load, at `action`, and v2 invisible runs at once.
  */
 export function recaptcha(options: RecaptchaOptions): CaptchaProvider {
-  const version: unknown = options.version;
+  // A caller without the types (JavaScript) still gets each refusal.
+  const loose: Unchecked<"version" | "action" | "minScore"> = options;
+  const version = loose.version;
   if (version !== 2 && version !== 3) {
     throw new ConfigError(
       `recaptcha(): version must be 2 or 3; got ${String(version)}`,
@@ -101,10 +110,6 @@ export function recaptcha(options: RecaptchaOptions): CaptchaProvider {
     );
   }
   const v3 = options.version === 3;
-  const loose = options as {
-    readonly action?: unknown;
-    readonly minScore?: unknown;
-  };
   if (!v3) {
     if (loose.action !== undefined) {
       throw new ConfigError(
@@ -157,7 +162,9 @@ export function recaptcha(options: RecaptchaOptions): CaptchaProvider {
     verifyUrl: `https://${host}/recaptcha/api/siteverify`,
     script,
     origins: originsOf(host),
-    data: v3 ? { version: 3, host } : { version: 2, size, host },
+    data: v3
+      ? { version: 3, host }
+      : { version: 2, size: size ?? "normal", host },
     html: (siteKey) =>
       v3
         ? `<input type="hidden" name="g-recaptcha-response" value=""><p id="bun-security-status">Checking your browser…</p>`
@@ -196,11 +203,12 @@ export function recaptcha(options: RecaptchaOptions): CaptchaProvider {
   const {
     host: _host,
     version: _version,
-    size: _size,
     minScore: _minScore,
     action: _action,
-    ...rest
-  } = options as RecaptchaV2Options;
+    ...versioned
+  } = options;
+  const { size: _size, ...rest }: RecaptchaCommonOptions & SizeOption =
+    versioned;
   return siteverifyCaptcha(kind, {
     ...rest,
     ...(action === undefined ? {} : { action }),

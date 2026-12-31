@@ -11,6 +11,15 @@ export const MAX_BAN_PROFILES = 16;
 /** The longest route profile name a ban names. */
 export const MAX_BAN_PROFILE_LENGTH = 200;
 
+/** Whether `value` is one route profile's name: 1 to {@link MAX_BAN_PROFILE_LENGTH} characters. */
+function isProfileName(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.length >= 1 &&
+    value.length <= MAX_BAN_PROFILE_LENGTH
+  );
+}
+
 /**
  * Whether `value` is a ban's `profiles` as a store or a peer may carry it:
  * an array of 1 to {@link MAX_BAN_PROFILES} names of 1 to
@@ -21,12 +30,7 @@ export function isBanProfiles(value: unknown): value is readonly string[] {
     Array.isArray(value) &&
     value.length >= 1 &&
     value.length <= MAX_BAN_PROFILES &&
-    value.every(
-      (profile: unknown) =>
-        typeof profile === "string" &&
-        profile.length >= 1 &&
-        profile.length <= MAX_BAN_PROFILE_LENGTH,
-    )
+    value.every(isProfileName)
   );
 }
 

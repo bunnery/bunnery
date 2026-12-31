@@ -64,11 +64,11 @@ function translatorFor(
   });
 }
 
-/** A problem as a UI's `ApiError` carries it. */
+/** A problem as a UI's `ApiError` carries it: an `Error` with the problem's fields. */
 function problem(
   fields: Partial<ApiProblemLike> & Pick<ApiProblemLike, "code">,
-): ApiProblemLike {
-  return {
+): ApiProblemLike & Error {
+  const fieldsOf: ApiProblemLike = {
     status: 404,
     title: "Not found",
     detail: undefined,
@@ -76,6 +76,7 @@ function problem(
     context: {},
     ...fields,
   };
+  return Object.assign(new Error(fieldsOf.title), fieldsOf);
 }
 
 /** Recognises the test's problems. */
@@ -230,7 +231,7 @@ function inLocale(locale: string, node: ReactNode) {
 }
 
 /** The jobs words' describe, through the hook, as a UI's binding passes it. */
-function JobsErrorView(props: { error: unknown; title?: string }) {
+function JobsErrorView(props: { error: Error; title?: string }) {
   return (
     <ErrorView
       {...props}
@@ -241,7 +242,7 @@ function JobsErrorView(props: { error: unknown; title?: string }) {
 }
 
 /** The same for the banner. */
-function JobsBanner(props: { error: unknown; title?: string }) {
+function JobsBanner(props: { error: Error; title?: string }) {
   return (
     <ProblemBanner
       {...props}

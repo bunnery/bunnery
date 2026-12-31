@@ -622,6 +622,53 @@ describe("BunWebSocketAdapter: bindMessageHandlers", () => {
     expect(parsed()[0]?.type).toBe(MessageEventTypes.ERROR);
   });
 
+  it("hands JSON that is not an object (null, a number, a list) to the catch-all handlers, as no packet", () => {
+    const adapter = newAdapter();
+    const { client, parsed } = makeFakeClient();
+
+    const caught: unknown[] = [];
+    let errorHandled = false;
+    adapter.bindMessageHandlers(
+      client,
+      [
+        wsHandler("error", () => (errorHandled = true)),
+        wsHandler("events", (data) => caught.push(String(data))),
+      ],
+      transform,
+    );
+
+    adapter.emit("message", client, "null");
+    adapter.emit("message", client, "5");
+    adapter.emit("message", client, "[2]");
+
+    expect(caught).toEqual(["null", "5", "[2]"]);
+    expect(errorHandled).toBe(false);
+    expect(parsed()).toEqual([]);
+  });
+
+  it("answers in the default namespace a packet whose namespace is not a string", () => {
+    const adapter = newAdapter();
+    const { client, parsed } = makeFakeClient();
+
+    adapter.bindMessageHandlers(
+      client,
+      [wsHandler("ping", () => ({ event: "pong", data: 1 }))],
+      transform,
+    );
+
+    adapter.emit(
+      "message",
+      client,
+      JSON.stringify({
+        type: MessageEventTypes.EVENT,
+        namespace: 5,
+        data: ["ping"],
+      }),
+    );
+
+    expect(parsed().map((packet) => packet.namespace)).toEqual(["/"]);
+  });
+
   it("resolves a handler that returns a Promise without a transform", async () => {
     const adapter = newAdapter();
     const { client, parsed } = makeFakeClient();

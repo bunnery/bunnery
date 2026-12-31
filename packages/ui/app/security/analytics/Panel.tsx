@@ -18,9 +18,9 @@ export interface PanelState {
   /** Still loading. */
   readonly isPending: boolean;
   /** Its error, if it failed. */
-  readonly error: unknown;
+  readonly error: Error | null;
   /** Retries. */
-  readonly refetch: () => unknown;
+  readonly refetch: () => void;
 }
 
 /** Props of {@link Panel}. */
@@ -55,17 +55,15 @@ export function Panel({
   framed = true,
 }: PanelProps) {
   const t = useText(ANALYTICS_PANEL_TEXT);
-  const failed = states.find(
-    (state) => state.error !== null && state.error !== undefined,
-  );
+  const failed = states.find((state) => state.error !== null)?.error ?? null;
   let body: ReactNode;
-  if (failed !== undefined) {
+  if (failed !== null) {
     body =
-      isApiError(failed.error) && failed.error.status === 404 ? (
+      isApiError(failed) && failed.status === 404 ? (
         <p className="panel-absent">{t("absent")}</p>
       ) : (
         <ErrorView
-          error={failed.error}
+          error={failed}
           title={t("loadFailed", { title })}
           headingLevel={3}
           onRetry={() => {

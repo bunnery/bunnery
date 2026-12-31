@@ -3,6 +3,7 @@ import type { PlainKey } from "../text";
 import { ApiError, isApiError } from "../../../api/errors";
 import { getText } from "../../../../kit/i18n";
 import { RUNNER_ACTIONS_TEXT, RUNNER_TRIGGER_TEXT } from "./text";
+import { ownValue } from "../../../oneOf";
 
 /** Why a trigger was skipped. */
 export type SkipReason = Extract<
@@ -31,14 +32,9 @@ export const SKIP_REASONS = {
 
 /** A skipped trigger's reason in words; a reason this build does not know reads as itself. */
 export function skipReasonText(reason: string): string {
-  const key = (SKIP_REASONS as Readonly<Record<string, SkipKey | undefined>>)[
-    reason
-  ];
+  const key = ownValue(SKIP_REASONS, reason);
   return key === undefined ? reason : getText(RUNNER_TRIGGER_TEXT)(key);
 }
-
-/** A key of {@link SKIP_REASONS}' words. */
-type SkipKey = (typeof SKIP_REASONS)[SkipReason];
 
 /** A runner write whose failures get a plain-language explanation. */
 export type RunnerAction =
@@ -92,7 +88,10 @@ export function explainRunnerError(
  * explanation when there is one (code, status and context kept), else the
  * error unchanged.
  */
-export function explained(error: unknown, action: RunnerAction): unknown {
+export function explained<TError>(
+  error: TError,
+  action: RunnerAction,
+): TError | ApiError {
   if (!isApiError(error)) {
     return error;
   }

@@ -11,7 +11,7 @@ import {
   HOUR_MS,
   isSummonMarker,
   newEpoch,
-  newerMarkerVersion,
+  readNewerMarkerVersion,
   readMarker,
   rollBudget,
 } from "./marker";
@@ -89,12 +89,13 @@ export function summonGroupStateName(
 }
 
 /** A budget's limits, both positive whole numbers. */
-export interface SummonGroupLimits {
+// eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- stored queue state: a type literal on purpose, so the shape is a JsonValue (an interface has no implicit index signature)
+export type SummonGroupLimits = {
   /** Attempts per UTC hour. */
   perHour: number;
   /** Attempts per UTC day. */
   perDay: number;
-}
+};
 
 /** `group.circuit` as given, checked: off, or the thresholds it sets (the rest are the policy's). */
 export type ResolvedGroupCircuit =
@@ -119,7 +120,8 @@ export interface ResolvedSummonGroup {
 }
 
 /** A group's circuit for one provider kind, in the entry. */
-export interface SummonGroupCircuit {
+// eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- stored queue state: a type literal on purpose, so the shape is a JsonValue (an interface has no implicit index signature)
+export type SummonGroupCircuit = {
   /** Consecutive failures counted across the group for this kind. */
   failures: number;
   /** While set and in the future, the circuit is open for this kind. */
@@ -133,10 +135,11 @@ export interface SummonGroupCircuit {
     /** Its detail, when it had one. */
     detail?: string;
   };
-}
+};
 
 /** One queue's share of the group's attempts, in the entry. */
-export interface SummonGroupQueueShare {
+// eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- stored queue state: a type literal on purpose, so the shape is a JsonValue (an interface has no implicit index signature)
+export type SummonGroupQueueShare = {
   /** Attempts this queue charged to the group in the entry's day window. */
   day: number;
   /** When it last charged one, epoch ms. */
@@ -150,10 +153,11 @@ export interface SummonGroupQueueShare {
    * claim has landed (and moved the marker) or never can (and is refunded).
    */
   against?: number | null;
-}
+};
 
 /** What `__win:summon-group:<name>` holds. */
-export interface SummonGroupEntry {
+// eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- stored queue state: a type literal on purpose, so the shape is a JsonValue (an interface has no implicit index signature)
+export type SummonGroupEntry = {
   /** Shape version. Always `1` here; a newer one is left alone. */
   v: 1;
   /**
@@ -197,7 +201,7 @@ export interface SummonGroupEntry {
    * group shares its circuit. Absent until one counts a failure.
    */
   circuits?: Record<string, SummonGroupCircuit>;
-}
+};
 
 /** Whether `value` is a positive whole number. */
 function isPositiveInt(value: unknown): value is number {
@@ -205,7 +209,7 @@ function isPositiveInt(value: unknown): value is number {
 }
 
 /** A limit as given: a positive whole number, or a `ConfigError` naming it. */
-function limit(name: string, value: unknown): number {
+function readLimit(name: string, value: unknown): number {
   if (!isPositiveInt(value)) {
     throw new ConfigError(`${name} must be a positive whole number`, {
       [name]: String(value),
@@ -260,11 +264,11 @@ export function resolveSummonGroup(
     circuit,
     unit,
     budget: {
-      perHour: limit(
+      perHour: readLimit(
         "group.budget.perHour",
         budget?.perHour ?? DEFAULT_GROUP_BUDGET.perHour,
       ),
-      perDay: limit(
+      perDay: readLimit(
         "group.budget.perDay",
         budget?.perDay ?? DEFAULT_GROUP_BUDGET.perDay,
       ),
@@ -295,10 +299,12 @@ function resolveCircuit(
   return {
     ...(circuit.failures === undefined
       ? {}
-      : { failures: limit("group.circuit.failures", circuit.failures) }),
+      : { failures: readLimit("group.circuit.failures", circuit.failures) }),
     ...(circuit.resetAfter === undefined
       ? {}
-      : { resetAfter: limit("group.circuit.resetAfter", circuit.resetAfter) }),
+      : {
+          resetAfter: readLimit("group.circuit.resetAfter", circuit.resetAfter),
+        }),
   };
 }
 
@@ -328,20 +334,25 @@ function isNumber(value: unknown): value is number {
  * counts away.
  */
 export function isSummonGroupEntry(value: unknown): value is SummonGroupEntry {
-  if (typeof value !== "object" || value === null) {
+  if (typeof value !== "object" || value === null || !("budget" in value)) {
     return false;
   }
-  const entry = value as Record<string, unknown>;
-  const budget = entry.budget as Record<string, unknown> | undefined;
+  const budget = value.budget;
   return (
-    entry.v === 1 &&
-    typeof entry.epoch === "string" &&
-    entry.epoch.length > 0 &&
+    "v" in value &&
+    value.v === 1 &&
+    "epoch" in value &&
+    typeof value.epoch === "string" &&
+    value.epoch.length > 0 &&
     typeof budget === "object" &&
     budget !== null &&
+    "hourStart" in budget &&
     isNumber(budget.hourStart) &&
+    "hour" in budget &&
     isNumber(budget.hour) &&
+    "dayStart" in budget &&
     isNumber(budget.dayStart) &&
+    "day" in budget &&
     isNumber(budget.day)
   );
 }
@@ -380,7 +391,7 @@ export function readGroupEntry(
   if (stored === null) {
     return { entry: freshGroupEntry(now), version: null, unreadable: false };
   }
-  const newer = newerMarkerVersion(stored.value);
+  const newer = readNewerMarkerVersion(stored.value);
   if (newer !== undefined) {
     return {
       entry: freshGroupEntry(now),
@@ -399,23 +410,13 @@ export function readGroupEntry(
   const entry = structuredClone(stored.value);
   // Optional fields: one that is not the shape this build writes is dropped,
   // never a reason to start a fresh entry over the counts.
-  const limits = entry.limits as unknown as Record<string, unknown> | undefined;
-  if (
-    limits !== undefined &&
-    !(
-      typeof limits === "object" &&
-      limits !== null &&
-      isPositiveInt(limits.perHour) &&
-      isPositiveInt(limits.perDay)
-    )
-  ) {
+  if (entry.limits !== undefined && !isGroupLimits(entry.limits)) {
     delete entry.limits;
   }
   entry.queues = queueShares(entry.queues);
-  const clears: unknown = entry.budget.clears;
   if (
-    clears !== undefined &&
-    !(typeof clears === "number" && Number.isSafeInteger(clears) && clears > 0)
+    entry.budget.clears !== undefined &&
+    !isPositiveInt(entry.budget.clears)
   ) {
     delete entry.budget.clears;
   }
@@ -455,28 +456,50 @@ export function setOwn<T>(
   });
 }
 
-/** The well-formed shares of an entry's `queues`, dropping anything else. */
-function queueShares(
+/** Whether `value` is a group's `limits`: two positive whole numbers. */
+function isGroupLimits(value: unknown): value is SummonGroupLimits {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "perHour" in value &&
+    isPositiveInt(value.perHour) &&
+    "perDay" in value &&
+    isPositiveInt(value.perDay)
+  );
+}
+
+/** Whether a stored share has the counts a share needs. */
+function isShareCounts(
   value: unknown,
+): value is Pick<SummonGroupQueueShare, "day" | "lastAt"> {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "day" in value &&
+    isNumber(value.day) &&
+    "lastAt" in value &&
+    isNumber(value.lastAt)
+  );
+}
+
+/**
+ * The well-formed shares of an entry's `queues`, dropping anything else.
+ * Typed as written, but read as stored: each field is checked.
+ */
+function queueShares(
+  value: SummonGroupEntry["queues"],
 ): Record<string, SummonGroupQueueShare> | undefined {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     return undefined;
   }
   const shares: Record<string, SummonGroupQueueShare> = {};
   for (const [queue, share] of Object.entries(value)) {
-    const fields = share as Record<string, unknown> | null;
-    if (
-      typeof fields === "object" &&
-      fields !== null &&
-      isNumber(fields.day) &&
-      isNumber(fields.lastAt)
-    ) {
+    if (isShareCounts(share)) {
+      const against = "against" in share ? share.against : undefined;
       setOwn(shares, queue, {
-        day: fields.day,
-        lastAt: fields.lastAt,
-        ...(fields.against === null || isNumber(fields.against)
-          ? { against: fields.against }
-          : {}),
+        day: share.day,
+        lastAt: share.lastAt,
+        ...(against === null || isNumber(against) ? { against } : {}),
       });
     }
   }
@@ -485,32 +508,31 @@ function queueShares(
 
 /** The well-formed circuits of an entry's `circuits`, dropping anything else. */
 function circuitStates(
-  value: unknown,
+  value: SummonGroupEntry["circuits"],
 ): Record<string, SummonGroupCircuit> | undefined {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     return undefined;
   }
   const circuits: Record<string, SummonGroupCircuit> = {};
   for (const [kind, state] of Object.entries(value)) {
-    const fields = state as Record<string, unknown> | null;
-    if (
-      typeof fields !== "object" ||
-      fields === null ||
-      !isNumber(fields.failures) ||
-      !(fields.openUntil === undefined || isNumber(fields.openUntil))
-    ) {
+    if (!isCircuitCounts(state)) {
       continue;
     }
-    const by = fields.openedBy as Record<string, unknown> | undefined;
+    const fields = state;
+    const by = "openedBy" in state ? state.openedBy : undefined;
     const openedBy =
       typeof by === "object" &&
       by !== null &&
+      "queue" in by &&
       typeof by.queue === "string" &&
+      "id" in by &&
       typeof by.id === "string"
         ? {
             queue: by.queue,
             id: by.id,
-            ...(typeof by.detail === "string" ? { detail: by.detail } : {}),
+            ...("detail" in by && typeof by.detail === "string"
+              ? { detail: by.detail }
+              : {}),
           }
         : undefined;
     setOwn(circuits, kind, {
@@ -522,6 +544,21 @@ function circuitStates(
     });
   }
   return Object.keys(circuits).length === 0 ? undefined : circuits;
+}
+
+/** Whether a stored circuit has the counts a circuit needs. */
+function isCircuitCounts(
+  value: unknown,
+): value is Pick<SummonGroupCircuit, "failures" | "openUntil"> {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "failures" in value &&
+    isNumber(value.failures) &&
+    (!("openUntil" in value) ||
+      value.openUntil === undefined ||
+      isNumber(value.openUntil))
+  );
 }
 
 /**
@@ -575,7 +612,7 @@ function isQueueName(value: unknown): value is string {
  * anything else, which a reader then treats as absent (and falls back on
  * the shares, as for an entry written before `members`).
  */
-export function sharedMembers(value: unknown): string[] | undefined {
+export function readSharedMembers(value: unknown): string[] | undefined {
   if (
     !Array.isArray(value) ||
     value.length === 0 ||
@@ -618,16 +655,19 @@ export function readSharedMarker(
   let entry = stored;
   if (
     entry !== null &&
-    newerMarkerVersion(entry.value) === undefined &&
+    readNewerMarkerVersion(entry.value) === undefined &&
     isSummonGroupEntry(entry.value) &&
     !isSummonMarker(entry.value)
   ) {
-    const value = entry.value as unknown as Record<string, unknown>;
-    if (value.pending === undefined && value.failures === undefined) {
+    const value = entry.value;
+    const pending = "pending" in value ? value.pending : undefined;
+    const failures = "failures" in value ? value.failures : undefined;
+    if (pending === undefined && failures === undefined) {
       entry = { ...entry, value: { ...value, pending: [], failures: 0 } };
     }
   }
-  const read = readMarker(entry, now) as SharedMarkerRead;
+  // The group's own fields are optional: checked below, as readGroupEntry does.
+  const read: SharedMarkerRead = readMarker(entry, now);
   if (read.newer !== undefined) {
     return read;
   }
@@ -640,22 +680,21 @@ export function readSharedMarker(
   if (marker.circuits === undefined) {
     delete marker.circuits;
   }
-  const clears: unknown = marker.budget.clears;
   if (
-    clears !== undefined &&
-    !(typeof clears === "number" && Number.isSafeInteger(clears) && clears > 0)
+    marker.budget.clears !== undefined &&
+    !isPositiveInt(marker.budget.clears)
   ) {
     delete marker.budget.clears;
   }
   // Rewritten by the unit's next claim; malformed is absent, never a
   // reason to call the entry unreadable.
-  const members = sharedMembers(marker.members);
+  const members = readSharedMembers(marker.members);
   if (members === undefined) {
     delete marker.members;
   } else {
     marker.members = members;
   }
-  roll(marker as unknown as SummonGroupEntry, now);
+  roll(marker, now);
   return read;
 }
 
@@ -673,7 +712,10 @@ export function groupCircuitOpen(
  * Moves the entry's windows on to `now`'s. A day window that rolls also
  * empties the per-queue shares, which count that window.
  */
-function roll(entry: SummonGroupEntry, now: number): void {
+function roll(
+  entry: Pick<SummonGroupEntry, "budget" | "queues">,
+  now: number,
+): void {
   const dayStart = entry.budget.dayStart;
   rollBudget(entry, now);
   if (entry.budget.dayStart !== dayStart) {
@@ -991,9 +1033,7 @@ export async function resetGroup(
     const { entry, version } = read;
     // A shared unit's marker (`group.unit: "shared"`) lives in this entry,
     // so the reset clears what the marker's own reset clears there too.
-    const marker = isSummonMarker(entry)
-      ? (entry as unknown as SummonMarker)
-      : undefined;
+    const marker = isSummonMarker(entry) ? entry : undefined;
     if (options.budget === true) {
       entry.budget.hour = 0;
       entry.budget.day = 0;

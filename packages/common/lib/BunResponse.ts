@@ -31,6 +31,10 @@ import type {
 import type { SseEvents } from "./sse/declaration";
 import type { SseWriter, SseWriterOptions } from "./sse/writer";
 import type { CookieSerializeOptions } from "./utils/native";
+import type { Thrown } from "./utils/thrown";
+import type { QueryValue } from "./utils/queryString";
+import type { Unchecked } from "./utils/unchecked";
+import type { ViewLocal } from "./utils/viewLocal";
 import type { RenderCallback, RenderLocals } from "./views";
 import type { EventEmitter } from "node:events";
 import { STATUS_CODES } from "./utils/statusCodes";
@@ -61,7 +65,6 @@ import {
   each,
   encodeUrl,
   etag,
-  get,
   isAnyArrayBuffer,
   isArray,
   isArrayBufferView,
@@ -85,7 +88,12 @@ import type { Logger } from "./logging";
 import { iterableBodyStream } from "./iterableBody";
 import { isLogger } from "./logging";
 import { withDefaultCharset } from "./utils/contentType";
-import { copyUpgradeData, mergeUpgradeHeaders } from "./utils/wsUpgrade";
+import {
+  copyUpgradeData,
+  mergeUpgradeHeaders,
+  readUpgradeUser,
+} from "./utils/wsUpgrade";
+import { nullObject } from "./utils/nullRecord";
 import { BunViews } from "./views";
 import { bunRequestOf } from "./callerRequest";
 
@@ -547,12 +555,11 @@ export function applyErrorTransforms(
 function errorTransformsOf(
   req: BunRequest | Request,
 ): ErrorTransformEntry[] | undefined {
-  const own = ERROR_TRANSFORMS.get(req as BunRequest);
-  if (own !== undefined) {
-    return own;
+  // A native `Request` has no `request` of its own; a `BunRequest` has.
+  if ("request" in req) {
+    return ERROR_TRANSFORMS.get(req);
   }
-  const served =
-    bunRequestOf(req as Request) ?? ERROR_REQUESTS.get(req as Request);
+  const served = bunRequestOf(req) ?? ERROR_REQUESTS.get(req);
   return served === undefined ? undefined : ERROR_TRANSFORMS.get(served);
 }
 
@@ -574,7 +581,7 @@ function isResponseChunk(value: unknown): value is BunResponseChunk {
 }
 
 /** How Node's `ERR_INVALID_ARG_TYPE` describes the value it received. */
-function describeReceived(value: unknown): string {
+function describeReceived(value: Unchecked): string {
   if (value === null || value === undefined) {
     return String(value);
   }
@@ -582,7 +589,8 @@ function describeReceived(value: unknown): string {
     return `function ${value.name}`;
   }
   if (typeof value === "object") {
-    const name: unknown = value.constructor?.name;
+    // An own `constructor` may be anything.
+    const name: Unchecked = value.constructor?.name;
     return typeof name === "string" && name
       ? `an instance of ${name}`
       : loadUtil().inspect(value, { depth: -1 });
@@ -857,18 +865,19 @@ function skipToSemicolon(header: string, index: number): number {
  * worked out each time, so what is kept stays small.
  */
 function perHeaderValue<T>(make: (header: string) => T): (header: string) => T {
-  const known = new Map<string, T>();
+  // Boxed, so a kept `undefined` is told apart from none in one lookup.
+  const known = new Map<string, { readonly value: T }>();
   return (header) => {
     const kept = known.get(header);
-    if (kept !== undefined || known.has(header)) {
-      return kept as T;
+    if (kept !== undefined) {
+      return kept.value;
     }
     const made = make(header);
     if (header.length <= 128) {
       if (known.size >= 256) {
         known.clear();
       }
-      known.set(header, made);
+      known.set(header, { value: made });
     }
     return made;
   };
@@ -1000,7 +1009,9 @@ const IMPLICIT_TEXT_RESPONSES = new WeakSet<Response>();
  * on the request before it is handled; returns the request.
  */
 export function markSocketFree(request: Request): Request {
-  (request as SocketFreeRequest)[SOCKET_FREE] ??= true;
+  if (!(SOCKET_FREE in request)) {
+    Reflect.set(request, SOCKET_FREE, true);
+  }
   return request;
 }
 
@@ -1033,14 +1044,6 @@ export function toFetchResponse(response: Response, method: string): Response {
   });
 }
 
-/**
- * A native `Request` as {@link markSocketFree} or a {@link SocketFreeExchange}
- * leaves it: `true`, or the exchange answering it.
- */
-type SocketFreeRequest = Request & {
-  [SOCKET_FREE]?: true | SocketFreeExchange;
-};
-
 /** Ignores a settlement nobody is waiting for. */
 function ignore(): void {}
 
@@ -1062,7 +1065,18 @@ export interface ParkedPipeline {
   /** Whether the pipeline's promise is settled. */
   settled: boolean;
   /** Rejects the pipeline's promise. */
-  reject: (error: unknown) => void;
+  reject: (error: Thrown) => void;
+}
+
+/**
+ * The socket-free exchange answering `request`, or `undefined` for a served
+ * request (which pays one `in` check) and for one only marked socket-free.
+ */
+export function socketFreeExchangeOf(
+  request: Request,
+): SocketFreeExchange | undefined {
+  const mark = SOCKET_FREE in request ? request[SOCKET_FREE] : undefined;
+  return mark instanceof SocketFreeExchange ? mark : undefined;
 }
 
 /**
@@ -1132,7 +1146,7 @@ export class SocketFreeExchange {
   #left: DOMException | undefined;
 
   /** The caller's abort reason, once its signal aborted while it was watched. */
-  #callerReason: unknown;
+  #callerReason: Thrown;
 
   /** Whether the caller's signal aborted while it was watched. */
   #callerGone = false;
@@ -1144,10 +1158,10 @@ export class SocketFreeExchange {
   #pipeline: ParkedPipeline | undefined;
 
   /** Rejects the caller's pending promise; set while {@link race} waits on a `RequestInit` signal's step. */
-  #rejectPending: ((reason: unknown) => void) | undefined;
+  #rejectPending: ((reason: Thrown) => void) | undefined;
 
   /** Fails the delivered stream's read in progress; set while it streams. */
-  #failBody: ((reason: unknown) => void) | undefined;
+  #failBody: ((reason: Thrown) => void) | undefined;
 
   /** Set once the exchange is over: a later caller abort is not a disconnect. */
   #done = false;
@@ -1195,7 +1209,7 @@ export class SocketFreeExchange {
     this.#caller = fromRequest ? UNREAD : (caller ?? undefined);
     this.callerRequest = fromRequest && original === undefined;
     this.peer = peer;
-    (request as SocketFreeRequest)[SOCKET_FREE] = this;
+    Reflect.set(request, SOCKET_FREE, this);
   }
 
   /**
@@ -1215,28 +1229,29 @@ export class SocketFreeExchange {
     if (peer === undefined && copy === original) {
       return server;
     }
-    const swap = (request: unknown): unknown =>
+    const swap = (request: ServerMember): ServerMember =>
       request === copy ? original : request;
     const requestIP =
       peer === undefined ? undefined : (): SocketAddress => ({ ...peer });
     return new Proxy(server, {
-      get(target, key) {
+      get(target, key): ServerMember {
         if (key === "requestIP" && requestIP !== undefined) {
           return requestIP;
         }
-        const value: unknown = Reflect.get(target, key, target);
+        const value: ServerMember = Reflect.get(target, key, target);
         if (typeof value !== "function") {
           return value;
         }
-        const method = value as (...args: unknown[]) => unknown;
         if (
           copy !== original &&
           (key === "requestIP" || key === "timeout" || key === "upgrade")
         ) {
-          return (request: unknown, ...rest: unknown[]): unknown =>
-            method.call(target, swap(request), ...rest);
+          return (
+            request: ServerMember,
+            ...rest: ServerMember[]
+          ): ServerMember => value.call(target, swap(request), ...rest);
         }
-        return method.bind(target);
+        return value.bind(target);
       },
     });
   }
@@ -1297,7 +1312,7 @@ export class SocketFreeExchange {
   race<T>(
     pending: Promise<T>,
     late: (value: T) => void,
-    lateError: (error: unknown) => void = ignore,
+    lateError: (error: Thrown) => void = ignore,
   ): Promise<T> {
     if (this.#caller !== UNREAD) {
       this.#watchCaller();
@@ -1431,7 +1446,8 @@ export class SocketFreeExchange {
       this.#finish();
       return response;
     }
-    const body = response.body;
+    // A `Response`'s body is bytes.
+    const body: ReadableStream<Uint8Array> | null = response.body;
     if (body === null) {
       this.#finish();
       return response;
@@ -1501,13 +1517,7 @@ export class SocketFreeExchange {
     }
     let caller = this.#caller;
     if (caller === UNREAD) {
-      const read: unknown = this.original.signal;
-      // A foreign request-like may carry anything there.
-      caller = this.#caller =
-        typeof (read as Partial<AbortSignal> | undefined)?.addEventListener ===
-        "function"
-          ? (read as AbortSignal)
-          : undefined;
+      caller = this.#caller = readCallerSignal(this.original.signal);
     }
     if (caller === undefined) {
       return;
@@ -1522,7 +1532,7 @@ export class SocketFreeExchange {
   }
 
   /** The caller's signal aborted: its promise or read fails, and the client left. */
-  #callerLeft(reason: unknown): void {
+  #callerLeft(reason: Thrown): void {
     this.#callerGone = true;
     this.#callerReason = reason;
     const reject = this.#rejectPending;
@@ -1559,7 +1569,7 @@ export class SocketFreeExchange {
   }
 
   /** The client leaving mid-stream: `source` is cancelled with Bun's reason, as served. */
-  #cancel(source: { cancel: (reason: unknown) => Promise<void> }): void {
+  #cancel(source: { cancel: (reason: Thrown) => Promise<void> }): void {
     source.cancel(this.#leave()).catch(ignore);
   }
 
@@ -1576,11 +1586,30 @@ export class SocketFreeExchange {
       waiting.pop();
     }
     const onAbort = this.#onCallerAbort;
-    if (onAbort !== undefined) {
+    const caller = this.#caller;
+    if (onAbort !== undefined && caller !== UNREAD && caller !== undefined) {
       this.#onCallerAbort = undefined;
-      (this.#caller as AbortSignal).removeEventListener("abort", onAbort);
+      caller.removeEventListener("abort", onAbort);
     }
   }
+}
+
+/**
+ * A member of the server a {@link SocketFreeExchange.serverFor} view
+ * forwards, or an argument or result of one of its methods: passed through
+ * as the server has it.
+ */
+// eslint-disable-next-line no-restricted-syntax -- a socket-free fetch()'s view of the server: each member passed through as the server has it, bound to it, and requestIP, timeout and upgrade given the request the caller holds
+type ServerMember = unknown;
+
+/**
+ * The caller's signal, as a foreign request-like may carry anything there
+ * (its declared type is the `Request`'s): `undefined` when it is not a signal.
+ */
+function readCallerSignal(
+  signal: AbortSignal | undefined,
+): AbortSignal | undefined {
+  return typeof signal?.addEventListener === "function" ? signal : undefined;
 }
 
 /**
@@ -1590,9 +1619,9 @@ export class SocketFreeExchange {
  * pays one property read.
  */
 function noteStreamingBody(request: Request, response?: Response): void {
-  const exchange = (request as SocketFreeRequest)[SOCKET_FREE];
+  const exchange = socketFreeExchangeOf(request);
   if (
-    exchange instanceof SocketFreeExchange &&
+    exchange !== undefined &&
     (response === undefined || response.body !== null)
   ) {
     exchange.streaming = true;
@@ -1614,7 +1643,7 @@ export type BunResponseEvents = {
    * A stream error occurred while producing the response. `unknown`: it is
    * whatever was thrown, or the reason the stream was cancelled with.
    */
-  error: (error: unknown) => void;
+  error: (error: Thrown) => void;
   /** The write buffer drained and is ready to accept more data. */
   drain: () => void;
   /** A readable stream was piped into the response. */
@@ -1664,7 +1693,7 @@ export interface ResponseCommit {
    * the bytes, the `Blob`; `sendFile()`'s file (or its range); for `open`,
    * the first `write()`'s chunk (`undefined` for `flushHeaders()`).
    */
-  body: unknown;
+  body: Unchecked;
   /** The `Content-Type` in force, the implicit one Bun adds included; `undefined` for none. */
   contentType: string | undefined;
   /** Whether an error handler produced it: such a response is only reported, never refused. */
@@ -1689,8 +1718,8 @@ export interface ResponseReplacement {
   readonly replacement: Response;
   /** Its per-chunk check, when its body streams under `chunks()`/`sse()`. */
   readonly stream: ResponseStreamCheck | undefined;
-  /** The adjusted JSON value, when the body changed. */
-  readonly body?: unknown;
+  /** The adjusted JSON value, when the body changed: the response schema's output, not checked further. */
+  readonly body?: Unchecked;
   /** The adjusted body's serialisation, when the body changed. */
   readonly text?: string;
 }
@@ -1782,11 +1811,44 @@ export interface ResponseGate {
   lateVariant?: (res: ResponseGateRequest) => void;
 }
 
+/** What an SSE response asks of its request's server: Bun's own exemption from `idleTimeout`, when it has one. */
+interface SseServer {
+  /** Bun's `server.timeout(request, seconds)`; the socket-free stub's is a no-op. */
+  readonly timeout?: (request: Request, seconds: number) => void;
+}
+
+/**
+ * Whether `headers` is a `Headers` of another implementation: it has
+ * `keys()` and `entries()`, as Fetch's `Headers` does.
+ */
+function isHeadersLike(headers: object): headers is Headers {
+  return (
+    "keys" in headers &&
+    isFunction(headers.keys) &&
+    "entries" in headers &&
+    isFunction(headers.entries)
+  );
+}
+
+/**
+ * An adjusted body as {@link BunResponse.getBody} reports it: the schema's
+ * output, which `JSON.stringify` has just serialised, so a JSON value or an
+ * object with `toJSON`; `undefined` for anything else.
+ */
+function readSentBody(body: Unchecked): BunResponseSentBody {
+  return typeof body === "object" ||
+    typeof body === "string" ||
+    typeof body === "number" ||
+    typeof body === "boolean"
+    ? body
+    : undefined;
+}
+
 /** Whether a gate's verdict is an adjusted response to send instead. */
 function isReplacement(
   verdict: Error | ResponseStreamCheck | ResponseReplacement,
 ): verdict is ResponseReplacement {
-  return (verdict as Partial<ResponseReplacement>).replacement !== undefined;
+  return "replacement" in verdict;
 }
 
 /**
@@ -1797,8 +1859,10 @@ const UNCHECKED: ResponseGate = {
   commit: () => undefined,
   undelivered(res, error) {
     const { method, path } = res.req;
-    routerLoggerOf(
-      (res as Partial<BunResponse>).webSocketUpgradeDefaults,
+    readRouterLogger(
+      "webSocketUpgradeDefaults" in res
+        ? res.webSocketUpgradeDefaults
+        : undefined,
     )?.error(
       "a streamed response could not be opened after the pipeline ended; answered 500",
       { error, method, path },
@@ -1866,7 +1930,7 @@ const REFUSED_RESPONSE_HEADERS = [
 ] as const;
 
 /** `error` as an `Error` (a thrown non-error wrapped). */
-function toError(error: unknown): Error {
+function toError(error: Thrown): Error {
   return error instanceof Error ? error : new Error(String(error));
 }
 
@@ -1936,11 +2000,11 @@ function checkedStream(
  * `logger`. `undefined` for a response no router ran (built by hand, or a
  * field set to something else first): nothing is logged then.
  */
-function routerLoggerOf(source: object | undefined): Logger | undefined {
-  if (source === undefined || !("logger" in source)) {
+function readRouterLogger(source: unknown): Logger | undefined {
+  if (typeof source !== "object" || source === null || !("logger" in source)) {
     return undefined;
   }
-  const logger: unknown = source.logger;
+  const logger = source.logger;
   return isLogger(logger) ? logger : undefined;
 }
 
@@ -2010,7 +2074,9 @@ export function isResponseRefused(res: BunResponse): boolean {
  * BunResponse's rarely-used state (see its `#state`): one object,
  * allocated only when one of these fields is first written.
  */
-class BunResponseState<customWebsocketDataType = unknown> {
+class BunResponseState<
+  customWebsocketDataType extends object | undefined = object | undefined,
+> {
   /** Backs BunResponse's `_upgradeToWsData`; see its documentation there. */
   _upgradeToWsData: WebSocketClientData<customWebsocketDataType> | undefined =
     undefined;
@@ -2043,7 +2109,7 @@ class BunResponseState<customWebsocketDataType = unknown> {
   /** Backs BunResponse's `#streamClosed`; see its documentation there. */
   streamClosed: boolean = false;
   /** Backs BunResponse's `#destroyedWith`; see its documentation there. */
-  destroyedWith: unknown = undefined;
+  destroyedWith: Thrown = undefined;
   /** Backs BunResponse's `#destroyed`; see its documentation there. */
   destroyed: boolean = false;
   /** Backs BunResponse's `#streamEndWaiters`; see its documentation there. */
@@ -2069,13 +2135,30 @@ class BunResponseState<customWebsocketDataType = unknown> {
   secondAnswerWarned: boolean = false;
 }
 
+/**
+ * What `res.locals` holds, for every response. Empty here: an application, or
+ * a package that writes locals, declares its keys by merging into it.
+ *
+ * @example
+ * ```ts
+ * declare module "@bunnery/common" {
+ *   interface BunLocals {
+ *     user?: { id: string; name: string };
+ *   }
+ * }
+ * res.locals.user = { id: "u1", name: "Ada" };
+ * ```
+ */
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type -- augmented by declaration merging: an application or package declares its keys
+export interface BunLocals {}
+
 export class BunResponse<
   /**
    * The `custom` data of a WebSocket this response upgrades to. `unknown`
    * until declared, matching `BunWebSocket`: it is whatever the caller's
    * `onUpgrade` hook returns as `custom`.
    */
-  customWebsocketDataType = unknown,
+  customWebsocketDataType extends object | undefined = object | undefined,
   /**
    * The responses a validator declared (`validate(…, { responses })`), as the
    * verb overloads pass them to a typed handler: `status()`, `json()`,
@@ -2083,6 +2166,11 @@ export class BunResponse<
    * to them. `undefined` (the default) constrains nothing.
    */
   TResponses = undefined,
+  /**
+   * What {@link locals} holds: {@link BunLocals} unless a handler names its
+   * own (`BunLocals & { user: User }`).
+   */
+  TLocals extends object = BunLocals,
 > implements TypedEmitter<BunResponseEvents> {
   /**
    * Rarely-used state, created on first write. Each field moved here is an
@@ -2306,9 +2394,7 @@ export class BunResponse<
     this.req.setResponse(this.#self);
     this.#implicitContentType = contentType;
     const response = new Response(
-      (this.req.request as SocketFreeRequest)[SOCKET_FREE] === undefined
-        ? text
-        : null,
+      SOCKET_FREE in this.req.request ? null : text,
       this.#initWithoutHeaders(),
     );
     response.headers.set("Content-Type", contentType);
@@ -2424,12 +2510,12 @@ export class BunResponse<
    * Why {@link destroy} ended the stream, once it has; `undefined` otherwise.
    * A `pull` that runs later errors the stream with it.
    */
-  get #destroyedWith(): unknown {
+  get #destroyedWith(): Thrown {
     const holder = this.#state;
     return holder === undefined ? undefined : holder.destroyedWith;
   }
 
-  set #destroyedWith(value: unknown) {
+  set #destroyedWith(value: Thrown) {
     (this.#state ??=
       new BunResponseState<customWebsocketDataType>()).destroyedWith = value;
   }
@@ -2512,7 +2598,7 @@ export class BunResponse<
   #views: BunViews | undefined = undefined;
 
   /** {@link locals}, once read or assigned. */
-  #locals: Record<string, unknown> | undefined = undefined;
+  #locals: Partial<TLocals> | undefined = undefined;
 
   /**
    * Every chunk streamed so far, in order — the response's own list, reported
@@ -2649,7 +2735,7 @@ export class BunResponse<
           ? body
           : ArrayBuffer.isView(body)
             ? new Uint8Array(body.buffer, body.byteOffset, body.byteLength)
-            : new Uint8Array(body as ArrayBuffer),
+            : new Uint8Array(body),
       );
       return typeof tag === "string" && tag !== "" ? tag : undefined;
     }
@@ -2707,7 +2793,7 @@ export class BunResponse<
    * Emits an `error` event (no-op when nothing is listening). `unknown`, as
    * any thrown value can be reported.
    */
-  public emitError(error: unknown): void {
+  public emitError(error: Thrown): void {
     this.#emitter?.emit("error", error);
   }
 
@@ -2744,7 +2830,7 @@ export class BunResponse<
   /**
    * Warns, once per response, that an answer (`send`, `json`, `redirect`, …)
    * came after the first and was ignored, through the logger of the router
-   * running the request (see {@link routerLoggerOf}). The answer is still
+   * running the request (see {@link readRouterLogger}). The answer is still
    * ignored and nothing throws: Express 5 throws `ERR_HTTP_HEADERS_SENT`
    * here, @bunnery/common keeps the first answer and says so.
    */
@@ -2755,7 +2841,7 @@ export class BunResponse<
       return;
     }
     holder.secondAnswerWarned = true;
-    const logger = routerLoggerOf(this.webSocketUpgradeDefaults);
+    const logger = readRouterLogger(this.webSocketUpgradeDefaults);
     if (logger === undefined) {
       return;
     }
@@ -2767,7 +2853,7 @@ export class BunResponse<
   }
 
   public on<E extends ResEventName>(event: E, listener: ResListener<E>): this {
-    this.events.on(event, listener as (...args: any[]) => void);
+    this.events.on(event, listener);
     return this;
   }
 
@@ -2775,7 +2861,7 @@ export class BunResponse<
     event: E,
     listener: ResListener<E>,
   ): this {
-    this.events.addListener(event, listener as (...args: any[]) => void);
+    this.events.addListener(event, listener);
     return this;
   }
 
@@ -2783,7 +2869,7 @@ export class BunResponse<
     event: E,
     listener: ResListener<E>,
   ): this {
-    this.events.once(event, listener as (...args: any[]) => void);
+    this.events.once(event, listener);
     return this;
   }
 
@@ -2791,7 +2877,7 @@ export class BunResponse<
     event: E,
     listener: ResListener<E>,
   ): this {
-    this.events.prependListener(event, listener as (...args: any[]) => void);
+    this.events.prependListener(event, listener);
     return this;
   }
 
@@ -2799,15 +2885,12 @@ export class BunResponse<
     event: E,
     listener: ResListener<E>,
   ): this {
-    this.events.prependOnceListener(
-      event,
-      listener as (...args: any[]) => void,
-    );
+    this.events.prependOnceListener(event, listener);
     return this;
   }
 
   public off<E extends ResEventName>(event: E, listener: ResListener<E>): this {
-    this.#emitter?.off(event, listener as (...args: any[]) => void);
+    this.#emitter?.off(event, listener);
     return this;
   }
 
@@ -2815,7 +2898,7 @@ export class BunResponse<
     event: E,
     listener: ResListener<E>,
   ): this {
-    this.#emitter?.removeListener(event, listener as (...args: any[]) => void);
+    this.#emitter?.removeListener(event, listener);
     return this;
   }
 
@@ -2841,6 +2924,7 @@ export class BunResponse<
   }
 
   public listeners<E extends ResEventName>(event: E): ResListener<E>[] {
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- Node's EventEmitter answers a listener list as Function[]; every listener in it was added through this instance's typed on()/once()
     return (this.#emitter?.listeners(event) ?? []) as ResListener<E>[];
   }
 
@@ -3074,7 +3158,7 @@ export class BunResponse<
     this.options.headers = this.#headers;
     this.#implicitContentType = undefined;
     if (verdict.text !== undefined) {
-      this.#sentBody = verdict.body as BunResponseSentBody;
+      this.#sentBody = readSentBody(verdict.body);
       if (this.#transformBody !== undefined) {
         this.#transformBody = verdict.text;
       }
@@ -3287,6 +3371,7 @@ export class BunResponse<
    * (plan Q-H13). Internal only.
    */
   get #self(): BunResponse {
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions, no-restricted-syntax -- a response's typed view: status() and variant() narrow the declared responses of this same response, and the class's own sites use it unconstrained (types only)
     return this as unknown as BunResponse;
   }
 
@@ -3432,12 +3517,15 @@ export class BunResponse<
   /** Sets each header of `fields`, as {@link set}'s object form. */
   public header<F extends object>(fields: HeaderFieldsFor<TResponses, F>): this;
   public header(
-    key: string | Readonly<Record<string, string | string[]>>,
-    value?: string | string[],
+    key: string | Readonly<Record<string, string | readonly string[]>>,
+    value?: string | readonly string[],
   ): this {
-    return typeof key === "string"
-      ? this.#setField(key, value, true)
-      : this.set(key);
+    if (typeof key === "string") {
+      return this.#setField(key, value, true);
+    }
+    // `set(fields)`'s own loop.
+    for (const name in key) this.#setField(name, key[name], true);
+    return this;
   }
 
   /**
@@ -3451,6 +3539,7 @@ export class BunResponse<
     ? BunResponse<customWebsocketDataType, NarrowResponses<TResponses, C>>
     : BunResponse {
     this.options.status = code;
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions, no-restricted-syntax -- a response's typed view: status() and variant() narrow the declared responses of this same response, and the class's own sites use it unconstrained (types only)
     return this as unknown as [TResponses] extends [ResponseTypeMap]
       ? BunResponse<customWebsocketDataType, NarrowResponses<TResponses, C>>
       : BunResponse;
@@ -3495,6 +3584,7 @@ export class BunResponse<
         slot.variant = name;
       }
     }
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions, no-restricted-syntax -- a response's typed view: status() and variant() narrow the declared responses of this same response, and the class's own sites use it unconstrained (types only)
     return this as unknown as [TResponses] extends [undefined]
       ? BunResponse<customWebsocketDataType>
       : BunResponse<customWebsocketDataType, NarrowVariant<TResponses, N>>;
@@ -3512,13 +3602,15 @@ export class BunResponse<
   /**
    * Request-scoped values for the layers that follow and for rendering, as
    * Express's `res.locals`: a null-prototype object, created on first read
-   * (most requests never use it). Assignable, as in Express.
+   * (most requests never use it). Assignable, as in Express. Its keys are
+   * {@link BunLocals}' (or the response's `TLocals`), each `undefined` until
+   * a layer sets it.
    */
-  get locals(): Record<string, unknown> {
-    return (this.#locals ??= Object.create(null) as Record<string, unknown>);
+  get locals(): Partial<TLocals> {
+    return (this.#locals ??= nullObject<TLocals>());
   }
 
-  set locals(value: Record<string, unknown>) {
+  set locals(value: Partial<TLocals>) {
     this.#locals = value;
   }
 
@@ -3613,12 +3705,13 @@ export class BunResponse<
    * (Express 5 also keeps the first, and throws `ERR_HTTP_HEADERS_SENT` for
    * the second.)
    */
-  public json<T extends JsonBodyFor<TResponses>>(body: T): BunResponse {
+  public json<T extends JsonBodyFor<TResponses>>(body: T): BunResponse;
+  public json(body: BunResponseBody): BunResponse {
     if (this.headersSent) {
       this.#warnSecondAnswer();
       return this.#self;
     }
-    this.#sentBody = body as BunResponseSentBody;
+    this.#sentBody = body;
     const slot = this.#state?.gate;
     if (slot !== undefined) {
       slot.kind = "json";
@@ -3655,7 +3748,7 @@ export class BunResponse<
    * `application/json;charset=utf-8` itself. Only for a response with no
    * header set (see {@link #canSkipHeaders}).
    */
-  #respondWithJson(body: unknown): BunResponse {
+  #respondWithJson(body: BunResponseBody): BunResponse {
     const code = this.options.status;
     if (code === 204 || code === 205 || code === 304) {
       // These strip the body: the full path handles them.
@@ -3691,8 +3784,8 @@ export class BunResponse<
    */
   public jsonp<T extends BunResponseBody>(body: T): BunResponse {
     let text: string | undefined = JSON.stringify(body);
-    // `unknown`: an untrusted query value, narrowed below.
-    let callback: unknown = this.req.query.callback;
+    // An untrusted query value, narrowed below.
+    let callback: QueryValue | undefined = this.req.query.callback;
 
     if (!this.hasHeader("Content-Type")) {
       this.setHeader("X-Content-Type-Options", "nosniff");
@@ -3788,9 +3881,7 @@ export class BunResponse<
           // GET would lack the type its HEAD carries.
           response.headers.set("Content-Type", TEXT_CONTENT_TYPE);
         }
-        if (
-          (this.req.request as SocketFreeRequest)[SOCKET_FREE] !== undefined
-        ) {
+        if (SOCKET_FREE in this.req.request) {
           IMPLICIT_TEXT_RESPONSES.add(response);
         }
         this.response = response;
@@ -3913,17 +4004,15 @@ export class BunResponse<
       hash: this.req.hash,
       originalUrl: this.req.originalUrl,
       headers: this.req.headersObj,
-      user: get<Record<string, unknown> | undefined>(
-        this.req,
-        "user",
-        undefined,
-      ),
+      user: readUpgradeUser(Reflect.get(this.req, "user")),
       ip: this.req.ip,
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the built ws.data under the response's custom-data type: custom starts as {} for the route's onUpgrade or data function to fill, over the router's base, which carries none of its own
       custom: {} as customWebsocketDataType,
       // The router-wide base carries no custom type of its own. Both layers
       // are copied for this connection (see copyUpgradeData): the router's
       // is shared by every upgrade.
       ...copyUpgradeData(
+        // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the built ws.data under the response's custom-data type: custom starts as {} for the route's onUpgrade or data function to fill, over the router's base, which carries none of its own
         defaults?.webSocketUpgradeData as
           Partial<WebSocketClientData<customWebsocketDataType>> | undefined,
       ),
@@ -3981,8 +4070,9 @@ export class BunResponse<
    * sends those as JSON. `null`/`undefined` send an empty body with no
    * Content-Type, as Express does.
    */
-  send(body: SendBodyFor<TResponses>): BunResponse {
-    return this.#send(body as BunResponseBody);
+  send(body: SendBodyFor<TResponses>): BunResponse;
+  send(body: BunResponseBody): BunResponse {
+    return this.#send(body);
   }
 
   /** {@link send}, unconstrained by declared responses: the class's own sends. */
@@ -4064,10 +4154,8 @@ export class BunResponse<
         this.headersObj.set("Content-Type", "application/octet-stream");
       }
 
-      this.response = new Response(
-        body as ConstructorParameters<typeof Response>[0],
-        this.#init(),
-      );
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- Bun's Response sends any typed array, DataView or ArrayBuffer, shared ones included; its BodyInit names ArrayBuffer-backed ones
+      this.response = new Response(body as Bun.BodyInit, this.#init());
       return this.#self;
     }
 
@@ -4126,19 +4214,24 @@ export class BunResponse<
     ) {
       this.headersObj.set("Content-Type", body.type);
     }
-    let native = body as ConstructorParameters<typeof Response>[0];
-    if (!(
+    let native: Bun.BodyInit;
+    if (
       body instanceof Blob ||
       body instanceof FormData ||
       body instanceof URLSearchParams
-    )) {
+    ) {
+      native = body;
+    } else {
       // A stream, a Node `Readable`, an async iterable or generator.
       noteStreamingBody(this.req.request);
-      if (
-        !(body instanceof ReadableStream) &&
-        (isAsyncIterable(body) || isAsyncGeneratorFunction(body))
-      ) {
+      if (body instanceof ReadableStream) {
+        native = body;
+      } else if (isAsyncIterable(body) || isAsyncGeneratorFunction(body)) {
         native = iterableBodyStream(body);
+      } else {
+        // Nothing else is typed to reach here; a JavaScript caller's value
+        // goes to Bun as it is, as before.
+        native = body;
       }
     }
     this.response = new Response(native, this.#init());
@@ -4379,10 +4472,8 @@ export class BunResponse<
     });
     // Bun's own exemption from `idleTimeout`; the socket-free stub's is a
     // no-op, and a hand-built request may have no server.
-    (
-      req.server as
-        { timeout?: (request: Request, seconds: number) => void } | undefined
-    )?.timeout?.(req.request, 0);
+    const server: SseServer | undefined = req.server;
+    server?.timeout?.(req.request, 0);
     for (const [name, value] of Object.entries(
       sseHeaders(options.compress === true),
     )) {
@@ -4456,7 +4547,7 @@ export class BunResponse<
   }
 
   /** Cancels the stream; `reason` is `unknown`, as `WritableStream.abort` takes any. */
-  private async abortWritableStream(reason: unknown) {
+  private async abortWritableStream(reason: Thrown) {
     await this.#readableStream?.cancel(reason);
   }
 
@@ -4522,7 +4613,7 @@ export class BunResponse<
    * It is what Express's finalhandler does to an error that arrives after
    * the headers went out, and what {@link BunRouter.handle} does in its place.
    */
-  destroy(error?: unknown): this {
+  destroy(error?: Thrown): this {
     if (this.#destroyed) {
       return this;
     }
@@ -4856,7 +4947,7 @@ export class BunResponse<
    */
   render(
     view: string,
-    locals?: Record<string, unknown> | RenderCallback,
+    locals?: Record<string, ViewLocal> | RenderCallback,
     callback?: RenderCallback,
   ): void {
     let done = callback;
@@ -5045,14 +5136,13 @@ export class BunResponse<
     } else if (
       isMap(headers) ||
       headers instanceof Headers ||
-      ("keys" in headers && isFunction(headers.keys))
+      isHeadersLike(headers)
     ) {
       // By entry, not `keys()` + `get()`: `get("set-cookie")` joins the lines
       // with commas, which `Expires` makes unsplittable. As Node's
       // `setHeaders`, every `Set-Cookie` line is gathered and set together.
-      const list = headers as Headers | Map<string, string>;
       const cookies: string[] = [];
-      for (const [key, value] of list.entries()) {
+      for (const [key, value] of headers.entries()) {
         if (!value) {
           continue;
         }
@@ -5124,7 +5214,7 @@ export class BunResponse<
    * its lines and every other header one string.
    */
   getHeaders(): BunResponseHeaders {
-    const headers: BunResponseHeaders = Object.create(null);
+    const headers: BunResponseHeaders = nullObject<BunResponseHeaders>();
     const source = this.#readableHeaders;
     for (const [name, value] of source) {
       if (name !== "set-cookie") {
@@ -5394,7 +5484,8 @@ export class BunResponse<
         this.#warnSecondAnswer();
         return this.#self;
       }
-      const code = (error as NodeJS.ErrnoException).code;
+      const code =
+        error instanceof Error && "code" in error ? error.code : undefined;
       return this.#respondWithStatus(
         code === "ENOENT" || code === "ENAMETOOLONG" || code === "ENOTDIR"
           ? 404
@@ -5654,8 +5745,8 @@ export class BunResponse<
    */
   public set<F extends object>(fields: HeaderFieldsFor<TResponses, F>): this;
   public set(
-    name: string | Readonly<Record<string, string | string[]>>,
-    value?: string | string[],
+    name: string | Readonly<Record<string, string | readonly string[]>>,
+    value?: string | readonly string[],
     replace = true,
   ): this {
     if (typeof name !== "string") {
@@ -5668,7 +5759,7 @@ export class BunResponse<
   /** One header of {@link set}, its value converted with `String()` as Express does. */
   #setField(
     name: string,
-    value: string | string[] | undefined,
+    value: string | readonly string[] | undefined,
     replace: boolean,
   ): this {
     const given = isArray(value) ? value.map(String) : String(value);
@@ -5743,8 +5834,9 @@ export class BunResponse<
     let val =
       typeof value === "object" ? `j:${JSON.stringify(value)}` : String(value);
 
-    if (signed) {
-      val = `s:${signCookie(val, secret as string)}`;
+    // An unsigned secret threw above.
+    if (signed && secret) {
+      val = `s:${signCookie(val, secret)}`;
     }
 
     if (isNumeric(maxAge)) {
@@ -5809,9 +5901,9 @@ export class BunResponse<
     if (matchedType) {
       // Express's `res.set`, which adds the type's default charset.
       this.setHeader("Content-Type", withDefaultCharset(matchedType));
-      obj[keyStr](req, this.#self, next);
+      void obj[keyStr](req, this.#self, next);
     } else if (obj.default) {
-      obj.default(req, this.#self, next);
+      void obj.default(req, this.#self, next);
     } else if (pipelineNext) {
       pipelineNext(
         Object.assign(new Error("Not Acceptable"), {

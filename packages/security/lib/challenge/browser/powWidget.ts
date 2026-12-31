@@ -5,7 +5,9 @@
  * can be made (a page whose CSP has no `worker-src blob:`, an old
  * browser), it solves on the page's own thread instead.
  */
+import type { JsonValue } from "@bunnery/contract";
 import type { CaptchaProblemProvider } from "./captchaProblem";
+import { hostedGlobal } from "./dom";
 import type { CaptchaLoader, CaptchaWidget } from "./loader";
 import {
   DEFAULT_POW_MAX_NUMBER,
@@ -18,14 +20,26 @@ import {
 } from "./pow";
 import type { PowChallengeData } from "./pow";
 
+/** What the widget asks its `Worker` to search. */
+interface PowSearch {
+  /** The challenge's salt. */
+  readonly salt: string;
+  /** The digest to find. */
+  readonly challenge: string;
+  /** The largest number to try. */
+  readonly last: number;
+  /** How many numbers each batch tries. */
+  readonly batch: number;
+}
+
 /** The members of a `Worker` the widget uses. */
 interface PowWorker {
   /** The search's result: the number, or `-1`. */
-  onmessage: ((event: { readonly data: unknown }) => void) | null;
+  onmessage: ((event: { readonly data: JsonValue }) => void) | null;
   /** The worker could not run (blocked by the page's CSP, a script error). */
   onerror: ((event: { preventDefault?: () => void }) => void) | null;
   /** Starts the search. */
-  postMessage: (message: unknown) => void;
+  postMessage: (message: PowSearch) => void;
   /** Stops it. */
   terminate: () => void;
 }
@@ -76,8 +90,7 @@ function solveOffThread(data: PowChallengeData): PowRun {
         reject,
       );
     };
-    const Made = (globalThis as { Worker?: new (url: string) => PowWorker })
-      .Worker;
+    const Made = hostedGlobal<new (url: string) => PowWorker>("Worker");
     if (typeof Made !== "function" || typeof URL.createObjectURL !== "function")
       return here();
     try {

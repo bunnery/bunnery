@@ -117,11 +117,13 @@ const config: DocsUiConfig = {
   unauthorized: null,
 };
 
-// An OpenAPI document: checked for its marker, the rest kept as it is.
-const OpenApi = z.looseObject({
-  openapi: z.string(),
-  info: z.object({ title: z.string() }),
-});
+// An OpenAPI document: checked for its marker, the rest kept as JSON.
+const OpenApi = z
+  .object({
+    openapi: z.string(),
+    info: z.object({ title: z.string() }),
+  })
+  .catchall(z.json());
 
 function Reference() {
   const document = useQuery({
@@ -178,7 +180,7 @@ if (root !== null) createRoot(root).render(<App />);
 - **`RouterProvider` and `Routes`** give the screens their address: `/docs/http` lists the operations, `/docs/http/getOrder` opens one, and the browser's back button moves between them.
 - **`DocsUiConfigContext`** says where the screens are. `unauthorized: null` because your app signs people in: the screens never redirect.
 - **Your query client** holds the document. The screens use it for their own reads, under keys of their own.
-- **zod checks** the document is OpenAPI and keeps the rest as it came, which is what `HttpReference` takes.
+- **zod checks** the document is OpenAPI and reads the rest as JSON (`z.json()`): `HttpReference` takes a JSON object.
 
 And `index.html`, the page your app runs in:
 

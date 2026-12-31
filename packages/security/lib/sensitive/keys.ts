@@ -9,6 +9,7 @@
  */
 import { Buffer } from "node:buffer";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { isArray } from "@bunnery/common";
 
 /** The default device cookie's name. */
 export const DEFAULT_DEVICE_COOKIE = "__Host-bun-security-device";
@@ -49,8 +50,8 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
  * `TypeError` for an empty list, an entry too short, or one repeated.
  */
 export function secretList(secrets: KeyingSecrets): Uint8Array[] {
-  if (!Array.isArray(secrets)) return [secretBytes(secrets as KeyingSecret)];
-  const list = secrets as readonly KeyingSecret[];
+  if (!isArray(secrets)) return [secretBytes(secrets)];
+  const list = secrets;
   if (list.length === 0) {
     throw new TypeError(
       "@bunnery/security: secret is an empty list; give the current secret first, then the previous ones still in use",
@@ -106,7 +107,8 @@ export class Keyring {
       secret === undefined
         ? [randomBytes(MIN_SECRET_BYTES)]
         : secretList(secret);
-    this.#secret = secrets[0] as Uint8Array;
+    // `secretList` refuses an empty list.
+    this.#secret = secrets[0];
     this.previous =
       secrets.length === 1
         ? NO_KEYRINGS
@@ -202,12 +204,11 @@ export class Keyring {
     if (value.length > 256) return undefined;
     const parts = value.split(".");
     if (parts.length !== 4) return undefined;
-    const [id, tag, issued, signature] = parts as [
-      string,
-      string,
-      string,
-      string,
-    ];
+    // Four parts, as checked.
+    const id = parts[0];
+    const tag = parts[1];
+    const issued = parts[2];
+    const signature = parts[3];
     const expected = this.#sign(`${id}.${tag}.${issued}`);
     const given = Buffer.from(signature);
     const wanted = Buffer.from(expected);

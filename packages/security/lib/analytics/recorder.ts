@@ -874,7 +874,7 @@ export function createAnalyticsRecorder(
       }
       for (const [day, counts] of refused) {
         for (const [key, value] of counts) {
-          const [kind, subject] = key.split("\u0000") as [string, string];
+          const [kind = "", subject = ""] = key.split("\u0000");
           out.push({
             service,
             tier: "day",
@@ -889,7 +889,7 @@ export function createAnalyticsRecorder(
       refusedSize = 0;
       for (const [hour, counts] of refusedHourly) {
         for (const [key, value] of counts) {
-          const [kind, subject] = key.split("\u0000") as [string, string];
+          const [kind = "", subject = ""] = key.split("\u0000");
           out.push({
             service,
             tier: "hour",

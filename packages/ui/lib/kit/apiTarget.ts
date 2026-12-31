@@ -52,7 +52,7 @@ function refuseQueryOrFragment(apiUrl: string, fail: ConfigFail): void {
  * is refused too. An empty or `"/"` path is the API at the origin root.
  */
 export function resolveApiTarget(
-  apiUrl: unknown,
+  apiUrl: string,
   fail: ConfigFail,
 ): ResolvedApiTarget {
   if (typeof apiUrl !== "string" || apiUrl === "") {

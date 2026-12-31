@@ -12,8 +12,9 @@ import type {
   GcraStepResult,
   ThrottleCounters,
 } from "../core/throttle-counters";
-import { counterNumber } from "../core/throttle-counters";
+import { readCounterNumber } from "../core/throttle-counters";
 import { withLockRetry } from "./sql-connection";
+import { isArray } from "@bunnery/common";
 
 /** What a SQL driver hands the throttle's counters. */
 export interface SqlThrottleTarget {
@@ -27,18 +28,41 @@ export interface SqlThrottleTarget {
   fit: (name: string) => string;
 }
 
+/** A counter column as a driver answers it: a number, a `bigint` or numeric text, or `null`. */
+type CounterCell = string | number | bigint | null;
+
+/** A sliding-window step's row: the time, the current window's count and the previous one's. */
+interface WindowRow {
+  /** The time, ms. */
+  now: CounterCell;
+  /** The current window's count. */
+  cur: CounterCell;
+  /** The previous window's count. */
+  prev: CounterCell;
+}
+
+/** A GCRA step's row: the time, the arrival time written (`null` when none) and the one read. */
+interface GcraRow {
+  /** The time, µs. */
+  now: CounterCell;
+  /** The arrival time the step wrote. */
+  written: CounterCell;
+  /** The arrival time stored before it. */
+  read: CounterCell;
+}
+
 /** A GCRA step's answer from the time, the arrival time the write returned (`null` when refused or not written) and the one read. */
 function gcraAnswer(
   now: number,
-  written: unknown,
-  read: unknown,
+  written: CounterCell | undefined,
+  read: CounterCell | undefined,
   step: number,
 ): GcraStepResult {
   if (written !== null && written !== undefined) {
-    return { allowed: true, tat: counterNumber(written), now };
+    return { allowed: true, tat: readCounterNumber(written), now };
   }
   const stored =
-    read === null || read === undefined ? now : counterNumber(read);
+    read === null || read === undefined ? now : readCounterNumber(read);
   return { allowed: step === 0, tat: Math.max(stored, now), now };
 }
 
@@ -97,9 +121,7 @@ export function postgresThrottleCounters(
                RETURNING n)
              SELECT w.now, (SELECT n FROM up) AS cur, ${previous} AS prev FROM w`
             : `${head} SELECT w.now, ${read("w.idx")} AS cur, ${previous} AS prev FROM w`;
-      const rows = await target.sql.unsafe<
-        { now: unknown; cur: unknown; prev: unknown }[]
-      >(statement, [
+      const rows = await target.sql.unsafe<WindowRow[]>(statement, [
         target.fit(ns),
         base,
         step.now ?? null,
@@ -111,9 +133,9 @@ export function postgresThrottleCounters(
             : []),
       ]);
       return {
-        current: counterNumber(rows[0].cur),
-        previous: counterNumber(rows[0].prev),
-        now: counterNumber(rows[0].now),
+        current: readCounterNumber(rows[0].cur),
+        previous: readCounterNumber(rows[0].prev),
+        now: readCounterNumber(rows[0].now),
       };
     },
     deleteWindow: async (ns, base, window, now) => {
@@ -153,9 +175,7 @@ export function postgresThrottleCounters(
              RETURNING n)
            SELECT c.now, (SELECT n FROM up) AS written, ${old} AS read FROM c`
             : `${head} SELECT c.now, NULL AS written, ${old} AS read FROM c`;
-      const rows = await target.sql.unsafe<
-        { now: unknown; written: unknown; read: unknown }[]
-      >(statement, [
+      const rows = await target.sql.unsafe<GcraRow[]>(statement, [
         target.fit(ns),
         key,
         step.now === undefined ? null : Math.floor(step.now),
@@ -166,7 +186,7 @@ export function postgresThrottleCounters(
             : []),
       ]);
       return gcraAnswer(
-        counterNumber(rows[0].now),
+        readCounterNumber(rows[0].now),
         rows[0].written,
         rows[0].read,
         step.step,
@@ -219,12 +239,14 @@ export function mysqlThrottleCounters(
   const keyed = (expr: string): string =>
     `CONVERT(${expr} USING utf8mb4) COLLATE ${target.collation}`;
   /** The last result set of a multi-statement query. */
-  const last = <T>(answer: unknown): T => {
-    const sets = answer as unknown[];
-    const rows = (
-      Array.isArray(sets[sets.length - 1]) ? sets[sets.length - 1] : sets
-    ) as T[];
-    return rows[0];
+  const last = <TRow extends object>(answer: (TRow | TRow[])[]): TRow => {
+    const final = answer[answer.length - 1];
+    const first = answer[0];
+    const row = isArray(final) ? final[0] : isArray(first) ? first[0] : first;
+    if (row === undefined) {
+      throw new TypeError("throttle counters: the query answered no row");
+    }
+    return row;
   };
   return {
     window: async (ns, base, step) => {
@@ -264,29 +286,31 @@ export function mysqlThrottleCounters(
         );
       }
       const row = await withLockRetry(async () =>
-        last<{ now: unknown; cur: unknown; prev: unknown }>(
-          await target.sql.unsafe(statements.join("\n")),
+        last(
+          await target.sql.unsafe<(WindowRow | WindowRow[])[]>(
+            statements.join("\n"),
+          ),
         ),
       );
       return {
-        current: counterNumber(row.cur),
-        previous: counterNumber(row.prev),
-        now: counterNumber(row.now),
+        current: readCounterNumber(row.cur),
+        previous: readCounterNumber(row.prev),
+        now: readCounterNumber(row.now),
       };
     },
     deleteWindow: async (ns, base, window, now) => {
       await target.ready();
       const b = mysqlText(base);
       const w = literal(window);
-      await withLockRetry(async () =>
-        target.sql.unsafe(
+      await withLockRetry(async () => {
+        await target.sql.unsafe(
           [
             mysqlNow(now, 1000),
             `SET @bct_i = CAST(FLOOR(@bct_now / ${w}) AS SIGNED);`,
             `DELETE FROM ${e} WHERE ns = ${mysqlText(target.fit(ns))} AND v IS NULL AND k IN (${keyed(`CONCAT(${b}, ':', @bct_i)`)}, ${keyed(`CONCAT(${b}, ':', CAST(@bct_i - 1 AS SIGNED))`)});`,
           ].join("\n"),
-        ),
-      );
+        );
+      });
     },
     gcra: async (ns, key, step) => {
       await target.ready();
@@ -331,13 +355,15 @@ export function mysqlThrottleCounters(
         );
       }
       const row = await withLockRetry(async () =>
-        last<{ now: unknown; written: unknown; read: unknown }>(
-          await target.sql.unsafe(statements.join("\n")),
+        last(
+          await target.sql.unsafe<(GcraRow | GcraRow[])[]>(
+            statements.join("\n"),
+          ),
         ),
       );
-      const written = counterNumber(row.written);
+      const written = readCounterNumber(row.written);
       return gcraAnswer(
-        counterNumber(row.now),
+        readCounterNumber(row.now),
         written > 0 ? written : null,
         row.read,
         step.step,
@@ -374,7 +400,7 @@ export function sqliteThrottleCounters(
   const clock = (db: Database, given: number | undefined): number =>
     given ?? db.query<{ now: number }, []>(nowMs).get()!.now;
   const valueAt = (db: Database, ns: string, key: string, at: number): number =>
-    counterNumber(
+    readCounterNumber(
       db.query<{ n: number }, [string, string, number]>(read).get(ns, key, at)
         ?.n,
     );
@@ -433,7 +459,10 @@ export function sqliteThrottleCounters(
             `SELECT n FROM ${e} WHERE ns = ?1 AND k = ?2 AND v IS NULL AND n IS NOT NULL`,
           )
           .get(ns, key);
-        const tat = Math.max(row === null ? now : counterNumber(row.n), now);
+        const tat = Math.max(
+          row === null ? now : readCounterNumber(row.n),
+          now,
+        );
         const next = tat + step.step;
         if (next - now > step.capacity) return { allowed: false, tat, now };
         if (step.step > 0 || (step.step < 0 && row !== null)) {

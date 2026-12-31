@@ -49,6 +49,8 @@ import {
   PARTNERS_LIST_TEXT,
   PARTNERS_SETTINGS_TEXT,
 } from "./text";
+import { readError } from "@bunnery/contract";
+import { stringsOf } from "../../json";
 
 /** Props of {@link PartnerSettings}. */
 export interface PartnerSettingsProps {
@@ -111,7 +113,7 @@ type Outcome =
   | { kind: "approval"; id: string }
   | { kind: "conflict" }
   | { kind: "inUse"; clients: string }
-  | { kind: "error"; error: unknown };
+  | { kind: "error"; error: Error };
 
 /** The form over the read settings. */
 function SettingsForm({
@@ -172,13 +174,13 @@ function SettingsForm({
         const named = error.context.clients;
         setOutcome({
           kind: "inUse",
-          clients: Array.isArray(named) ? named.join(", ") : "",
+          clients: stringsOf(named)?.join(", ") ?? "",
         });
       } else {
         setOutcome(
           isApiError(error) && error.status === 409
             ? { kind: "conflict" }
-            : { kind: "error", error },
+            : { kind: "error", error: readError(error) },
         );
       }
     } finally {

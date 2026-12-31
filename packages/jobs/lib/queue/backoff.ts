@@ -28,6 +28,11 @@ export const BUILT_IN_BACKOFFS: readonly BackoffType[] = [
   "decorrelated-jitter",
 ];
 
+/** Whether a strategy's name is one `computeBackoff` implements. */
+function isBuiltInBackoff(name: string): name is BackoffType {
+  return BUILT_IN_BACKOFFS.some((each) => each === name);
+}
+
 /** A job's backoff: a built-in strategy, or the name of a registered one. */
 export type JobBackoffOptions = Omit<BackoffOptions, "type"> & {
   /**
@@ -68,7 +73,7 @@ export class BackoffStrategies {
       throw new ConfigError("A backoff strategy needs a name", { name });
     }
 
-    if ((BUILT_IN_BACKOFFS as readonly string[]).includes(name)) {
+    if (isBuiltInBackoff(name)) {
       throw new ConfigError(
         `"${name}" is a built-in backoff strategy; choose another name`,
         { name, builtIn: BUILT_IN_BACKOFFS },
@@ -183,15 +188,12 @@ export function nextBackoff(
   const backoff = job.opts.backoff;
   const fallback = () => computeBackoff(attempt, DEFAULT_JOB_BACKOFF);
 
-  if (
-    typeof backoff === "number" ||
-    backoff.type === undefined ||
-    (BUILT_IN_BACKOFFS as readonly string[]).includes(backoff.type)
-  ) {
-    return computeBackoff(attempt, backoff as BackoffOptions | number);
+  if (typeof backoff === "number") return computeBackoff(attempt, backoff);
+  const name = backoff.type;
+  if (name === undefined || isBuiltInBackoff(name)) {
+    return computeBackoff(attempt, { ...backoff, type: name });
   }
 
-  const name = backoff.type;
   const strategy = strategies.get(name);
 
   if (!strategy) {

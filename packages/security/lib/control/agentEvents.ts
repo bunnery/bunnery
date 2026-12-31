@@ -109,7 +109,7 @@ export interface AgentEventsRoute {
 const AGENTS = new WeakMap<object, AgentIdentity>();
 
 /** An `Error` for `next()`: an {@link EventBatchError} as its problem. */
-function toError(error: unknown): Error {
+function toError<TError>(error: TError): Error {
   if (error instanceof EventBatchError) return problemOf(error);
   return error instanceof Error ? error : new Error(String(error));
 }
@@ -204,18 +204,19 @@ export function agentEventsRoute(
         );
       }
       const encoding = req.request.headers.get("content-encoding");
-      let batch: unknown;
       const stream = req.request.body;
-      if (stream !== null && !stream.locked && !req.request.bodyUsed) {
-        batch = decodeEventBatch(
-          await readBounded(req.request, EVENT_BATCH_LIMITS.compressedBytes),
-          encoding,
-        );
-      } else {
-        // Read, decoded and parsed by the adapter before routing, under its
-        // own caps.
-        batch = req.body;
-      }
+      const batch =
+        stream !== null && !stream.locked && !req.request.bodyUsed
+          ? decodeEventBatch(
+              await readBounded(
+                req.request,
+                EVENT_BATCH_LIMITS.compressedBytes,
+              ),
+              encoding,
+            )
+          : // Read, decoded and parsed by the adapter before routing, under
+            // its own caps.
+            req.body;
       const result = await ingestEventBatch(store, batch, {
         service: agent.service,
       });

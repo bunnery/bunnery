@@ -12,11 +12,7 @@ import { defineRuntimeAdapter, RUNTIME_ADAPTER_API } from "../index";
 const NAME = "@bunnery/jobs/adapters/http";
 
 /** The adapter, as `defineRuntimeAdapter` made it. */
-const httpAdapter = defineRuntimeAdapter<
-  [request: Request],
-  Response,
-  undefined
->({
+const httpAdapter = defineRuntimeAdapter<[request: Request], Response>({
   name: NAME,
   version: "0.1.0",
   apiVersion: RUNTIME_ADAPTER_API,

@@ -361,8 +361,9 @@ Calls to `translate` go through `limits`; every field is optional.
 | messages in code | the instance's life | none |
 
 - **Memory always**, per instance. **`cache.store`** is optional: anything
-  with `get(key)` and `set(key, value, { ttl })`, such as a `@bunnery/cache`
-  cache, so translations survive a restart and are shared between
+  with `get(key)` and `set(key, value, { ttl })`, where `value` is the
+  plain record of JSON data it keeps (typed `object`), such as a
+  `@bunnery/cache` cache, so translations survive a restart and are shared between
   instances. Whatever its `get` and `set` resolve with is accepted: the
   types `I18nStore<TGet, TSet>` and `I18nOptions` take it from the store
   given, and what `get` gives is checked before it is used.

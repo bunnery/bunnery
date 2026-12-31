@@ -9,7 +9,8 @@
  * The challenge a proof of work issues (ALTCHA's v1 challenge), as the
  * challenge problem carries it in `challenge.data`.
  */
-export interface PowChallengeData {
+// eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- a type literal on purpose: it travels as a challenge problem's JSON data, and an interface has no index signature to match a JSON object
+export type PowChallengeData = {
   /** Always `SHA-256`. */
   readonly algorithm: "SHA-256";
   /** `hex(SHA-256(salt + number))`. */
@@ -20,7 +21,7 @@ export interface PowChallengeData {
   readonly salt: string;
   /** `hex(HMAC-SHA-256(key, challenge))`. */
   readonly signature: string;
-}
+};
 
 /** Options for {@link solvePow}. */
 export interface SolvePowOptions {
@@ -82,16 +83,22 @@ function base64Of(text: string): string {
 
 /** Whether `data` has a proof of work's fields. */
 export function isPowData(data: unknown): data is PowChallengeData {
-  if (typeof data !== "object" || data === null) return false;
-  const pow = data as Record<string, unknown>;
   return (
-    pow.algorithm === "SHA-256" &&
-    typeof pow.challenge === "string" &&
-    /^[0-9a-f]{64}$/.test(pow.challenge) &&
-    typeof pow.salt === "string" &&
-    typeof pow.signature === "string" &&
-    Number.isSafeInteger(pow.maxnumber) &&
-    (pow.maxnumber as number) >= 0
+    typeof data === "object" &&
+    data !== null &&
+    "algorithm" in data &&
+    data.algorithm === "SHA-256" &&
+    "challenge" in data &&
+    typeof data.challenge === "string" &&
+    /^[0-9a-f]{64}$/.test(data.challenge) &&
+    "salt" in data &&
+    typeof data.salt === "string" &&
+    "signature" in data &&
+    typeof data.signature === "string" &&
+    "maxnumber" in data &&
+    typeof data.maxnumber === "number" &&
+    Number.isSafeInteger(data.maxnumber) &&
+    data.maxnumber >= 0
   );
 }
 
@@ -125,6 +132,19 @@ export const NOT_POW_DATA =
  */
 export async function solvePow(
   data: PowChallengeData,
+  options: SolvePowOptions = {},
+): Promise<string | undefined> {
+  return await solveData(data, options);
+}
+
+/**
+ * {@link solvePow} for a value read from a challenge problem: a
+ * `TypeError` when it is not a proof of work's challenge.
+ *
+ * @internal
+ */
+export async function solveData<TData>(
+  data: TData,
   options: SolvePowOptions = {},
 ): Promise<string | undefined> {
   if (!isPowData(data)) {

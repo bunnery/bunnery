@@ -1,5 +1,4 @@
 import type { RemoteSecret } from "../signing";
-import type { HandshakeEnvelope } from "../types";
 import type { RemoteConformanceReport } from "./report";
 import type { ConformanceContext, ExecutorCheck } from "./run";
 import { REMOTE_HEADERS } from "../constants";
@@ -8,6 +7,7 @@ import { get, protocolClient, read } from "./client";
 import { DEFAULT_UNKNOWN_NAME } from "./conform";
 import { buildRemoteReport } from "./report";
 import { expectThat, runChecks } from "./run";
+import { isJsonObject } from "../json";
 
 /**
  * Tests a runtime adapter in the process, with no platform: each request
@@ -17,6 +17,18 @@ import { expectThat, runChecks } from "./run";
  * checks of what the adapter adds (its name in the handshake, the
  * platform's ceilings).
  */
+
+/** What an adapter's definition said, which the handshake must agree with. */
+export interface RuntimeAdapterConformanceDefinition {
+  /** The adapter's name. */
+  readonly name: string;
+  /** Its version. */
+  readonly version: string;
+  /** The platform's ceiling on one invocation, in ms, when it has one. */
+  readonly maxDurationMs?: number;
+  /** The platform's ceiling on a body, in bytes, when it has one. */
+  readonly maxBodyBytes?: number;
+}
 
 /** Options for {@link runRuntimeAdapterConformance}. */
 export interface RuntimeAdapterConformanceOptions<
@@ -36,16 +48,7 @@ export interface RuntimeAdapterConformanceOptions<
   /** A job name it does not run. Default `"bun-jobs:conformance-unknown"`. */
   readonly unknownName?: string;
   /** What the adapter's definition said, checked against the handshake. */
-  readonly definition: {
-    /** The adapter's name. */
-    readonly name: string;
-    /** Its version. */
-    readonly version: string;
-    /** The platform's ceiling on one invocation, in ms, when it has one. */
-    readonly maxDurationMs?: number;
-    /** The platform's ceiling on a body, in bytes, when it has one. */
-    readonly maxBodyBytes?: number;
-  };
+  readonly definition: RuntimeAdapterConformanceDefinition;
   /** The URL the requests carry. Default `"https://adapter.test/jobs"`. */
   readonly url?: string;
   /** Check ids to skip. */
@@ -56,10 +59,7 @@ export interface RuntimeAdapterConformanceOptions<
 
 /** The adapter's own checks, run after the executor's. */
 function adapterChecks(
-  definition: RuntimeAdapterConformanceOptions<
-    unknown[],
-    unknown
-  >["definition"],
+  definition: RuntimeAdapterConformanceDefinition,
 ): ExecutorCheck[] {
   const full = async (context: ConformanceContext) =>
     (
@@ -67,14 +67,15 @@ function adapterChecks(
         context.client,
         await context.client.send(await get(context.client)),
       )
-    ).body as HandshakeEnvelope;
+    ).body;
   return [
     {
       id: "adapter.handshake.identity",
       level: "must",
       after: ["executor.handshake.full"],
       async run(context) {
-        const handshake = await full(context);
+        const body = await full(context);
+        const handshake = isJsonObject(body) ? body : {};
         expectThat(
           handshake.runtime === definition.name,
           () =>
@@ -93,17 +94,19 @@ function adapterChecks(
       level: "must",
       after: ["executor.handshake.full"],
       async run(context) {
-        const handshake = await full(context);
+        const body = await full(context);
+        const handshake = isJsonObject(body) ? body : {};
         if (definition.maxDurationMs !== undefined) {
           expectThat(
-            handshake.maxDurationMs <= definition.maxDurationMs,
+            typeof handshake.maxDurationMs === "number" &&
+              handshake.maxDurationMs <= definition.maxDurationMs,
             () =>
-              `the handshake advertises maxDurationMs ${handshake.maxDurationMs}, above the platform's ${definition.maxDurationMs}`,
+              `the handshake advertises maxDurationMs ${JSON.stringify(handshake.maxDurationMs)}, above the platform's ${definition.maxDurationMs}`,
           );
         }
         if (definition.maxBodyBytes !== undefined) {
           expectThat(
-            handshake.maxBodyBytes !== undefined &&
+            typeof handshake.maxBodyBytes === "number" &&
               handshake.maxBodyBytes <= definition.maxBodyBytes,
             () =>
               `the handshake advertises maxBodyBytes ${String(handshake.maxBodyBytes)}, above the platform's ${definition.maxBodyBytes}`,
@@ -156,7 +159,7 @@ export async function runRuntimeAdapterConformance<
     }),
     echoName: options.echoName,
     unknownName: options.unknownName ?? DEFAULT_UNKNOWN_NAME,
-    notes: new Map(),
+    notes: {},
     passed: new Set(),
   };
   const skip = new Set(options.skip ?? []);
@@ -167,8 +170,7 @@ export async function runRuntimeAdapterConformance<
   checks.push(
     ...(await runChecks(context, adapterChecks(options.definition), skip)),
   );
-  const declared =
-    (context.notes.get("protocols") as number[] | undefined) ?? [];
+  const declared = context.notes.protocols ?? [];
   return buildRemoteReport(
     `${options.definition.name}@${options.definition.version}`,
     declared,

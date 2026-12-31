@@ -3,6 +3,7 @@
  * HTTP routes (the SSE stream included) and the live WebSocket authenticate
  * an operator, apply `onBehalfOf` and audit a refusal alike.
  */
+import type { JsonValue } from "@bunnery/contract";
 import type { BunRequest } from "@bunnery/common";
 import type { AuditRequestContext } from "./audit/context";
 import type { Operator, ResolvedSecurityApiOptions } from "./options";
@@ -20,7 +21,8 @@ export const BREAK_GLASS_SESSIONS = new WeakMap<
 /** Whether `value` is a well-formed `Operator.realActor`. */
 function isRealActor(value: unknown): value is Operator["realActor"] {
   if (typeof value !== "object" || value === null) return false;
-  const { id, name } = value as { id?: unknown; name?: unknown };
+  const id = "id" in value ? value.id : undefined;
+  const name = "name" in value ? value.name : undefined;
   return (
     typeof id === "string" &&
     id.length > 0 &&
@@ -185,15 +187,15 @@ const AUDITED_REFUSALS: ReadonlySet<string> = new Set([
  * `onBehalfOf`) as `access.refused`; any other `error` is not recorded. A
  * failure to record is logged, never thrown.
  */
-export async function auditRefusal(
+export async function auditRefusal<TError>(
   plane: ControlPlane,
   audit: AuditRequestContext,
-  error: unknown,
+  error: TError,
   refused: {
     /** The method and the route's path. */
     readonly route: string;
-    /** The route's parameters. */
-    readonly target: Readonly<Record<string, string>>;
+    /** The route's parameters, as checked. */
+    readonly target: Readonly<Record<string, JsonValue>>;
     /** The permission and scope that were missing, when that was the reason. */
     readonly denied?: { readonly permission: string; readonly scope: string };
   },

@@ -45,7 +45,9 @@ type _clientData = Expect<
   Equal<WebSocketClient<Session>["data"], WebSocketClientData<Session>>
 >;
 type _custom = Expect<Equal<WebSocketClientData<Session>["custom"], Session>>;
-type _defaultCustom = Expect<Equal<WebSocketClientData["custom"], unknown>>;
+type _defaultCustom = Expect<
+  Equal<WebSocketClientData["custom"], object | undefined>
+>;
 // Optional: data built without a real server (a socket-free `fetch()`) has none.
 type _port = Expect<
   Equal<WebSocketClientData<Session>["port"], number | undefined>
@@ -157,7 +159,9 @@ function _inferred() {
     getServer: () => undefined,
   });
   untyped.on("open", (_socket) => {
-    type _unknown = Expect<Equal<typeof _socket.data.custom, unknown>>;
+    type _default = Expect<
+      Equal<typeof _socket.data.custom, object | undefined>
+    >;
   });
 }
 
@@ -220,7 +224,9 @@ router.ws(
   "/hook",
   {
     open(_socket) {
-      type _custom = Expect<Equal<typeof _socket.data.custom, unknown>>;
+      type _custom = Expect<
+        Equal<typeof _socket.data.custom, object | undefined>
+      >;
     },
     message() {},
   },
@@ -230,7 +236,9 @@ router.ws(
   "/hook",
   {
     open(_socket) {
-      type _custom = Expect<Equal<typeof _socket.data.custom, unknown>>;
+      type _custom = Expect<
+        Equal<typeof _socket.data.custom, object | undefined>
+      >;
     },
     message() {},
   },
@@ -342,10 +350,12 @@ router.ws(
 );
 
 // Validators type the HTTP middleware, not the socket handler: with no
-// options hook, `custom` stays `unknown`.
+// options hook, `custom` stays `object | undefined`.
 router.ws("/ws/:id", queryCheck, (_req, _res, next) => next(), {
   open(_socket) {
-    type _custom = Expect<Equal<typeof _socket.data.custom, unknown>>;
+    type _custom = Expect<
+      Equal<typeof _socket.data.custom, object | undefined>
+    >;
   },
   message() {},
 });
@@ -501,7 +511,7 @@ res.upgradeToWebsocket(undefined, { headers: { "X-A": "1" }, inherit: false });
 
 new BunRouter()
   .setWebSocketUpgradeHeaders({ "X-A": "1" })
-  .setWebSocketUpgradeData({ custom: 1 })
+  .setWebSocketUpgradeData({ custom: { n: 1 } })
   .setLogger(console);
 
 /* --- serverOptions.error may replace the default error answer ------ */

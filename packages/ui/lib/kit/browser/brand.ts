@@ -6,17 +6,13 @@
  * this file for the browser.
  */
 import type { UiBrand } from "./shared";
+import type { ConfigFail } from "./mountPath";
 
 /**
  * Builds the error a refused `brand` throws: the server functions' own
  * `ConfigError`, a mount's `TypeError`.
  */
-export type BrandFail = (
-  /** What is wrong, starting with the option's name. */
-  message: string,
-  /** The offending values, for the error's context. */
-  context: Record<string, unknown>,
-) => Error;
+export type BrandFail = ConfigFail;
 
 /** A brand as a UI's config carries it: checked, every key present, `null` for one not given. */
 export interface ResolvedUiBrand {
@@ -40,7 +36,8 @@ const UNSAFE = /[\s\\\p{Cc}]/u;
 const SVG_DATA_URL = /^data:image\/svg\+xml[;,]/i;
 
 /** Whether `value` is a path on this origin: one leading `/`, never `//`, nothing unsafe. */
-function isLocalPath(value: unknown): value is string {
+function isLocalPath(value: string): boolean {
+  // Checked at run time too: a caller without types may pass anything.
   return (
     typeof value === "string" &&
     value.startsWith("/") &&
@@ -68,7 +65,7 @@ function originOf(value: string): string | undefined {
  * URL on one of `imageSources` (a served UI's, which its CSP allows).
  */
 function resolveLogo(
-  value: unknown,
+  value: string | undefined,
   what: string,
   fail: BrandFail,
   imageSources: readonly string[],
@@ -83,7 +80,7 @@ function resolveLogo(
   if (imageSources.length > 0) {
     const origin = typeof value === "string" ? originOf(value) : undefined;
     if (origin !== undefined && imageSources.includes(origin)) {
-      return new URL(value as string).href;
+      return new URL(value).href;
     }
     throw fail(
       `${what} must be a path on this origin, a data:image/svg+xml URL, or a URL on one of imageSources (${imageSources.join(", ")}): the page's CSP allows images from nowhere else`,
@@ -97,7 +94,10 @@ function resolveLogo(
 }
 
 /** Checks `homeUrl`: a path on this origin, or an absolute `http(s)` URL without credentials (returned normalised). */
-function resolveHomeUrl(value: unknown, fail: BrandFail): string | null {
+function resolveHomeUrl(
+  value: string | undefined,
+  fail: BrandFail,
+): string | null {
   const what = "brand.homeUrl";
   if (value === undefined) return null;
   if (typeof value !== "string" || value.startsWith("/")) {
@@ -136,7 +136,7 @@ function resolveHomeUrl(value: unknown, fail: BrandFail): string | null {
  *   be a URL on one of them. Default: none.
  */
 export function resolveBrand(
-  value: unknown,
+  value: UiBrand | null | undefined,
   fail: BrandFail,
   imageSources: readonly string[] = [],
 ): ResolvedUiBrand | null {
@@ -146,7 +146,7 @@ export function resolveBrand(
       brand: value,
     });
   }
-  const brand = value as Record<string, unknown>;
+  const brand = value;
   for (const key of Object.keys(brand)) {
     if (!BRAND_KEYS.includes(key)) {
       throw fail(
@@ -184,12 +184,15 @@ export function isResolvedUiBrandOrNull(
 ): value is ResolvedUiBrand | null {
   if (value === null) return true;
   if (typeof value !== "object" || Array.isArray(value)) return false;
-  const brand = value as Record<string, unknown>;
   return (
-    typeof brand.name === "string" &&
-    ["logo", "logoDark", "homeUrl"].every(
-      (key) => brand[key] === null || typeof brand[key] === "string",
-    )
+    "name" in value &&
+    typeof value.name === "string" &&
+    "logo" in value &&
+    (value.logo === null || typeof value.logo === "string") &&
+    "logoDark" in value &&
+    (value.logoDark === null || typeof value.logoDark === "string") &&
+    "homeUrl" in value &&
+    (value.homeUrl === null || typeof value.homeUrl === "string")
   );
 }
 

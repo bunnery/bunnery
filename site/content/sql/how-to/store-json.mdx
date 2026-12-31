@@ -56,11 +56,26 @@ const save = `INSERT INTO users (id, prefs)
 await sql.unsafe(save, ["ada", dialect.jsonIn(prefs)]);
 
 // JSON text, or already parsed on Postgres.
-const rows: { prefs: string | Prefs | null }[] = await sql.unsafe(
+type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
+const rows: { prefs: Json }[] = await sql.unsafe(
   `SELECT prefs FROM users WHERE id = ${p(1)}`,
   ["ada"],
 );
-const back = dialect.jsonOut<Prefs | null>(rows[0]?.prefs, null);
+
+// jsonOut answers JSON: check it is a Prefs before using it as one.
+function readPrefs(value: Json): Prefs | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return null;
+  }
+  const { theme, tags, note } = value;
+  return (theme === "light" || theme === "dark") &&
+    Array.isArray(tags) &&
+    tags.every((tag): tag is string => typeof tag === "string") &&
+    typeof note === "string"
+    ? { theme, tags, note }
+    : null;
+}
+const back = readPrefs(dialect.jsonOut(rows[0]?.prefs, null));
 console.log(`theme ${back?.theme}, tags ${back?.tags.join(" and ")}`);
 console.log(`note is a ${typeof back?.note}: ${back?.note}`);
 await sql.close();
@@ -83,7 +98,7 @@ Set `DATABASE_URL` to a Postgres, MySQL or MariaDB database and the same file pr
 - **`dialect.documentType`** is the type for one the database looks inside, in an index or a `WHERE`: `JSONB` on Postgres, the same as `jsonType` elsewhere.
 - **`dialect.jsonIn(value)`** turns the value into JSON text, once. Bind it as the parameter.
 - **`dialect.jsonParameter(placeholder)`** wraps that parameter where the engine needs it: `$2::text::json` on Postgres, so it stores the document rather than a string holding it, and a bare `?` elsewhere.
-- **`dialect.jsonOut(value, fallback)`** reads the column back, decoding it exactly once whatever the client returned, and gives `fallback` for `NULL`.
+- **`dialect.jsonOut(value, fallback)`** reads the column back, decoding it exactly once whatever the client returned, and gives `fallback` for `NULL`. Its answer is JSON, not yet your type, so `readPrefs` checks it before the code uses it as a `Prefs`.
 
 So the note, a string that looks like JSON, comes back as the same string, not as an object.
 

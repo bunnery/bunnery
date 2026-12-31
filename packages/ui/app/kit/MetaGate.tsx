@@ -10,12 +10,12 @@ import { Spinner } from "./components/Spinner";
 export interface MetaGateProps<TValue> {
   /** The loaded value, or `null` while it is not. */
   value: TValue | null;
-  /** Why loading failed, when it did. */
-  error: unknown;
+  /** Why loading failed, when it did; `null` while it has not. */
+  error: Error | null;
   /** The spinner's label while loading (`Loading the jobs API`). */
   loadingLabel: string;
   /** The bootstrap error, shown when loading failed and nothing is loaded. */
-  renderError: (error: unknown) => ReactNode;
+  renderError: (error: Error) => ReactNode;
   /** The app, once loaded. */
   children: (value: TValue) => ReactNode;
 }

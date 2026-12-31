@@ -34,8 +34,8 @@
 import type {
   CallHandler,
   ExecutionContext,
-  MessageEvent,
   NestInterceptor,
+  StreamableFile,
 } from "@nestjs/common";
 import type { Observable } from "rxjs";
 import type {
@@ -50,12 +50,15 @@ import type {
   ResponseSchemas,
   ResponseStreamCheck,
   ResponseValidationMode,
-  StandardOutcome,
+  LogValue,
   StandardSchemaV1,
   ValidationIssue,
   VariantNames,
 } from "@bunnery/common";
 import type { BunBeforeWriteContext, BunHttpAdapter } from "./BunHttpAdapter";
+import type { MetadataPlace, ReflectedMethod } from "./reflection";
+import { parseJson } from "@bunnery/common/contract";
+import * as nestCommon from "@nestjs/common";
 import {
   createParamDecorator,
   HttpException,
@@ -67,7 +70,7 @@ import {
   UseInterceptors,
 } from "@nestjs/common";
 import { ApplicationConfig, HttpAdapterHost } from "@nestjs/core";
-import { catchError, concatMap, mergeMap } from "rxjs";
+import { catchError, concatMap, mergeMap, throwError } from "rxjs";
 import {
   attachContract,
   createResponseChecker,
@@ -76,6 +79,22 @@ import {
   validate,
   validateStandard,
 } from "@bunnery/common";
+import {
+  fieldOf,
+  hasMethods,
+  isNumber,
+  isObjectLike,
+  isOptionalObject,
+  isOptionalString,
+  isStandardSchema,
+  methodOf,
+  propertyOf,
+  readMetadata,
+  readMetadataEntries,
+  readMetadataList,
+  readMetadataObject,
+  readObject,
+} from "./reflection";
 import { StandardValidationException } from "./validation";
 
 /**
@@ -138,18 +157,14 @@ const STRIP: { stripProtoKeys: "nest" } = Object.freeze({
   stripProtoKeys: "nest",
 });
 
-/** Whether `value` is a Standard Schema (has a `~standard.validate`). */
-function isStandardSchema(value: unknown): value is StandardSchemaV1 {
-  if (
-    (typeof value !== "object" && typeof value !== "function") ||
-    value === null
-  ) {
-    return false;
-  }
-  const props = (value as { "~standard"?: { validate?: unknown } })[
-    "~standard"
-  ];
-  return typeof props?.validate === "function";
+/** Whether `key` names one of the request's parts. */
+function isValidatePart(key: string): key is ValidatePart {
+  return VALIDATE_PARTS.some((part) => part === key);
+}
+
+/** Whether `value` is what {@link Validate} records: its checked schemas. */
+function isValidateSchemas(value: unknown): value is ValidateSchemas {
+  return typeof value === "object" && value !== null;
 }
 
 /**
@@ -194,12 +209,12 @@ function checkSchemas(schemas: ValidateSchemas): void {
       }
       continue;
     }
-    if (!VALIDATE_PARTS.includes(key as ValidatePart)) {
+    if (!isValidatePart(key)) {
       throw new TypeError(
         `@Validate: unknown part "${key}"; the parts are ${[...VALIDATE_PARTS, "responses", "responseValidation", "responseOutput"].join(", ")}`,
       );
     }
-    if (!isStandardSchema(schemas[key as ValidatePart])) {
+    if (!isStandardSchema(schemas[key])) {
       throw new TypeError(
         `@Validate: the "${key}" schema must be a Standard Schema (an object with \`~standard.validate\`)`,
       );
@@ -212,15 +227,12 @@ function isResponseSchemas(value: unknown): value is ResponseSchemas {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** The part's raw value on the request; `{}` for cookies when nothing parsed them. */
-function readPart(req: Record<string, unknown>, part: ValidatePart): unknown {
-  switch (part) {
-    case "cookies":
-    case "signedCookies":
-      return req[part] ?? {};
-    default:
-      return req[part];
-  }
+/** The part's raw value as the schema is given it: `{}` for cookies when nothing parsed them. */
+function partInput<V>(part: ValidatePart, raw: V): V | object {
+  return (raw === undefined || raw === null) &&
+    (part === "cookies" || part === "signedCookies")
+    ? {}
+    : raw;
 }
 
 /**
@@ -229,17 +241,13 @@ function readPart(req: Record<string, unknown>, part: ValidatePart): unknown {
  * getter with no setter, which a plain assignment cannot override, so that
  * one is defined over (plan §4.5.6).
  */
-function writePart(
-  req: Record<string, unknown>,
-  part: ValidatePart,
-  value: unknown,
-): void {
+function writePart<V>(req: object, part: ValidatePart, value: V): void {
   let owner: object | null = req;
   let descriptor: PropertyDescriptor | undefined;
   while (owner !== null) {
-    descriptor = Object.getOwnPropertyDescriptor(owner, part);
+    descriptor = Reflect.getOwnPropertyDescriptor(owner, part);
     if (descriptor !== undefined) break;
-    owner = Object.getPrototypeOf(owner) as object | null;
+    owner = Reflect.getPrototypeOf(owner);
   }
   if (
     descriptor !== undefined &&
@@ -254,17 +262,17 @@ function writePart(
     });
     return;
   }
-  req[part] = value;
+  Reflect.set(req, part, value);
 }
 
 /** Records a parsed part on the request's `valid` view (allocated on first read on a `BunRequest`, here otherwise). */
-function recordValid(
-  req: Record<string, unknown>,
-  part: ValidatePart,
-  value: unknown,
-): void {
-  const valid = (req.valid ??= {}) as Record<string, unknown>;
-  valid[part] = value;
+function recordValid<V>(req: object, part: ValidatePart, value: V): void {
+  let valid = fieldOf(req, "valid", readObject);
+  if (valid === undefined) {
+    valid = {};
+    Reflect.set(req, "valid", valid);
+  }
+  Reflect.set(valid, part, value);
 }
 
 /* ------------------------------------------------------------------ *
@@ -278,55 +286,62 @@ interface RouteArgsEntry {
   /** The decorator's key (`@Query("page")`); `undefined` for a whole-part decorator. */
   data?: string;
   /** The parameter's own pipes. */
-  pipes?: readonly unknown[];
+  pipes?: readonly object[];
   /** The decorator's `{ schema }`, present only on Nest 12. */
   schema?: StandardSchemaV1;
 }
 
-/** A structural slice of Nest's `ApplicationConfig` (the global pipes, plain and request-scoped). */
-interface GlobalPipes {
-  /** The application's global pipes, as instances. */
-  getGlobalPipes: () => readonly unknown[];
-  /** The request-scoped global pipes, as instance wrappers (their `metatype` is the class). */
-  getGlobalRequestPipes?: () => readonly {
-    metatype?: unknown;
-    instance?: unknown;
-  }[];
+/** Whether `value` is a route's argument metadata entry, as `assignMetadata` writes it. */
+function isRouteArgsEntry(value: unknown): value is RouteArgsEntry {
+  if (!isObjectLike(value)) return false;
+  const pipes = fieldOf(value, "pipes", readObject);
+  return (
+    fieldOf(value, "index", isNumber) &&
+    fieldOf(value, "data", isOptionalString) &&
+    fieldOf(value, "schema", isOptionalObject) &&
+    (fieldOf(value, "pipes", (field) => field === undefined) ||
+      (Array.isArray(pipes) && pipes.every(isObjectLike)))
+  );
 }
 
+/** Nest's `ApplicationConfig`, for its global pipes, plain and request-scoped (the latter read only where the installed Nest has it). */
+type GlobalPipes = Pick<ApplicationConfig, "getGlobalPipes"> &
+  Partial<Pick<ApplicationConfig, "getGlobalRequestPipes">>;
+
+/** A route's controller class, as Nest hands it to an interceptor. */
+type RouteClass = ReturnType<ExecutionContext["getClass"]>;
+/** A route's handler, as Nest hands it to an interceptor. */
+type RouteHandler = ReturnType<ExecutionContext["getHandler"]>;
+
+/** Nest's metadata keys are Nest's: a value of another shape is treated as absent. */
+const NEST_KEY: MetadataPlace = { mismatch: "ignore" };
+
 /** The read of {@link nestSchemaPipe}, done once: `undefined` until then. */
-let schemaPipeClass: { current: unknown } | undefined;
+let schemaPipeClass: { current: ReflectedMethod | undefined } | undefined;
 
 /**
  * Nest's own `StandardSchemaValidationPipe` class where the installed Nest
  * has one (12.0 and later), `undefined` where it does not — the capability,
  * read once, never a version string.
  */
-function nestSchemaPipe(): unknown {
-  if (schemaPipeClass === undefined) {
-    schemaPipeClass = {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      current: (require("@nestjs/common") as Record<string, unknown>)
-        .StandardSchemaValidationPipe,
-    };
-  }
+function nestSchemaPipe(): ReflectedMethod | undefined {
+  schemaPipeClass ??= {
+    current: methodOf(nestCommon, "StandardSchemaValidationPipe"),
+  };
   return schemaPipeClass.current;
 }
 
 /** Whether `pipe` (a class or an instance) is Nest's own schema pipe. */
-function isNestSchemaPipe(pipe: unknown, pipeClass: unknown): boolean {
-  return (
-    typeof pipeClass === "function" &&
-    (pipe === pipeClass ||
-      pipe instanceof (pipeClass as abstract new (...args: never[]) => object))
-  );
+function isNestSchemaPipe(
+  pipe: object | null | undefined,
+  pipeClass: ReflectedMethod,
+): boolean {
+  return pipe === pipeClass || pipe instanceof pipeClass;
 }
 
 /** Whether `pipe` (a class or an instance) is a constructor parameter marker. */
-function pipesOn(target: object): readonly unknown[] {
-  const pipes = Reflect.getMetadata("__pipes__", target) as
-    readonly unknown[] | undefined;
-  return pipes ?? [];
+function pipesOn(target: object): readonly object[] {
+  return readMetadataList(isObjectLike, "__pipes__", target, NEST_KEY);
 }
 
 /**
@@ -339,7 +354,7 @@ function pipesOn(target: object): readonly unknown[] {
 function pipeApplies(
   classRef: object,
   handler: object,
-  entryPipes: readonly unknown[],
+  entryPipes: readonly object[],
   config: GlobalPipes | undefined,
 ): boolean {
   const pipeClass = nestSchemaPipe();
@@ -380,17 +395,17 @@ const NONE_SKIPPED: ReadonlySet<ValidatePart> = new Set();
  * no such pipe (Nest 11 never skips).
  */
 function skippedParts(
-  classRef: object & { name?: string },
-  handler: object & { name?: string },
+  classRef: RouteClass,
+  handler: RouteHandler,
   config: GlobalPipes | undefined,
 ): ReadonlySet<ValidatePart> {
   if (nestSchemaPipe() === undefined) return NONE_SKIPPED;
-  const metadata = Reflect.getMetadata(
+  const metadata = readMetadataEntries(
+    isRouteArgsEntry,
     "__routeArguments__",
     classRef,
-    handler.name as string | symbol,
-  ) as Record<string, RouteArgsEntry> | undefined;
-  if (metadata === undefined) return NONE_SKIPPED;
+    { ...NEST_KEY, property: handler.name },
+  );
   const skipped = new Set<ValidatePart>();
   for (const key of Object.keys(metadata)) {
     const paramtype = Number(key.split(":")[0]);
@@ -406,7 +421,7 @@ function skippedParts(
             ? "params"
             : undefined;
     if (part === undefined) continue;
-    const entry = metadata[key];
+    const entry = metadata[key]!;
     if (entry.schema === undefined || entry.data !== undefined) continue;
     if (pipeApplies(classRef, handler, entry.pipes ?? [], config)) {
       skipped.add(part);
@@ -423,10 +438,8 @@ function mergedSchemas(
   classRef: object,
   handler: object,
 ): ValidateSchemas | undefined {
-  const onMethod = Reflect.getMetadata(VALIDATE_SCHEMAS, handler) as
-    ValidateSchemas | undefined;
-  const onClass = Reflect.getMetadata(VALIDATE_SCHEMAS, classRef) as
-    ValidateSchemas | undefined;
+  const onMethod = readMetadata(isValidateSchemas, VALIDATE_SCHEMAS, handler);
+  const onClass = readMetadata(isValidateSchemas, VALIDATE_SCHEMAS, classRef);
   if (onMethod === undefined) return onClass;
   if (onClass === undefined) return onMethod;
   return { ...onClass, ...onMethod };
@@ -475,10 +488,10 @@ class ValidateInterceptor implements NestInterceptor {
    * one answers with one (yup). Not an HTTP context (a gateway's): nothing
    * is checked — gateways are validated by `@ValidateMessage`.
    */
-  intercept(
+  intercept<T extends LogValue>(
     context: ExecutionContext,
-    next: CallHandler,
-  ): Observable<unknown> | Promise<Observable<unknown>> {
+    next: CallHandler<T>,
+  ): Observable<LogValue> | Promise<Observable<LogValue>> {
     if (context.getType<string>() !== "http") {
       return next.handle();
     }
@@ -494,23 +507,23 @@ class ValidateInterceptor implements NestInterceptor {
       this.#skipped.set(handler, skipped);
     }
 
-    const req = context.switchToHttp().getRequest<Record<string, unknown>>();
+    const req = context.switchToHttp().getRequest<object>();
     const issues: ValidationIssue<ValidatePart>[] = [];
     const runPart = (
       part: ValidatePart,
       schema: StandardSchemaV1,
     ): void | Promise<void> => {
-      const outcome = validateStandard(
-        schema,
-        readPart(req, part),
-        part,
-        undefined,
-        undefined,
-        part === "params" ? undefined : STRIP,
+      const outcome = fieldOf(req, part, (raw) =>
+        validateStandard(
+          schema,
+          partInput(part, raw),
+          part,
+          undefined,
+          undefined,
+          part === "params" ? undefined : STRIP,
+        ),
       );
-      const settle = (
-        settled: StandardOutcome<unknown, ValidatePart>,
-      ): void => {
+      const settle = (settled: Awaited<typeof outcome>): void => {
         if (settled.ok) {
           // Headers are never written back (@bunnery/common's rule: the live
           // header store feeds `accepts`, `type-is` and the body parsers);
@@ -541,7 +554,7 @@ class ValidateInterceptor implements NestInterceptor {
         chain = chain.then(() => runPart(part, schema));
       }
     }
-    const finish = (): Observable<unknown> => {
+    const finish = (): Observable<LogValue> => {
       if (issues.length > 0) {
         throw new StandardValidationException<ValidatePart>(issues);
       }
@@ -578,13 +591,13 @@ class ValidateInterceptor implements NestInterceptor {
    * for what they cannot (a plain `@Res()`, a `StreamableFile`, a redirect),
    * and per event for `@Sse()`.
    */
-  protected handOff(
+  protected handOff<T extends LogValue>(
     context: ExecutionContext,
-    next: CallHandler,
-    handler: object,
-    classRef: object,
+    next: CallHandler<T>,
+    handler: RouteHandler,
+    classRef: RouteClass,
     schemas: ValidateSchemas,
-  ): Observable<unknown> {
+  ): Observable<LogValue> {
     if (schemas.responses === undefined) {
       return next.handle();
     }
@@ -606,8 +619,10 @@ class ValidateInterceptor implements NestInterceptor {
     }
     return next.handle().pipe(
       mergeMap((value) => this.#checkReturned(context, checker, value)),
-      catchError((error: unknown) =>
-        this.#checkThrown(context, checker, error),
+      catchError((error: LogValue) =>
+        isCheckedThrow(error)
+          ? this.#checkThrown(context, checker, error)
+          : throwError(() => error),
       ),
     );
   }
@@ -629,13 +644,13 @@ class ValidateInterceptor implements NestInterceptor {
   async #checkReturned(
     context: ExecutionContext,
     checker: ResponseChecker,
-    value: unknown,
-  ): Promise<unknown> {
+    value: LogValue,
+  ): Promise<LogValue> {
     const res = context.switchToHttp().getResponse<NestResponseView>();
     if (res.headersSent === true) {
       return value;
     }
-    const req = context.switchToHttp().getRequest();
+    const req = context.switchToHttp().getRequest<ResponseCheckView["req"]>();
     let body = value;
     let variant: string | undefined;
     if (isReply(value)) {
@@ -663,7 +678,7 @@ class ValidateInterceptor implements NestInterceptor {
             : "json";
     const headers = responseHeaders(res);
     const verdict = await checker.check({
-      req: req as ResponseCheckView["req"],
+      req,
       status: res.statusCode,
       headers,
       kind,
@@ -690,18 +705,11 @@ class ValidateInterceptor implements NestInterceptor {
   async #checkThrown(
     context: ExecutionContext,
     checker: ResponseChecker,
-    error: unknown,
+    error: HttpException,
   ): Promise<never> {
-    if (
-      error instanceof StandardValidationException ||
-      error instanceof ResponseValidationError ||
-      !(error instanceof HttpException)
-    ) {
-      throw error;
-    }
-    const req = context.switchToHttp().getRequest();
+    const req = context.switchToHttp().getRequest<ResponseCheckView["req"]>();
     const verdict = await checker.check({
-      req: req as ResponseCheckView["req"],
+      req,
       status: error.getStatus(),
       headers: new Headers(),
       kind: "json",
@@ -721,24 +729,24 @@ class ValidateInterceptor implements NestInterceptor {
    * Nest will write. A refused event after the commit reaches the client as
    * Nest's `event: error` with the scrubbed message (measured, plan §4.7.2).
    */
-  #ssePipe(
+  #ssePipe<T extends LogValue>(
     context: ExecutionContext,
-    next: CallHandler,
+    next: CallHandler<T>,
     checker: ResponseChecker,
-  ): Observable<unknown> {
+  ): Observable<T> {
     const res = context.switchToHttp().getResponse<NestResponseView>();
-    const req = context.switchToHttp().getRequest();
+    const req = context.switchToHttp().getRequest<ResponseCheckView["req"]>();
     let opened = false;
     let stream: ResponseStreamCheck | undefined;
     // `concatMap`, not `mergeMap`: each event's check settles before the next
     // begins, so a synchronous burst is checked in order and can neither
     // overtake the open check nor slip past it (`stream` is set by then).
     return next.handle().pipe(
-      concatMap(async (event: MessageEvent) => {
+      concatMap(async (event) => {
         if (!opened) {
           opened = true;
           const verdict = await checker.check({
-            req: req as ResponseCheckView["req"],
+            req,
             status: res.statusCode,
             headers: responseHeaders(res),
             kind: "native",
@@ -777,7 +785,7 @@ class ValidateInterceptor implements NestInterceptor {
     if (!hasBeforeWriteHooks(adapter)) {
       return;
     }
-    const req = context.switchToHttp().getRequest();
+    const req = context.switchToHttp().getRequest<object>();
     const remove = adapter.addBeforeWriteHook(
       async (write: BunBeforeWriteContext) => {
         if (write.phase !== "response" || write.response?.req !== req) {
@@ -825,12 +833,25 @@ Inject(HttpAdapterHost)(ValidateInterceptor, undefined, 1);
  * The response phase's helpers
  * ------------------------------------------------------------------ */
 
+/**
+ * Whether a thrown `error` is one the response phase checks: an
+ * `HttpException` (a non-2xx Nest will answer), not one of this package's
+ * own validation errors, which are rethrown unchecked.
+ */
+function isCheckedThrow(error: LogValue): error is HttpException {
+  return (
+    error instanceof HttpException &&
+    !(error instanceof StandardValidationException) &&
+    !(error instanceof ResponseValidationError)
+  );
+}
+
 /** The slice of the Nest-facing response the response phase reads and writes (@bunnery/nest's `BunResponse`, and Express's). */
 interface NestResponseView {
   /** The status Nest set (`@HttpCode`, POST's 201, `@Res()`'s own). */
   statusCode: number;
   /** Sets one header. */
-  set: (name: string, value: string) => unknown;
+  set: (name: string, value: string) => void;
   /** A snapshot of the headers set so far, `set-cookie` an array of lines. */
   getHeaders: () => Record<string, string | string[]>;
   /** Whether the response has been committed (@bunnery/common's and Express's `headersSent`). */
@@ -856,7 +877,7 @@ function responseHeaders(res: NestResponseView): Headers {
 async function applyReplacement(
   res: NestResponseView,
   verdict: ResponseReplacement,
-): Promise<unknown> {
+): Promise<LogValue> {
   const { replacement, body } = verdict;
   res.statusCode = replacement.status;
   replacement.headers.forEach((value, name) => {
@@ -866,32 +887,25 @@ async function applyReplacement(
     return body;
   }
   const contentType = replacement.headers.get("content-type") ?? "";
-  return contentType.includes("json") ? replacement.json() : replacement.text();
+  const text = await replacement.text();
+  return contentType.includes("json") ? parseJson(text) : text;
 }
 
 /** Whether `adapter` takes before-write hooks (@bunnery/nest's `BunHttpAdapter`). */
 function hasBeforeWriteHooks(
   adapter: unknown,
 ): adapter is Pick<BunHttpAdapter, "addBeforeWriteHook"> {
-  return (
-    typeof adapter === "object" &&
-    adapter !== null &&
-    typeof (adapter as { addBeforeWriteHook?: unknown }).addBeforeWriteHook ===
-      "function"
-  );
+  return hasMethods<Pick<BunHttpAdapter, "addBeforeWriteHook">>(adapter, [
+    "addBeforeWriteHook",
+  ]);
 }
 
 /** Whether the route's handler is a plain `@Res()` (or `@Next()`) route: `map()` runs there after the response is sent, so the before-write hook checks it instead. */
-function isPlainResRoute(
-  classRef: object,
-  handler: { name?: string },
-): boolean {
-  const metadata = Reflect.getMetadata(
-    "__routeArguments__",
-    classRef,
-    handler.name as string | symbol,
-  ) as Record<string, RouteArgsEntry> | undefined;
-  if (metadata === undefined) return false;
+function isPlainResRoute(classRef: RouteClass, handler: RouteHandler): boolean {
+  const metadata = readMetadataObject("__routeArguments__", classRef, {
+    ...NEST_KEY,
+    property: handler.name,
+  });
   const hasResponseParam = Object.keys(metadata).some((key) => {
     const paramtype = Number(key.split(":")[0]);
     // RESPONSE 1, NEXT 2 (`@nestjs/common`'s RouteParamtypes).
@@ -899,11 +913,8 @@ function isPlainResRoute(
   });
   if (!hasResponseParam) return false;
   return (
-    Reflect.getMetadata(
-      "__responsePassthrough__",
-      classRef,
-      handler.name as string | symbol,
-    ) !== true
+    Reflect.getMetadata("__responsePassthrough__", classRef, handler.name) !==
+    true
   );
 }
 
@@ -918,23 +929,22 @@ function isSseRoute(handler: object): boolean {
 }
 
 /** Whether `value` is Nest's `StreamableFile` (its headers are applied at reply, after `map()`). */
-function isStreamableFile(value: unknown): boolean {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    typeof (value as { getHeaders?: unknown }).getHeaders === "function" &&
-    typeof (value as { getStream?: unknown }).getStream === "function"
-  );
+function isStreamableFile(
+  value: unknown,
+): value is Pick<StreamableFile, "getHeaders" | "getStream"> {
+  return hasMethods<Pick<StreamableFile, "getHeaders" | "getStream">>(value, [
+    "getHeaders",
+    "getStream",
+  ]);
 }
 
 /** A comment-only SSE message (a heartbeat): not an event, never checked. `comment` is read structurally: Nest 11's `MessageEvent` type has no `comment`. */
-function isCommentOnly(event: MessageEvent): boolean {
-  const comment = (event as { comment?: unknown }).comment;
+function isCommentOnly(event: LogValue): boolean {
   return (
-    comment !== undefined &&
-    event.data === undefined &&
-    event.type === undefined &&
-    event.retry === undefined
+    propertyOf(event, "comment") !== undefined &&
+    propertyOf(event, "data") === undefined &&
+    propertyOf(event, "type") === undefined &&
+    propertyOf(event, "retry") === undefined
   );
 }
 
@@ -944,17 +954,20 @@ function isCommentOnly(event: MessageEvent): boolean {
  * what the client will. `comment` is read structurally: Nest 11's
  * `MessageEvent` type has no `comment`.
  */
-function formatSseMessage(message: MessageEvent): string {
-  const sanitize = (value: unknown): string =>
+function formatSseMessage(message: LogValue): string {
+  const sanitize = (value: LogValue): string =>
     String(value).replace(/[\r\n]/g, "");
-  const comment = (message as { comment?: unknown }).comment;
-  let text =
-    message.type !== undefined ? `event: ${sanitize(message.type)}\n` : "";
-  if (message.id !== undefined && message.id !== null) {
-    text += `id: ${sanitize(message.id)}\n`;
+  const comment = propertyOf(message, "comment");
+  const type = propertyOf(message, "type");
+  const id = propertyOf(message, "id");
+  const retry = propertyOf(message, "retry");
+  const data = propertyOf(message, "data");
+  let text = type !== undefined ? `event: ${sanitize(type)}\n` : "";
+  if (id !== undefined && id !== null) {
+    text += `id: ${sanitize(id)}\n`;
   }
-  if (message.retry !== undefined && message.retry !== null) {
-    text += `retry: ${sanitize(message.retry)}\n`;
+  if (retry !== undefined && retry !== null) {
+    text += `retry: ${sanitize(retry)}\n`;
   }
   if (comment !== undefined && comment !== null) {
     text += String(comment)
@@ -962,12 +975,10 @@ function formatSseMessage(message: MessageEvent): string {
       .map((line) => `: ${line}\n`)
       .join("");
   }
-  if (message.data !== undefined && message.data !== null) {
-    const data =
-      typeof message.data === "object"
-        ? JSON.stringify(message.data)
-        : String(message.data);
-    text += data
+  if (data !== undefined && data !== null) {
+    const lines =
+      typeof data === "object" ? JSON.stringify(data) : String(data);
+    text += lines
       .split(/\r\n|\r|\n/)
       .map((line) => `data: ${line}\n`)
       .join("");
@@ -979,7 +990,7 @@ function formatSseMessage(message: MessageEvent): string {
 function hookView(write: BunBeforeWriteContext): ResponseCheckView {
   const body = write.body;
   let kind: ResponseCheckView["kind"];
-  let value: unknown;
+  let value: LogValue;
   switch (body.kind) {
     case "empty":
       kind = "empty";
@@ -1054,7 +1065,7 @@ export interface ReplyValue<S extends number = number> {
   /** The status to answer. */
   readonly status: S;
   /** The body to answer, checked against the status's declaration. */
-  readonly body: unknown;
+  readonly body: LogValue;
   /** Headers to set before the check. */
   readonly headers?: Record<string, string>;
   /** The variant to answer as (`variants()` in the route's `responses`). */
@@ -1075,11 +1086,7 @@ export interface ReplyOptions<RS, S extends number = number> {
 
 /** Whether `value` is a {@link reply} value. */
 function isReply(value: unknown): value is ReplyValue {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    (value as { [REPLY]?: unknown })[REPLY] === true
-  );
+  return isObjectLike(value) && fieldOf(value, REPLY, (mark) => mark === true);
 }
 
 /**
@@ -1194,10 +1201,10 @@ export class ResponseValidationInterceptor extends ValidateInterceptor {
    * Checks the route's `responses`, under this interceptor's policy; routes
    * without any pass through unchecked.
    */
-  intercept(
+  override intercept<T extends LogValue>(
     context: ExecutionContext,
-    next: CallHandler,
-  ): Observable<unknown> | Promise<Observable<unknown>> {
+    next: CallHandler<T>,
+  ): Observable<LogValue> | Promise<Observable<LogValue>> {
     if (context.getType<string>() !== "http") {
       return next.handle();
     }
@@ -1275,24 +1282,27 @@ export function Validate(
       ...(responseOutput === undefined ? {} : { responseOutput }),
     }),
   );
-  const decorator = (
+  const record = SetMetadata(VALIDATE_SCHEMAS, schemas);
+  const intercept = UseInterceptors(ValidateInterceptor);
+  return (
     target: object,
     key?: string | symbol,
     descriptor?: PropertyDescriptor,
   ): void => {
     if (key !== undefined && descriptor !== undefined) {
-      SetMetadata(VALIDATE_SCHEMAS, schemas)(target, key, descriptor);
-      UseInterceptors(ValidateInterceptor)(target, key, descriptor);
-      attachContract(descriptor.value as object, contract);
+      record(target, key, descriptor);
+      intercept(target, key, descriptor);
+      const method = readObject(descriptor.value);
+      if (method !== undefined) attachContract(method, contract);
       return;
     }
-    // The class form's target is the constructor, which TS's `ClassDecorator`
-    // types as `Function` (a construct signature is one).
-    SetMetadata(VALIDATE_SCHEMAS, schemas)(target as new () => object);
-    UseInterceptors(ValidateInterceptor)(target as new () => object);
+    // The class form: `target` is the class.
+    if (typeof target === "function") {
+      record(target);
+      intercept(target);
+    }
     attachContract(target, contract);
   };
-  return decorator as MethodDecorator & ClassDecorator;
 }
 
 /* ------------------------------------------------------------------ *
@@ -1321,12 +1331,16 @@ export function Validated(part: ValidatePart): ParameterDecorator {
       `@Validated: unknown part "${part}"; the parts are ${VALIDATE_PARTS.join(", ")}`,
     );
   }
-  return createParamDecorator((_data: unknown, context: ExecutionContext) => {
-    const req = context
-      .switchToHttp()
-      .getRequest<{ valid?: Record<string, unknown> }>();
-    return req.valid?.[part];
-  })();
+  return createParamDecorator(
+    (_data: undefined, context: ExecutionContext): LogValue => {
+      const valid = fieldOf(
+        context.switchToHttp().getRequest<object>(),
+        "valid",
+        readObject,
+      );
+      return valid === undefined ? undefined : propertyOf(valid, part);
+    },
+  )();
 }
 
 /** `@Validated("body")`: the parsed body. */

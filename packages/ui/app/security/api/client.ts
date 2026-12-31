@@ -37,7 +37,7 @@ const IDLE_REFUSALS: Readonly<Record<string, "expired" | "locked">> = {
 export type SessionRefusal = "expired" | "locked";
 
 /** Whether `error` is an idle-timeout refusal (`401 session_expired` or `session_locked`), which the idle guard answers rather than the sign-in redirect. */
-export function isIdleRefusal(error: unknown): boolean {
+export function isIdleRefusal(error: unknown): error is ApiError {
   return (
     isApiError(error) &&
     error.status === 401 &&
@@ -242,13 +242,18 @@ export function createSecurityClient(
 /** The data of a call's successful answers (a union when it has several, as `200 | 202`). */
 export type DataOf<R> = R extends { ok: true; data: infer D } ? D : never;
 
+/** What {@link dataOf} reads of a call's result: its data, or the response that failed. */
+export type CallResult<TData> =
+  | { readonly ok: true; readonly data: TData }
+  | { readonly ok: false; readonly response?: Response };
+
 /** A call's data, its failure thrown as an `ApiError` (the middleware already threw for a problem). */
-export async function dataOf<R extends { ok: boolean }>(
+export async function dataOf<R extends CallResult<TData>, TData = DataOf<R>>(
   call: Promise<R>,
-): Promise<DataOf<R>> {
-  const result = await call;
-  if (result.ok) return (result as unknown as { data: DataOf<R> }).data;
-  const response = (result as unknown as { response?: Response }).response;
+): Promise<NoInfer<TData>> {
+  const result: CallResult<TData> = await call;
+  if (result.ok) return result.data;
+  const response = result.response;
   if (response === undefined) {
     throw new ApiError({
       status: 0,

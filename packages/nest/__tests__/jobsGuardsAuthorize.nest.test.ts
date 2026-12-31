@@ -690,6 +690,42 @@ describe("guardsAuthorize over HTTP", () => {
     await expectPauseDenied(booted, "admin", 403, "FORBIDDEN");
   });
 
+  it("a guard asking for rpc fails too, and so denies", async () => {
+    const booted = await boot(() => [
+      {
+        canActivate(context: ExecutionContext) {
+          context.switchToRpc();
+          return true;
+        },
+      },
+    ]);
+
+    await expectPauseDenied(booted, "admin", 403, "FORBIDDEN");
+  });
+
+  it("a guard reads the arguments as [request, undefined, undefined]", async () => {
+    const seen: { length: number; first: boolean; rest: unknown[] }[] = [];
+    const booted = await boot(() => [
+      {
+        canActivate(context: ExecutionContext) {
+          const args = context.getArgs<unknown[]>();
+          seen.push({
+            length: args.length,
+            first: args[0] === context.switchToHttp().getRequest(),
+            rest: args.slice(1),
+          });
+          return true;
+        },
+      },
+    ]);
+
+    await call(booted, "GET", "/queues");
+
+    expect(seen).toEqual([
+      { length: 3, first: true, rest: [undefined, undefined] },
+    ]);
+  });
+
   it("jobsApiContextOf answers undefined on a controller, so one guard serves both", async () => {
     const told: unknown[] = [];
 

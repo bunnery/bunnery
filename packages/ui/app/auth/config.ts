@@ -3,7 +3,9 @@
  * parts the pages rely on before their first request, so a stale or
  * hand-edited shell fails with a message instead of a blank page.
  */
+import type { JsonValue } from "@bunnery/contract";
 import type { AuthUiConfig } from "../../lib/auth/browser/config";
+import { parseJson } from "@bunnery/contract";
 import { isServedEncryptionOrNull } from "../kit/servedEncryption";
 import {
   AUTH_UI_CONFIG_ELEMENT_ID,
@@ -18,14 +20,33 @@ export class AuthUiConfigError extends Error {
   }
 }
 
-/** Whether a value is a plain object. */
-function isRecord(value: unknown): value is Record<string, unknown> {
+/** Any value a field can hold before it is checked. */
+type Unchecked =
+  string | number | boolean | bigint | symbol | object | null | undefined;
+
+/** An object's own fields, by name, before they are checked. */
+type Fields = Readonly<Record<string, Unchecked>>;
+
+/** Whether `value` is a plain object (not an array): its fields are then whatever they hold. */
+function isFields(value: unknown): value is Fields {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * The configuration as the pages read it: the fields `parseAuthUiConfig`
+ * checked, and the rest as the server resolved them.
+ */
+function configView(
+  fields: Fields,
+  checked: Pick<AuthUiConfig, "description">,
+): AuthUiConfig {
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the configuration authUi() resolved and inlined; its server checked every field
+  return { ...fields, ...checked } as AuthUiConfig;
 }
 
 /** Checks `value` as a configuration; throws {@link AuthUiConfigError} naming what is wrong. */
 export function parseAuthUiConfig(value: unknown): AuthUiConfig {
-  if (!isRecord(value)) {
+  if (!isFields(value)) {
     throw new AuthUiConfigError("The UI configuration is not an object.");
   }
   if (value.version !== 1) {
@@ -46,12 +67,13 @@ export function parseAuthUiConfig(value: unknown): AuthUiConfig {
       );
     }
   }
-  if (!isAuthUiDescription(value.description)) {
+  const description = value.description;
+  if (!isAuthUiDescription(description)) {
     throw new AuthUiConfigError(
       "The UI configuration's description is missing or from another version of @bunnery/auth.",
     );
   }
-  return value as unknown as AuthUiConfig;
+  return configView(value, { description });
 }
 
 /**
@@ -65,9 +87,9 @@ export function readAuthUiConfig(doc: Document = document): AuthUiConfig {
       `The page has no #${AUTH_UI_CONFIG_ELEMENT_ID} element.`,
     );
   }
-  let parsed: unknown;
+  let parsed: JsonValue;
   try {
-    parsed = JSON.parse(element.textContent ?? "");
+    parsed = parseJson(element.textContent ?? "");
   } catch {
     throw new AuthUiConfigError("The UI configuration is not valid JSON.");
   }

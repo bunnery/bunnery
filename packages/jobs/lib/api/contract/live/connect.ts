@@ -12,7 +12,7 @@ import type {
 import type { JobsLiveEncryptor } from "./encrypted";
 import type { JobsLiveEventsOptions, JobsLiveItem } from "./events";
 import { LiveClient, socketUrl } from "./client";
-import { liveEvents } from "./events";
+import { isEventIn, liveEvents } from "./events";
 
 /** What one subscription is told: each callback is optional. */
 export interface JobsLiveHandlers<E extends EventName = EventName> {
@@ -286,14 +286,21 @@ function checkEventsOptions(options: JobsLiveEventsOptions<EventName>): void {
 }
 
 /** The hold spec for a subscription's channels and handlers. */
-function holderSpec(
+function holderSpec<E extends EventName>(
   channels: readonly string[],
-  handlers: JobsLiveHandlers<EventName>,
+  handlers: JobsLiveHandlers<E>,
 ): LiveHolderSpec {
+  const { onEvent, events } = handlers;
   return {
     channels,
-    events: handlers.events,
-    onEvent: handlers.onEvent && ((event) => handlers.onEvent?.(event)),
+    events,
+    onEvent:
+      onEvent &&
+      ((event) => {
+        if (isEventIn(event, events)) {
+          onEvent(event);
+        }
+      }),
     onGap: handlers.onGap,
     onRejected: handlers.onRejected,
   };
@@ -415,21 +422,11 @@ export function connectJobsLive(options: JobsLiveOptions): JobsLive {
       handlers: JobsLiveHandlers<E> = {},
     ): JobsLiveSubscription<E> => {
       checkChannels(channels);
-      const hold: LiveHold = client.hold(
-        holderSpec(
-          channels,
-          handlers as unknown as JobsLiveHandlers<EventName>,
-        ),
-      );
+      const hold: LiveHold = client.hold(holderSpec(channels, handlers));
       return {
         update: (next, nextHandlers = {}) => {
           checkChannels(next);
-          hold.update(
-            holderSpec(
-              next,
-              nextHandlers as unknown as JobsLiveHandlers<EventName>,
-            ),
-          );
+          hold.update(holderSpec(next, nextHandlers));
         },
         unsubscribe: hold.release,
         rejected: hold.rejected,

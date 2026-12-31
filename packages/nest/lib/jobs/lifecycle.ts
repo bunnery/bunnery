@@ -75,6 +75,7 @@ export class WorkerRef<TData = unknown, TResult = unknown> {
         { queue: this.queue },
       );
     }
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a queue's worker under the job types @InjectWorker's caller declares: the registry holds each queue's worker by name, whatever its job types
     return worker as BunQueueWorker<TData, TResult>;
   }
 }

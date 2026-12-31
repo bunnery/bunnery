@@ -22,6 +22,7 @@ import type {
   Transport,
   ValidationIssue,
 } from "@bunnery/common";
+import type { LogFields } from "@bunnery/common/lib/logging";
 import type { Logger } from "../shared/logger";
 import {
   attachContract,
@@ -263,24 +264,20 @@ export function attachJobContract<X extends object>(
   name: string,
 ): X {
   // Each side only when its schema is given: "nothing declared" and
-  // "declared empty" read differently in `describeContract`. The type of the
-  // declaration is the full one; the transport checks the object at runtime.
-  const def: {
-    inbound?: { data: StandardSchemaV1 };
-    outbound?: { result: StandardSchemaV1 };
-  } = {};
-  if (schema.data !== undefined) def.inbound = { data: schema.data };
-  if (schema.result !== undefined) def.outbound = { result: schema.result };
-  return attachContract(
-    carrier,
-    jobsTransport.contract(
-      def as {
-        inbound: { data: StandardSchemaV1 };
-        outbound: { result: StandardSchemaV1 };
-      },
-      { name },
-    ),
-  );
+  // "declared empty" read differently in `describeContract`.
+  const { data, result } = schema;
+  const contract =
+    data !== undefined && result !== undefined
+      ? jobsTransport.contract(
+          { inbound: { data }, outbound: { result } },
+          { name },
+        )
+      : data !== undefined
+        ? jobsTransport.contract({ inbound: { data } }, { name })
+        : result !== undefined
+          ? jobsTransport.contract({ outbound: { result } }, { name })
+          : jobsTransport.contract({}, { name });
+  return attachContract(carrier, contract);
 }
 
 /* --- compiled checks ------------------------------------------------------ */
@@ -362,33 +359,52 @@ export const ADD_FLOW: unique symbol = Symbol("bun-jobs: add flow");
 const POLICIES: ReadonlySet<string> = new Set<Policy>(["off", "warn", "error"]);
 
 /** Refuses a policy that is not one of the three words. */
-function assertPolicy(value: unknown, what: string): Policy | undefined {
+function assertPolicy<TValue>(value: TValue, what: string): Policy | undefined {
   if (value === undefined) return undefined;
-  if (typeof value !== "string" || !POLICIES.has(value)) {
+  if (typeof value !== "string" || !isPolicy(value)) {
     throw new ConfigError(`${what} must be "off", "warn" or "error"`, {
       [what]: typeof value === "string" ? value : typeof value,
     });
   }
-  return value as Policy;
+  return value;
+}
+
+/** Whether a word is one of the three policies. */
+function isPolicy(value: string): value is Policy {
+  return POLICIES.has(value);
+}
+
+/** Whether `value` carries a Standard Schema's `~standard.validate` function. */
+function isStandardSchema(value: unknown): value is StandardSchemaV1 {
+  if (
+    (typeof value !== "object" && typeof value !== "function") ||
+    value === null ||
+    !("~standard" in value)
+  ) {
+    return false;
+  }
+  const props = value["~standard"];
+  return (
+    typeof props === "object" &&
+    props !== null &&
+    "validate" in props &&
+    typeof props.validate === "function"
+  );
 }
 
 /** Refuses a schema that is not a Standard Schema. */
-function assertSchema(
-  value: unknown,
+function assertSchema<TValue>(
+  value: TValue,
   what: string,
 ): StandardSchemaV1 | undefined {
   if (value === undefined) return undefined;
-  const props =
-    (typeof value === "object" || typeof value === "function") && value !== null
-      ? (value as { "~standard"?: { validate?: unknown } })["~standard"]
-      : undefined;
-  if (typeof props?.validate !== "function") {
+  if (!isStandardSchema(value)) {
     throw new ConfigError(
       `${what} must be a Standard Schema (zod, valibot, arktype, s, ...)`,
       { what },
     );
   }
-  return value as StandardSchemaV1;
+  return value;
 }
 
 /**
@@ -500,11 +516,11 @@ export function liftValidation<T extends object>(
 }
 
 /** Runs one schema over a value, flattening issues under `target`, value-free. */
-export function runJobSchema(
-  schema: StandardSchemaV1,
-  value: unknown,
+export function runJobSchema<TInput, TOutput, TValue>(
+  schema: StandardSchemaV1<TInput, TOutput>,
+  value: TValue,
   target: "data" | "result",
-): StandardOutcome<unknown> | Promise<StandardOutcome<unknown>> {
+): StandardOutcome<TOutput> | Promise<StandardOutcome<TOutput>> {
   return validateStandard(schema, value, target);
 }
 
@@ -526,7 +542,7 @@ function issueFields(
 export function warnJobIssues(
   logger: Logger,
   message: string,
-  fields: Record<string, unknown>,
+  fields: LogFields,
   issues: readonly ValidationIssue[],
 ): void {
   logger.warn(message, { ...fields, issues: issueFields(issues) });
@@ -556,7 +572,7 @@ export function checkJobDataWrite(
   queue: string,
   data: unknown,
   logger: Logger,
-  context?: Record<string, unknown>,
+  context?: LogFields,
   /**
    * Where a `"warn"` outcome's warning goes instead of the log: a caller
    * emits them only once every check has passed **and the write has
@@ -569,7 +585,7 @@ export function checkJobDataWrite(
   if (schema === undefined) return undefined;
   const policy = check!.enqueue ?? fallback;
   if (policy === "off") return undefined;
-  const settle = (outcome: StandardOutcome<unknown>): void => {
+  const settle = <TOutput>(outcome: StandardOutcome<TOutput>): void => {
     if (outcome.ok) return;
     const detail = {
       ...context,

@@ -14,6 +14,7 @@ import type {
 import type { Schema } from "./schema";
 import { ALERT_API_LIMITS, ALERT_SEVERITIES } from "./contract/alerts";
 import { s } from "./schema";
+import { isAlertCondition } from "./alerts/conditions";
 import { page } from "./schemas";
 
 /** An entity id. */
@@ -33,9 +34,7 @@ const Scope = s.string({
 });
 
 /** A severity. */
-const Severity = s.enum(
-  ALERT_SEVERITIES as readonly ("info" | "warning" | "critical")[],
-);
+const Severity = s.enum(ALERT_SEVERITIES);
 
 /** A channel's type. */
 const ChannelType = s.enum(["webhook", "slack", "email"] as const);
@@ -43,7 +42,17 @@ const ChannelType = s.enum(["webhook", "slack", "email"] as const);
 /** A condition: checked by the rule engine (`checkCondition`), documented as an object. */
 const Condition = s.anyObject(
   "what the rule watches: threshold, rate, baseline, sustained, banStorm, agentSilent or agentWarning (see the @bunnery/security README's Alerts section)",
-) as Schema<unknown> as Schema<AlertCondition>;
+);
+
+/** A condition as an answer carries it: one the rule engine accepts. */
+const ConditionOut = s.checked<AlertCondition>(
+  {
+    type: "object",
+    description:
+      "what the rule watches: threshold, rate, baseline, sustained, banStorm, agentSilent or agentWarning (see the @bunnery/security README's Alerts section)",
+  },
+  isAlertCondition,
+);
 
 /** A URL, write-only. */
 const Url = s.string({
@@ -76,7 +85,7 @@ export const AlertRule: Schema<AlertRuleDto> = s.object({
   title: s.string(),
   scope: Scope,
   severity: Severity,
-  condition: Condition,
+  condition: ConditionOut,
   channels: s.array(Id, ALERT_API_LIMITS.maxRuleChannels),
   enabled: s.boolean(),
   revision: s.int({ min: 1 }),

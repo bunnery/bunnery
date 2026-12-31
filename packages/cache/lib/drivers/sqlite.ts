@@ -42,6 +42,7 @@
  * age. A gap — rows pruned before a subscriber read them, or the table
  * reset — is signalled.
  */
+import { deliverBusText, errorCode, parseTags } from "../core/wire";
 import { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -169,8 +170,8 @@ const preparedSchemas = new WeakMap<Database, Set<string>>();
 const PREFIX_PATTERN = /^[A-Z_]\w*$/i;
 
 /** Whether `error` is SQLite saying another connection holds the lock (`SQLITE_BUSY`, `SQLITE_LOCKED` and their extended codes). */
-function isBusy(error: unknown): boolean {
-  const code = (error as { code?: unknown } | null)?.code;
+function isBusy<TError>(error: TError): boolean {
+  const code = errorCode(error);
   return (
     typeof code === "string" &&
     (code.startsWith("SQLITE_BUSY") || code.startsWith("SQLITE_LOCKED"))
@@ -609,7 +610,7 @@ class SqliteDriver implements CacheDriver {
       key,
       value: row.v ?? new Uint8Array(0),
       expiresAt: row.exp,
-      tags: row.tg === null ? [] : (JSON.parse(row.tg) as string[]),
+      tags: row.tg === null ? [] : parseTags(row.tg),
     };
   }
 
@@ -741,7 +742,7 @@ class SqliteDriver implements CacheDriver {
       for (const statement of this.#sql.clear) {
         db.query(statement).run(ns);
       }
-      db.query(this.#sql.clear[0]!).run(sketchNamespace(ns));
+      db.query(this.#sql.clear[0]).run(sketchNamespace(ns));
     });
   }
 
@@ -1075,7 +1076,7 @@ class SqliteDriver implements CacheDriver {
       for (const row of read.rows) {
         last = row.seq;
         try {
-          onMessage(JSON.parse(row.msg) as BusMessage);
+          deliverBusText(row.msg, onMessage, onGap);
         } catch {
           // A listener's throw, or a row another writer mangled: skip it.
         }
@@ -1121,9 +1122,9 @@ class SqliteDriver implements CacheDriver {
   async migrateSchema(options: SchemaSyncOptions): Promise<SchemaChange[]> {
     return await syncCacheSchema(
       {
-        all: async <T>(text: string, params: unknown[]) =>
-          await this.#attempt(
-            (db) => db.query(text).all(...(params as string[])) as T[],
+        all: async <TRow>(text: string, params: string[]) =>
+          await this.#attempt((db) =>
+            db.query<TRow, string[]>(text).all(...params),
           ),
         run: async (text: string) => {
           await this.#attempt((db) => db.run(text));

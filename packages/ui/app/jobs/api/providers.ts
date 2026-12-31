@@ -4,7 +4,8 @@ import type {
   ProviderSchemaDto,
   ProviderValidationDto,
 } from "./types";
-import { assertShape } from "./shape";
+import { checkShape, isList, isRecord } from "./shape";
+import { typedModule } from "./typedModule";
 
 /**
  * The compute providers configured in the API's process: `GET /providers`
@@ -36,18 +37,21 @@ export async function listProviders(
   api: ApiClient,
   signal?: AbortSignal,
 ): Promise<ProviderListDto> {
+  const { dataOf, typedApi } = await typedModule();
   const path = "/providers";
-  const body = await api.request<unknown>("GET", path, { signal });
-  return assertShape<ProviderListDto>(
+  const body = await dataOf(
+    typedApi(api).client.get("/providers", { signal }),
+    path,
+  );
+  return checkShape(
     body,
     (fields) =>
-      Array.isArray(fields.providers) &&
+      isList(fields.providers) &&
       fields.providers.every(
-        (item: unknown) =>
-          typeof item === "object" &&
-          item !== null &&
-          typeof (item as { id?: unknown }).id === "string" &&
-          typeof (item as { readiness?: unknown }).readiness === "string",
+        (item) =>
+          isRecord(item) &&
+          typeof item.id === "string" &&
+          typeof item.readiness === "string",
       ),
     "the providers",
     path,
@@ -63,11 +67,18 @@ export async function validateProvider(
   api: ApiClient,
   id: string,
 ): Promise<ProviderValidationDto> {
+  const { dataOf, typedApi } = await typedModule();
   const path = providerPath(id, "/validate");
-  const body = await api.request<unknown>("POST", path, { body: {} });
-  return assertShape<ProviderValidationDto>(
+  const body = await dataOf(
+    typedApi(api).client.post("/providers/:id/validate", {
+      params: { id },
+      body: {},
+    }),
+    path,
+  );
+  return checkShape(
     body,
-    (fields) => typeof fields.ok === "boolean" && Array.isArray(fields.checks),
+    (fields) => typeof fields.ok === "boolean" && isList(fields.checks),
     "a provider validation",
     path,
   );
@@ -79,11 +90,18 @@ export async function getProviderSchema(
   id: string,
   signal?: AbortSignal,
 ): Promise<ProviderSchemaDto> {
+  const { dataOf, typedApi } = await typedModule();
   const path = providerPath(id, "/schema");
-  const body = await api.request<unknown>("GET", path, { signal });
-  return assertShape<ProviderSchemaDto>(
+  const body = await dataOf(
+    typedApi(api).client.get("/providers/:id/schema", {
+      params: { id },
+      signal,
+    }),
+    path,
+  );
+  return checkShape(
     body,
-    (fields) => typeof fields.schema === "object" && fields.schema !== null,
+    (fields) => isRecord(fields.schema),
     "a provider's config schema",
     path,
   );

@@ -1,5 +1,6 @@
 import type { TimeRange } from "../analytics/range";
-import type { ApiClient, QueryParams } from "./client";
+import type { ApiClient } from "./client";
+import type { Routes } from "./routes.gen";
 import type { AnalyticsResolution } from "./contract";
 import type {
   AnalyticsRangeDto,
@@ -18,7 +19,9 @@ import {
   ANALYTICS_RESOLUTIONS,
   DEFAULT_ANALYTICS_RESOLUTION,
 } from "./contract";
+import type { ApiError } from "./errors";
 import { isApiError } from "./errors";
+import { typedModule } from "./typedModule";
 
 /**
  * The analytics routes: the namespace jobs series, one queue's, the runners
@@ -113,7 +116,9 @@ export function analyticsRequest(
 }
 
 /** An {@link AnalyticsRequest} as query parameters. Never sends `minutes`. */
-export function analyticsQuery(request: AnalyticsRequest): QueryParams {
+export function analyticsQuery(
+  request: AnalyticsRequest,
+): Routes["GET /analytics/jobs"]["query"] {
   return {
     from: request.from,
     to: request.to,
@@ -222,28 +227,37 @@ export const analyticsKeys = {
  * ------------------------------------------------------------------ */
 
 /** `GET /analytics/jobs`: the namespace's job throughput, from the roll-up buckets. */
-export function getJobsAnalytics(
+export async function getJobsAnalytics(
   api: ApiClient,
   request: AnalyticsRequest,
   signal?: AbortSignal,
 ): Promise<AnalyticsSeriesDto<JobsBucketDto, JobsTotalsDto>> {
-  return api.request("GET", "/analytics/jobs", {
-    query: analyticsQuery(request),
-    signal,
-  });
+  const { dataOf, typedApi } = await typedModule();
+  return dataOf(
+    typedApi(api).client.get("/analytics/jobs", {
+      query: analyticsQuery(request),
+      signal,
+    }),
+    "/analytics/jobs",
+  );
 }
 
 /** `GET /queues/:queue/analytics/jobs`: one queue's throughput (supersedes `/throughput`). */
-export function getQueueJobsAnalytics(
+export async function getQueueJobsAnalytics(
   api: ApiClient,
   queue: string,
   request: AnalyticsRequest,
   signal?: AbortSignal,
 ): Promise<AnalyticsSeriesDto<JobsBucketDto, JobsTotalsDto>> {
-  return api.request("GET", `/queues/${segment(queue)}/analytics/jobs`, {
-    query: analyticsQuery(request),
-    signal,
-  });
+  const { dataOf, typedApi } = await typedModule();
+  return dataOf(
+    typedApi(api).client.get("/queues/:queue/analytics/jobs", {
+      params: { queue },
+      query: analyticsQuery(request),
+      signal,
+    }),
+    `/queues/${segment(queue)}/analytics/jobs`,
+  );
 }
 
 /**
@@ -254,32 +268,41 @@ export function getQueueJobsAnalytics(
  * page, and at most `meta.analytics.maxSeries`; an explicit over-ask is 400
  * `BULK_LIMIT`, not a truncation.
  */
-export function getRunnersAnalytics(
+export async function getRunnersAnalytics(
   api: ApiClient,
   request: AnalyticsRequest,
   ids?: readonly string[],
   signal?: AbortSignal,
 ): Promise<RunnersAnalyticsDto> {
-  return api.request("GET", "/analytics/runners", {
-    query: {
-      ...analyticsQuery(request),
-      ids: ids && ids.length > 0 ? [...ids] : undefined,
-    },
-    signal,
-  });
+  const { dataOf, typedApi } = await typedModule();
+  return dataOf(
+    typedApi(api).client.get("/analytics/runners", {
+      query: {
+        ...analyticsQuery(request),
+        ids: ids && ids.length > 0 ? [...ids] : undefined,
+      },
+      signal,
+    }),
+    "/analytics/runners",
+  );
 }
 
 /** `GET /runners/:runner/analytics`: one runner's runs by outcome, and its durations. */
-export function getRunnerAnalytics(
+export async function getRunnerAnalytics(
   api: ApiClient,
   runner: string,
   request: AnalyticsRequest,
   signal?: AbortSignal,
 ): Promise<RunnerAnalyticsDto> {
-  return api.request("GET", `/runners/${segment(runner)}/analytics`, {
-    query: analyticsQuery(request),
-    signal,
-  });
+  const { dataOf, typedApi } = await typedModule();
+  return dataOf(
+    typedApi(api).client.get("/runners/:runner/analytics", {
+      params: { runner },
+      query: analyticsQuery(request),
+      signal,
+    }),
+    `/runners/${segment(runner)}/analytics`,
+  );
 }
 
 /**
@@ -290,33 +313,41 @@ export function getRunnerAnalytics(
  * `keys` names the worker keys whose own series to return as well — the
  * visible page, and at most `meta.analytics.maxSeries`.
  */
-export function getWorkersAnalytics(
+export async function getWorkersAnalytics(
   api: ApiClient,
   request: AnalyticsRequest,
   keys?: readonly string[],
   signal?: AbortSignal,
 ): Promise<WorkersAnalyticsDto> {
-  return api.request("GET", "/analytics/workers", {
-    query: {
-      ...analyticsQuery(request),
-      keys: keys && keys.length > 0 ? [...keys] : undefined,
-    },
-    signal,
-  });
+  const { dataOf, typedApi } = await typedModule();
+  return dataOf(
+    typedApi(api).client.get("/analytics/workers", {
+      query: {
+        ...analyticsQuery(request),
+        keys: keys && keys.length > 0 ? [...keys] : undefined,
+      },
+      signal,
+    }),
+    "/analytics/workers",
+  );
 }
 
 /** `GET /queues/:queue/analytics/workers/:key`: one worker key's throughput and busyness. */
-export function getWorkerAnalytics(
+export async function getWorkerAnalytics(
   api: ApiClient,
   queue: string,
   workerKey: string,
   request: AnalyticsRequest,
   signal?: AbortSignal,
 ): Promise<WorkerAnalyticsDto> {
-  return api.request(
-    "GET",
+  const { dataOf, typedApi } = await typedModule();
+  return dataOf(
+    typedApi(api).client.get("/queues/:queue/analytics/workers/:key", {
+      params: { queue, key: workerKey },
+      query: analyticsQuery(request),
+      signal,
+    }),
     `/queues/${segment(queue)}/analytics/workers/${segment(workerKey)}`,
-    { query: analyticsQuery(request), signal },
   );
 }
 
@@ -397,6 +428,8 @@ export function derivedInFlight(
  * keeps (400 `RANGE_NOT_RETAINED`). Not a failure to retry: the same range
  * fails the same way, and the UI explains it rather than raising an alarm.
  */
-export function isRangeNotRetained(error: unknown): boolean {
+export function isRangeNotRetained(
+  error: unknown,
+): error is ApiError & { code: "RANGE_NOT_RETAINED" } {
   return isApiError(error) && error.code === "RANGE_NOT_RETAINED";
 }

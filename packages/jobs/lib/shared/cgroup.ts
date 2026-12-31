@@ -1,7 +1,7 @@
 import type { Dirent } from "node:fs";
 import { existsSync, readdirSync, rmdirSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
-import { ConfigError } from "./errors";
+import { ConfigError, readErrorCode } from "./errors";
 
 /**
  * Cgroup removal shared by everything in the package that gives a child
@@ -73,7 +73,7 @@ function removeTree(path: string): boolean {
   try {
     entries = readdirSync(path, { withFileTypes: true });
   } catch (error) {
-    return (error as { code?: string }).code === "ENOENT";
+    return readErrorCode(error) === "ENOENT";
   }
   for (const entry of entries) {
     // A cgroup's own files are never directories; its children always are.
@@ -93,6 +93,6 @@ export function rmdirQuietly(
     rmdirSync(path);
     return true;
   } catch (error) {
-    return (error as { code?: string }).code === "ENOENT";
+    return readErrorCode(error) === "ENOENT";
   }
 }

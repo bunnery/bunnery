@@ -8,6 +8,8 @@
  * the outcome instead: @bunnery/security verified the request's token, and
  * better-auth then refused it with the plugin's `VERIFICATION_FAILED`.
  */
+import { isObject } from "@bunnery/common/lib/utils/native";
+import { hasPlugin } from "./plugins";
 import type { AuthInstance } from "./types";
 import type { RequestSecurityProbe, SecurityLoader } from "./limiter";
 import { loadRequestSecurity } from "./limiter";
@@ -54,16 +56,7 @@ export type DoubleCaptchaCheck = (
 
 /** Whether `auth` has better-auth's `captcha` plugin. */
 function hasCaptchaPlugin(auth: AuthInstance): boolean {
-  const plugins = (auth.options as { plugins?: unknown }).plugins;
-  return (
-    Array.isArray(plugins) &&
-    plugins.some(
-      (plugin: unknown) =>
-        typeof plugin === "object" &&
-        plugin !== null &&
-        (plugin as { id?: unknown }).id === "captcha",
-    )
-  );
+  return hasPlugin(auth, "captcha");
 }
 
 /** Makes the per-mount {@link DoubleCaptchaCheck}, or `undefined` when the instance has no `captcha` plugin. */
@@ -80,9 +73,9 @@ export function createDoubleCaptchaCheck(
     if (captcha === undefined || !VERIFIED.has(captcha.outcome)) {
       return undefined;
     }
-    let code: unknown;
+    let code: string | undefined;
     try {
-      code = ((await response.clone().json()) as { code?: unknown }).code;
+      code = readCode(await response.clone().json());
     } catch {
       return undefined;
     }
@@ -92,4 +85,11 @@ export function createDoubleCaptchaCheck(
       rule: captcha.rule ?? "captcha",
     };
   };
+}
+
+/** The `code` of better-auth's JSON error body, when it is a string. */
+function readCode(body: unknown): string | undefined {
+  return isObject(body) && "code" in body && typeof body.code === "string"
+    ? body.code
+    : undefined;
 }

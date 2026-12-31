@@ -43,13 +43,16 @@ import type {
   RunRecordDto,
 } from "./serialize";
 import { resolveLogger } from "@bunnery/common";
-import { ConfigError } from "../shared/errors";
+import { ConfigError, readContextValue } from "../shared/errors";
 import { assertSegment } from "../shared/keys";
 import {
   JOBS_API_ACTIONS,
   JOBS_API_MUTATIONS,
   JOBS_API_OPT_IN_ACTIONS,
 } from "./contract/constants";
+import type { ApiQueue } from "./sources";
+import { isList } from "./record";
+import type { JsonObject } from "@bunnery/common/contract";
 
 /**
  * The management API's configuration: what `createJobsApi` accepts, and the
@@ -383,15 +386,21 @@ export interface JobsApiDocsOptions {
 }
 
 /** The docs options with their paths defaulted and validated. */
-export type ResolvedJobsApiDocsOptions = JobsApiDocsOptions &
-  Readonly<
-    Required<
-      Pick<
-        JobsApiDocsOptions,
-        "openapiPath" | "asyncapiPath" | "ui" | "uiPath" | "asyncapiUiPath"
-      >
-    >
-  >;
+export type ResolvedJobsApiDocsOptions = Omit<
+  JobsApiDocsOptions,
+  "openapiPath" | "asyncapiPath" | "uiPath" | "asyncapiUiPath"
+> &
+  Readonly<Required<Pick<JobsApiDocsOptions, "ui">>> &
+  Readonly<{
+    /** Where the OpenAPI document is served, an absolute path. */
+    openapiPath: `/${string}`;
+    /** Where the AsyncAPI document is served, an absolute path. */
+    asyncapiPath: `/${string}`;
+    /** Where the HTTP API's docs page is served, an absolute path. */
+    uiPath: `/${string}`;
+    /** Where the event socket's docs page is served, an absolute path. */
+    asyncapiUiPath: `/${string}`;
+  }>;
 
 /** The live event socket. */
 export interface JobsApiWebSocketOptions {
@@ -607,9 +616,13 @@ export interface JobsApiConfig {
   /**
    * Which queues are reachable. `"all"` (the default with `jobs`) is every queue
    * the backend knows in the namespace. A list restricts to those. `BunQueue`
-   * instances may be given without `jobs`; names need `jobs`.
+   * instances may be given without `jobs`; names need `jobs`. An instance of
+   * any job types is accepted: the API reads its jobs as the JSON its driver
+   * stores.
    */
-  queues?: "all" | readonly (string | BunQueue<any, any, any>)[];
+  queues?:
+    | "all"
+    | readonly (string | Pick<BunQueue, "name" | "namespace" | "driver">)[];
   /**
    * Which runners are reachable. Defaults to `jobs.runners`. `false` means none.
    * With a manager, every runner in the namespace can be read and controlled —
@@ -617,7 +630,7 @@ export interface JobsApiConfig {
    * the process running a runner can kill its runs or reset its stats. A fixed
    * list reaches only the runners listed.
    */
-  runners?: BunRunnerManager | readonly BunRunner<any, any>[] | false;
+  runners?: BunRunnerManager | readonly BunRunner[] | false;
   /** Which half to expose. Defaults to `"both"` when both sources exist, else the one present. */
   mode?: JobsApiMode;
   /**
@@ -782,20 +795,16 @@ export interface JobsApiRouteInfo {
  * purpose: only the version is pinned, and the document is checked against
  * the OpenAPI 3.1 meta-schema in the tests rather than modelled here.
  */
-export interface OpenApiDocument {
+export type OpenApiDocument = JsonObject & {
   /** The OpenAPI version. */
   openapi: "3.1.0";
-  /** Every other top-level field. */
-  [key: string]: unknown;
-}
+};
 
 /** An AsyncAPI 3.0 document, loose in the same way as {@link OpenApiDocument}. */
-export interface AsyncApiDocument {
+export type AsyncApiDocument = JsonObject & {
   /** The AsyncAPI version. */
   asyncapi: "3.0.0";
-  /** Every other top-level field. */
-  [key: string]: unknown;
-}
+};
 
 /**
  * Session data stashed on each socket, as `ws.data.custom`: produced once the
@@ -906,9 +915,9 @@ export interface ResolvedJobsApiConfig {
    * mapped to a given instance (or `undefined` when only a name was given, to
    * be built with `jobs.queue(name)`). An empty map means no queue source.
    */
-  queues: "all" | ReadonlyMap<string, BunQueue<any, any, any> | undefined>;
+  queues: "all" | ReadonlyMap<string, ApiQueue | undefined>;
   /** Reachable runners, or `false` for none. */
-  runners: BunRunnerManager | readonly BunRunner<any, any>[] | false;
+  runners: BunRunnerManager | readonly BunRunner[] | false;
   /** The effective mode. */
   mode: JobsApiMode;
   /** Absolute mount path, no trailing slash. */
@@ -968,16 +977,16 @@ export interface ResolvedJobsApiConfig {
 const PATH_SEGMENT = /^[\w.~-]+$/;
 
 /** Validates and normalises an absolute path; returns it without a trailing slash. */
-function normalizePath(
+function readAbsolutePath(
   value: unknown,
   what: string,
   allowRoot: boolean,
-): string {
+): `/${string}` {
   if (typeof value !== "string" || !value.startsWith("/")) {
     throw new ConfigError(
       `${what} must be an absolute path starting with "/"`,
       {
-        value,
+        value: readContextValue(value),
       },
     );
   }
@@ -1001,7 +1010,7 @@ function normalizePath(
       );
     }
   }
-  return trimmed;
+  return `/${trimmed.slice(1)}`;
 }
 
 /** Validates a numeric option as an integer within bounds. */
@@ -1028,13 +1037,19 @@ function integerOption(
   return value;
 }
 
-/** Whether a queue entry is an instance rather than a name. */
-function isQueueInstance(entry: unknown): entry is BunQueue<any, any, any> {
+/**
+ * Whether a queue entry is an instance rather than a name. The instance is
+ * taken as the API holds every queue, by the JSON its driver stores
+ * ({@link ApiQueue}), whatever job types the application gave it.
+ */
+function isQueueInstance(entry: unknown): entry is ApiQueue {
   return (
     typeof entry === "object" &&
     entry !== null &&
-    typeof (entry as { name?: unknown }).name === "string" &&
-    typeof (entry as { namespace?: unknown }).namespace === "string"
+    "name" in entry &&
+    typeof entry.name === "string" &&
+    "namespace" in entry &&
+    typeof entry.namespace === "string"
   );
 }
 
@@ -1044,8 +1059,10 @@ function isRunnerManager(value: unknown): value is BunRunnerManager {
     typeof value === "object" &&
     value !== null &&
     !Array.isArray(value) &&
-    typeof (value as { list?: unknown }).list === "function" &&
-    typeof (value as { discover?: unknown }).discover === "function"
+    "list" in value &&
+    typeof value.list === "function" &&
+    "discover" in value &&
+    typeof value.discover === "function"
   );
 }
 
@@ -1210,19 +1227,19 @@ function resolveDocs(
   const options = docs ?? {};
   return {
     ...options,
-    openapiPath: normalizePath(
+    openapiPath: readAbsolutePath(
       options.openapiPath ?? "/openapi.json",
       "docs.openapiPath",
       false,
     ),
-    asyncapiPath: normalizePath(
+    asyncapiPath: readAbsolutePath(
       options.asyncapiPath ?? "/asyncapi.json",
       "docs.asyncapiPath",
       false,
     ),
     ui: options.ui ?? false,
-    uiPath: normalizePath(options.uiPath ?? "/docs", "docs.uiPath", false),
-    asyncapiUiPath: normalizePath(
+    uiPath: readAbsolutePath(options.uiPath ?? "/docs", "docs.uiPath", false),
+    asyncapiUiPath: readAbsolutePath(
       options.asyncapiUiPath ?? "/docs/asyncapi",
       "docs.asyncapiUiPath",
       false,
@@ -1259,7 +1276,7 @@ function resolveWebSocket(
           ),
         };
   return {
-    path: normalizePath(o.path ?? "/ws", "websocket.path", false),
+    path: readAbsolutePath(o.path ?? "/ws", "websocket.path", false),
     port: o.port,
     heartbeatMs: integerOption(
       o.heartbeatMs,
@@ -1331,11 +1348,7 @@ function resolveEncryption(
     );
   }
   const { decryptor, path, allowPlain = false } = encryption;
-  if (
-    typeof (decryptor as Partial<ChannelDecryptor> | undefined)?.[
-      "~channel"
-    ] !== "function"
-  ) {
+  if (!isChannelDecryptor(decryptor)) {
     throw new ConfigError(
       "websocket.encryption.decryptor must be what createDecryptor() of @bunnery/encryption/server returns, of a version that encrypts channels",
     );
@@ -1357,6 +1370,19 @@ function resolveEncryption(
   return { decryptor, path, allowPlain };
 }
 
+/**
+ * Whether a value is what `createDecryptor()` of @bunnery/encryption/server
+ * returns, of a version that encrypts channels.
+ */
+function isChannelDecryptor(value: unknown): value is ChannelDecryptor {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "~channel" in value &&
+    typeof value["~channel"] === "function"
+  );
+}
+
 /** Resolves `actions` into a set, refusing names that are not actions. */
 function resolveActions(
   actions: readonly JobsApiAction[] | undefined,
@@ -1366,7 +1392,7 @@ function resolveActions(
       JOBS_API_ACTIONS.filter((action) => !JOBS_API_OPT_IN_ACTIONS.has(action)),
     );
   }
-  if (!Array.isArray(actions)) {
+  if (!isList(actions)) {
     throw new ConfigError("actions must be an array of action names", {
       actions,
     });
@@ -1416,15 +1442,15 @@ export function resolveConfig(config: JobsApiConfig): ResolvedJobsApiConfig {
 
   // Queues.
   let queues: ResolvedJobsApiConfig["queues"];
-  const instances: BunQueue<any, any, any>[] = [];
+  const instances: ApiQueue[] = [];
   if (queueOption === undefined || queueOption === "all") {
     if (!jobs && queueOption === "all") {
       throw new ConfigError('queues: "all" needs `jobs` to list queues from');
     }
     queues = jobs ? "all" : new Map();
-  } else if (Array.isArray(queueOption)) {
-    const map = new Map<string, BunQueue<any, any, any> | undefined>();
-    for (const entry of queueOption as readonly unknown[]) {
+  } else if (isList(queueOption)) {
+    const map = new Map<string, ApiQueue | undefined>();
+    for (const entry of queueOption) {
       if (typeof entry === "string") {
         if (!jobs) {
           throw new ConfigError(
@@ -1472,9 +1498,9 @@ export function resolveConfig(config: JobsApiConfig): ResolvedJobsApiConfig {
     runners = false;
   } else if (isRunnerManager(runnerOption)) {
     runners = runnerOption;
-  } else if (Array.isArray(runnerOption)) {
+  } else if (isList(runnerOption)) {
     const ids = new Set<string>();
-    for (const runner of runnerOption as readonly BunRunner<any, any>[]) {
+    for (const runner of runnerOption) {
       if (ids.has(runner.id)) {
         throw new ConfigError(`runners lists "${runner.id}" twice`, {
           id: runner.id,
@@ -1570,7 +1596,7 @@ export function resolveConfig(config: JobsApiConfig): ResolvedJobsApiConfig {
     mode = config.mode;
   }
 
-  const basePath = normalizePath(config.basePath, "basePath", false);
+  const basePath = readAbsolutePath(config.basePath, "basePath", false);
 
   // Authorization: fail closed at construction.
   if (
@@ -1614,7 +1640,7 @@ export function resolveConfig(config: JobsApiConfig): ResolvedJobsApiConfig {
 
   const middleware = config.middleware ?? [];
   if (
-    !Array.isArray(middleware) ||
+    !isList(middleware) ||
     middleware.some((handler) => typeof handler !== "function")
   ) {
     throw new ConfigError("middleware must be an array of handler functions");

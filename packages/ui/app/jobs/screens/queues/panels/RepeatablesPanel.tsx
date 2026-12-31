@@ -1,4 +1,8 @@
-import type { RepeatableDto } from "../../../api/types";
+import type {
+  DisableRepeatableResultDto,
+  EnableRepeatableResultDto,
+  RepeatableDto,
+} from "../../../api/types";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import {
@@ -88,7 +92,7 @@ export function RepeatablesPanel({
     }: {
       key: string;
       to: RepeatableToggle;
-    }): Promise<unknown> => {
+    }): Promise<DisableRepeatableResultDto | EnableRepeatableResultDto> => {
       try {
         return to === "disable"
           ? await disableRepeatable(api, queue, key)

@@ -20,7 +20,7 @@ import {
   DAY_MS,
   HOUR_MS,
   isSummonMarker,
-  newerMarkerVersion,
+  readNewerMarkerVersion,
   readMarker,
   rollBudget,
   SUMMON_MARKER,
@@ -446,7 +446,7 @@ export async function readStoredSharedUnits(
   for (const [index, stored] of entries.entries()) {
     if (
       stored === null ||
-      newerMarkerVersion(stored.value) !== undefined ||
+      readNewerMarkerVersion(stored.value) !== undefined ||
       !isSummonMarker(stored.value)
     ) {
       continue;
@@ -479,7 +479,17 @@ function sharedUnitOf(
     kind === undefined ? 0 : (ownValue(marker.circuits, kind)?.openUntil ?? 0),
   );
   const limits = marker.limits;
-  const group = groupStatus(name, marker as unknown as SummonGroupEntry, now, {
+  // The marker carries the group entry's fields; `limits: false` (off) is
+  // what an absent entry limit already reads as.
+  const entry: SummonGroupEntry = {
+    v: marker.v,
+    epoch: marker.epoch,
+    budget: marker.budget,
+    ...(limits === undefined || limits === false ? {} : { limits }),
+    ...(marker.queues === undefined ? {} : { queues: marker.queues }),
+    ...(marker.circuits === undefined ? {} : { circuits: marker.circuits }),
+  };
+  const group = groupStatus(name, entry, now, {
     ...(kind === undefined ? {} : { kind }),
     shared: true,
     members,
@@ -622,7 +632,7 @@ export async function readStoredQueueSummon(
   /** The time to read windows and expiries at, epoch ms. */
   now: number,
   /** Told of a failed coverage read. */
-  onCoverageError?: (error: unknown) => void,
+  onCoverageError?: <TError>(error: TError) => void,
 ): Promise<StoredSummonStatus | undefined> {
   const [own, units] = await Promise.all([
     readStoredSummonStatus(driver, namespace, queue, now),

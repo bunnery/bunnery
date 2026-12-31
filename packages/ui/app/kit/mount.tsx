@@ -160,15 +160,14 @@ export function showsLocation(
  * A mount option that must be a non-empty string, or a `TypeError` naming
  * the mount function and the option.
  */
-export function requireString(
-  options: unknown,
-  key: string,
-  fn: string,
-): string {
+export function requireString<
+  TOptions extends object,
+  K extends keyof TOptions & string,
+>(options: TOptions | null | undefined, key: K, fn: string): string {
   if (typeof options !== "object" || options === null) {
     throw new TypeError(`${fn} needs an options object`);
   }
-  const value = (options as Record<string, unknown>)[key];
+  const value = options[key];
   if (typeof value !== "string" || value === "") {
     throw new TypeError(`${fn} needs ${key}, a non-empty string`);
   }
@@ -214,11 +213,13 @@ export function checkTransport(
   if (options.fetch !== undefined && typeof options.fetch !== "function") {
     throw new TypeError(`mounting the ${ui} UI: fetch must be a function`);
   }
-  const { encryptor } = options as { encryptor?: unknown };
+  const { encryptor } = options;
   if (
     encryptor !== undefined &&
-    typeof (encryptor as { "~fetch"?: unknown } | null)?.["~fetch"] !==
-      "function"
+    (typeof encryptor !== "object" ||
+      encryptor === null ||
+      !("~fetch" in encryptor) ||
+      typeof encryptor["~fetch"] !== "function")
   ) {
     throw new TypeError(
       `mounting the ${ui} UI: encryptor must be what createEncryptor() of @bunnery/encryption returns, of the same version as @bunnery/ui or later`,
@@ -414,9 +415,10 @@ export function mountLanguage(
  * `onLocaleChange` is the kit's, `onSectionLabels` each UI's own (typed by
  * its section ids), read here by its name.
  */
-export function hostCallbacks(options: MountOptions): HostReportCallbacks {
-  const { onLocaleChange, onSectionLabels } = options as MountOptions &
-    HostReportCallbacks;
+export function hostCallbacks(
+  options: MountOptions & HostReportCallbacks,
+): HostReportCallbacks {
+  const { onLocaleChange, onSectionLabels } = options;
   return { onLocaleChange, onSectionLabels };
 }
 
@@ -508,7 +510,7 @@ export function mountUi<S extends string = never>(
       if (mounted) localeController.set(next);
     },
     // The section ids are the UI's: its source names every one of them.
-    sectionLabels: () => labels.current as Readonly<Record<S, string>>,
+    sectionLabels: () => labels.current,
     unmount: () => {
       if (!mounted) return;
       mounted = false;

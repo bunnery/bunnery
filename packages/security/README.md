@@ -56,7 +56,8 @@ bun add @bunnery/security
 ```
 
 Bun 1.4.2 or later. Its runtime dependencies are `@bunnery/common`,
-`@bunnery/sql` (the store's SQL layer) and `@bunnery/signatures` (which
+`@bunnery/contract` (which `@bunnery/common` depends on too; it has no
+dependency of its own), `@bunnery/sql` (the store's SQL layer) and `@bunnery/signatures` (which
 `./partners` verifies signatures and DPoP proofs with; it has no dependency
 of its own); `./stores` and `./sealing` need `@bunnery/cache`, and `./client`
 needs `@bunnery/client` (optional peers).
@@ -687,6 +688,10 @@ const security = createSecurity({ policy, store, secret: process.env.SECURITY_SE
 await security.ready(); // the fleet's bans loaded before the first request
 ```
 
+- **A store of your own** implements `SharedStateStore` (exported by the
+  package root). Its values are JSON data: `get` and `getMany` answer a
+  `JsonValue`, or `undefined` for a miss, and `set` is given the JSON-shaped
+  records the engine writes.
 - **Where a limit counts** is its `state`: `shared` (the default with a
   store: one round trip, exact across processes), `local` (this process
   only), or `hybrid` (counted here at once and synced every `syncInterval`,
@@ -2282,6 +2287,8 @@ and the store logs one `info` line when it alters the table.
   the `bun:test` suite every store passes (and a third-party one must), with
   a two-process race for a `multiProcess` store, and `faultyStore(store,
   { fail, delayMs })` for testing what an engine does when its store fails.
+  The race's `crossProcess.options(store)` answers JSON data: it reaches the
+  second process as JSON.
 
 ### Sealing secrets at rest
 
@@ -2481,6 +2488,9 @@ const admin = await secureAdmin({ port: 9443, api }); // 127.0.0.1 unless told o
   `GET /groups/:id/effective`) shows the result with each field's origin
   (`origins`, path → scope) and each locked item's locking scope
   (`locked`, path → the outermost scope that set `locked: true`).
+  `mergePolicies(layers)` and `diffPolicies(before, after)` (in
+  `./control`) do the same merge and diff in code; each reads a policy as
+  the JSON it is written as, so a member left `undefined` is no member.
 - **Drafts and publishing.** `PUT /policies/:scope/draft` saves a draft by
   the revision read (a stale one is a `409` with the current draft); it must
   compile over the scopes above it. `POST /policies/:scope/publish` names

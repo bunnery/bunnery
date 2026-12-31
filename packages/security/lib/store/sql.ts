@@ -14,6 +14,7 @@
  * write.
  */
 import type { SQL } from "bun";
+import type { JsonValue } from "@bunnery/common";
 import type {
   SchemaChange,
   SchemaDefinition,
@@ -30,16 +31,13 @@ import type {
   AuditCheckpoint,
   AuditHead,
   AuditRecord,
-  BundleInput,
   Change,
   ChangeKind,
   CounterRow,
   DocKind,
-  EventFilter,
   EventListQuery,
   ListQuery,
   Page,
-  PolicyVersionInput,
   PolicyVersionRecord,
   PutBundleResult,
   PutResult,
@@ -79,6 +77,7 @@ import {
   resolveCounterQuery,
   resolveCounters,
   resolveEventQuery,
+  isStoredEvent,
   resolveEvents,
   retentionFloor,
   ROLLUPS,
@@ -116,7 +115,10 @@ import {
   checkVersionInput,
   docCursor,
   docPosition,
+  banJson,
   jsonBody,
+  readPolicyHead,
+  readStoredBan,
   refuseClosed,
   refusePolicyWrite,
   resolveAuditQuery,
@@ -545,10 +547,10 @@ export interface SqlSecurityStoreInit {
 
 /** A stored row of the docs table. */
 interface DocRow {
-  kind: string;
+  kind: DocKind;
   id: string;
   revision: number | bigint;
-  doc: unknown;
+  doc: JsonValue;
   updated_at: number | bigint;
 }
 
@@ -557,7 +559,7 @@ interface VersionRow {
   policy_id: string;
   number: number | bigint;
   id: string;
-  policy: unknown;
+  policy: JsonValue;
   created_at: number | bigint;
   created_by: string | null;
   message: string | null;
@@ -571,7 +573,7 @@ interface BundleRow {
   /** The bundle's version. */
   version: number | bigint;
   /** The bundle, as the dialect returns JSON. */
-  bundle: unknown;
+  bundle: JsonValue;
   /** When it was stored. */
   updated_at: number | bigint;
 }
@@ -595,7 +597,7 @@ interface AuditRow {
   /** Where. */
   scope: string;
   /** The entry, as the dialect returns JSON. */
-  entry: unknown;
+  entry: JsonValue;
 }
 
 /** A row of the checkpoints table. */
@@ -614,7 +616,7 @@ interface CheckpointRow {
 
 interface ChangeRow {
   seq: number | bigint;
-  kind: string;
+  kind: ChangeKind;
   id: string;
   revision: number | bigint;
   deleted: number | bigint | boolean;
@@ -682,17 +684,20 @@ function inList(p: Params, services: readonly string[]): string {
     : `service IN (${services.map((service) => p.bind(service)).join(", ")})`;
 }
 
+/** A value a statement binds. */
+type SqlBind = string | number | bigint | boolean | null;
+
 /** A statement's parameters, numbered in the order they are bound. */
 class Params {
   /** The values, in order. */
-  readonly values: unknown[] = [];
+  readonly values: SqlBind[] = [];
   constructor(
     /** The dialect whose placeholders are written. */
     private readonly dialect: SqlDialect,
   ) {}
 
   /** Binds a value; answers its placeholder. */
-  readonly bind = (value: unknown): string => {
+  readonly bind = (value: SqlBind): string => {
     this.values.push(value);
     return this.dialect.placeholder(this.values.length);
   };
@@ -742,10 +747,10 @@ export function sqlSecurityStore(
     to: Tier,
   ): Promise<number> => {
     const p = new Params(dialect);
-    const rows = (await sql.unsafe(
+    const rows = await sql.unsafe<{ value: number | bigint }[]>(
       `SELECT value FROM ${tables.analyticsState} WHERE name = ${p.bind(watermarkName(from, to))}`,
       p.values,
-    )) as { value: number | bigint }[];
+    );
     return rows[0] === undefined ? 0 : Number(rows[0].value);
   };
 
@@ -783,7 +788,7 @@ export function sqlSecurityStore(
   /** A counter query's `WHERE`, and its values. */
   const counterWhere = (
     query: ResolvedCounterQuery,
-  ): { where: string; values: unknown[] } => {
+  ): { where: string; values: SqlBind[] } => {
     const p = new Params(dialect);
     const where = [
       `tier = ${p.bind(query.tier)}`,
@@ -807,9 +812,11 @@ export function sqlSecurityStore(
   let closed = false;
 
   const backend = (sql: SQL) => ({
-    all: async <T>(text: string, params: unknown[]) =>
-      (await sql.unsafe(text, params)) as T[],
-    run: async (text: string) => await sql.unsafe(text),
+    all: async <T>(text: string, params: string[]) =>
+      await sql.unsafe<T[]>(text, params),
+    run: async (text: string): Promise<void> => {
+      await sql.unsafe(text);
+    },
   });
 
   /** Brings the schema in line; answers every change. */
@@ -821,16 +828,18 @@ export function sqlSecurityStore(
   const backfillBans = async (sql: SQL): Promise<number> => {
     let filled = 0;
     for (;;) {
-      const rows = (await sql.unsafe(
+      const rows = await sql.unsafe<{ id: string; ban: JsonValue }[]>(
         `SELECT id, ban FROM ${tables.bans} WHERE kind IS NULL ORDER BY id LIMIT 500`,
-      )) as { id: string; ban: unknown }[];
+      );
       if (rows.length === 0) return filled;
       for (const row of rows) {
-        const ban = codec.open(dialect.jsonOut(row.ban, null), {
-          field: "doc",
-          kind: "ban",
-          id: row.id,
-        }) as BanRecord;
+        const ban = readStoredBan(
+          codec.open(dialect.jsonOut<JsonValue>(row.ban, null), {
+            field: "doc",
+            kind: "ban",
+            id: row.id,
+          }),
+        );
         const values = banColumnValues(ban);
         const p = new Params(dialect);
         await sql.unsafe(
@@ -847,9 +856,11 @@ export function sqlSecurityStore(
   const backfillAuditTargets = async (sql: SQL): Promise<number> => {
     let filled = 0;
     for (;;) {
-      const rows = (await sql.unsafe(
+      const rows = await sql.unsafe<
+        { n: number | bigint | string; entry: JsonValue }[]
+      >(
         `SELECT n, entry FROM ${tables.audit} WHERE target IS NULL ORDER BY n LIMIT 500`,
-      )) as { n: number | bigint | string; entry: unknown }[];
+      );
       if (rows.length === 0) return filled;
       for (const row of rows) {
         const n = Number(row.n);
@@ -872,9 +883,11 @@ export function sqlSecurityStore(
   const backfillAuditRealActors = async (sql: SQL): Promise<number> => {
     let filled = 0;
     for (;;) {
-      const rows = (await sql.unsafe(
+      const rows = await sql.unsafe<
+        { n: number | bigint | string; entry: JsonValue }[]
+      >(
         `SELECT n, entry FROM ${tables.audit} WHERE real_actor IS NULL ORDER BY n LIMIT 500`,
-      )) as { n: number | bigint | string; entry: unknown }[];
+      );
       if (rows.length === 0) return filled;
       for (const row of rows) {
         const n = Number(row.n);
@@ -921,20 +934,21 @@ export function sqlSecurityStore(
         (await readColumns(backend(sql), dialect, [tables.audit])).get(
           tables.audit,
         ) ?? [];
-      const indexes = (await sql.unsafe(dialect.describeIndexes(tables.audit), [
-        tables.audit,
-      ])) as { name: unknown }[];
+      const indexes = await sql.unsafe<{ name: string }[]>(
+        dialect.describeIndexes(tables.audit),
+        [tables.audit],
+      );
       let index: "valid" | "invalid" | "missing" = indexes.some(
         (row) => String(row.name) === indexName,
       )
         ? "valid"
         : "missing";
       if (index === "valid" && dialect.name === "postgres") {
-        const [row] = (await sql.unsafe(
+        const [row] = await sql.unsafe<{ valid: boolean }[]>(
           `SELECT i.indisvalid AS valid FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid
             WHERE c.relname = $1 AND c.relnamespace = ANY (SELECT oid FROM pg_namespace WHERE nspname = ANY (current_schemas(false)))`,
           [indexName],
-        )) as { valid: boolean }[];
+        );
         if (row !== undefined && !row.valid) index = "invalid";
       }
       return {
@@ -1083,13 +1097,13 @@ export function sqlSecurityStore(
   const docOf = (row: DocRow, open = true): StoredDoc => {
     const stored = dialect.jsonOut(row.doc, null);
     return Object.freeze({
-      kind: row.kind as DocKind,
+      kind: row.kind,
       id: row.id,
       revision: Number(row.revision),
       doc: open
         ? codec.open(stored, {
             field: "doc",
-            kind: row.kind as DocKind,
+            kind: row.kind,
             id: row.id,
           })
         : stored,
@@ -1122,23 +1136,23 @@ export function sqlSecurityStore(
     open = true,
   ): Promise<StoredDoc | undefined> => {
     const p = new Params(dialect);
-    const rows = (await sql.unsafe(
+    const rows = await sql.unsafe<DocRow[]>(
       `SELECT kind, id, revision, doc, updated_at FROM ${tables.docs}
         WHERE kind = ${p.bind(kind)} AND id = ${p.bind(id)}`,
       p.values,
-    )) as DocRow[];
+    );
     return rows[0] === undefined ? undefined : docOf(rows[0], open);
   };
 
   /** Appends a change row with `sql`; answers its sequence number. */
   /** The audit chain's head row. */
   const readAuditHead = async (sql: SQL): Promise<AuditHead | null> => {
-    const rows = (await sql.unsafe(
-      `SELECT n, hash FROM ${tables.auditHead} WHERE id = 1`,
-    )) as {
-      n: number | bigint;
-      hash: string;
-    }[];
+    const rows = await sql.unsafe<
+      {
+        n: number | bigint;
+        hash: string;
+      }[]
+    >(`SELECT n, hash FROM ${tables.auditHead} WHERE id = 1`);
     return rows[0] === undefined
       ? null
       : Object.freeze({ n: Number(rows[0].n), hash: rows[0].hash });
@@ -1152,12 +1166,12 @@ export function sqlSecurityStore(
     deleted: boolean,
   ): Promise<bigint> => {
     const p = new Params(dialect);
-    const rows = (await sql.unsafe(
+    const rows = await sql.unsafe<{ seq: number | bigint }[]>(
       `INSERT INTO ${tables.changes} (kind, id, revision, deleted, at)
        VALUES (${p.bind(kind)}, ${p.bind(id)}, ${p.bind(revision)}, ${p.bind(deleted ? 1 : 0)}, ${p.bind(now())})
        RETURNING seq`,
       p.values,
-    )) as { seq: number | bigint }[];
+    );
     const seq = BigInt(rows[0]!.seq);
     await init.afterChange?.(sql, seq);
     return seq;
@@ -1170,13 +1184,13 @@ export function sqlSecurityStore(
    */
   const writeAudit = async (
     tx: SQL,
-    entry: AuditInput,
+    entry: AuditInput & { readonly entry: JsonValue },
     head: AuditHead | null,
   ): Promise<AppendAuditResult> => {
     const n = (head?.n ?? 0) + 1;
     const p = new Params(dialect);
     if (head === null) {
-      const result = await tx.unsafe(
+      const result = await tx.unsafe<object[]>(
         dialect.insertIgnore(
           tables.auditHead,
           ["id", "n", "hash"],
@@ -1191,7 +1205,7 @@ export function sqlSecurityStore(
         });
       }
     } else {
-      const result = await tx.unsafe(
+      const result = await tx.unsafe<object[]>(
         `UPDATE ${tables.auditHead} SET n = ${p.bind(n)}, hash = ${p.bind(entry.hash)}
           WHERE id = 1 AND hash = ${p.bind(head.hash)}`,
         p.values,
@@ -1220,13 +1234,15 @@ export function sqlSecurityStore(
   };
 
   /** A stored ban's body, opened. */
-  const openBan = (id: string, body: unknown): BanRecord =>
+  const openBan = (id: string, body: JsonValue): BanRecord =>
     Object.freeze(
-      codec.open(dialect.jsonOut(body, null), {
-        field: "doc",
-        kind: "ban",
-        id,
-      }) as BanRecord,
+      readStoredBan(
+        codec.open(dialect.jsonOut<JsonValue>(body, null), {
+          field: "doc",
+          kind: "ban",
+          id,
+        }),
+      ),
     );
 
   /** The ban `id`, read with `sql`. */
@@ -1235,10 +1251,10 @@ export function sqlSecurityStore(
     id: string,
   ): Promise<BanRecord | undefined> => {
     const p = new Params(dialect);
-    const rows = (await sql.unsafe(
+    const rows = await sql.unsafe<{ ban: JsonValue }[]>(
       `SELECT ban FROM ${tables.bans} WHERE id = ${p.bind(id)}`,
       p.values,
-    )) as { ban: unknown }[];
+    );
     return rows[0] === undefined ? undefined : openBan(id, rows[0].ban);
   };
 
@@ -1247,7 +1263,7 @@ export function sqlSecurityStore(
     sql: SQL,
     kind: DocKind,
     id: string,
-    body: unknown,
+    body: JsonValue,
     ifRevision: number | null,
   ): Promise<boolean> => {
     const p = new Params(dialect);
@@ -1259,7 +1275,7 @@ export function sqlSecurityStore(
         p.bind(dialect.jsonIn(codec.seal(body, { field: "doc", kind, id }))),
         p.bind(now()),
       ];
-      const result = await sql.unsafe(
+      const result = await sql.unsafe<object[]>(
         dialect.insertIgnore(
           tables.docs,
           ["kind", "id", "revision", "doc", "updated_at"],
@@ -1269,7 +1285,7 @@ export function sqlSecurityStore(
       );
       return (await dialect.affectedRows(result, sql)) === 1;
     }
-    const result = await sql.unsafe(
+    const result = await sql.unsafe<object[]>(
       `UPDATE ${tables.docs}
           SET doc = ${p.bind(dialect.jsonIn(codec.seal(body, { field: "doc", kind, id })))}, revision = revision + 1,
               updated_at = ${p.bind(now())}
@@ -1319,7 +1335,7 @@ export function sqlSecurityStore(
             ? `${idOrder} ${resolved.direction === "asc" ? ">" : "<"} ${p.bind(after.id)}`
             : keysetAfter(dialect, p.bind, {
                 columns: ["updated_at"],
-                values: [after.value as number],
+                values: [Number(after.value)],
                 idColumn: idOrder,
                 id: after.id,
                 direction: resolved.direction,
@@ -1330,13 +1346,13 @@ export function sqlSecurityStore(
         resolved.sort === "id"
           ? `${idOrder} ${dir}`
           : `updated_at ${dir}, ${idOrder} ${dir}`;
-      const rows = (await sql.unsafe(
+      const rows = await sql.unsafe<DocRow[]>(
         `SELECT kind, id, revision, doc, updated_at FROM ${tables.docs}
           WHERE ${where.join(" AND ")}
           ORDER BY ${order}
           LIMIT ${resolved.limit + 1}`,
         p.values,
-      )) as DocRow[];
+      );
       const open = options?.open !== false;
       const items = rows
         .slice(0, resolved.limit)
@@ -1383,7 +1399,7 @@ export function sqlSecurityStore(
       return await dialect.transaction(sql, async (tx) => {
         await init.serialize?.(tx);
         const p = new Params(dialect);
-        const result = await tx.unsafe(
+        const result = await tx.unsafe<object[]>(
           `DELETE FROM ${tables.docs}
             WHERE kind = ${p.bind(kind)} AND id = ${p.bind(id)}
               AND revision = ${p.bind(ifRevision)}`,
@@ -1397,7 +1413,7 @@ export function sqlSecurityStore(
     },
     appendVersion: async (
       policyId,
-      version: PolicyVersionInput,
+      version,
       expectedHead,
     ): Promise<AppendResult> => {
       checkId(policyId, "a policy id");
@@ -1407,18 +1423,16 @@ export function sqlSecurityStore(
       return await dialect.transaction(sql, async (tx) => {
         await init.serialize?.(tx);
         const current = await read(tx, "policy", policyId);
-        const head =
-          current === undefined ? null : (current.doc as { head: string }).head;
-        const number =
-          current === undefined
-            ? 1
-            : (current.doc as { number: number }).number + 1;
+        const stored =
+          current === undefined ? undefined : readPolicyHead(current.doc);
+        const head = stored === undefined ? null : stored.head;
+        const number = stored === undefined ? 1 : stored.number + 1;
         const p = new Params(dialect);
-        const taken = (await tx.unsafe(
+        const taken = await tx.unsafe<object[]>(
           `SELECT id FROM ${tables.versions}
             WHERE policy_id = ${p.bind(policyId)} AND id = ${p.bind(input.id)}`,
           p.values,
-        )) as unknown[];
+        );
         if (head !== expectedHead || taken.length > 0) {
           return Object.freeze({ ok: false as const, head });
         }
@@ -1463,12 +1477,12 @@ export function sqlSecurityStore(
       checkId(versionId, "a version id");
       const sql = await connection();
       const p = new Params(dialect);
-      const rows = (await sql.unsafe(
+      const rows = await sql.unsafe<VersionRow[]>(
         `SELECT policy_id, number, id, policy, created_at, created_by, message
            FROM ${tables.versions}
           WHERE policy_id = ${p.bind(policyId)} AND id = ${p.bind(versionId)}`,
         p.values,
-      )) as VersionRow[];
+      );
       return rows[0] === undefined ? undefined : versionOf(rows[0]);
     },
     listVersions: async (policyId, query) => {
@@ -1482,14 +1496,14 @@ export function sqlSecurityStore(
       if (after !== undefined) {
         where.push(`number ${desc ? "<" : ">"} ${p.bind(after)}`);
       }
-      const rows = (await sql.unsafe(
+      const rows = await sql.unsafe<VersionRow[]>(
         `SELECT policy_id, number, id, policy, created_at, created_by, message
            FROM ${tables.versions}
           WHERE ${where.join(" AND ")}
           ORDER BY number ${desc ? "DESC" : "ASC"}
           LIMIT ${resolved.limit + 1}`,
         p.values,
-      )) as VersionRow[];
+      );
       const items = rows.slice(0, resolved.limit).map(versionOf);
       const last = items.at(-1);
       return Object.freeze({
@@ -1501,7 +1515,7 @@ export function sqlSecurityStore(
     },
     putBundle: async (
       serviceId,
-      bundle: BundleInput,
+      bundle,
       expectedVersion,
     ): Promise<PutBundleResult> => {
       checkId(serviceId, "a service id");
@@ -1510,10 +1524,10 @@ export function sqlSecurityStore(
       return await dialect.transaction(sql, async (tx) => {
         await init.serialize?.(tx);
         const p = new Params(dialect);
-        const rows = (await tx.unsafe(
+        const rows = await tx.unsafe<{ version: number | bigint }[]>(
           `SELECT version FROM ${tables.bundles} WHERE service_id = ${p.bind(serviceId)}`,
           p.values,
-        )) as { version: number | bigint }[];
+        );
         const stored = rows[0] === undefined ? null : Number(rows[0].version);
         if (stored !== expectedVersion || input.version <= (stored ?? 0)) {
           return Object.freeze({ ok: false as const, version: stored });
@@ -1527,7 +1541,7 @@ export function sqlSecurityStore(
         );
         const q = new Params(dialect);
         if (stored === null) {
-          const result = await tx.unsafe(
+          const result = await tx.unsafe<object[]>(
             dialect.insertIgnore(
               tables.bundles,
               ["service_id", "version", "bundle", "updated_at"],
@@ -1544,7 +1558,7 @@ export function sqlSecurityStore(
             return Object.freeze({ ok: false as const, version: null });
           }
         } else {
-          const result = await tx.unsafe(
+          const result = await tx.unsafe<object[]>(
             `UPDATE ${tables.bundles}
                 SET version = ${q.bind(input.version)}, bundle = ${q.bind(body)},
                     updated_at = ${q.bind(now())}
@@ -1565,11 +1579,11 @@ export function sqlSecurityStore(
       checkId(serviceId, "a service id");
       const sql = await connection();
       const p = new Params(dialect);
-      const rows = (await sql.unsafe(
+      const rows = await sql.unsafe<BundleRow[]>(
         `SELECT service_id, version, bundle, updated_at FROM ${tables.bundles}
           WHERE service_id = ${p.bind(serviceId)}`,
         p.values,
-      )) as BundleRow[];
+      );
       const row = rows[0];
       if (row === undefined) return undefined;
       const version = Number(row.version);
@@ -1598,7 +1612,7 @@ export function sqlSecurityStore(
       const sql = await connection();
       return await dialect.transaction(sql, async (tx) => {
         const p = new Params(dialect);
-        const taken = await tx.unsafe(
+        const taken = await tx.unsafe<object[]>(
           dialect.insertIgnore(
             tables.eventBatches,
             ["batch_id", "received_at"],
@@ -1659,7 +1673,22 @@ export function sqlSecurityStore(
       const p = new Params(dialect);
       const where: string[] = [];
       const filter = resolved.filter;
-      const equal: [keyof EventFilter, string][] = [
+      const equal: [
+        (
+          | "id"
+          | "service"
+          | "action"
+          | "rule"
+          | "route"
+          | "ip"
+          | "user"
+          | "apiKey"
+          | "username"
+          | "country"
+          | "asn"
+        ),
+        string,
+      ][] = [
         ["id", "id"],
         ["service", "service"],
         ["action", "action"],
@@ -1673,9 +1702,8 @@ export function sqlSecurityStore(
         ["asn", "asn"],
       ];
       for (const [field, column] of equal) {
-        if (filter[field] !== undefined) {
-          where.push(`${column} = ${p.bind(filter[field])}`);
-        }
+        const value = filter[field];
+        if (value !== undefined) where.push(`${column} = ${p.bind(value)}`);
       }
       if (filter.services !== undefined) {
         where.push(inList(p, filter.services));
@@ -1697,16 +1725,26 @@ export function sqlSecurityStore(
         );
       }
       const dir = resolved.direction === "asc" ? "ASC" : "DESC";
-      const rows = (await sql.unsafe(
+      const rows = await sql.unsafe<{ event: JsonValue }[]>(
         `SELECT event FROM ${tables.events}
           ${where.length === 0 ? "" : `WHERE ${where.join(" AND ")}`}
           ORDER BY at ${dir}, ${idOrder} ${dir}
           LIMIT ${resolved.limit + 1}`,
         p.values,
-      )) as { event: unknown }[];
+      );
       const items = rows.slice(0, resolved.limit).map((row) => {
-        const event: unknown = dialect.jsonOut(row.event, null);
-        return Object.freeze(event as SecurityEvent);
+        const event = dialect.jsonOut<JsonValue | null>(row.event, null);
+        if (event === null) {
+          throw new ConfigError(
+            `${name} security store: a stored event is empty`,
+          );
+        }
+        if (!isStoredEvent(event)) {
+          throw new ConfigError(
+            `${name} security store: a stored event is not an event`,
+          );
+        }
+        return Object.freeze(event);
       });
       const last = items.at(-1);
       return Object.freeze({
@@ -1720,19 +1758,21 @@ export function sqlSecurityStore(
       const byService = checkGroupBy(query.groupBy) === "service";
       const { where, values } = counterWhere(resolveCounterQuery(query));
       const sql = await connection();
-      const rows = (await sql.unsafe(
+      const rows = await sql.unsafe<
+        {
+          bucket: number | bigint;
+          dims: string;
+          service?: string;
+          value: number | bigint | string;
+        }[]
+      >(
         `SELECT bucket, dims, ${byService ? "service, " : ""}SUM(value) AS value FROM ${tables.analyticsCounters}
           WHERE ${where}
           GROUP BY bucket, dims${byService ? ", service" : ""}
           ORDER BY bucket ASC, ${dimsOrder} ASC${byService ? ", service ASC" : ""}
           LIMIT ${MAX_SERIES_POINTS + 1}`,
         values,
-      )) as {
-        bucket: number | bigint;
-        dims: string;
-        service?: string;
-        value: number | bigint | string;
-      }[];
+      );
       if (rows.length > MAX_SERIES_POINTS) {
         throw new ConfigError(
           `security store: the series has more than ${MAX_SERIES_POINTS} points; narrow the range or the dims`,
@@ -1753,16 +1793,18 @@ export function sqlSecurityStore(
       const { where, values } = counterWhere(resolveCounterQuery(query));
       const sql = await connection();
       // "(other)" is a constant of ours, never a value from a caller.
-      const rows = (await sql.unsafe(
+      const rows = await sql.unsafe<
+        {
+          n: number | bigint | string | null;
+          o: number | bigint | string | null;
+        }[]
+      >(
         `SELECT COUNT(DISTINCT CASE WHEN dims NOT LIKE '%${OTHER_DIM}%' THEN dims END) AS n,
                 MAX(CASE WHEN dims LIKE '%${OTHER_DIM}%' THEN 1 ELSE 0 END) AS o
            FROM ${tables.analyticsCounters}
           WHERE ${where}`,
         values,
-      )) as {
-        n: number | bigint | string | null;
-        o: number | bigint | string | null;
-      }[];
+      );
       return Object.freeze({
         count: Number(rows[0]?.n ?? 0),
         other: Number(rows[0]?.o ?? 0) === 1,
@@ -1772,14 +1814,16 @@ export function sqlSecurityStore(
       const limit = checkTopKLimit(query);
       const { where, values } = counterWhere(resolveCounterQuery(query));
       const sql = await connection();
-      const rows = (await sql.unsafe(
+      const rows = await sql.unsafe<
+        { dims: string; value: number | bigint | string }[]
+      >(
         `SELECT dims, SUM(value) AS value FROM ${tables.analyticsCounters}
           WHERE ${where}
           GROUP BY dims
           ORDER BY SUM(value) DESC, ${dimsOrder} ASC
           LIMIT ${limit}`,
         values,
-      )) as { dims: string; value: number | bigint | string }[];
+      );
       return Object.freeze(
         rows.map((row) =>
           Object.freeze({ dims: dimsOf(row.dims), value: Number(row.value) }),
@@ -1795,7 +1839,7 @@ export function sqlSecurityStore(
         if (end <= start) return 0;
         const width = TIER_MS[to];
         const p = new Params(dialect);
-        const result = await tx.unsafe(
+        const result = await tx.unsafe<object[]>(
           `INSERT INTO ${tables.analyticsCounters} (tier, service, metric, bucket, dims, value)
            SELECT ${p.bind(to)}, service, metric, (bucket / ${width}) * ${width}, dims, SUM(value)
              FROM ${tables.analyticsCounters}
@@ -1813,9 +1857,11 @@ export function sqlSecurityStore(
           dialect.name === "sqlite"
             ? Number(
                 (
-                  (await tx.unsafe("SELECT changes() AS n")) as {
-                    n: number | bigint;
-                  }[]
+                  await tx.unsafe<
+                    {
+                      n: number | bigint;
+                    }[]
+                  >("SELECT changes() AS n")
                 )[0]?.n ?? 0,
               )
             : await dialect.affectedRows(result, tx);
@@ -1855,7 +1901,7 @@ export function sqlSecurityStore(
         target = tables.analyticsCounters;
         condition = `tier = ${p.bind(table)} AND bucket < ${p.bind(bound)}`;
       }
-      const result = await sql.unsafe(
+      const result = await sql.unsafe<object[]>(
         `DELETE FROM ${target} WHERE ${rowId} IN
            (SELECT ${rowId} FROM ${target} WHERE ${condition} LIMIT ${limit})`,
         p.values,
@@ -1921,13 +1967,13 @@ export function sqlSecurityStore(
       if (f.realActor !== "") where.push(`real_actor = ${p.bind(f.realActor)}`);
       if (after !== undefined)
         where.push(`n ${desc ? "<" : ">"} ${p.bind(after)}`);
-      const rows = (await sql.unsafe(
+      const rows = await sql.unsafe<AuditRow[]>(
         `SELECT n, prev_hash, hash, at, actor, real_actor, action, scope, entry FROM ${tables.audit}
           ${where.length === 0 ? "" : `WHERE ${where.join(" AND ")}`}
           ORDER BY n ${desc ? "DESC" : "ASC"}
           LIMIT ${resolved.limit + 1}`,
         p.values,
-      )) as AuditRow[];
+      );
       const items = rows.slice(0, resolved.limit).map((row): AuditRecord =>
         Object.freeze({
           n: Number(row.n),
@@ -1982,13 +2028,13 @@ export function sqlSecurityStore(
       const after = checkpointPosition(query.cursor, direction);
       const sql = await connection();
       const p = new Params(dialect);
-      const rows = (await sql.unsafe(
+      const rows = await sql.unsafe<CheckpointRow[]>(
         `SELECT n, hash, at, key_id, signature FROM ${tables.checkpoints}
           ${after === undefined ? "" : `WHERE n ${direction === "asc" ? ">" : "<"} ${p.bind(after)}`}
           ORDER BY n ${direction === "asc" ? "ASC" : "DESC"}
           LIMIT ${resolved.limit + 1}`,
         p.values,
-      )) as CheckpointRow[];
+      );
       const items = rows.slice(0, resolved.limit).map((row): AuditCheckpoint =>
         Object.freeze({
           n: Number(row.n),
@@ -2020,13 +2066,13 @@ export function sqlSecurityStore(
       return await dialect.transaction(sql, async (tx) => {
         await init.serialize?.(tx);
         const p = new Params(dialect);
-        const rows = (await tx.unsafe(
+        const rows = await tx.unsafe<{ n: number | bigint }[]>(
           `SELECT n FROM ${tables.audit} WHERE n < ${p.bind(beforeN)} ORDER BY n ASC LIMIT ${limit}`,
           p.values,
-        )) as { n: number | bigint }[];
+        );
         if (rows.length === 0) return 0;
         const q = new Params(dialect);
-        const result = await tx.unsafe(
+        const result = await tx.unsafe<object[]>(
           `DELETE FROM ${tables.audit} WHERE n >= ${q.bind(Number(rows[0]!.n))} AND n <= ${q.bind(Number(rows.at(-1)!.n))}`,
           q.values,
         );
@@ -2051,7 +2097,7 @@ export function sqlSecurityStore(
           p.bind(merged.updatedAt),
           p.bind(
             dialect.jsonIn(
-              codec.seal(merged, { field: "doc", kind: "ban", id }),
+              codec.seal(banJson(merged), { field: "doc", kind: "ban", id }),
             ),
           ),
           ...banColumnValues(merged).map((value) => p.bind(value)),
@@ -2087,7 +2133,7 @@ export function sqlSecurityStore(
         await tx.unsafe(
           `UPDATE ${tables.bans} SET lifted_at = ${p.bind(at)}, revision = ${p.bind(lifted.revision)},
             updated_at = ${p.bind(lifted.updatedAt)},
-            ban = ${p.bind(dialect.jsonIn(codec.seal(lifted, { field: "doc", kind: "ban", id })))}
+            ban = ${p.bind(dialect.jsonIn(codec.seal(banJson(lifted), { field: "doc", kind: "ban", id })))}
             WHERE id = ${p.bind(id)}`,
           p.values,
         );
@@ -2116,9 +2162,10 @@ export function sqlSecurityStore(
         const active = `(lifted_at IS NULL AND (expires_at IS NULL OR expires_at > ${at}))`;
         where.push(resolved.active ? active : `NOT ${active}`);
       }
-      if (resolved.kind !== null) where.push(`kind = ${p.bind(resolved.kind)}`);
+      if (resolved.kind !== null)
+        where.push(`kind = ${p.bind(resolved.kind ?? null)}`);
       if (resolved.source !== null)
-        where.push(`source = ${p.bind(resolved.source)}`);
+        where.push(`source = ${p.bind(resolved.source ?? null)}`);
       if (resolved.rule !== null) where.push(`rule = ${p.bind(resolved.rule)}`);
       if (resolved.values !== null) {
         where.push(
@@ -2147,12 +2194,12 @@ export function sqlSecurityStore(
         keyColumn === undefined
           ? `id ${direction}`
           : `${keyColumn} ${direction}, id ${direction}`;
-      const rows = (await sql.unsafe(
+      const rows = await sql.unsafe<{ id: string; ban: JsonValue }[]>(
         `SELECT id, ban FROM ${tables.bans}
           ${where.length === 0 ? "" : `WHERE ${where.join(" AND ")}`}
           ORDER BY ${order} LIMIT ${resolved.limit + 1}`,
         p.values,
-      )) as { id: string; ban: unknown }[];
+      );
       const items = rows
         .slice(0, resolved.limit)
         .map((row) => openBan(row.id, row.ban));
@@ -2171,12 +2218,14 @@ export function sqlSecurityStore(
         await init.serialize?.(tx);
         const p = new Params(dialect);
         const end = "COALESCE(lifted_at, expires_at)";
-        const rows = (await tx.unsafe(
+        const rows = await tx.unsafe<
+          { id: string; revision: number | string }[]
+        >(
           `SELECT id, revision FROM ${tables.bans}
             WHERE source = ${p.bind(source)} AND ${end} IS NOT NULL AND ${end} < ${p.bind(before)}
             ORDER BY ${end} ASC, id ASC LIMIT ${limit}`,
           p.values,
-        )) as { id: string; revision: number | string }[];
+        );
         for (const row of rows) {
           const q = new Params(dialect);
           await tx.unsafe(
@@ -2200,14 +2249,16 @@ export function sqlSecurityStore(
         const name = p.bind(key);
         const expires = p.bind(at + ttlMs);
         const live = p.bind(at);
-        const rows = (await tx.unsafe(
+        const rows = await tx.unsafe<
+          { count: number | bigint; expires_at: number | bigint }[]
+        >(
           `INSERT INTO ${tables.counters} (name, count, expires_at) VALUES (${name}, 1, ${expires})
             ON CONFLICT (name) DO UPDATE SET
               count = CASE WHEN ${tables.counters}.expires_at > ${live} THEN ${tables.counters}.count + 1 ELSE 1 END,
               expires_at = excluded.expires_at
             RETURNING count, expires_at`,
           p.values,
-        )) as { count: number | bigint; expires_at: number | bigint }[];
+        );
         const row = rows[0]!;
         return Object.freeze({
           count: Number(row.count),
@@ -2219,10 +2270,12 @@ export function sqlSecurityStore(
       checkCounter(key);
       const sql = await connection();
       const p = new Params(dialect);
-      const rows = (await sql.unsafe(
+      const rows = await sql.unsafe<
+        { count: number | bigint; expires_at: number | bigint }[]
+      >(
         `SELECT count, expires_at FROM ${tables.counters} WHERE name = ${p.bind(key)} AND expires_at > ${p.bind(now())}`,
         p.values,
-      )) as { count: number | bigint; expires_at: number | bigint }[];
+      );
       const row = rows[0];
       return row === undefined
         ? undefined
@@ -2253,13 +2306,13 @@ export function sqlSecurityStore(
         const name = p.bind(key);
         const expires = p.bind(at + ttlMs);
         const live = p.bind(at);
-        const rows = (await tx.unsafe(
+        const rows = await tx.unsafe<object[]>(
           `INSERT INTO ${tables.counters} (name, count, expires_at) VALUES (${name}, 1, ${expires})
             ON CONFLICT (name) DO UPDATE SET count = 1, expires_at = excluded.expires_at
               WHERE ${tables.counters}.expires_at <= ${live}
             RETURNING name`,
           p.values,
-        )) as unknown[];
+        );
         return rows.length === 1;
       });
     },
@@ -2267,22 +2320,22 @@ export function sqlSecurityStore(
       checkFeedRead(since, limit);
       const sql = await connection();
       const p = new Params(dialect);
-      const rows = (await sql.unsafe(
+      const rows = await sql.unsafe<ChangeRow[]>(
         `SELECT seq, kind, id, revision, deleted FROM ${tables.changes}
           WHERE seq > ${p.bind(since)}
           ORDER BY seq ASC
           LIMIT ${limit}`,
         p.values,
-      )) as ChangeRow[];
-      const [top] = (await sql.unsafe(
+      );
+      const [top] = await sql.unsafe<{ head: number | bigint | null }[]>(
         `SELECT MAX(seq) AS head FROM ${tables.changes}`,
-      )) as { head: number | bigint | null }[];
+      );
       return Object.freeze({
         changes: Object.freeze(
           rows.map((row): Change =>
             Object.freeze({
               seq: BigInt(row.seq),
-              kind: row.kind as ChangeKind,
+              kind: row.kind,
               id: row.id,
               revision: Number(row.revision),
               deleted: Boolean(Number(row.deleted)),

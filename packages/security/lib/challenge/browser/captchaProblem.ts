@@ -4,6 +4,8 @@
  * `@bunnery/client` middleware. No runtime import.
  */
 
+import type { JsonValue } from "@bunnery/contract";
+
 /** The header a token is sent in when the refusal names none. */
 export const DEFAULT_CAPTCHA_HEADER = "x-captcha-response";
 
@@ -26,7 +28,7 @@ export interface CaptchaProblemProvider {
    * also has `version`, its `size` and `host`), the challenge itself for
    * the proof of work; `null` when the server could not issue one.
    */
-  readonly data: unknown;
+  readonly data: JsonValue;
 }
 
 /** The `application/problem+json` body of a CAPTCHA refusal. */
@@ -63,10 +65,17 @@ export interface CaptchaSolution {
 }
 
 /** Whether `entry` is one of a refusal's CAPTCHAs. */
-function isEntry(entry: unknown): boolean {
-  if (typeof entry !== "object" || entry === null) return false;
-  const value = entry as Record<string, unknown>;
-  return typeof value.provider === "string" && typeof value.field === "string";
+function isEntry(
+  entry: unknown,
+): entry is { readonly provider: string; readonly field: string } {
+  return (
+    typeof entry === "object" &&
+    entry !== null &&
+    "provider" in entry &&
+    typeof entry.provider === "string" &&
+    "field" in entry &&
+    typeof entry.field === "string"
+  );
 }
 
 /**
@@ -75,17 +84,21 @@ function isEntry(entry: unknown): boolean {
  */
 export function isCaptchaProblem(body: unknown): body is CaptchaProblem {
   if (typeof body !== "object" || body === null) return false;
-  const problem = body as Record<string, unknown>;
-  const captcha = problem.captcha as Record<string, unknown> | undefined;
+  const code = "code" in body ? body.code : undefined;
+  const captcha = "captcha" in body ? body.captcha : undefined;
   return (
-    (problem.code === "captcha_required" ||
-      problem.code === "captcha_failed" ||
-      problem.code === "captcha_unavailable") &&
-    typeof problem.status === "number" &&
+    (code === "captcha_required" ||
+      code === "captcha_failed" ||
+      code === "captcha_unavailable") &&
+    "status" in body &&
+    typeof body.status === "number" &&
     typeof captcha === "object" &&
     captcha !== null &&
+    "providers" in captcha &&
     Array.isArray(captcha.providers) &&
     captcha.providers.every(isEntry) &&
-    (captcha.header === undefined || typeof captcha.header === "string")
+    (!("header" in captcha) ||
+      captcha.header === undefined ||
+      typeof captcha.header === "string")
   );
 }

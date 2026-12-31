@@ -8,7 +8,7 @@
  * chip on its label's row (layout PR 5d), not a line under every field.
  */
 import type { Control, SchemaNode } from "./schema";
-import type { PolicyPath } from "./paths";
+import type { PolicyJson, PolicyPath } from "./paths";
 import { Button } from "../../../kit/components/Button";
 import { Field } from "../../../kit/components/Field";
 import { useText } from "../../../kit/i18n";
@@ -66,7 +66,7 @@ export interface InheritedFieldProps {
   /** Its control. */
   control: Control;
   /** What it shows when set nowhere (the built-in default), when known. */
-  defaultValue?: unknown;
+  defaultValue?: PolicyJson;
 }
 
 /** See the module's description. */

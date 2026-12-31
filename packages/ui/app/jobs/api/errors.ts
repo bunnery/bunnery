@@ -1,4 +1,18 @@
+import type { JsonObject, JsonValue } from "@bunnery/contract";
 import type { ApiErrorCode, ProblemDto, ProblemIssueDto } from "./types";
+import { parseJson } from "@bunnery/contract";
+
+/**
+ * A problem's whitelisted context: JSON, as the problem arrived (the
+ * contract's `ProblemDto` leaves its values untyped).
+ */
+export type ProblemContext = JsonObject;
+
+/** A problem body as it arrives: the contract's {@link ProblemDto}, its context JSON. */
+export type WireProblem = Omit<ProblemDto, "context"> & {
+  /** Whitelisted context, e.g. `{ queue: "emails" }`. */
+  context?: ProblemContext;
+};
 
 /**
  * Every code an {@link ApiError} carries: a problem's (the API's closed
@@ -12,7 +26,7 @@ export type UiErrorCode =
   | "NETWORK_ERROR"
   /** A 2xx whose body was not JSON. */
   | "INVALID_RESPONSE"
-  /** A 2xx whose JSON lacked the fields a screen needs (`assertShape`). */
+  /** A 2xx whose JSON lacked the fields a screen needs (`checkShape`). */
   | "UNEXPECTED_RESPONSE";
 
 /** Where an {@link ApiError} came from. */
@@ -43,11 +57,11 @@ export interface ApiErrorInit {
   /** Validation issues, for `VALIDATION`. */
   issues?: ProblemIssueDto[];
   /** The problem's whitelisted context. */
-  context?: Record<string, unknown>;
+  context?: ProblemContext;
   /** The request path that failed. */
   instance?: string;
   /** The underlying error (network/parse failures). */
-  cause?: unknown;
+  cause?: Error;
 }
 
 /**
@@ -71,7 +85,7 @@ export class ApiError extends Error {
   /** Validation issues, for `VALIDATION`. */
   readonly issues: ProblemIssueDto[];
   /** Whitelisted context, e.g. `{ queue: "emails" }`. */
-  readonly context: Record<string, unknown>;
+  readonly context: ProblemContext;
   /** The request path that failed. */
   readonly instance: string | undefined;
 
@@ -90,7 +104,7 @@ export class ApiError extends Error {
   }
 
   /** Builds one from a problem body. */
-  static fromProblem(problem: ProblemDto): ApiError {
+  static fromProblem(problem: WireProblem): ApiError {
     return new ApiError({
       kind: "problem",
       status: problem.status,
@@ -115,15 +129,63 @@ export function isApiError(value: unknown): value is ApiError {
   return value instanceof ApiError;
 }
 
-/** Whether a parsed body has the fields a problem must carry. */
-export function isProblem(value: unknown): value is ProblemDto {
-  if (typeof value !== "object" || value === null) {
-    return false;
-  }
-  const record = value as Record<string, unknown>;
+/**
+ * Whether a parsed body has the fields a problem must carry, and a context
+ * that is an object when it has one.
+ */
+export function isProblem(value: unknown): value is WireProblem {
   return (
-    typeof record.status === "number" &&
-    typeof record.code === "string" &&
-    typeof record.title === "string"
+    typeof value === "object" &&
+    value !== null &&
+    "status" in value &&
+    typeof value.status === "number" &&
+    "code" in value &&
+    typeof value.code === "string" &&
+    "title" in value &&
+    typeof value.title === "string" &&
+    (!("context" in value) ||
+      value.context === undefined ||
+      (typeof value.context === "object" &&
+        value.context !== null &&
+        !Array.isArray(value.context)))
   );
+}
+
+/** Whether a `Content-Type` names JSON (`application/json` or any `+json`). */
+export function isJsonType(contentType: string): boolean {
+  const media = contentType.split(";")[0]?.trim().toLowerCase() ?? "";
+  return media === "application/json" || media.endsWith("+json");
+}
+
+/** Parses JSON text, or answers `undefined` when it is not JSON. */
+export function tryParse(text: string): { value: JsonValue } | undefined {
+  try {
+    return { value: parseJson(text) };
+  } catch {
+    return undefined;
+  }
+}
+
+/** Turns an error response into an {@link ApiError}: its problem's fields when it is problem+json, else an `http` error with a snippet of the body. */
+export function errorFromResponse(
+  response: Response,
+  text: string,
+  path: string,
+): ApiError {
+  const parsed = isJsonType(response.headers.get("content-type") ?? "")
+    ? tryParse(text)
+    : undefined;
+  if (parsed && isProblem(parsed.value)) {
+    const problem: WireProblem = parsed.value;
+    return ApiError.fromProblem({ ...problem, status: response.status });
+  }
+  const snippet = text.trim().slice(0, 300);
+  return new ApiError({
+    kind: "http",
+    status: response.status,
+    code: `HTTP_${response.status}`,
+    title: response.statusText || `Request failed (${response.status})`,
+    detail: snippet || undefined,
+    instance: path,
+  });
 }

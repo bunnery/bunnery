@@ -312,3 +312,33 @@ describe("KV calls", () => {
     expect((await c.kvList(KV_BINDING, "page/")).keys).toEqual([]);
   });
 });
+
+describe("an answer of the wrong shape", () => {
+  test("a success whose result is not the call's shape is an error naming it, not a result", async () => {
+    let result: object | number = [{ results: [], success: true, meta: {} }];
+    const server = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: () => Response.json({ success: true, errors: [], result }),
+    });
+    try {
+      const client = new CloudflareClient({
+        endpoint: `http://127.0.0.1:${server.port}`,
+        apiToken: "test-token-not-a-secret",
+        caller: "test",
+      });
+      // The control: the shape D1's /query answers is read.
+      expect(
+        await client.d1Query("db", [{ sql: "SELECT 1", params: [] }]),
+      ).toHaveLength(1);
+      result = 5;
+      await expect(
+        client.d1Query("db", [{ sql: "SELECT 1", params: [] }]),
+      ).rejects.toThrow(
+        "test: POST query answered 200 with a result of an unexpected shape",
+      );
+    } finally {
+      await server.stop(true);
+    }
+  });
+});

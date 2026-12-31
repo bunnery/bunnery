@@ -10,6 +10,7 @@ import {
   wsListenFacet,
   wsListenUrlProblem,
 } from "./ws/listen";
+import { readFields } from "./ws/read";
 
 /**
  * `wsExecute`: an execute provider that reaches a remote executor over one
@@ -74,7 +75,7 @@ function validate(input: unknown): StandardSchemaV1.Result<WsExecuteConfig> {
       'wsExecute needs { url }, e.g. { url: "wss://worker.example.com/jobs" }',
     );
   }
-  const config = input as Partial<WsExecuteConfig> & Record<string, unknown>;
+  const config = readFields(input)!;
   for (const key of Object.keys(config)) {
     if (
       key !== "url" &&
@@ -120,16 +121,15 @@ function validate(input: unknown): StandardSchemaV1.Result<WsExecuteConfig> {
   }
   const headers: Record<string, string> = {};
   if (config.headers !== undefined) {
-    if (
-      config.headers === null ||
-      typeof config.headers !== "object" ||
-      Array.isArray(config.headers)
-    ) {
+    const given = Array.isArray(config.headers)
+      ? undefined
+      : readFields(config.headers);
+    if (given === undefined) {
       return issue("headers must be an object of header names and values", [
         "headers",
       ]);
     }
-    for (const [name, value] of Object.entries(config.headers)) {
+    for (const [name, value] of Object.entries(given)) {
       const lower = name.toLowerCase();
       if (RESERVED.has(lower) || lower.startsWith("sec-websocket-")) {
         return issue(`headers cannot set ${lower}: the worker writes it`, [

@@ -35,25 +35,67 @@ export type CounterStoreFactory = (
   options: { namespace: string; expiryMargin?: number },
 ) => CounterStore;
 
-/** Requires `entry` from this package and reads its `name` export, or throws a `ConfigError` naming the peer. */
-function load<T>(entry: string, name: string, where: string, peer: string): T {
-  let loaded: Record<string, unknown>;
+/**
+ * Requires `entry` from this package and reads its `name` export, or throws a
+ * `ConfigError` naming the peer. `isExport` says what the export must be: a
+ * function, which is all that can be checked before it is called.
+ */
+function load<T>(
+  entry: string,
+  name: string,
+  where: string,
+  peer: string,
+  isExport: (value: unknown) => value is T,
+): T {
+  let value: T | undefined;
   try {
-    loaded = createRequire(import.meta.url)(entry) as Record<string, unknown>;
+    value = readExport(createRequire(import.meta.url)(entry), name, isExport);
   } catch (error) {
     throw new ConfigError(
       `${where} needs ${peer}, an optional peer of @bunnery/auth: install it beside @bunnery/auth`,
       { peer, error: error instanceof Error ? error.message : String(error) },
     );
   }
-  const value = loaded[name];
-  if (typeof value !== "function") {
+  if (value === undefined) {
     throw new ConfigError(
       `${where}: ${entry} has no ${name}(); install a version of ${peer} that has it`,
       { peer },
     );
   }
-  return value as T;
+  return value;
+}
+
+/** The export `name` of a loaded module, when `isExport` accepts it. */
+function readExport<T>(
+  loaded: unknown,
+  name: string,
+  isExport: (value: unknown) => value is T,
+): T | undefined {
+  if (typeof loaded !== "object" || loaded === null) return undefined;
+  return readAccepted(
+    Object.getOwnPropertyDescriptor(loaded, name)?.value,
+    isExport,
+  );
+}
+
+/** `value` when `isExport` accepts it, else `undefined`. */
+function readAccepted<T>(
+  value: unknown,
+  isExport: (value: unknown) => value is T,
+): T | undefined {
+  return isExport(value) ? value : undefined;
+}
+
+/** Whether `value` is @bunnery/security's `securityProfile` (a function). */
+function isSecurityProfileFactory(
+  value: unknown,
+): value is SecurityProfileFactory {
+  return typeof value === "function";
+}
+
+/** Whether `value` is @bunnery/cache's `cacheThrottleStore` (a function). */
+function isCounterStoreFactory(value: unknown): value is CounterStoreFactory {
+  return typeof value === "function";
 }
 
 /** @bunnery/security's `securityProfile`, loaded on first use. */
@@ -63,6 +105,7 @@ export function loadSecurityProfile(where: string): SecurityProfileFactory {
     "securityProfile",
     where,
     "@bunnery/security",
+    isSecurityProfileFactory,
   );
 }
 
@@ -73,5 +116,6 @@ export function loadCounterStore(where: string): CounterStoreFactory {
     "cacheThrottleStore",
     where,
     "@bunnery/cache",
+    isCounterStoreFactory,
   );
 }

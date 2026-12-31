@@ -198,10 +198,10 @@ export function useLiveSubscription(subscription: LiveSubscription): {
     if (!client || !enabled || channelsKey === "") {
       return;
     }
+    const events = callbacksRef.current.events;
     const held = client.subscribe(channelsKey.split("\n"), {
-      ...(eventsKey === undefined
-        ? {}
-        : { events: eventsKey.split(",") as EventName[] }),
+      // The subscription's own list, which `eventsKey` stands for in the deps.
+      ...(events === undefined ? {} : { events }),
       onEvent: (event: EventWire) => callbacksRef.current.onEvent?.(event),
       onGap: (gap) => callbacksRef.current.onGap?.(gap),
       onRejected: (rejected) =>

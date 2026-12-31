@@ -14,14 +14,19 @@ import { problemText } from "../text/pages";
 const CODE = /^[\w'-]{1,64}$/;
 
 /** The codes the page has words for. */
-const KNOWN = new Set([
+const KNOWN = [
   "state_mismatch",
   "please_restart_the_process",
   "account_not_linked",
   "email_doesnt_match",
   "unable_to_link_account",
   "internal_server_error",
-]);
+] as const;
+
+/** Whether the page has words for `code`. */
+function isKnown(code: string): code is (typeof KNOWN)[number] {
+  return KNOWN.some((known) => known === code);
+}
 
 /** See the module comment. */
 export function Problem() {
@@ -31,7 +36,7 @@ export function Problem() {
   const raw = params.get("error") ?? "";
   const code = CODE.test(raw) ? raw : null;
   const known = code?.toLowerCase().replaceAll("'", "") ?? "";
-  const intro = KNOWN.has(known) ? t(known as "state_mismatch") : t("intro");
+  const intro = isKnown(known) ? t(known) : t("intro");
   return (
     <Page
       title={t("title")}

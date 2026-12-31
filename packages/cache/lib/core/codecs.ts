@@ -3,8 +3,9 @@
  * `"json"`, `"raw"`, and custom codecs with ids 128–255. The id is stored per
  * entry, so entries written by different codecs decode with their own.
  */
+import { parseJson } from "@bunnery/common";
 import { deserialize, serialize } from "bun:jsc";
-import type { Codec } from "./types";
+import type { CacheValue, Codec } from "./types";
 
 /** The built-in codec ids. Ids 0–127 are reserved for the package. */
 export const CODEC_IDS = {
@@ -19,33 +20,52 @@ export const CODEC_IDS = {
 /** The id range a custom codec may use. */
 export const CUSTOM_CODEC_RANGE = { min: 128, max: 255 } as const;
 
+/**
+ * What a decoder answered, as a {@link CacheValue}: every value is one, so
+ * this only gives a value the type system cannot see (`deserialize`'s and
+ * `JSON.parse`'s) its type.
+ */
+export function readDecoded(value: unknown): CacheValue {
+  switch (typeof value) {
+    case "string":
+    case "number":
+    case "boolean":
+    case "bigint":
+    case "symbol":
+    case "undefined":
+    case "object":
+    case "function":
+      return value;
+  }
+}
+
 /** `"structured"`: `bun:jsc`'s `serialize`/`deserialize`. Round-trips `Date`, `Map`, `Set`, `Uint8Array`, `BigInt`, `NaN`, `RegExp`, `Error`; class instances become plain objects; cycles throw. */
 export const structuredCodec: Codec = {
   id: CODEC_IDS.structured,
-  encode(value: unknown): Uint8Array {
+  encode(value: CacheValue): Uint8Array {
     const bytes = serialize(value);
     return bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   },
-  decode(bytes: Uint8Array): unknown {
-    return deserialize(bytes);
+  decode(bytes: Uint8Array): CacheValue {
+    return readDecoded(deserialize(bytes));
   },
 };
 
 /** `"json"`: UTF-8 JSON. `Date` becomes a string, `Map`/`Set`/`Uint8Array` become objects, `BigInt` throws. */
 export const jsonCodec: Codec = {
   id: CODEC_IDS.json,
-  encode(value: unknown): Uint8Array {
+  encode(value: CacheValue): Uint8Array {
     return new TextEncoder().encode(JSON.stringify(value));
   },
-  decode(bytes: Uint8Array): unknown {
-    return JSON.parse(new TextDecoder().decode(bytes));
+  decode(bytes: Uint8Array): CacheValue {
+    return readDecoded(parseJson(new TextDecoder().decode(bytes)));
   },
 };
 
 /** `"raw"`: `Uint8Array` passes through; a `string` is its UTF-8 bytes (the header's `rawString` flag remembers which). */
 export const rawCodec: Codec = {
   id: CODEC_IDS.raw,
-  encode(value: unknown): Uint8Array {
+  encode(value: CacheValue): Uint8Array {
     if (value instanceof Uint8Array) {
       return value;
     }
@@ -58,7 +78,7 @@ export const rawCodec: Codec = {
       }`,
     );
   },
-  decode(bytes: Uint8Array): unknown {
+  decode(bytes: Uint8Array): CacheValue {
     return bytes;
   },
 };

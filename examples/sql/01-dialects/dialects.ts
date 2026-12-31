@@ -22,6 +22,7 @@
 import { createSchema } from "@bunnery/sql/schema";
 import type { SchemaDefinition } from "@bunnery/sql/schema";
 import { ConfigError } from "@bunnery/common";
+import type { JsonValue } from "@bunnery/common";
 import { detectAdapter } from "@bunnery/sql/dialect";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
@@ -113,7 +114,7 @@ for (const engine of await engines()) {
       "theme",
       dialect.jsonIn({ mode: "light", size: 16 }),
     ]);
-    const rows = await sql.unsafe<{ k: string; v: unknown }[]>(
+    const rows = await sql.unsafe<{ k: string; v: JsonValue }[]>(
       `SELECT k, v FROM ${settings} WHERE k = ${dialect.placeholder(1)}`,
       ["theme"],
     );

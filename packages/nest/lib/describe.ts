@@ -24,6 +24,13 @@
  * never reaches the handler's types, and nothing is checked at run time.
  */
 import type { RouteDoc } from "@bunnery/common/lib/docs";
+import {
+  fieldOf,
+  isPresent,
+  metadataLoaded,
+  readMetadata,
+  readObject,
+} from "./reflection";
 
 /** The metadata key the doc is written under; @bunnery/common's `routeDocFor` reads the same string. */
 const DESCRIBE_METADATA = "bun:describe";
@@ -31,13 +38,13 @@ const DESCRIBE_METADATA = "bun:describe";
 /** Nest's `METHOD_METADATA` (`@nestjs/common/constants`), by value: what marks a method as a route. */
 const NEST_METHOD_METADATA = "method";
 
-/** The `reflect-metadata` calls this module uses, read structurally: they exist once Nest is loaded. */
-interface MetadataReflect {
-  getOwnMetadata?: (key: unknown, target: object) => unknown;
-  defineMetadata?: (key: unknown, value: unknown, target: object) => void;
-}
+/** Own metadata; a value of another shape is absent. */
+const OWN = { own: true, mismatch: "ignore" } as const;
 
-const reflect = Reflect as unknown as MetadataReflect;
+/** Whether `value` is a doc `@Describe` wrote (an object). */
+function isRouteDoc(value: unknown): value is RouteDoc {
+  return typeof value === "object" && value !== null;
+}
 
 /**
  * Each described method's own doc (its method-level `@Describe`s merged),
@@ -80,18 +87,19 @@ export function setRouteInvalidates(
 
 /** The doc `target` (a controller class) carries itself, if any. */
 function ownDoc(target: object): RouteDoc | undefined {
-  const doc = reflect.getOwnMetadata?.(DESCRIBE_METADATA, target);
-  return typeof doc === "object" && doc !== null ? doc : undefined;
+  return metadataLoaded()
+    ? readMetadata(isRouteDoc, DESCRIBE_METADATA, target, OWN)
+    : undefined;
 }
 
 /** Writes `doc` on `target`; throws when the polyfill is missing, since the doc would vanish. */
 function writeDoc(target: object, doc: RouteDoc): void {
-  if (reflect.defineMetadata === undefined) {
+  if (!metadataLoaded()) {
     throw new TypeError(
       '@Describe(): reflect-metadata is not loaded — import "reflect-metadata" (Nest applications always do) before the controllers',
     );
   }
-  reflect.defineMetadata(DESCRIBE_METADATA, doc, target);
+  Reflect.defineMetadata(DESCRIBE_METADATA, doc, target);
 }
 
 /**
@@ -155,7 +163,7 @@ export function Describe(doc: RouteDoc): MethodDecorator & ClassDecorator {
     descriptor?: PropertyDescriptor,
   ): void => {
     if (key !== undefined && descriptor !== undefined) {
-      const method = descriptor.value as unknown;
+      const method = readObject(descriptor.value);
       if (typeof method !== "function") {
         throw new TypeError(
           `@Describe() on ${String(key)}: only methods are routes, not accessors or fields`,
@@ -170,18 +178,21 @@ export function Describe(doc: RouteDoc): MethodDecorator & ClassDecorator {
     // The class form: the constructor. Class decorators run after every
     // member decorator, so the methods' own docs and Nest's route metadata
     // are in place.
-    const constructor = target as { prototype?: object };
     const existing = ownDoc(target);
     const classDoc = existing === undefined ? doc : { ...existing, ...doc };
     writeDoc(target, classDoc);
-    const prototype = constructor.prototype;
+    const prototype = fieldOf(target, "prototype", readObject);
     if (prototype === undefined) return;
     for (const name of Object.getOwnPropertyNames(prototype)) {
       if (name === "constructor") continue;
-      const value = Object.getOwnPropertyDescriptor(prototype, name)
-        ?.value as unknown;
+      const value = readObject(
+        Object.getOwnPropertyDescriptor(prototype, name)?.value,
+      );
       if (typeof value !== "function") continue;
-      if (reflect.getOwnMetadata?.(NEST_METHOD_METADATA, value) === undefined) {
+      if (
+        !metadataLoaded() ||
+        readMetadata(isPresent, NEST_METHOD_METADATA, value, OWN) === undefined
+      ) {
         continue;
       }
       writeDoc(value, underClass(classDoc, effectiveDoc(value)));

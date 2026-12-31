@@ -35,6 +35,7 @@ import type {
 } from "@bunnery/common";
 import type {
   CaptchaRequirement,
+  CreateSecurityOptions,
   Decision,
   RequestFacts,
   Security,
@@ -73,7 +74,10 @@ import {
 import { createState, stateOf } from "@bunnery/security/lib/http/state";
 import { captchaResponse } from "@bunnery/security/lib/captcha/gate";
 import { admittedWith, tokenReader } from "@bunnery/security/lib/serve/captcha";
+import type { AbstractHttpAdapter } from "@nestjs/core";
+import { readError } from "@bunnery/common/contract";
 import { BaseExceptionFilter } from "@nestjs/core";
+import { ExecutionContextHost } from "@nestjs/core/helpers/execution-context-host.js";
 import { challengeRefusal } from "./security.challenge";
 import {
   SecurityCaptchaException,
@@ -101,18 +105,13 @@ const REFUSING: ReadonlySet<string> = new Set([
   "drop",
 ]);
 
-/** The settings' keys, which are not `createSecurity`'s. */
-const SETTING_KEYS: ReadonlySet<string> = new Set([
-  "headers",
-  "csrf",
-  "scrub",
-  "selfTest",
-  "renderBlock",
-  "failClosedOnEngineError",
-  "globalGuard",
-  "isGlobal",
-  "partners",
-]);
+/** The module's options beside createSecurity's and the settings: `forRoot()` hands its whole options here. */
+interface ModuleFlags {
+  /** See `SecurityModuleOptions.globalGuard`. */
+  readonly globalGuard?: boolean;
+  /** See `SecurityModuleOptions.isGlobal`. */
+  readonly isGlobal?: boolean;
+}
 
 /** The body types worth scanning for a stack trace: text, JSON, HTML, XML. */
 const TEXTUAL =
@@ -177,30 +176,30 @@ export function securityRouteStage(
   return mountStageOf(service);
 }
 
+/**
+ * Nest's own host over an HTTP request, as its router builds one, which
+ * refuses to be read as an rpc or ws host.
+ */
+class HttpHost extends ExecutionContextHost {
+  /** Throws: this host is http. */
+  override switchToRpc(): never {
+    throw new TypeError("not an RPC context");
+  }
+
+  /** Throws: this host is http. */
+  override switchToWs(): never {
+    throw new TypeError("not a WebSocket context");
+  }
+}
+
 /** The `ArgumentsHost` of an HTTP request outside Nest's router, for Nest's exception filter. */
 function httpHost(
   req: BunRequest,
   res: BunResponse,
   next: NextFunction,
 ): ArgumentsHost {
-  const args = [req, res, next];
-  const http = {
-    getRequest: <T>() => req as T,
-    getResponse: <T>() => res as T,
-    getNext: <T>() => next as T,
-  };
-  const host: ArgumentsHost = {
-    getArgs: <T extends unknown[]>() => args as T,
-    getArgByIndex: <T>(index: number) => args[index] as T,
-    switchToHttp: () => http,
-    switchToRpc: () => {
-      throw new TypeError("not an RPC context");
-    },
-    switchToWs: () => {
-      throw new TypeError("not a WebSocket context");
-    },
-    getType: <T extends string>() => "http" as T,
-  };
+  const host = new HttpHost([req, res, next]);
+  host.setType("http");
   return host;
 }
 
@@ -222,16 +221,23 @@ function engineOf(source: SecuritySource & SecurityModuleSettings): {
     }
     return { security: source.security, owned: false };
   }
-  const options: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(source)) {
-    if (!SETTING_KEYS.has(key)) options[key] = value;
-  }
-  return {
-    security: createSecurity(
-      options as unknown as Parameters<typeof createSecurity<BunRequest>>[0],
-    ),
-    owned: true,
-  };
+  // The settings' keys, which are not createSecurity's.
+  const all: CreateSecurityOptions<BunRequest> &
+    SecurityModuleSettings &
+    ModuleFlags = source;
+  const {
+    headers: _headers,
+    csrf: _csrf,
+    scrub: _scrub,
+    selfTest: _selfTest,
+    renderBlock: _renderBlock,
+    failClosedOnEngineError: _failClosedOnEngineError,
+    globalGuard: _globalGuard,
+    isGlobal: _isGlobal,
+    partners: _partners,
+    ...options
+  } = all;
+  return { security: createSecurity(options), owned: true };
 }
 
 /** The CSRF guard of `option`, or none. */
@@ -383,7 +389,7 @@ export class SecurityService {
             stage: "early",
           });
         } catch (error) {
-          return this.#earlyFailed(request, error);
+          return this.#earlyFailed(request, readError(error));
         }
         const act = (
           decision: Decision,
@@ -427,7 +433,7 @@ export class SecurityService {
         };
         return decided instanceof Promise
           ? decided.then(act, (error: unknown) =>
-              this.#earlyFailed(request, error),
+              this.#earlyFailed(request, readError(error)),
             )
           : act(decided);
       }),
@@ -516,7 +522,7 @@ export class SecurityService {
   /** The engine failed in the early stage: read on unchecked, or refuse with `503`. */
   #earlyFailed(
     request: Request,
-    error: unknown,
+    error: Error,
   ): Response | undefined | Promise<Response> {
     this.#logger.error(
       "@bunnery/security: the engine threw; the request was not checked",
@@ -548,13 +554,13 @@ export class SecurityService {
         return explained.then(
           () => undefined,
           (error: unknown) => {
-            trace.error = error;
+            trace.error = readThrown(error);
             return undefined;
           },
         );
       }
     } catch (error) {
-      trace.error = error;
+      trace.error = readThrown(error);
     }
     return undefined;
   }
@@ -577,7 +583,7 @@ export class SecurityService {
       profile,
       skip,
       route
-        ? `${(route.method || req.method).toUpperCase()} ${route.path}`
+        ? `${(typeof route.method === "string" && route.method !== "" ? route.method : req.method).toUpperCase()} ${route.path}`
         : undefined,
     );
   }
@@ -715,7 +721,7 @@ export class SecurityService {
           // The CAPTCHA refusal was sent already.
           if (error instanceof SecurityCaptchaException) return;
           if (!(error instanceof SecurityRefusalException)) {
-            next(error as Error);
+            next(error);
             return;
           }
           // A challenge is answered with the flow's page or descriptor.
@@ -728,11 +734,11 @@ export class SecurityService {
           // The adapter is Nest's application reference, as HttpAdapterHost
           // hands it to Nest's own filter (its `useStaticAssets` returns
           // @bunnery/common's router, not the `HttpServer` Nest's type names).
-          new BaseExceptionFilter(
-            this.#adapter as unknown as ConstructorParameters<
-              typeof BaseExceptionFilter
-            >[0],
-          ).catch(refusal, httpHost(req, res, next));
+          const applicationRef: AbstractHttpAdapter = this.#adapter;
+          new BaseExceptionFilter(applicationRef).catch(
+            refusal,
+            httpHost(req, res, next),
+          );
         },
       );
   };
@@ -810,4 +816,9 @@ function skipped(
   return (
     refusing.length > 0 && refusing.every((hit) => skip.includes(hit.rule))
   );
+}
+
+/** A thrown value as an `Error`: itself, or an `Error` with its text. */
+function readThrown(error: unknown): Error {
+  return error instanceof Error ? error : new Error(String(error));
 }

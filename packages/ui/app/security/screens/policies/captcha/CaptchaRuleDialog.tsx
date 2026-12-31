@@ -8,6 +8,7 @@
  * lock. **Apply** puts it into the draft once every field checks out;
  * nothing is saved here.
  */
+import type { JsonObject } from "../paths";
 import type { ReactNode } from "react";
 import type { ReportedProvider } from "../../../captcha/reported";
 import type {
@@ -51,7 +52,7 @@ export interface CaptchaRuleDialogProps {
   /** Called on Cancel, Escape or the backdrop. */
   onClose: () => void;
   /** Called with the rule to put into the draft. */
-  onApply: (rule: Record<string, unknown>) => void;
+  onApply: (rule: JsonObject) => void;
 }
 
 /** See the module's description. */

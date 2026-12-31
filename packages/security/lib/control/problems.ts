@@ -2,6 +2,8 @@
  * The management API's problems (RFC 9457): an error a route throws, with
  * its status and code, answered as `application/problem+json`.
  */
+import { parseJson } from "@bunnery/contract";
+import type { JsonObject, JsonValue } from "@bunnery/contract";
 import type { SecurityApiErrorCode } from "./contract/constants";
 import type { ProblemDto } from "./contract/types";
 
@@ -61,8 +63,37 @@ export function notFound(what: string): ApiProblem {
 }
 
 /** A `409` with the current state of what was raced. */
-export function conflict(detail: string, current: unknown): ApiProblem {
-  return new ApiProblem(409, "conflict", detail, { current });
+export function conflict<TCurrent>(
+  detail: string,
+  current: TCurrent,
+): ApiProblem {
+  const json = asWritten(current);
+  return new ApiProblem(
+    409,
+    "conflict",
+    detail,
+    json === undefined ? {} : { current: json },
+  );
+}
+
+/**
+ * `value` as the answer carries it: written as JSON and read back
+ * (`undefined` when JSON leaves it out). Only on a refusal, where the
+ * copy costs nothing a request pays.
+ */
+export function asWritten<TValue>(value: TValue): JsonValue | undefined {
+  if (value === undefined) return undefined;
+  return parseJson(JSON.stringify(value));
+}
+
+/** An object as it is stored and shown: written as JSON and read back. */
+export function writtenObject<TValue extends object>(
+  value: TValue,
+): JsonObject {
+  const json = asWritten(value);
+  return typeof json === "object" && json !== null && !Array.isArray(json)
+    ? json
+    : {};
 }
 
 /**
@@ -76,16 +107,17 @@ export function conflict(detail: string, current: unknown): ApiProblem {
  * Another status is not mapped: the API has no code that would name it
  * faithfully, so it stays an internal error.
  */
-export function clientErrorProblem(error: unknown): ApiProblem | undefined {
+export function clientErrorProblem<TError>(
+  error: TError,
+): ApiProblem | undefined {
   if (!(error instanceof Error)) return undefined;
-  const fields = error as Error & {
-    readonly status?: unknown;
-    readonly statusCode?: unknown;
-    readonly expose?: unknown;
-  };
   const status =
-    typeof fields.status === "number" ? fields.status : fields.statusCode;
-  if (fields.expose !== true) return undefined;
+    "status" in error && typeof error.status === "number"
+      ? error.status
+      : "statusCode" in error
+        ? error.statusCode
+        : undefined;
+  if (!("expose" in error) || error.expose !== true) return undefined;
   switch (status) {
     case 400:
       return new ApiProblem(400, "invalid_request", error.message);

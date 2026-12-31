@@ -15,12 +15,16 @@ import { InvalidHandlerError } from "../../shared/errors";
  * be forcibly stopped.
  */
 
-/** How a run ended, from the executor's point of view. */
-export interface RunOutcome {
+/**
+ * How a run ended, from the executor's point of view. `TResult` is the
+ * handler's declared result; an executor, which never knows it, carries it
+ * as it came.
+ */
+export interface RunOutcome<TResult = unknown> {
   /** The terminal status. */
   status: Exclude<RunStatus, "running">;
   /** The handler's return value, when it produced one. */
-  result?: unknown;
+  result?: TResult;
   /** The failure, flattened for storage and for crossing a boundary. */
   error?: SerializedError;
   /** The child's exit code, when it had one. */
@@ -39,16 +43,16 @@ export interface RunOutcome {
 /**
  * Callbacks an executor uses to report a run's progress as it happens.
  *
- * Messages stay `unknown` at this layer on purpose: an executor is transport,
- * carrying both a handler's own messages and the isolated-job channel, and
- * never knows a handler's declared types. `BunRunner` is where they are
- * asserted.
+ * An executor is transport: it carries both a handler's own messages and the
+ * isolated-job channel, and never knows a handler's declared types, so
+ * `TFromHandler` stays the untyped default here. `BunRunner` is where a
+ * message takes the handler's declared type.
  */
-export interface ExecutorEvents {
+export interface ExecutorEvents<TFromHandler = unknown> {
   /** The handler reported progress. */
   onProgress: (value: RunProgress) => void;
   /** The handler sent a message. */
-  onMessage: (data: unknown) => void;
+  onMessage: (data: TFromHandler) => void;
   /** The handler logged something (forwarded from a child). */
   onLog: (level: LogLevel, message: string, fields: LogFields) => void;
   /** A child wrote to a piped stream. */
@@ -121,8 +125,8 @@ export interface ExecutorHandle {
    * of the escalation.
    */
   stop: (reason: string, options?: { force?: boolean }) => void;
-  /** Sends a message to the running handler. */
-  send: (message: unknown) => boolean;
+  /** Sends a message to the running handler, whatever its type. */
+  send: <TMessage>(message: TMessage) => boolean;
 }
 
 /** Everything an executor needs to start one run. */
@@ -193,21 +197,31 @@ export interface Executor {
  * `isolatedJob` (`bootstrap/child-runtime.ts`) rather than a missing method at
  * runtime.
  */
-export type IsolatedJob = Pick<
-  Job<unknown, unknown>,
-  keyof Job<unknown, unknown>
->;
+export type IsolatedJob = Pick<Job, keyof Job>;
 
 /**
  * A processor file's default export, as the package calls it: with a job and
  * its context. Its declared data and result types are the file's own and
  * cannot be known where the file is imported, and the result may cross a
- * process boundary as JSON, so the return value stays `unknown`.
+ * process boundary as JSON, so the result stays the untyped default.
  */
-export type IsolatedJobProcessor = (
+export type IsolatedJobProcessor<TResult = unknown> = (
   job: IsolatedJob,
   ctx: ProcessorContext,
-) => unknown;
+) => TResult | Promise<TResult>;
+
+/**
+ * Whether a module member is a function, which is all a handler file's
+ * default export can be checked for: its parameters and its result are the
+ * file's own declared types, and a function's signature cannot be read at run
+ * time. The package calls it as a runner handler or a job processor, as the
+ * caller of {@link readHandler} says.
+ */
+function isHandler(
+  value: unknown,
+): value is RunnerHandler & IsolatedJobProcessor {
+  return typeof value === "function";
+}
 
 /**
  * Checks a module's default export and returns it as a handler.
@@ -218,34 +232,35 @@ export type IsolatedJobProcessor = (
  *
  * `kind` says how the caller will invoke it, and only changes the return type:
  * a runner handler (the default) or a queue job processor. The module is what
- * a dynamic `import()` returned, so it is checked rather than trusted.
+ * a dynamic `import()` returned, so it is checked rather than trusted, as far
+ * as a function can be (see {@link isHandler}).
  */
-export function toHandler(
+export function readHandler(
   module: unknown,
   file: string,
   kind?: "run",
 ): RunnerHandler;
-export function toHandler(
+export function readHandler(
   module: unknown,
   file: string,
   kind: "job",
 ): IsolatedJobProcessor;
-export function toHandler(
+export function readHandler(
   module: unknown,
   file: string,
   _kind: "run" | "job" = "run",
 ): RunnerHandler | IsolatedJobProcessor {
-  if (typeof module === "function") {
-    return module as RunnerHandler;
+  if (isHandler(module)) {
+    return module;
   }
 
   if (typeof module !== "object" || module === null) {
     throw new InvalidHandlerError(file, `the module is ${typeof module}`);
   }
 
-  const candidate = (module as { default?: unknown }).default;
-  if (typeof candidate === "function") {
-    return candidate as RunnerHandler<any, any>;
+  const candidate = "default" in module ? module.default : undefined;
+  if (isHandler(candidate)) {
+    return candidate;
   }
 
   if (candidate === undefined) {
@@ -256,4 +271,24 @@ export function toHandler(
     file,
     `the default export is ${typeof candidate}`,
   );
+}
+
+/**
+ * {@link readHandler} for a runner handler, deferred: the module is read
+ * now, and the handler — or the refusal, thrown — is answered when the
+ * caller asks for it, so a run stopped while its module was importing can
+ * report the stop rather than a bad module.
+ */
+export function readHandlerLater(
+  module: unknown,
+  file: string,
+): () => RunnerHandler {
+  try {
+    const handler = readHandler(module, file);
+    return () => handler;
+  } catch (error) {
+    return () => {
+      throw error;
+    };
+  }
 }

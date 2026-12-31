@@ -8,6 +8,8 @@
 import type { RemoteHealthCheck } from "../types";
 import type { RemoteExecutorHealthOptions, RemoteJobHandler } from "./types";
 import { UnrecoverableJobError } from "../../shared/errors";
+import type { JsonObject, JsonValue } from "@bunnery/contract";
+import { isJsonObject } from "../json";
 
 /**
  * The reserved job name of the functional canary: an ordinary invoke whose
@@ -31,19 +33,24 @@ function failedRun(detail: string): RemoteHealthCheck[] {
   return [{ id: "health.check", status: "fail", detail }];
 }
 
+/** Whether a value is one check: a string `id`, a `status`, and a string `detail` if any. */
+function isCheck(check: unknown): check is RemoteHealthCheck {
+  return (
+    check !== null &&
+    typeof check === "object" &&
+    "id" in check &&
+    typeof check.id === "string" &&
+    "status" in check &&
+    (check.status === "pass" || check.status === "fail") &&
+    (!("detail" in check) ||
+      check.detail === undefined ||
+      typeof check.detail === "string")
+  );
+}
+
 /** Whether a value is a list of checks. */
 function isChecks(value: unknown): value is RemoteHealthCheck[] {
-  return (
-    Array.isArray(value) &&
-    value.every(
-      (check) =>
-        check !== null &&
-        typeof check === "object" &&
-        typeof (check as RemoteHealthCheck).id === "string" &&
-        ((check as RemoteHealthCheck).status === "pass" ||
-          (check as RemoteHealthCheck).status === "fail"),
-    )
-  );
+  return Array.isArray(value) && value.every(isCheck);
 }
 
 /**
@@ -98,16 +105,17 @@ export function allPass(checks: readonly RemoteHealthCheck[]): boolean {
 
 /** A whole number within bounds, or the default when absent; `undefined` when invalid. */
 function bounded(
-  value: unknown,
+  value: JsonValue | undefined,
   limits: { default: number; max: number },
 ): number | undefined {
   if (value === undefined) {
     return limits.default;
   }
-  return Number.isSafeInteger(value) &&
-    (value as number) >= 0 &&
-    (value as number) <= limits.max
-    ? (value as number)
+  return typeof value === "number" &&
+    Number.isSafeInteger(value) &&
+    value >= 0 &&
+    value <= limits.max
+    ? value
     : undefined;
 }
 
@@ -137,9 +145,9 @@ function pause(ms: number, signal: AbortSignal): Promise<void> {
  */
 export function createCanaryHandler(
   runChecks: () => Promise<RemoteHealthCheck[]>,
-): RemoteJobHandler {
+): RemoteJobHandler<JsonValue> {
   return async (job, ctx) => {
-    const data = (job.data ?? {}) as Record<string, unknown>;
+    const data: JsonObject = isJsonObject(job.data) ? job.data : {};
     const steps = bounded(data.steps, STEPS);
     const stepMs = bounded(data.stepMs, STEP_MS);
     if (

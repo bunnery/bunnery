@@ -1,3 +1,4 @@
+import type { JsonValue } from "../lib/utils/native";
 import type { RouterErrorMiddlewareHandler } from "../lib/types/general";
 import { Buffer } from "node:buffer";
 import { describe, expect, it } from "bun:test";
@@ -127,7 +128,7 @@ describe("read as bytes, as before", () => {
         contentTypes: {
           json: {
             opts: {
-              reviver: (key: string, value: unknown) =>
+              reviver: (key: string, value: JsonValue) =>
                 key === "n" ? Number(value) * 2 : value,
             },
           },

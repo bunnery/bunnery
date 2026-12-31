@@ -17,6 +17,7 @@
 import type { BunRequest } from "./BunRequest";
 import type { BunResponse } from "./BunResponse";
 import type { NextFunction, RouterMiddlewareHandler } from "./types/general";
+import { nullRecord } from "./utils/nullRecord";
 
 /** Every directive {@link formatCacheControl} knows, unconstrained. */
 interface CacheControlDirectiveFields {
@@ -144,19 +145,51 @@ export type CacheControlDirectives = CacheControlDirectiveFields &
   (PublicOnly | PrivateOnly) &
   (Storable | NotStored);
 
-/** How one directive is written. */
-type DirectiveKind = "flag" | "seconds" | "fields";
+/** The flags: a directive with no argument. */
+type FlagKey =
+  | "public"
+  | "noStore"
+  | "mustRevalidate"
+  | "proxyRevalidate"
+  | "mustUnderstand"
+  | "noTransform"
+  | "immutable"
+  | "onlyIfCached";
+
+/** The directives that take a list of field names, or none. */
+type FieldsKey = "private" | "noCache";
+
+/** The lifetimes: a directive whose argument is `delta-seconds`. */
+type SecondsKey =
+  "maxAge" | "sMaxAge" | "staleWhileRevalidate" | "staleIfError" | "minFresh";
+
+/** A directive {@link formatCacheControl} writes: its key, its header name and how its value is written. */
+type WrittenDirective =
+  | readonly [
+      key: FlagKey & keyof CacheControlDirectiveFields,
+      name: string,
+      kind: "flag",
+    ]
+  | readonly [key: FieldsKey, name: string, kind: "fields"]
+  | readonly [
+      key: SecondsKey & keyof CacheControlDirectiveFields,
+      name: string,
+      kind: "seconds",
+    ];
+
+/** A directive {@link parseCacheControl} reads, by the same table plus the request-only ones. */
+type ReadDirective =
+  | WrittenDirective
+  | readonly [key: "minFresh", name: string, kind: "seconds"]
+  | readonly [key: "onlyIfCached", name: string, kind: "flag"]
+  | readonly [key: "maxStale", name: string, kind: "optional-seconds"];
 
 /**
  * Every directive in the order it is written: who may store (`public`,
  * `private`, `no-cache`, `no-store`), for how long, then what a cache must
  * do with it.
  */
-const DIRECTIVES: readonly (readonly [
-  key: keyof CacheControlDirectiveFields,
-  name: string,
-  kind: DirectiveKind,
-])[] = [
+const DIRECTIVES: readonly WrittenDirective[] = [
   ["public", "public", "flag"],
   ["private", "private", "fields"],
   ["noCache", "no-cache", "fields"],
@@ -187,8 +220,15 @@ const LIFETIME_KEYS = [
 /** A field name: an RFC 9110 §5.6.2 `token`. */
 const TOKEN_REGEXP = /^[!#$%&'*+\-.^`|~\w]+$/;
 
+/** Whether `value` is a list of field names (its members are checked by the caller). */
+function isFieldList<T>(
+  value: T | readonly string[],
+): value is readonly string[] {
+  return Array.isArray(value);
+}
+
 /** Whether `value` sets its directive: anything but `undefined` and `false`. */
-function isSet(value: unknown): boolean {
+function isSet<T>(value: T): boolean {
   return value !== undefined && value !== false;
 }
 
@@ -196,8 +236,8 @@ function isSet(value: unknown): boolean {
 function formatDirective(
   key: string,
   name: string,
-  kind: DirectiveKind,
-  value: unknown,
+  kind: WrittenDirective[2],
+  value: CacheControlDirectiveFields[keyof CacheControlDirectiveFields],
 ): string {
   if (kind === "seconds") {
     if (
@@ -215,8 +255,8 @@ function formatDirective(
   if (value === true) {
     return name;
   }
-  if (kind === "fields" && Array.isArray(value)) {
-    const fields = value as readonly unknown[];
+  if (kind === "fields" && isFieldList(value)) {
+    const fields = value;
     if (fields.length === 0) {
       throw new TypeError(
         `Cache-Control ${key} needs at least one field name; use true for the unqualified form`,
@@ -257,7 +297,7 @@ function formatDirective(
  * boolean, or an unknown key (`max_age`).
  */
 export function formatCacheControl(directives: CacheControlDirectives): string {
-  const values = directives as Readonly<Record<string, unknown>>;
+  const values: Readonly<CacheControlDirectiveFields> = directives;
   for (const key of Object.keys(values)) {
     if (!KNOWN_KEYS.has(key)) {
       throw new TypeError(`Unknown Cache-Control directive key: ${key}`);
@@ -440,23 +480,16 @@ export interface ParsedCacheControl {
   duplicates?: string[];
 }
 
-/** How a directive's argument is read. */
-type ParseKind = "flag" | "seconds" | "optional-seconds" | "fields";
-
-/** The keys of {@link ParsedCacheControl} a directive can set. */
-type ParsedKey = Exclude<
-  keyof ParsedCacheControl,
-  "extensions" | "invalid" | "duplicates"
->;
-
 /** Every directive the parser knows, by lower-cased header name. */
-const PARSED_DIRECTIVES: ReadonlyMap<string, readonly [ParsedKey, ParseKind]> =
-  new Map<string, readonly [ParsedKey, ParseKind]>([
-    ...DIRECTIVES.map(([key, name, kind]) => [name, [key, kind]] as const),
-    ["max-stale", ["maxStale", "optional-seconds"]],
-    ["min-fresh", ["minFresh", "seconds"]],
-    ["only-if-cached", ["onlyIfCached", "flag"]],
-  ]);
+const PARSED_DIRECTIVES: ReadonlyMap<string, ReadDirective> = new Map<
+  string,
+  ReadDirective
+>([
+  ...DIRECTIVES.map((entry): [string, ReadDirective] => [entry[1], entry]),
+  ["max-stale", ["maxStale", "max-stale", "optional-seconds"]],
+  ["min-fresh", ["minFresh", "min-fresh", "seconds"]],
+  ["only-if-cached", ["onlyIfCached", "only-if-cached", "flag"]],
+]);
 
 /** RFC 9111 §1.2.2: the value an overflowing `delta-seconds` is taken as. */
 const DELTA_SECONDS_CAP = 2_147_483_648;
@@ -605,41 +638,41 @@ function parseFieldNames(value: string): string[] | undefined {
   return fields.length === 0 ? undefined : fields;
 }
 
+/** A flag's reading: it takes no argument; one given is ignored, and reported. */
+function flagInvalid(directive: ScannedDirective): boolean {
+  return directive.malformed || directive.value !== undefined;
+}
+
 /**
- * Reads one known directive's argument: the value to store, and whether it
- * was malformed (then the most restrictive reading is stored).
+ * A field-list directive's argument: the names, or `true` for the
+ * unqualified form (also the most restrictive reading of a malformed one).
  */
-function readDirective(
-  kind: ParseKind,
-  directive: ScannedDirective,
-): { value: number | true | string[]; invalid: boolean } {
+function readFields(directive: ScannedDirective): {
+  value: true | string[];
+  invalid: boolean;
+} {
   const { value, malformed } = directive;
-  switch (kind) {
-    case "flag":
-      // A flag takes no argument; one given is ignored, and reported.
-      return { value: true, invalid: malformed || value !== undefined };
-    case "fields": {
-      if (value === undefined && !malformed) {
-        return { value: true, invalid: false };
-      }
-      const fields =
-        malformed || value === undefined ? undefined : parseFieldNames(value);
-      return fields === undefined
-        ? { value: true, invalid: true }
-        : { value: fields, invalid: false };
-    }
-    case "optional-seconds":
-    case "seconds": {
-      if (kind === "optional-seconds" && value === undefined && !malformed) {
-        // `max-stale` with no value: a stale response of any age.
-        return { value: true, invalid: false };
-      }
-      const seconds = malformed ? undefined : parseDeltaSeconds(value);
-      return seconds === undefined
-        ? { value: 0, invalid: true }
-        : { value: seconds, invalid: false };
-    }
+  if (value === undefined && !malformed) {
+    return { value: true, invalid: false };
   }
+  const fields =
+    malformed || value === undefined ? undefined : parseFieldNames(value);
+  return fields === undefined
+    ? { value: true, invalid: true }
+    : { value: fields, invalid: false };
+}
+
+/** A lifetime's argument: its seconds, or `0` (the most restrictive reading) when malformed. */
+function readSeconds(directive: ScannedDirective): {
+  value: number;
+  invalid: boolean;
+} {
+  const seconds = directive.malformed
+    ? undefined
+    : parseDeltaSeconds(directive.value);
+  return seconds === undefined
+    ? { value: 0, invalid: true }
+    : { value: seconds, invalid: false };
 }
 
 /**
@@ -675,7 +708,6 @@ export function parseCacheControl(
   if (typeof value !== "string" || value === "") {
     return parsed;
   }
-  const set = parsed as Record<ParsedKey, number | true | string[] | undefined>;
   let extensions: Record<string, string | true> | undefined;
   let invalid: string[] | undefined;
   let duplicates: string[] | undefined;
@@ -686,23 +718,52 @@ export function parseCacheControl(
       if (directive.malformed) {
         continue;
       }
-      extensions ??= Object.create(null) as Record<string, string | true>;
+      extensions ??= nullRecord<string | true>();
       if (!(directive.name in extensions)) {
         extensions[directive.name] = directive.value ?? true;
       }
       continue;
     }
-    const [key, kind] = known;
-    if (set[key] !== undefined) {
+    const key = known[0];
+    if (parsed[key] !== undefined) {
       duplicates ??= [];
       if (!duplicates.includes(directive.name)) {
         duplicates.push(directive.name);
       }
       continue;
     }
-    const read = readDirective(kind, directive);
-    set[key] = read.value;
-    if (read.invalid) {
+    let wasInvalid: boolean;
+    switch (known[2]) {
+      case "flag":
+        parsed[known[0]] = true;
+        wasInvalid = flagInvalid(directive);
+        break;
+      case "fields": {
+        const read = readFields(directive);
+        parsed[known[0]] = read.value;
+        wasInvalid = read.invalid;
+        break;
+      }
+      case "optional-seconds": {
+        if (directive.value === undefined && !directive.malformed) {
+          // `max-stale` with no value: a stale response of any age.
+          parsed[known[0]] = true;
+          wasInvalid = false;
+          break;
+        }
+        const read = readSeconds(directive);
+        parsed[known[0]] = read.value;
+        wasInvalid = read.invalid;
+        break;
+      }
+      case "seconds": {
+        const read = readSeconds(directive);
+        parsed[known[0]] = read.value;
+        wasInvalid = read.invalid;
+        break;
+      }
+    }
+    if (wasInvalid) {
       invalid ??= [];
       if (!invalid.includes(directive.name)) {
         invalid.push(directive.name);

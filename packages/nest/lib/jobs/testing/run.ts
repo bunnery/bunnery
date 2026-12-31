@@ -108,6 +108,7 @@ function hostOf(
  * added or does not settle in time.
  *
  * @typeParam TResult What the handler returns.
+ * @typeParam TData The job's data.
  * @param app The booted application or testing module.
  * @param queue The queue.
  * @param name The job's name.
@@ -116,11 +117,11 @@ function hostOf(
  * @returns How it ended.
  * @throws ConfigError when the application has not booted, or nothing here serves the queue.
  */
-export async function runJob<TResult = unknown>(
+export async function runJob<TResult = unknown, TData = unknown>(
   app: INestApplicationContext,
   queue: string,
   name: string,
-  data: unknown,
+  data: TData,
   options: RunJobOptions = {},
 ): Promise<RunJobOutcome<TResult>> {
   const { context, settleWithin = DEFAULT_WAIT, ...jobOptions } = options;
@@ -132,7 +133,7 @@ export async function runJob<TResult = unknown>(
       { queue },
     );
   }
-  const target = jobs.queue<unknown, TResult>(queue);
+  const target = jobs.queue<TData, TResult>(queue);
   const { id } = await target.add(name, data, {
     backoff: 0,
     removeOnComplete: false,
@@ -172,8 +173,8 @@ export async function runJob<TResult = unknown>(
 /** A queue's settled jobs. */
 async function settledOf(
   queue: ReturnType<BunJobsModuleContext["queue"]>,
-): Promise<Job<unknown, unknown>[]> {
-  const found: Job<unknown, unknown>[] = [];
+): Promise<Job[]> {
+  const found: Job[] = [];
   for (;;) {
     const page = await queue.list(["completed", "dead"], {
       offset: found.length,
@@ -210,7 +211,7 @@ async function settledOf(
 export async function drainJobs(
   app: INestApplicationContext,
   options: DrainJobsOptions = {},
-): Promise<Job<unknown, unknown>[]> {
+): Promise<Job[]> {
   const { context, queues, settleWithin = DEFAULT_WAIT } = options;
   const { jobs, workers } = hostOf(app, context, "drainJobs");
   // Read before anything starts, so nothing can settle unseen in between. A queue the store
@@ -233,7 +234,7 @@ export async function drainJobs(
       { missing },
     );
   }
-  const targets = started.map((queue) => jobs.queue<unknown, unknown>(queue));
+  const targets = started.map((queue) => jobs.queue(queue));
   const by = Date.now() + settleWithin;
   for (let clean = 0; clean < 2;) {
     const busy = (

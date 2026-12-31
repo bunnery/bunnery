@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
-import type { ChildToParent, ParentToChild } from "../protocol";
+import type { ChildToParent } from "../protocol";
+import { readParentToChild } from "../protocol";
 import process from "node:process";
 import { runChildProtocol } from "./child-runtime";
 
@@ -16,7 +17,12 @@ runChildProtocol({
     process.send?.(message);
   },
   onMessage: (listener) => {
-    process.on("message", (message) => listener(message as ParentToChild));
+    process.on("message", (message) => {
+      const read = readParentToChild(message);
+      if (read) {
+        listener(read);
+      }
+    });
   },
   disconnect: () => {
     process.disconnect?.();

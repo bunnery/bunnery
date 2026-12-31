@@ -14,8 +14,19 @@ export function isThenable<T>(
   return (
     typeof value === "object" &&
     value !== null &&
-    typeof (value as { then?: unknown }).then === "function"
+    "then" in value &&
+    typeof value.then === "function"
   );
+}
+
+/** Whether no value in `values` is a promise (each is checked until one is). */
+export function noneThenable<T>(
+  values: readonly (T | PromiseLike<T>)[],
+): values is readonly T[] {
+  for (const value of values) {
+    if (isThenable(value)) return false;
+  }
+  return true;
 }
 
 /** `fn(value)`, now or once `value` settles. */
@@ -27,9 +38,8 @@ export function then<T, R>(
 }
 
 /** Every value, now when none is a promise. */
-export function all<T>(values: readonly MaybePromise<T>[]): MaybePromise<T[]> {
-  for (const value of values) {
-    if (isThenable(value)) return Promise.all(values);
-  }
-  return values as T[];
+export function all<T>(
+  values: readonly MaybePromise<T>[],
+): MaybePromise<readonly T[]> {
+  return noneThenable(values) ? values : Promise.all(values);
 }

@@ -3,6 +3,7 @@ import type { WorkerListQuery } from "../../api/types";
 import { WORKER_STATES } from "../../api/contract";
 import type { REMOTE_HEALTH_STATES } from "./target";
 import { isHealthFilter } from "./target";
+import { isOneOf } from "../../oneOf";
 
 /**
  * The Workers page's filters, as the URL carries them: one value each.
@@ -35,7 +36,7 @@ export const WORKER_FILTER_PARAMS = [
 
 /** Whether `value` is one of the contract's worker states. */
 function isWorkerState(value: string): value is WorkerState {
-  return (WORKER_STATES as readonly string[]).includes(value);
+  return isOneOf(WORKER_STATES, value);
 }
 
 /** Reads the filters from the query string; a missing or unknown value means "any". */

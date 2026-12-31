@@ -33,6 +33,7 @@ import type {
   ExecutionContext,
   NestInterceptor,
 } from "@nestjs/common";
+import type { BunRequest } from "@bunnery/common";
 import type { RouteDoc } from "@bunnery/common/lib/docs";
 import type { Observable } from "rxjs";
 import { Injectable, Logger, UseInterceptors } from "@nestjs/common";
@@ -40,6 +41,12 @@ import { tap } from "rxjs";
 import { publishTags } from "@bunnery/common/live";
 import { fillTagTemplates } from "@bunnery/common/lib/live/server";
 import { setRouteInvalidates } from "./describe";
+import {
+  metadataLoaded,
+  readList,
+  readMetadata,
+  readObject,
+} from "./reflection";
 
 /**
  * The metadata key the decorator marks the method with: the function form's
@@ -55,13 +62,26 @@ const DESCRIBE_METADATA = "bun:describe";
 /** Tags computed from the request's execution context, as `@CacheTags` takes them. */
 type InvalidatesFunction = (context: ExecutionContext) => readonly string[];
 
-/** The `reflect-metadata` calls this module uses, read structurally: they exist once Nest is loaded. */
-interface MetadataReflect {
-  getMetadata?: (key: unknown, target: object) => unknown;
-  defineMetadata?: (key: unknown, value: unknown, target: object) => void;
+/** What `@Invalidates` records on a method: its function, or `true` for templates. */
+type InvalidatesSpec = InvalidatesFunction | true;
+
+/** Metadata read on a handler; a value of another shape is absent. */
+const LENIENT = { mismatch: "ignore" } as const;
+
+/** Whether `value` is what `@Invalidates` records. */
+function isInvalidatesSpec(value: unknown): value is InvalidatesSpec {
+  return value === true || typeof value === "function";
 }
 
-const reflect = Reflect as unknown as MetadataReflect;
+/** Whether `value` is a doc `@Describe` wrote (an object). */
+function isRouteDoc(value: unknown): value is RouteDoc {
+  return typeof value === "object" && value !== null;
+}
+
+/** Whether `value` is a usable tag: a non-empty string. */
+function isTag(value: unknown): value is string {
+  return typeof value === "string" && value !== "";
+}
 
 /**
  * Publishes a route's invalidations once its handler's observable completes.
@@ -72,10 +92,12 @@ class InvalidatesInterceptor implements NestInterceptor {
   readonly #logger = new Logger("Invalidates");
 
   /** Passes the handler's values through and publishes on its completion. */
-  intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
+  intercept<T>(context: ExecutionContext, next: CallHandler<T>): Observable<T> {
     if (context.getType<string>() !== "http") return next.handle();
     const handler = context.getHandler();
-    const spec = reflect.getMetadata?.(INVALIDATES_METADATA, handler);
+    const spec = metadataLoaded()
+      ? readMetadata(isInvalidatesSpec, INVALIDATES_METADATA, handler, LENIENT)
+      : undefined;
     if (spec === undefined) return next.handle();
     let published = false;
     return next.handle().pipe(
@@ -90,23 +112,27 @@ class InvalidatesInterceptor implements NestInterceptor {
   }
 
   /** The tags of one successful call, published; a tags function that throws is logged, never the request's failure. */
-  #publish(context: ExecutionContext, handler: object, spec: unknown): void {
+  #publish(
+    context: ExecutionContext,
+    handler: object,
+    spec: InvalidatesSpec,
+  ): void {
     let tags: string[];
     try {
       if (typeof spec === "function") {
-        const computed = (spec as InvalidatesFunction)(context);
-        tags = Array.isArray(computed)
-          ? computed.filter(
-              (tag): tag is string => typeof tag === "string" && tag !== "",
-            )
-          : [];
+        // A function written in JavaScript may answer anything: only the
+        // non-empty strings of a list are tags.
+        const computed = readList(spec(context));
+        tags = computed.filter(isTag);
       } else {
-        const doc = reflect.getMetadata?.(DESCRIBE_METADATA, handler) as
-          RouteDoc | undefined;
+        const doc = readMetadata(
+          isRouteDoc,
+          DESCRIBE_METADATA,
+          handler,
+          LENIENT,
+        );
         const templates = doc?.cache?.invalidates ?? [];
-        const req = context
-          .switchToHttp()
-          .getRequest<{ params?: Record<string, unknown> }>();
+        const req = context.switchToHttp().getRequest<BunRequest>();
         tags = fillTagTemplates(templates, req.params);
       }
     } catch (error) {
@@ -166,15 +192,15 @@ export function Invalidates(
       "@Invalidates(): pass tag templates (non-empty strings), or one function of the ExecutionContext",
     );
   }
-  const templates = fn === undefined ? (tags as string[]) : [];
+  const templates = fn === undefined ? tags.filter(isTag) : [];
   return (target, key, descriptor) => {
-    const method = descriptor.value as unknown;
+    const method = readObject(descriptor.value);
     if (typeof method !== "function") {
       throw new TypeError(
         `@Invalidates() on ${String(key)}: only methods are routes, not accessors or fields`,
       );
     }
-    if (reflect.defineMetadata === undefined) {
+    if (!metadataLoaded()) {
       throw new TypeError(
         '@Invalidates(): reflect-metadata is not loaded — import "reflect-metadata" (Nest applications always do) before the controllers',
       );
@@ -182,7 +208,7 @@ export function Invalidates(
     if (templates.length > 0) {
       setRouteInvalidates(method, Object.freeze([...templates]));
     }
-    reflect.defineMetadata(INVALIDATES_METADATA, fn ?? true, method);
+    Reflect.defineMetadata(INVALIDATES_METADATA, fn ?? true, method);
     UseInterceptors(InvalidatesInterceptor)(target, key, descriptor);
   };
 }

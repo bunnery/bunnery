@@ -136,10 +136,12 @@ export function ScheduleEditorDialog({ runner, onClose }: RunnerDialogProps) {
   // names no field, so it falls through to the banner. So does an issue no
   // field shows (`unplacedIssues`), as the whole problem, which lists it.
   const unplaced = save.unplacedIssues.length > 0;
+  const other = unplaced ? undefined : server.other;
   const bannerError =
     save.error && (!hasServerFieldError || unplaced)
-      ? ((unplaced ? undefined : server.other) ??
-        explained(save.error, "reschedule"))
+      ? typeof other === "string"
+        ? new Error(other)
+        : explained(save.error, "reschedule")
       : null;
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {

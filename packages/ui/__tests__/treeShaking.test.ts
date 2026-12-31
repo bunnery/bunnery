@@ -420,8 +420,11 @@ describe("a mount module in a browser bundle", () => {
     // 372,000, the maintainer's decision, 2026-12-25; 378,580 with "Confirm
     // it's you" (the kit's step-up texts and the pages' own, about 3.1 KB of
     // English counted three times), measured the same day on the same Bun:
-    // raised to 383,000, the maintainer's decision, 2026-12-25.
-    expect(js.length).toBeLessThan(383_000);
+    // raised to 383,000, the maintainer's decision, 2026-12-25; 383,937 with
+    // the strict typing (the kit's passkey options and step-up answers read
+    // field by field, about 4 KB), measured 2026-12-30 on Bun 1.5.0+9749a871a: raised to
+    // 385,000, the maintainer's decision, 2026-12-30.
+    expect(js.length).toBeLessThan(385_000);
     expect(css).toBe("");
     // The control: the whole UI makes every one of those calls.
     const whole = await bundle(

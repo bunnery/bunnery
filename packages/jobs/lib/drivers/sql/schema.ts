@@ -5,7 +5,7 @@ import type {
 } from "@bunnery/sql/schema";
 import type { SqlDialect } from "./dialect";
 import { createSchema as createSharedSchema } from "@bunnery/sql/schema";
-import { ConfigError } from "../../shared/errors";
+import { ConfigError, readContextValue } from "../../shared/errors";
 import { JOBS_SQL } from "./seam";
 import {
   DURATION_HISTOGRAM_SIZE,
@@ -457,13 +457,22 @@ const TABLE_KEY_KINDS: {
   runner_metrics: "analytics",
 };
 
+/** Whether `key` is one of the schema's table keys. */
+function isTableKey(key: string): key is keyof SchemaTableNames {
+  return Object.hasOwn(TABLE_KEY_KINDS, key);
+}
+
 /** The keys of {@link TABLE_KEY_KINDS} of one kind. */
 function tableKeysOf(
   kind: "required" | "analytics",
 ): (keyof SchemaTableNames)[] {
-  return (Object.keys(TABLE_KEY_KINDS) as (keyof SchemaTableNames)[]).filter(
-    (key) => TABLE_KEY_KINDS[key] === kind,
-  );
+  const keys: (keyof SchemaTableNames)[] = [];
+  for (const key of Object.keys(TABLE_KEY_KINDS)) {
+    if (isTableKey(key) && TABLE_KEY_KINDS[key] === kind) {
+      keys.push(key);
+    }
+  }
+  return keys;
 }
 
 /** The tables every schema has, which a caller must always name. */
@@ -486,14 +495,18 @@ const ANALYTICS_TABLE_KEYS = tableKeysOf("analytics");
  * not is, since the schema would then drop a table the caller asked for.
  */
 function assertTableNames(tables: SchemaTableNames): void {
-  const given = tables as Partial<Record<keyof SchemaTableNames, unknown>>;
+  // Read as possibly absent: see above for how a promised name goes missing.
+  const given: Partial<SchemaTableNames> = tables;
 
   /** Throws unless `value` is a usable table name. */
-  const check = (key: keyof SchemaTableNames, value: unknown): void => {
+  const check = (
+    key: keyof SchemaTableNames,
+    value: string | undefined,
+  ): void => {
     if (typeof value !== "string" || value.trim().length === 0) {
       throw new ConfigError(
         `The SQL schema has no name for its "${key}" table`,
-        { table: key, value },
+        { table: key, value: readContextValue(value) },
       );
     }
   };

@@ -11,6 +11,7 @@
  */
 import type {
   BunRouter,
+  LogValue,
   BunWebSocketServerType,
   ChannelHandlerOptions,
   WebSocketClient,
@@ -132,28 +133,36 @@ export function encryptionFor(
 }
 
 /** Whether every message of `client` is encrypted, both ways. */
-export function isEncryptedClient(client: unknown): boolean {
+export function isEncryptedClient(client: LogValue): boolean {
   return typeof client === "object" && client !== null && ENCRYPTED.has(client);
 }
 
-/** What {@link EncryptedClients} needs of its adapter. */
-export interface EncryptedClientsOptions {
+/**
+ * What {@link EncryptedClients} needs of its adapter. `D` is the custom data
+ * type of the adapter's clients.
+ */
+export interface EncryptedClientsOptions<
+  D extends object | undefined = object | undefined,
+> {
   /** Told of a client whose hello is accepted, before any message of it is read. */
-  readonly accepted: (client: WebSocketClient) => void;
+  readonly accepted: (client: WebSocketClient<D>) => void;
   /** The server `client` is connected to. */
   readonly serverOf: (
-    client: WebSocketClient,
-  ) => BunWebSocketServerType | undefined;
+    client: WebSocketClient<D>,
+  ) => BunWebSocketServerType<D> | undefined;
   /** Whether `client.publish()` reaches the client itself, as Bun's `publishToSelf` says. */
   readonly publishToSelf: () => boolean;
   /** Reports the server's own failure to open a hello. */
-  readonly failed: (error: unknown) => void;
+  readonly failed: (error: Error) => void;
   /** Warns the developer. */
   readonly warn: (message: string) => void;
 }
 
+/** What Bun's `send` takes: text, bytes or a `Blob`. */
+type SendData = Parameters<WebSocketClient["send"]>[0];
+
 /** Data as Bun's `send` takes it, in a form that can be encrypted. */
-function messageOf(data: unknown, method: string): string | Uint8Array {
+function messageOf(data: SendData, method: string): string | Uint8Array {
   if (typeof data === "string") return data;
   if (ArrayBuffer.isView(data))
     return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
@@ -161,6 +170,18 @@ function messageOf(data: unknown, method: string): string | Uint8Array {
   throw new TypeError(
     `client.${method}() on an encrypted gateway: send text, an ArrayBuffer or a view of one`,
   );
+}
+
+/**
+ * A frame as Bun hands it to a `message` handler. Bun gives it in the socket's
+ * `binaryType` (an `ArrayBuffer` or a `Uint8Array` when the application asked
+ * for one) and declares a `Buffer` for every type, on purpose: bun-types says
+ * "The declared type of `message` is the one of the default `binaryType`"
+ * (bun-types 1.5.0).
+ */
+function asDeclaredFrame(frame: ArrayBuffer | Uint8Array): Buffer<ArrayBuffer> {
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- Bun declares a `message` handler's frame a `Buffer` whatever the socket's `binaryType`, and hands it over in that type: this is the frame in the type the application chose
+  return frame as Buffer<ArrayBuffer>;
 }
 
 /** The socket's own ways to write, under the ones the application is given. */
@@ -172,11 +193,21 @@ type Raw = Pick<WebSocketClient, "send" | "close">;
  * and the application all write through the same place, in order. What cannot
  * be encrypted is refused.
  */
-export class EncryptedClients {
+export class EncryptedClients<
+  D extends object | undefined = object | undefined,
+> {
   /** The handshake and the keys of each. */
   readonly #sockets: SecureSockets;
   /** Each client's own methods, and the topics it is subscribed to. */
-  readonly #clients = new WeakMap<object, { raw: Raw; topics: Set<string> }>();
+  readonly #clients = new WeakMap<
+    object,
+    {
+      /** The client, in its adapter's data type. */
+      client: WebSocketClient<D>;
+      raw: Raw;
+      topics: Set<string>;
+    }
+  >();
   /** What opens each client's messages. */
   readonly #encryption = new WeakMap<object, () => ChannelHandlerOptions>();
   /** The servers whose `publish()` reaches these clients. */
@@ -186,7 +217,7 @@ export class EncryptedClients {
 
   constructor(
     /** The adapter these clients belong to. */
-    private readonly options: EncryptedClientsOptions,
+    private readonly options: EncryptedClientsOptions<D>,
   ) {
     this.#sockets = secureSockets({
       encryption: (ws) => this.#encryption.get(ws)!(),
@@ -200,7 +231,8 @@ export class EncryptedClients {
       failed: options.failed,
       accepted: (ws) => {
         ENCRYPTED.add(ws);
-        options.accepted(ws as unknown as WebSocketClient);
+        const entry = this.#clients.get(ws);
+        if (entry !== undefined) options.accepted(entry.client);
       },
       raw: {
         send: (ws, frame) => this.#clients.get(ws)!.raw.send(frame, false),
@@ -211,7 +243,7 @@ export class EncryptedClients {
   }
 
   /** Whether `client` is one of these, its hello accepted or not. */
-  has(client: WebSocketClient): boolean {
+  has(client: WebSocketClient<D>): boolean {
     return this.#clients.has(client);
   }
 
@@ -219,16 +251,19 @@ export class EncryptedClients {
    * Takes a client that just connected, whose messages `encryption` opens.
    * Nothing leaves in plain text from here on.
    */
-  add(client: WebSocketClient, encryption: () => ChannelHandlerOptions): void {
+  add(
+    client: WebSocketClient<D>,
+    encryption: () => ChannelHandlerOptions,
+  ): void {
     this.#encryption.set(client, encryption);
     this.#replaceMethods(client);
-    this.#sockets.begin(client as never);
+    this.#sockets.begin(client);
   }
 
   /** Takes a client that cannot be served, and closes it: as one the server cannot encrypt for, or that came by the wrong route. */
-  refuse(client: WebSocketClient, why: "mixed" | "astray"): void {
+  refuse(client: WebSocketClient<D>, why: "mixed" | "astray"): void {
     this.#replaceMethods(client);
-    if (why === "mixed") this.#sockets.unavailable(client as never);
+    if (why === "mixed") this.#sockets.unavailable(client);
     else this.close(client, 1008, "WRONG_ROUTE");
   }
 
@@ -238,36 +273,38 @@ export class EncryptedClients {
    * closed it.
    */
   open(
-    client: WebSocketClient,
+    client: WebSocketClient<D>,
     frame: string | Buffer,
   ): string | Buffer<ArrayBuffer> | undefined {
-    const opened = this.#sockets.open(client as never, frame);
+    const opened = this.#sockets.open(client, frame);
     if (opened === undefined || typeof opened === "string") return opened;
-    const { buffer, byteOffset, byteLength } =
-      opened as Uint8Array<ArrayBuffer>;
-    // Bun declares a `Buffer` for each of them.
     if (client.binaryType === "arraybuffer")
-      return buffer.slice(byteOffset, byteOffset + byteLength) as never;
-    if (client.binaryType === "uint8array") return opened as never;
-    return Buffer.from(buffer, byteOffset, byteLength);
+      return asDeclaredFrame(opened.slice().buffer);
+    if (client.binaryType === "uint8array") return asDeclaredFrame(opened);
+    const { buffer, byteOffset, byteLength } = opened;
+    // Its own memory, which is never shared: the copy is never made.
+    return buffer instanceof ArrayBuffer
+      ? Buffer.from(buffer, byteOffset, byteLength)
+      : Buffer.from(opened);
   }
 
   /** Forgets `client`, which is closed. */
-  end(client: WebSocketClient): void {
-    this.#sockets.end(client as never);
+  end(client: WebSocketClient<D>): void {
+    this.#sockets.end(client);
   }
 
   /** Closes `client` with a reason of the adapter's own, which anyone on the way can read. */
-  close(client: WebSocketClient, code: number, reason: string): void {
-    this.#sockets.close(client as never, code, reason);
+  close(client: WebSocketClient<D>, code: number, reason: string): void {
+    this.#sockets.close(client, code, reason);
   }
 
   /** Puts the methods that encrypt in front of the socket's own. */
-  #replaceMethods(client: WebSocketClient): void {
+  #replaceMethods(client: WebSocketClient<D>): void {
     const sockets = this.#sockets;
     const { publishToSelf } = this.options;
     const topics = new Set<string>();
     this.#clients.set(client, {
+      client,
       raw: {
         send: client.send.bind(client),
         close: client.close.bind(client),
@@ -275,18 +312,18 @@ export class EncryptedClients {
       topics,
     });
 
-    const send = (method: string) => (data: unknown) =>
-      sockets.transmit(client as never, messageOf(data, method));
-    const publish = (method: string) => (topic: string, data: unknown) => {
+    const send = (method: string) => (data: SendData) =>
+      sockets.transmit(client, messageOf(data, method));
+    const publish = (method: string) => (topic: string, data: SendData) => {
       const message = messageOf(data, method);
       const others = sockets.publish(client, topic, message);
       if (!publishToSelf() || !topics.has(topic)) return others;
-      const own = sockets.transmit(client as never, message);
+      const own = sockets.transmit(client, message);
       return others === -1 || own === -1 ? -1 : others + own;
     };
     const heartbeat = (method: "ping" | "pong") => {
       const own = client[method].bind(client);
-      return (data?: unknown) => {
+      return (data?: SendData) => {
         // Not encrypted: a control frame is the protocol's, not the gateway's.
         if (data !== undefined)
           throw new TypeError(
@@ -311,7 +348,7 @@ export class EncryptedClients {
             "An encrypted gateway closed a client with a reason. It is left out, as it would leave in plain text: give a code from 4000 to 4999, or send an event first",
           );
         }
-        sockets.close(client as never, code);
+        sockets.close(client, code);
       },
       // Kept here and not by Bun, whose `publish()` would send these clients
       // plain text.

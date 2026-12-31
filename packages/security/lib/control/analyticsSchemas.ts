@@ -67,9 +67,7 @@ const dimFilters = {
 } as const;
 
 /** The names {@link dimFilters} takes. */
-export const DIM_FILTER_NAMES = Object.keys(
-  dimFilters,
-) as readonly (keyof typeof dimFilters)[];
+export const DIM_FILTER_NAMES: readonly string[] = Object.keys(dimFilters);
 
 /** `GET /analytics/series`' query. */
 export const SeriesQuery = s.query({

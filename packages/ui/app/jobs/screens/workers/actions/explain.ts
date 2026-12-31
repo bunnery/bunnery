@@ -39,7 +39,10 @@ export function explainWorkerError(
  * explanation when there is one (its code, status and context kept), else the
  * error unchanged.
  */
-export function explained(error: unknown, action: WorkerAction): unknown {
+export function explained<TError>(
+  error: TError,
+  action: WorkerAction,
+): TError | ApiError {
   if (!isApiError(error)) {
     return error;
   }

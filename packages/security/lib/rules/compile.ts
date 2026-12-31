@@ -9,8 +9,7 @@
  * `compilePolicy` needs no change: the policy is validated first
  * (`validateRequestRules`), so compiling cannot fail.
  */
-import { toDurationMs } from "@bunnery/common";
-import type { Duration } from "@bunnery/common";
+import { isArray, toDurationMs } from "@bunnery/common";
 import type { RequestFacts } from "../engine/facts";
 import type { IntelLookup, IntelRecord } from "../intel/types";
 import type { EvaluationStage } from "../engine/stages";
@@ -22,7 +21,7 @@ import { compileGlob } from "./glob";
 import { MANAGED_RULES } from "./managed";
 import { compileSafeRegex } from "./regex";
 import type {
-  AsnMatcher,
+  RuleMatch,
   ManagedRulesPolicy,
   NumberMatcher,
   RequestRule,
@@ -276,14 +275,11 @@ function one(value: string | undefined): readonly string[] {
 }
 
 /** Compiles one test (a `RuleMatch`). */
-function matchTest(
-  match: Record<string, unknown>,
-  maxRegexInput: number,
-): Test {
+function matchTest(match: RuleMatch, maxRegexInput: number): Test {
   if ("header" in match) {
-    const name = (match.header as string).toLowerCase();
+    const name = match.header.toLowerCase();
     return stringTest(
-      match as StringMatcher,
+      match,
       (input) => one(input.facts.headers[name]),
       false,
       maxRegexInput,
@@ -292,22 +288,22 @@ function matchTest(
     );
   }
   if ("queryParam" in match) {
-    const name = match.queryParam as string;
+    const name = match.queryParam;
     return stringTest(
-      match as StringMatcher,
+      match,
       (input) => input.query.getAll(name),
       false,
       maxRegexInput,
     );
   }
   if ("cookie" in match) {
-    const name = match.cookie as string;
+    const name = match.cookie;
     const exists = match.exists === true;
     return (input) => input.facts.cookieNames.includes(name) === exists;
   }
   if ("client" in match) {
-    const spec = (match.client as { cidr: string | readonly string[] }).cidr;
-    const ranges = (Array.isArray(spec) ? spec : [spec])
+    const spec = match.client.cidr;
+    const ranges = (spec === undefined ? [] : isArray(spec) ? spec : [spec])
       .map((range: string) => parseCidr(range))
       .filter((range): range is ParsedCidr => range !== null);
     return (input) => {
@@ -318,7 +314,7 @@ function matchTest(
     };
   }
   if ("asn" in match) {
-    const spec = match.asn as AsnMatcher;
+    const spec = match.asn;
     if (spec.exists !== undefined) {
       const exists = spec.exists;
       return (input) => (input.intel.asn !== undefined) === exists;
@@ -332,22 +328,22 @@ function matchTest(
     };
   }
   if ("contentLength" in match) {
-    const compare = numberTest(match.contentLength as NumberMatcher);
+    const compare = numberTest(match.contentLength);
     return (input) =>
       input.facts.contentLength !== undefined &&
       compare(input.facts.contentLength);
   }
   if ("headerCount" in match) {
-    const compare = numberTest(match.headerCount as NumberMatcher);
+    const compare = numberTest(match.headerCount);
     return (input) =>
       compare(
         input.facts.headerCount ?? Object.keys(input.facts.headers).length,
       );
   }
-  const [target, matcher] = Object.entries(match).find(
+  const noMatcher: StringMatcher = {};
+  const [target, string] = Object.entries<StringMatcher>(match).find(
     ([key]) => !key.startsWith("$"),
-  ) ?? ["", {}];
-  const string = matcher as StringMatcher;
+  ) ?? ["", noMatcher];
   switch (target) {
     case "method":
       return stringTest(
@@ -449,33 +445,27 @@ function matchTest(
 
 /** Compiles a condition. */
 function conditionTest(condition: RuleCondition, maxRegexInput: number): Test {
-  const record = condition as Record<string, unknown>;
-  if ("all" in record) {
-    const tests = (record.all as RuleCondition[]).map((c) =>
-      conditionTest(c, maxRegexInput),
-    );
+  if ("all" in condition) {
+    const tests = condition.all.map((c) => conditionTest(c, maxRegexInput));
     return (input) => tests.every((test) => test(input));
   }
-  if ("any" in record) {
-    const tests = (record.any as RuleCondition[]).map((c) =>
-      conditionTest(c, maxRegexInput),
-    );
+  if ("any" in condition) {
+    const tests = condition.any.map((c) => conditionTest(c, maxRegexInput));
     return (input) => tests.some((test) => test(input));
   }
-  if ("not" in record) {
-    const test = conditionTest(record.not as RuleCondition, maxRegexInput);
+  if ("not" in condition) {
+    const test = conditionTest(condition.not, maxRegexInput);
     return (input) => !test(input);
   }
-  return matchTest(record, maxRegexInput);
+  return matchTest(condition, maxRegexInput);
 }
 
 /** Whether a condition reads a route-stage target anywhere. */
 function needsRoute(condition: RuleCondition): boolean {
-  const record = condition as Record<string, unknown>;
-  if ("all" in record) return (record.all as RuleCondition[]).some(needsRoute);
-  if ("any" in record) return (record.any as RuleCondition[]).some(needsRoute);
-  if ("not" in record) return needsRoute(record.not as RuleCondition);
-  return Object.keys(record).some((key) => ROUTE_TARGETS.has(key));
+  if ("all" in condition) return condition.all.some(needsRoute);
+  if ("any" in condition) return condition.any.some(needsRoute);
+  if ("not" in condition) return needsRoute(condition.not);
+  return Object.keys(condition).some((key) => ROUTE_TARGETS.has(key));
 }
 
 /** Compiles one rule; `undefined` when it is `off`. */
@@ -503,10 +493,7 @@ function compileRule(
         ? null
         : rule.duration === undefined
           ? undefined
-          : toDurationMs(
-              rule.duration as Duration,
-              `requestRules ${rule.id}.duration`,
-            ),
+          : toDurationMs(rule.duration, `requestRules ${rule.id}.duration`),
     crawlers: managed ? "skip" : (rule.crawlers ?? "apply"),
     stage: needsRoute(rule.when) ? "route" : "early",
     test: conditionTest(rule.when, maxRegexInput),
@@ -564,9 +551,7 @@ const COMPILED = new WeakMap<CompiledPolicy, CompiledRequestRules>();
 export function requestRulesOf(policy: CompiledPolicy): CompiledRequestRules {
   let rules = COMPILED.get(policy);
   if (rules === undefined) {
-    rules = compileRequestRules(
-      (policy.source as { requestRules?: RequestRulesPolicy }).requestRules,
-    );
+    rules = compileRequestRules(policy.source.requestRules);
     COMPILED.set(policy, rules);
   }
   return rules;

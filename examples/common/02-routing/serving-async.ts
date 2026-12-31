@@ -44,6 +44,17 @@ import {
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";
 
+declare module "@bunnery/common" {
+  interface BunLocals {
+    /** The layers a request passed through. */
+    trail?: string[];
+    /** Which request this is, counted by a middleware. */
+    requestNumber?: number;
+    /** Set when a route replaced the whole locals object. */
+    replaced?: boolean;
+  }
+}
+
 title("Serving an asynchronous pipeline");
 
 const app = new BunHttpAdapter(250);

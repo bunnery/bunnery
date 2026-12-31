@@ -7,6 +7,7 @@
  * `installSecurity` it is the second stage of a request the early hook
  * already decided; on its own it evaluates every stage at once.
  */
+import { readError } from "@bunnery/contract";
 import type {
   BunRequest,
   BunResponse,
@@ -134,16 +135,16 @@ export function routeOf(
     const path = typeof matched.path === "string" ? matched.path : req.path;
     return {
       key: `${method} ${path}`,
-      profile: profileOf(matched.callbacks as unknown[]),
-      uniform: uniformOf(matched.callbacks as unknown[]),
-      required: requiredCaptchaOf(matched.callbacks as unknown[]),
+      profile: profileOf(matched.callbacks),
+      uniform: uniformOf(matched.callbacks),
+      required: requiredCaptchaOf(matched.callbacks),
     };
   }
   return undefined;
 }
 
 /** Logs and swallows an error of `complete()`. */
-function reportCompleteError(logger: Logger, error: unknown): void {
+function reportCompleteError(logger: Logger, error: Error): void {
   logger.error("@bunnery/security: complete() failed", { error });
 }
 
@@ -174,11 +175,11 @@ export function completeRequest(
       const hits = state.security.complete(facts, decision, outcome);
       if (isThenable(hits)) {
         Promise.resolve(hits).catch((error: unknown) =>
-          reportCompleteError(logger, error),
+          reportCompleteError(logger, readError(error)),
         );
       }
     } catch (error) {
-      reportCompleteError(logger, error);
+      reportCompleteError(logger, readError(error));
     }
   }
 }
@@ -223,7 +224,7 @@ export function refusalFor(
   if (challenged !== undefined) return challenged;
   const render = options.renderBlock;
   if (render === undefined) return refusalResponse(decision, request);
-  const fallback = (error: unknown): Response => {
+  const fallback = (error: Error): Response => {
     logger.error(
       "@bunnery/security: renderBlock threw; sent the default refusal",
       {
@@ -234,9 +235,11 @@ export function refusalFor(
   };
   try {
     const rendered = render(decision, request);
-    return rendered instanceof Promise ? rendered.catch(fallback) : rendered;
+    return rendered instanceof Promise
+      ? rendered.catch((error: unknown) => fallback(readError(error)))
+      : rendered;
   } catch (error) {
-    return fallback(error);
+    return fallback(readError(error));
   }
 }
 
@@ -297,7 +300,7 @@ export function createRouteStage(
     decision: Decision,
     request: Request,
     facts?: RequestFacts,
-  ): unknown => {
+  ): ReturnType<RouterMiddlewareHandler> => {
     const state = stateOf(request);
     if (state !== undefined) state.answered = true;
     return then(
@@ -315,7 +318,7 @@ export function createRouteStage(
     next: NextFunction,
     state: RequestState,
     check: CaptchaCheck,
-  ): unknown => {
+  ): ReturnType<RouterMiddlewareHandler> => {
     state.captcha = check;
     if (check.problem !== undefined) {
       state.answered = true;
@@ -331,7 +334,7 @@ export function createRouteStage(
     res: BunResponse,
     next: NextFunction,
     state: RequestState,
-  ): unknown => {
+  ): ReturnType<RouterMiddlewareHandler> => {
     const refusal = guard?.check(req, state.profile?.crossSite === true);
     if (refusal !== undefined) {
       return refuse(res, csrfDecision(refusal), req.request);
@@ -353,7 +356,7 @@ export function createRouteStage(
         state.required,
       );
     } catch (error) {
-      return next(error as Error);
+      return next(readError(error));
     }
     return isThenable(check)
       ? Promise.resolve(check).then((c) => afterCaptcha(res, next, state, c))
@@ -367,7 +370,7 @@ export function createRouteStage(
     next: NextFunction,
     state: RequestState,
     decision: Decision,
-  ): unknown => {
+  ): ReturnType<RouterMiddlewareHandler> => {
     const facts = state.routeFacts;
     // Without the early hook (securityMiddleware alone), the answer to a
     // challenge is taken here; under installSecurity the early hook took it.
@@ -410,8 +413,8 @@ export function createRouteStage(
     res: BunResponse,
     next: NextFunction,
     state: RequestState,
-    error: unknown,
-  ): unknown => {
+    error: Error,
+  ): ReturnType<RouterMiddlewareHandler> => {
     logger.error(
       "@bunnery/security: the engine threw; the request was not checked",
       {
@@ -489,7 +492,7 @@ export function createRouteStage(
         ? Promise.resolve(identity).then(evaluate)
         : evaluate(identity);
     } catch (error) {
-      return failed(req, res, next, current, error);
+      return failed(req, res, next, current, readError(error));
     }
     if (isThenable(decided)) {
       return Promise.resolve(decided).then(
@@ -497,7 +500,7 @@ export function createRouteStage(
           current.route = decision;
           return act(req, res, next, current, decision);
         },
-        (error: unknown) => failed(req, res, next, current, error),
+        (error: unknown) => failed(req, res, next, current, readError(error)),
       );
     }
     current.route = decided;
