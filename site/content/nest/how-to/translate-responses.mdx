@@ -107,6 +107,7 @@ export class BasketController {
 
 - **`@Locale()`** is the language chosen for this request, such as `fr`.
 - **`@Text()`** is the app's text in that language: `text.t(BASKET.items, { count: 2 })` is `2 articles` for a French reader.
+- **Pipes** work on both, as on NestJS's own parameter decorators: `@Locale(LanguageNamePipe)`, or `@Locale({ pipes: [LanguageNamePipe] })`, on NestJS 11 and 12. A `schema` in that object reaches the pipes' `ArgumentMetadata` on NestJS 12 only; on NestJS 11 the decorator throws a `TypeError` when the app loads.
 - **The exception's `code`** is what gets it translated. Its English `title` and `detail` are what a reader of any other language sees.
 
 The module chooses the language for every request:

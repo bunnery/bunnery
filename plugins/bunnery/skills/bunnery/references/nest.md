@@ -435,6 +435,13 @@ The silent ones come first, then the loud ones.
     types, and a value of the wrong kind throws a `TypeError` at `set()`
     rather than at the first request or render. `null` for `trust proxy` is
     the same as unset. Other setting names are still ignored with a warning.
+37. **A `schema` on `@Session()`, `@CurrentUser()`, `@Locale()` or `@Text()`
+    on NestJS 11.** Their `ParamDecoratorOptions` object (`{ pipes?, schema?
+    }`, from `@bunnery/nest/auth` and `/i18n`) runs its pipes on both
+    majors, but only NestJS 12 hands the `schema` to the pipes'
+    `ArgumentMetadata`, so on 11 the decorator throws a `TypeError` as the
+    app loads. For an app that must run on 11, check the value in a pipe of
+    its own (`pipes: [CheckPipe]`) rather than by `schema`.
 
 ## Testing
 
@@ -690,7 +697,7 @@ Types: `BunBeforeReadHook`, `BunBeforeWriteBody`, `BunBeforeWriteContext`, `BunB
 
 Values: `AUTH`, `AllowAnonymous`, `AuthGuard`, `AuthModule`, `CurrentUser`, `InjectAuth`, `RequireRoles`, `Session`
 
-Types: `AuthModuleAsyncOptions`, `AuthModuleOptions`
+Types: `AuthModuleAsyncOptions`, `AuthModuleOptions`, `ParamDecoratorOptions`
 
 ### `@bunnery/nest/cache`
 
@@ -708,7 +715,7 @@ Types: `DecryptorSource`, `EncryptedOptions`, `EncryptionModuleAsyncOptions`, `E
 
 Values: `I18N`, `I18nModule`, `InjectI18n`, `Locale`, `Text`
 
-Types: `I18nModuleAsyncOptions`, `I18nModuleOptions`
+Types: `I18nModuleAsyncOptions`, `I18nModuleOptions`, `ParamDecoratorOptions`
 
 ### `@bunnery/nest/jobs`
 

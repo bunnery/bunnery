@@ -78,6 +78,8 @@ All of them come from `@bunnery/nest/auth`, and need `@bunnery/auth` and `better
 
 `@RequireRoles` reads the role better-auth's admin plugin keeps on each user. A method's roles win over its controller's. [Give users roles and admin-only pages in Bun](/auth/roles/) adds the plugin. On a route `@AllowAnonymous()` opens, `@CurrentUser()` and `@Session()` give `null` to a visitor who is not signed in.
 
+`@CurrentUser()` and `@Session()` take pipes, as NestJS's own parameter decorators do: `@CurrentUser(UserViewPipe)`, or an options object, `@CurrentUser({ pipes: [UserViewPipe] })`, whose pipes run on NestJS 11 and 12. The object's `schema`, a Standard Schema, reaches the pipes' `ArgumentMetadata` on NestJS 12 only: on NestJS 11 the decorator throws a `TypeError` when the app loads.
+
 ## Five things to know
 
 - **Gateways.** A WebSocket connection's session is the one its first request carried. Put `@UseGuards(AuthGuard)` on the gateway itself: on NestJS 11, `APP_GUARD` does not reach gateways.
