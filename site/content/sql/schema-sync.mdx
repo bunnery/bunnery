@@ -221,6 +221,7 @@ Your two notes are still there, each with `done` set to `0`.
 
 - **It adds** missing columns and indexes. On Postgres it builds indexes `CONCURRENTLY`, and on MySQL and MariaDB online, so a running app keeps writing.
 - **It rebuilds** an index whose columns you changed, and **drops** an index you removed, but only one whose name starts with `ix_`. An index someone added by hand never starts that way, so it is never touched. A unique index is never dropped either.
+- **It rebuilds an invalid index.** On Postgres a concurrent build that fails, such as a unique index over rows that are not unique yet, leaves the index behind marked invalid, where it is never used and refuses nothing. The next sync drops it and builds it again, and a dry run shows both changes. Remove the duplicates first, or that build fails the same way.
 - **It does not change a column's type unless you ask.** Changing a type rewrites the whole table and blocks every read and write while it does. The sync lists that change with `blocking: true` and `applied: false`. Pass `alterColumns: true` to `resolveSyncOptions` to make it, at a quiet time. SQLite cannot change a column's type at all, so there the sync leaves it.
 - **It does not create tables.** Run `createSchema` first, as `notes.ts` does, and the sync after it.
 

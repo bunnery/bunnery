@@ -1,4 +1,5 @@
 import type { BunFile, SocketAddress } from "bun";
+import { readError } from "@bunnery/contract/lib/readError";
 import type { Stats } from "node:fs";
 import type { X509Certificate } from "node:crypto";
 import type { Readable } from "node:stream";
@@ -16,6 +17,7 @@ import type {
 import type {
   AllowedStatus,
   CookieValueFor,
+  HeaderFieldsFor,
   HeaderValueFor,
   JsonBodyFor,
   NarrowResponses,
@@ -363,6 +365,81 @@ function cancelBody(response: Response): void {
 }
 
 /**
+ * Whether this Bun loses a string body's type when a `Response` is rebuilt
+ * from another's body: every release before 1.5.0. Read once.
+ */
+const REBUILT_BODY_LOSES_TYPE = Bun.semver.order(Bun.version, "1.5.0") < 0;
+
+/** What `res.send()` throws for a `Response` whose body is spent. */
+const SENT_BODY_MESSAGE =
+  "res.send() was given a Response whose body was already read or sent; a body can be sent once, so build a new Response for each request.";
+
+/**
+ * {@link passThroughResponse} on Bun before 1.5.0, which writes
+ * `application/octet-stream` for a `Response` rebuilt from a string-backed
+ * one's body, and for one whose `body` was merely read, since the string's
+ * own type is in no header to copy
+ * (docs/bun-bugs/rebuilt-response-loses-body-type.md). `clone()` keeps the
+ * type without reading `source.body`; the clone takes `own`'s headers, and
+ * `source`'s body is then spent, as a rebuild spends it. `undefined` when the
+ * clone cannot be made or edited (a locked body, headers that refuse an
+ * edit): the rebuild then says why, or sends it as later releases do.
+ *
+ * @throws TypeError when `source`'s body was already read or sent.
+ */
+function clonedPassThrough(
+  source: Response,
+  own: Headers | undefined,
+): Response | undefined {
+  if (source.bodyUsed) {
+    throw new TypeError(SENT_BODY_MESSAGE);
+  }
+  let cloned: ReturnType<Response["clone"]>;
+  try {
+    cloned = source.clone();
+  } catch {
+    return undefined;
+  }
+  // `clone()` is declared with undici's `Response`, which Bun's lacks members
+  // of; the value is Bun's own.
+  if (!(cloned instanceof Response)) {
+    return undefined;
+  }
+  const copy = cloned;
+  const theirs = source.headers;
+  try {
+    own?.forEach((value, name) => {
+      if (!theirs.has(name)) {
+        copy.headers.append(name, value);
+      }
+    });
+  } catch {
+    return undefined;
+  }
+  source.body?.cancel().catch(ignore);
+  return copy;
+}
+
+/**
+ * Why a served body was cancelled: the reason Bun gave, or else the request
+ * signal's once it has aborted; a string or an `Error` as it came, any other
+ * value as an `Error` with it as the `cause`, `undefined` for none.
+ */
+function readCancelReason(
+  given: unknown,
+  signal: AbortSignal,
+): Error | string | undefined {
+  if (given !== undefined && given !== null) return readReasonValue(given);
+  return signal.aborted ? readReasonValue(signal.reason) : undefined;
+}
+
+/** A cancel reason: a string or an `Error` as it came, any other value wrapped, `undefined` for none. */
+function readReasonValue(value: unknown): Error | string | undefined {
+  if (value === undefined || value === null) return undefined;
+  return typeof value === "string" ? value : readError(value);
+}
+
+/**
  * The response a request sends for `source`, a `Response` handed to
  * `res.send()` (or returned, or produced by another `BunResponse`): a new
  * one with `source`'s status, reason and body, and `source`'s headers with
@@ -372,7 +449,9 @@ function cancelBody(response: Response): void {
  * `source` itself is never changed, here or by anything that edits the
  * response afterwards (`compression()`'s `Vary`, a before-write hook), so a
  * `Response` kept and sent again goes out each time with only that request's
- * headers. Bun keeps a body it knows the size of (a string, bytes, a
+ * headers. On Bun before 1.5.0 the copy is `source.clone()`, since a
+ * rebuilt one loses a string body's type there ({@link clonedPassThrough}).
+ * Bun keeps a body it knows the size of (a string, bytes, a
  * `Blob`/`BunFile`) sized through the copy, `Content-Length` included.
  *
  * @throws TypeError when `source`'s body was already read or sent: a body
@@ -382,11 +461,15 @@ function passThroughResponse(
   source: Response,
   own: Headers | undefined,
 ): Response {
+  if (REBUILT_BODY_LOSES_TYPE) {
+    const copy = clonedPassThrough(source, own);
+    if (copy !== undefined) {
+      return copy;
+    }
+  }
   const body = source.body;
   if (source.bodyUsed || (body !== null && body.locked)) {
-    throw new TypeError(
-      "res.send() was given a Response whose body was already read or sent; a body can be sent once, so build a new Response for each request.",
-    );
+    throw new TypeError(SENT_BODY_MESSAGE);
   }
   const theirs = source.headers;
   const headers = new Headers(theirs);
@@ -1869,6 +1952,8 @@ interface GateAccess {
   errorPath: (res: BunResponse, on: boolean) => void;
   /** See {@link exemptResponseFromGate}. */
   exempt: (res: BunResponse) => void;
+  /** See {@link isResponseRefused}. */
+  refused: (res: BunResponse) => boolean;
 }
 
 /** Set by `BunResponse`'s static block, before any instance exists. */
@@ -1908,6 +1993,17 @@ export function markResponseErrorPath(res: BunResponse, on: boolean): void {
  */
 export function exemptResponseFromGate(res: BunResponse): void {
   gateAccess!.exempt(res);
+}
+
+/**
+ * Whether `res`'s commit was refused (by a response check, or by a
+ * transform that threw on its stream) for good: what it writes next goes
+ * nowhere, so an error's answer needs another response. Internal.
+ *
+ * @internal
+ */
+export function isResponseRefused(res: BunResponse): boolean {
+  return gateAccess!.refused(res);
 }
 
 /**
@@ -2845,6 +2941,10 @@ export class BunResponse<
           slot.done = true;
         }
       },
+      refused(res) {
+        const slot = res.#state?.gate;
+        return slot !== undefined && slot.refused && !slot.reportOnly;
+      },
     };
   }
 
@@ -3328,8 +3428,16 @@ export class BunResponse<
   public header<N extends string>(
     key: N,
     value: HeaderValueFor<TResponses, N>,
-  ) {
-    return this.set(key, value);
+  ): this;
+  /** Sets each header of `fields`, as {@link set}'s object form. */
+  public header<F extends object>(fields: HeaderFieldsFor<TResponses, F>): this;
+  public header(
+    key: string | Readonly<Record<string, string | string[]>>,
+    value?: string | string[],
+  ): this {
+    return typeof key === "string"
+      ? this.#setField(key, value, true)
+      : this.set(key);
   }
 
   /**
@@ -4006,6 +4114,18 @@ export class BunResponse<
       return this.#self;
     }
 
+    // A typed Blob's type, as a header: Bun before 1.5.0 writes it for GET
+    // but not for a served HEAD when no other header is set
+    // (oven-sh/bun#46337, docs/bun-bugs/head-response-loses-implicit-content-type.md).
+    // It is the type GET sends either way, so setting it changes no answer
+    // on 1.5.0, and `res.getHeader("Content-Type")` reports it.
+    if (
+      body instanceof Blob &&
+      body.type !== "" &&
+      !this.headersObj.has("content-type")
+    ) {
+      this.headersObj.set("Content-Type", body.type);
+    }
     let native = body as ConstructorParameters<typeof Response>[0];
     if (!(
       body instanceof Blob ||
@@ -4293,7 +4413,11 @@ export class BunResponse<
             this.#readableStreamController = controller;
           },
           pull: (controller) => this.#pull(controller),
-          cancel: async (reason: string) => {
+          cancel: async (given) => {
+            // Bun before 1.4.3 cancels a served body with no reason when the
+            // client leaves, where later releases pass the request's
+            // disconnect `AbortError`: the signal's reason stands in for it.
+            const reason = readCancelReason(given, this.req.signal);
             this.req.emit("abort", reason);
             // A cancel with a reason is a stream error on the response.
             if (reason != null) {
@@ -5519,15 +5643,42 @@ export class BunResponse<
   public set<N extends string>(
     name: N,
     value: HeaderValueFor<TResponses, N>,
+    replace?: boolean,
+  ): this;
+  /**
+   * Sets each header of `fields`, as Express's `res.set(fields)`: every
+   * enumerable key (inherited ones included, as Express's `for…in`) set as
+   * `set(key, value)`, so a `Content-Type` is completed and an array sets
+   * the header's several values. With declared responses, a declared name
+   * takes its declared value type.
+   */
+  public set<F extends object>(fields: HeaderFieldsFor<TResponses, F>): this;
+  public set(
+    name: string | Readonly<Record<string, string | string[]>>,
+    value?: string | string[],
     replace = true,
-  ) {
-    return this.setHeader(
-      name,
-      typeof value === "string" && isContentTypeName(name)
-        ? expressContentType(value)
-        : value,
-      replace,
-    );
+  ): this {
+    if (typeof name !== "string") {
+      for (const key in name) this.#setField(key, name[key], true);
+      return this;
+    }
+    return this.#setField(name, value, replace);
+  }
+
+  /** One header of {@link set}, its value converted with `String()` as Express does. */
+  #setField(
+    name: string,
+    value: string | string[] | undefined,
+    replace: boolean,
+  ): this {
+    const given = isArray(value) ? value.map(String) : String(value);
+    if (isContentTypeName(name)) {
+      if (isArray(given)) {
+        throw new TypeError("Content-Type cannot be set to an Array");
+      }
+      return this.setHeader(name, expressContentType(given), replace);
+    }
+    return this.setHeader(name, given, replace);
   }
 
   /**

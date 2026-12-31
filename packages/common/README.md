@@ -766,7 +766,10 @@ Example:
 `router.get("/users/:id", h).setName("user")` names the route just
 registered, and `getRouteByName("user")` looks it up. Calling `setName` after
 `use`, `group`, `domain` or a mount throws, because middleware cannot be
-named. A duplicate name also throws.
+named. A name belongs to one route: a duplicate throws
+(`Route with name "user" already exists.`), whether it comes from `setName`,
+a route's `name` option or a mounted router's routes, so a router with named
+routes can be mounted only once.
 
 Matched pipelines are cached per host, path and method. The cache key is the
 **resolved** path, so a route carrying an id needs one entry per distinct id.
@@ -1238,8 +1241,10 @@ unix socket path.
   for `fetch()` alike.
 
 Both kinds of handler run in registration order and are kept across
-`close()`. Error handlers follow Express's error middleware, against a fresh
-response, and ignore return values:
+`close()`. Error handlers follow Express's error middleware and ignore return
+values. Like Express's, they answer on the request's own response, so the
+headers set before the error (CORS, a security policy, `res.format()`'s
+`Vary`, a cookie, a handler's own) reach their answer:
 
 - `next(err)` passes `err` to the next error handler. When none is left, the
   error gets the final response described below. An object, an `Error` or not,
@@ -1264,10 +1269,20 @@ Express's `finalhandler` does. The standalone
   error's message or stack, so nothing leaks.
 - `Content-Security-Policy: default-src 'none'` and
   `X-Content-Type-Options: nosniff` are set, plus any `err.headers`.
+- The headers the request's response had set before the error stay, as
+  Express writes its page on that response: less `Content-Encoding`,
+  `Content-Language` and `Content-Range`, which finalhandler removes, and with
+  the page's own `Content-Type`, `Content-Length` and the two above set over
+  them. `Set-Cookie` stays too, as in Express.
 - A `HEAD` request gets no body.
 - The adapter logs the error, except under `NODE_ENV=test`: a 4xx (the
   client's doing, such as a malformed body) at `warn`, anything else at
-  `error`.
+  `error`. The error's `body` field (a body that did not parse, kept there
+  for an error handler as body-parser keeps it) is never logged. In
+  production (`NODE_ENV=production`) a 4xx is logged without its stack, and a
+  body that did not parse as `the request body does not parse` in place of
+  the parser's reason, which can quote the body. A 5xx keeps its stack in
+  every environment, and so does a 4xx outside production.
 - The request an error handler answers is its `req` argument. `err.req` reads
   as the same request inside the error handlers and the work they start, so one
   error object shared by several requests (a rejected connection promise, a
@@ -1331,6 +1346,12 @@ hook's answer. `context.phase` says which:
 | `"early"` | a before-read hook's answer | `undefined` / `undefined` | logged; the response is sent as it stood |
 | `"response"` | the request's own handlers' (route, middleware, not-found handler, the bare `404`, a stream) | the `BunRequest` / its `BunResponse` | refuses it: the body is cancelled, an open stream destroyed, and the error goes to the `setErrorHandler` handlers with the request |
 | `"error"` | the error handling's, or the `413` | the `BunRequest` when one was built / `undefined` | logged; the response is sent as it stood |
+
+A refused response is never sent: the error is answered on a fresh one that
+keeps the refused one's request-wide headers (CORS, `Vary`, a
+`Content-Security-Policy`) and none of its own (`Set-Cookie`, `Location`, its
+other `Content-*`, `ETag`, `Last-Modified`). So is an error a response
+transform throws on a stream as it opens.
 
 `context.request` is the `Request` as received and `context.response` the
 native `Response` about to be written. A hook may change its headers in
@@ -2365,6 +2386,10 @@ Example:
 #### Headers and response cookies
 
 - `set(name, value, replace = true)` / `setHeader` accept a string or an array.
+  `set(fields)` and `header(fields)` set each header of an object, as Express's
+  `res.set(fields)`: `res.set({ "Content-Type": "html", "X-Ids": ["1", "2"] })`.
+  Like Express, `set()` converts a value with `String()` and throws a
+  `TypeError` for a `Content-Type` array.
 - `append` / `appendHeader` add to a header instead of replacing it.
 - `get` / `getHeader`, `hasHeader`, `removeHeader`, `getHeaderNames`.
 - `getHeaders()` returns lower-cased names. `set-cookie` is an **array** of
@@ -3566,7 +3591,11 @@ export const send = createSender(sendMail, "outbound"); // checks, and hands bac
   an `sse()` row lists its events as `nested` rows, keyed by `event` with the
   parts `data` and `id`). `mergeContracts(layers)` merges nested layers. Inbound, the outermost
   declaring a part is the wire schema. Outbound, the innermost wins (a route
-  over its router). Every row records its `origin`.
+  over its router). Every row records its `origin`. The merged contract
+  describes the wire, for documents and clients: an inner layer's inbound
+  refinement is left out of it, with a warning, and still runs as that
+  layer's own validator. To enforce the layers yourself, guard with each
+  layer's contract in order, outermost first, never with the merged one.
 - **Media maps** (a part the transport lists in `media`, such as HTTP's
   `body`) match a message's media type case-insensitively with parameters
   stripped on both sides, and take `type/*` and `*/*` keys, the most
@@ -4291,7 +4320,7 @@ so it is built to be absent unless every condition holds:
   when there are any. It is written atomically (a temporary file
   renamed over it), mode `0600`, in a directory created `0700`, when the
   server listens, and removed when it closes, at process exit and on `SIGTERM`
-  or `SIGINT` (the process still ends with that signal's exit code, 143 or 130,
+  or `SIGINT` (the process then exits with that signal's exit code, 143 or 130,
   unless the app has its own listener for it, which then decides) — only while
   it still holds this server's token. A process killed by another signal
   (`SIGKILL`, `SIGHUP`) leaves it behind; the next server on the port replaces it, and a watcher can tell a
@@ -4330,7 +4359,10 @@ own `authorize`; the dev endpoint never replaces them.
   (see [`bun --hot`](#bun---hot)). So an open watcher stays connected and gets
   `changed` with the edited app's hash, and the token file keeps its token.
   Under `bun --watch` the process restarts instead: the new server writes a
-  fresh token file, and the watcher reconnects.
+  fresh token file, and the watcher reconnects. (Before 4.4.0, on Bun 1.5.0,
+  the first save ended `bun --watch` with exit 143: the reload's `SIGTERM`
+  reached the token file's listener, which re-raised it in the watcher's own
+  process. It now exits with that code instead, which Bun's reload expects.)
 
 ### CORS
 

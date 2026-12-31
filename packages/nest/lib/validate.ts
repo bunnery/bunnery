@@ -1112,19 +1112,32 @@ export function reply<
   const S extends AllowedStatus<InferResponses<RS>> = AllowedStatus<
     InferResponses<RS>
   >,
->(
-  status: S,
-  body: JsonBodyFor<Pick<InferResponses<RS>, S & keyof InferResponses<RS>>>,
-  options?: ReplyOptions<RS, S & number>,
-): ReplyValue<S & number> {
+>(...args: ReplyArgs<RS, S>): ReplyValue<ReplyArgs<RS, S>[0]> {
+  const status = args[0];
+  const body = args[1];
+  const options = args[2];
   return {
     [REPLY]: true,
-    status: status as S & number,
+    status,
     body,
     ...(options?.headers === undefined ? {} : { headers: options.headers }),
     ...(options?.variant === undefined ? {} : { variant: options.variant }),
   };
 }
+
+/**
+ * {@link reply}'s arguments, one tuple per status of `S`: written as
+ * `reply<typeof responses>(404, body)`, `S` is every declared status (a
+ * type argument given leaves the others at their defaults, never inferred),
+ * so the status picks its tuple and the body is the one it declares.
+ */
+type ReplyArgs<RS, S> = S extends number
+  ? [
+      status: S,
+      body: JsonBodyFor<Pick<InferResponses<RS>, S & keyof InferResponses<RS>>>,
+      options?: ReplyOptions<RS, S>,
+    ]
+  : never;
 
 /* ------------------------------------------------------------------ *
  * ResponseValidationInterceptor

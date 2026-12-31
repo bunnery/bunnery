@@ -13,8 +13,8 @@
  * ```
  *
  * `t` is Unix seconds, in decimal; `d` the direction, one ASCII letter; `raw`
- * the exact body bytes; `id` the `bun-jobs-id` header's value, which the
- * bodyless form brings under the MAC. Every separator is ASCII `.`.
+ * the exact body bytes; `id` the bodyless request's id, sent in a header of
+ * the protocol's choosing, which the bodyless form brings under the MAC. Every separator is ASCII `.`.
  *
  * **The direction is in the MAC.** One secret signs both ways, so without it
  * a signed response (an `invoke-result`) captured on the wire and sent back
@@ -54,8 +54,8 @@
  * made the functions ({@link envelopeCodec}'s `configError`): @bunnery/common's
  * for the functions exported here, @bunnery/jobs' for the ones it re-exports, so
  * every caller keeps the error class it always had. The codec also names the
- * two headers in the refusals' `detail` (`bun-jobs-signature`, `bun-jobs-id`
- * in @bunnery/jobs).
+ * two headers in the refusals' `detail` (`x-signature` and `x-signature-id`
+ * unless it says otherwise).
  *
  * Browser-safe: WebCrypto by default, no Bun or Node API. A Bun host may
  * inject `node:crypto` through {@link signEnvelopeWith} and
@@ -102,7 +102,7 @@ export type RemoteBody = string | Uint8Array | ArrayBuffer;
 export type RemoteSignatureDirection = "request" | "response";
 
 /**
- * What a bodyless request's `bun-jobs-id` must be: 1 to 200 of letters,
+ * What a bodyless request's id must be: 1 to 200 of letters,
  * digits, `_`, `.`, `:`, `~` and `-`. No `{`, no whitespace, so it can never
  * be mistaken for a JSON body.
  */
@@ -120,7 +120,7 @@ export interface SignEnvelopeOptions {
   /** The signing clock, epoch ms. Default `Date.now()`. */
   now?: number;
   /**
-   * The request's `bun-jobs-id`. Required, and signed, when the body is
+   * The request's id, the value its id header carries. Required, and signed, when the body is
    * `null` (a `GET` or `HEAD`); ignored when there is a body, whose own `id`
    * the MAC already covers. Must match `REMOTE_ID_PATTERN`.
    */
@@ -155,7 +155,7 @@ export interface VerifyEnvelopeOptions {
    */
   nonces?: RemoteNonceStore;
   /**
-   * The request's `bun-jobs-id` header, as received. Required when the body
+   * The request's id, its id header's value as received. Required when the body
    * is `null` (a `GET` or `HEAD`): absent, or outside `REMOTE_ID_PATTERN`, the
    * request is `SIGNATURE_MISSING`. Ignored when there is a body.
    */
@@ -624,11 +624,11 @@ export function createRemoteNonceCache(
 }
 
 /**
- * Signs an envelope's raw body and returns the `bun-jobs-signature` header
+ * Signs an envelope's raw body and returns the signature header's
  * value, `t=<unix seconds>,v1=<hex>`, over `t "." d "." raw` where `d` is
  * `q` for a request and `r` for a response. Sign the exact bytes sent: a
  * string is signed as its UTF-8, so send that same string. For a bodyless
- * request (a `GET` or `HEAD`) pass `null` and the request's `bun-jobs-id` as
+ * request (a `GET` or `HEAD`) pass `null` and the request's id as
  * `id`: the payload is then `t ".q." id`. With a rotation list, the first key
  * signs.
  */
@@ -640,11 +640,11 @@ export function signEnvelope(
 }
 
 /**
- * Verifies a `bun-jobs-signature` header against the raw body received —
+ * Verifies a signature header against the raw body received —
  * before parsing it, and never against a re-serialised object. `direction`
  * says what this side accepts: `request` on a remote, `response` on the
- * gateway. For a `GET` or `HEAD`, pass `null` and the received `bun-jobs-id`
- * as `id`; for every other method pass the body, even an empty one. Resolves a
+ * gateway. For a `GET` or `HEAD`, pass `null` and the received id header's
+ * value as `id`; for every other method pass the body, even an empty one. Resolves a
  * result rather than throwing for a refused envelope, carrying the problem
  * code and the `401` to answer with; throws `ConfigError` only for unusable
  * options.

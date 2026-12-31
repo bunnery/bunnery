@@ -232,6 +232,15 @@ left the definition still has it dropped.
 fails while the table holds duplicates), one that left the definition or
 changed stays, since dropping one is a deliberate migration. A plain index
 the definition now marks `unique` is rebuilt unique.
+**An invalid index is rebuilt.** On Postgres a `CREATE INDEX CONCURRENTLY`
+that fails (a unique build over duplicates, a deadlock, a cancelled build)
+leaves the index behind, marked invalid: queries never use it, and a unique
+one refuses nothing. The next sync plans a `drop-index` of it ("is invalid:
+an earlier build of it failed and left it behind") and a `create-index`
+("rebuilt, as its earlier build did not finish"), unique or not, neither
+blocking, and a dry run shows both. Remove the duplicates first, or the
+rebuild fails the same way and the following sync tries again. MySQL and
+MariaDB leave nothing behind, so the next sync simply creates it.
 
 On MySQL and MariaDB an identifier column in a case-insensitive collation is
 a correctness problem, not a storage one. `collationDrift` lists such columns

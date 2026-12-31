@@ -210,5 +210,6 @@ curl -s -o /dev/null -w "%{http_code} %{redirect_url}\n" "http://localhost:3000/
 
 - **The two links your app builds** come from `authUiLinks({ basePath, origin })`, or `ui.links` once `authUi()` has run. Give `origin` so the link is absolute: a mail client cannot follow `/auth/…`.
 - **A text carries the code and little else**, so the phone offers to fill it in: `123456 is your Example code.`
+- **Changing an e-mail address needs `sendVerificationEmail`**: better-auth confirms the new address with a link, and without one refuses the change. With `user.changeEmail.enabled` and no sender, the account page leaves the change out and `describeAuth` warns `change-email-without-sender`; with `updateEmailWithoutVerification` an unconfirmed address changes at once, and a confirmed one is told the app doesn't send confirmation e-mails.
 - **Send in the background** if your mail service is slow: better-auth waits for each callback before it answers, unless you set its `advanced.backgroundTasks`.
 - **Require a confirmed address** with `emailAndPassword.requireEmailVerification: true`. Without it, signing up with an address already in use answers that it is taken, so anyone can learn who has an account; with it, the sign-up page says the same thing either way.

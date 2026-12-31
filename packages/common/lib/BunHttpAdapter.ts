@@ -65,6 +65,8 @@ import {
 import {
   applyErrorTransforms,
   BunResponse,
+  errorBodyOf,
+  isResponseRefused,
   normalizeEtagOption,
   noteErrorBody,
   recordErrorBodies,
@@ -94,6 +96,7 @@ import {
   waitUntil,
 } from "./utils/native";
 import { loadEventEmitter, loadServeStatic } from "./utils/lazyDeps";
+import { loggedError } from "./utils/errorLog";
 import { serverMode } from "./utils/serverMode";
 import { BunViews } from "./views";
 
@@ -261,13 +264,103 @@ function noteTimedOutRequest(
  * request beside it, for the error handlers. A pipeline parked past the
  * request timeout is passed on as is: it is answered as a timed-out response
  * wait always was, without the request.
+ *
+ * `res`, when given, is the response the pipeline was building, which goes
+ * along too: the error handlers then answer on it, as Express's error
+ * middleware gets the same `res` (so the headers set before the error, a
+ * security hook's or CORS's, reach the error's answer).
  */
-function pipelineError(error: unknown, req: BunRequest): unknown {
+function pipelineError(
+  error: unknown,
+  req: BunRequest,
+  res?: BunResponse,
+): unknown {
   if (isRequestTimeoutError(error)) {
     noteTimedOutRequest(error, req.method, req.path);
     return error;
   }
-  return failRequest(error, req);
+  return failRequest(error, req, res);
+}
+
+/** The headers `finalhandler` removes from a response before its page. */
+const FINALHANDLER_REMOVED_HEADERS = [
+  "content-encoding",
+  "content-language",
+  "content-range",
+];
+
+/**
+ * `page` with the headers a response had set before it, as `finalhandler`
+ * writes its page on that response: `responseHeaders` less the ones it
+ * removes and `Content-Length` (the page's own), with `page`'s set over them.
+ */
+function withResponseHeaders(
+  page: Response,
+  responseHeaders: Record<string, string | string[] | number | undefined>,
+): Response {
+  const headers = new Headers();
+  for (const name in responseHeaders) {
+    const value = responseHeaders[name];
+    if (
+      value === undefined ||
+      name === "content-length" ||
+      FINALHANDLER_REMOVED_HEADERS.includes(name)
+    ) {
+      continue;
+    }
+    if (Array.isArray(value)) {
+      for (const one of value) {
+        headers.append(name, String(one));
+      }
+    } else {
+      headers.append(name, String(value));
+    }
+  }
+  page.headers.forEach((value, name) => {
+    headers.set(name, value);
+  });
+  return noteErrorBody(
+    new Response(page.body, {
+      status: page.status,
+      statusText: page.statusText,
+      headers,
+    }),
+    errorBodyOf(page),
+  );
+}
+
+/**
+ * The request-wide headers of `res`, a response refused or past use: those
+ * it did not set for its own body (see {@link isRefusedResponseOwnHeader}).
+ */
+function requestWideHeaders(
+  res: BunResponse,
+): Record<string, string | string[] | number | undefined> {
+  const headers = res.getHeaders();
+  const kept: Record<string, string | string[] | number | undefined> = {};
+  for (const name in headers) {
+    if (!isRefusedResponseOwnHeader(name)) {
+      kept[name] = headers[name];
+    }
+  }
+  return kept;
+}
+
+/**
+ * Whether `name` (lower-case) is a header a refused response set for itself,
+ * which the error answering it must not carry: `Location`, `Set-Cookie`,
+ * `Content-*` but `Content-Security-Policy`, `ETag`, `Last-Modified`.
+ */
+function isRefusedResponseOwnHeader(name: string): boolean {
+  return (
+    name === "location" ||
+    name === "set-cookie" ||
+    name === "etag" ||
+    name === "last-modified" ||
+    // Its body's own `Content-*`; a `Content-Security-Policy` is the page's
+    // policy, set for the whole request (helmet's), and stays.
+    (name.startsWith("content-") && !name.startsWith("content-security-policy"))
+  );
 }
 
 /**
@@ -1144,8 +1237,14 @@ export class BunHttpAdapter<
     if (check.response !== check.produced) {
       discardBody(check.response);
     }
+    // The error is answered on a fresh response carrying the refused one's
+    // request-wide headers (CORS, `Vary`, a security hook's), never its own.
+    const fresh =
+      check.res === undefined
+        ? undefined
+        : this.#freshErrorResponse(req, requestWideHeaders(check.res));
     // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- passes on whatever the hook threw, unchanged, so the error handlers see the hook's own value
-    return Promise.reject(pipelineError(error, req));
+    return Promise.reject(pipelineError(error, req, fresh));
   }
 
   /**
@@ -1285,7 +1384,7 @@ export class BunHttpAdapter<
         this.#serveHooks.lateError(options, error);
       });
     } catch (error) {
-      throw pipelineError(error, req);
+      throw pipelineError(error, req, res);
     }
     return routed.then(
       (outcome) => {
@@ -1297,7 +1396,7 @@ export class BunHttpAdapter<
           : this.#checkProduced(res, produced);
       },
       (error: unknown) => {
-        throw pipelineError(error, req);
+        throw pipelineError(error, req, res);
       },
     );
   }
@@ -1328,7 +1427,8 @@ export class BunHttpAdapter<
       this.#beforeWriteHooks === undefined
         ? stream
         : this.#checkResponse(options.response, stream),
-    error: (options, error) => pipelineError(error, options.request),
+    error: (options, error) =>
+      pipelineError(error, options.request, options.response),
     lateError: (_options, error) => {
       this.logger.error("Error after a streamed response started", {
         error: readError(error),
@@ -1542,23 +1642,30 @@ export class BunHttpAdapter<
    * `error` on to `super` keeps it.
    */
   protected async handleRequestError(error: unknown): Promise<Response> {
-    const { req } = currentFailure(error);
+    const { req, res: carried } = currentFailure(error);
+    // One already sent is past answering on: its error handlers ran in the
+    // pipeline. A fresh response then, as before one existed. One refused
+    // (a response check, a transform that threw on its stream) writes
+    // nowhere: a fresh one too, with its request-wide headers.
+    const usable =
+      carried &&
+      !carried.headersSent &&
+      !carried.destroyed &&
+      !carried.writableEnded &&
+      !isResponseRefused(carried)
+        ? carried
+        : undefined;
+    const kept =
+      usable === undefined && carried !== undefined && !carried.headersSent
+        ? requestWideHeaders(carried)
+        : undefined;
     if (!req || !this._errorHandlers.length) {
-      return this.finalErrorResponse(error, req);
+      return this.finalErrorResponse(error, req, usable, kept);
     }
 
     let currentError: unknown = error;
     try {
-      const response = new BunResponse(req, {
-        etag: this.etagEnabled,
-        views: this.views,
-      });
-      recordErrorBodies(req, response);
-      // `requestId()`'s header, which the fresh response would otherwise lose.
-      const idHeader = echoedRequestIdHeader(req);
-      if (idHeader !== undefined) {
-        response.setHeader(idHeader, req.id);
-      }
+      const response = usable ?? this.#freshErrorResponse(req, kept);
       for (const handler of this._errorHandlers) {
         const nextInvoked = Promise.withResolvers<undefined>();
         let nextCalled = false;
@@ -1602,6 +1709,8 @@ export class BunHttpAdapter<
               status: 404,
             }),
             req,
+            response,
+            kept,
           );
         }
 
@@ -1610,7 +1719,7 @@ export class BunHttpAdapter<
 
       if (!response.headersSent) {
         // Every handler passed the error on.
-        return this.finalErrorResponse(currentError, req);
+        return this.finalErrorResponse(currentError, req, response, kept);
       }
 
       return await response.getNativeResponse(1000);
@@ -1627,8 +1736,20 @@ export class BunHttpAdapter<
    * otherwise — with its status, method and path as fields, except under
    * `NODE_ENV=test`, as Express's default error logging does. The error's
    * `req` is non-enumerable, so a logger does not print the request.
+   *
+   * With `res`, the response the request was answering, the page keeps the
+   * headers already set on it, as `finalhandler` writes its page on the same
+   * response: less `Content-Encoding`, `Content-Language`, `Content-Range`
+   * (which finalhandler removes) and `Content-Length`, with the page's own
+   * headers set over them.
    */
-  protected finalErrorResponse(error: unknown, req?: BunRequest): Response {
+  protected finalErrorResponse(
+    error: unknown,
+    req?: BunRequest,
+    res?: BunResponse,
+    /** Headers to keep when `res` is absent: a refused response's request-wide ones. */
+    kept?: Record<string, string | string[] | number | undefined>,
+  ): Response {
     // A request timeout carries no request: the one it was raised for.
     const target =
       req ?? (isObject(error) ? timedOutRequests.get(error) : undefined);
@@ -1641,7 +1762,10 @@ export class BunHttpAdapter<
           : (message, err, context) => {
               // A client error (4xx) is the client's doing: a warning, not
               // an error, as pino-http and friends log it.
-              const fields = { error: readError(err), ...context };
+              const fields = {
+                error: loggedError(err, context.status),
+                ...context,
+              };
               if (context.status < 500) {
                 this.logger.warn(message, fields);
               } else {
@@ -1654,7 +1778,39 @@ export class BunHttpAdapter<
     if (idHeader !== undefined) {
       answer.headers.set(idHeader, req!.id);
     }
-    return answer;
+    const before = res?.getHeaders() ?? kept;
+    return before === undefined ? answer : withResponseHeaders(answer, before);
+  }
+
+  /**
+   * A response for an error's answer when the request's own cannot carry it,
+   * with `headers` (a refused response's request-wide ones) and
+   * `requestId()`'s header.
+   */
+  #freshErrorResponse(
+    req: BunRequest,
+    headers?: Record<string, string | string[] | number | undefined>,
+  ): BunResponse {
+    const response = new BunResponse(req, {
+      etag: this.etagEnabled,
+      views: this.views,
+    });
+    recordErrorBodies(req, response);
+    for (const name in headers) {
+      const value = headers[name];
+      if (value !== undefined) {
+        response.setHeader(
+          name,
+          typeof value === "number" ? String(value) : value,
+        );
+      }
+    }
+    // `requestId()`'s header, which the fresh response would otherwise lose.
+    const idHeader = echoedRequestIdHeader(req);
+    if (idHeader !== undefined) {
+      response.setHeader(idHeader, req.id);
+    }
+    return response;
   }
 
   /**

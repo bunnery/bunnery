@@ -459,6 +459,9 @@ export const Me: Schema<OperatorDto> = s.object({
     }),
     1_000,
   ),
+  breakGlass: s.boolean(
+    "a break-glass session, which acts as owner on global whatever its roles say",
+  ),
   address: s.nullable(
     s.string({
       description:

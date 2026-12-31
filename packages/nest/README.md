@@ -1203,7 +1203,10 @@ Errors reach one of three layers, depending on where they are raised.
    when that is 400–599, otherwise `500`. As finalhandler, the page keeps the
    headers already set on the request's response, less `Content-Encoding`,
    `Content-Language` and `Content-Range`. The error is logged through the
-   Nest logger, except under `NODE_ENV=test`.
+   Nest logger, except under `NODE_ENV=test`, with its stack; in production
+   (`NODE_ENV=production`) a 4xx is logged without the stack, and a body that
+   did not parse as `the request body does not parse` in place of the
+   parser's reason, which can quote the body.
 
 A request no route matched runs the `setNotFoundHandler` handlers in
 registration order, until one returns nothing. Nest adds its own at init
@@ -1333,8 +1336,9 @@ body). Throw, or reject, to refuse it: the response is discarded (its body and
 a replacement's cancelled, a `StreamableFile`'s source destroyed) and the
 error goes to Nest's exception layer, so the client gets a `500`, or the status
 of an `HttpException`. None of the refused response's own headers (`Location`,
-`Set-Cookie`, `Content-*`, `ETag`, `Last-Modified`) reach that answer; its
-request-wide ones (CORS, `Vary`, a security hook's) do. A returned promise holds
+`Set-Cookie`, `Content-*` but `Content-Security-Policy`, `ETag`,
+`Last-Modified`) reach that answer; its request-wide ones (CORS, `Vary`, a
+`Content-Security-Policy`, a security hook's) do. A returned promise holds
 the response, unwritten, until it settles; past the adapter's
 `requestTimeout`, when one is set, the hold fails as a stuck handler does. A
 throw in phase `"error"` is logged and the response sent as the hooks before
@@ -2590,6 +2594,12 @@ create() {
   return reply<typeof responses>(201, user);   // status and body typed from the table
 }
 ```
+
+`reply<typeof responses>(status, body, options?)` takes the body the status
+declares: a `409` with the `201`'s body, or a status the table does not
+declare, is a type error. The reply's own type keeps every declared status
+(TypeScript infers no type argument once one is written); name the status as
+the second type argument to narrow it, `reply<typeof responses, 201>(201, user)`.
 
 `responses` is the same `ResponseSchemas` table as @bunnery/common's `validate()`
 — per status, `headers`, `cookies` and a `content` map from media type to

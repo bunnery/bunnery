@@ -417,7 +417,9 @@ call is refused by the API without its permission. A row changed here is a
 change to that example.
 
 The app boots with `GET /meta`, `GET /meta/permissions?scope=global` and
-`GET /operators/me`. A screen asks `GET /meta/permissions?scope=<scope>` for
+`GET /operators/me` (who is signed in, their role bindings, and
+`breakGlass` for a break-glass session, which acts as owner on global
+whatever its roles say). A screen asks `GET /meta/permissions?scope=<scope>` for
 the scope on screen, and its elements read that answer. An element the
 operator may not use is absent, not disabled.
 

@@ -58,6 +58,9 @@ r.get("/u/:id", contract, (req, res) => {
   res.set("Content-Type", "application/json");
   res.set("X-Request-Id", "anything"); // an undeclared name takes any value
   res.header("X-RateLimit-Remaining", "8");
+  // The object form: each name held to its declaration, others any value.
+  res.set({ "X-RateLimit-Remaining": "7", "X-Request-Id": ["a", "b"] });
+  res.header({ "content-type": "application/json" });
   res.cookie("sid", "abc", { httpOnly: true });
   res.cookie("other", { any: "value" }); // an undeclared cookie: any value
   if (n === 1) return res.status(201).send("created");
@@ -92,6 +95,10 @@ r.get("/u/:id", contract, (req, res) => {
   res.cookie("sid", 5);
   // @ts-expect-error N19 header() is held like set()
   res.header("x-ratelimit-remaining", 5);
+  // @ts-expect-error N26 set()'s object form holds a declared name's value type
+  res.set({ "X-RateLimit-Remaining": 5 });
+  // @ts-expect-error N27 and its declared literal
+  res.header({ "Content-Type": "text/html", "X-Request-Id": "1" });
   return res.status(200).json({ id: "a", name: "b" });
 });
 
@@ -158,6 +165,9 @@ r.get(
 /* ---- no validator: everything as today ---- */
 r.get("/plain", (_req, res) => {
   res.set("X-Anything", "1");
+  res.set({ "X-Anything": "1", "X-Many": ["a", "b"] });
+  // @ts-expect-error N25 an untyped response's object form takes header values
+  res.set({ "X-Anything": { nested: true } });
   res.cookie("any", { x: 1 });
   return res.status(599).json({ anything: 1 });
 });

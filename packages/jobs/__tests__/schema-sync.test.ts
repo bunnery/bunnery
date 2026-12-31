@@ -264,6 +264,42 @@ describe.skipIf(!POSTGRES)("schema sync: SQL", () => {
     expect(await driver.syncSchema({ dryRun: true })).toEqual([]);
   }, 45_000);
 
+  it("rebuilds one of its indexes that a failed concurrent build left invalid (@bunnery/sql's sync, #1443)", async () => {
+    const prefix = makePrefix("invalid");
+    const driver = makeSqlDriver(prefix);
+    await driver.connect();
+    const q = { ns: testNamespace(), queue: "invalid-index" };
+    await driver.addJob(q, makeJob({ id: "a", runAt: Date.now() }));
+    await driver.addJob(q, makeJob({ id: "b", runAt: Date.now() }));
+    const [{ name }] = await query<{ name: string }>(
+      `SELECT indexname AS name FROM pg_indexes
+        WHERE tablename = '${prefix}jobs' AND indexname LIKE '%\\_due'`,
+    );
+    // A build under the driver's own name that fails on the two rows' shared
+    // namespace: Postgres keeps the index, marked invalid.
+    await ddl([`DROP INDEX ${name}`]);
+    const failed = await connection()
+      .unsafe(`CREATE UNIQUE INDEX CONCURRENTLY ${name} ON ${prefix}jobs (ns)`)
+      .then(
+        () => "built",
+        () => "failed",
+      );
+    expect(failed).toBe("failed");
+
+    const planned = await driver.syncSchema({ dryRun: true });
+    expect(planned.map((c) => [c.kind, c.target, c.blocking])).toEqual([
+      ["drop-index", name, false],
+      ["create-index", name, false],
+    ]);
+    await driver.syncSchema();
+    const [{ valid }] = await query<{ valid: boolean }>(
+      `SELECT i.indisvalid AS valid FROM pg_index i
+         JOIN pg_class c ON c.oid = i.indexrelid WHERE c.relname = '${name}'`,
+    );
+    expect(valid).toBe(true);
+    expect(await driver.syncSchema({ dryRun: true })).toEqual([]);
+  }, 45_000);
+
   it("leaves an index it did not create alone", async () => {
     const prefix = makePrefix("keep");
     const driver = makeSqlDriver(prefix);

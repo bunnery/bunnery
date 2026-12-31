@@ -3929,7 +3929,11 @@ How each answer is handled:
   their claims (their leases renewed) and none is failed. It tries the
   executor's handshake after 1 s, then after twice as long each time, up to
   30 s. The outage is logged once at `error`, and its end at `info` once an
-  attempt is answered again.
+  attempt is answered again. The log tells an executor refusing the
+  worker's signature (a 401 naming `SIGNATURE_MISSING`, `SIGNATURE_INVALID`,
+  `SIGNATURE_TIMESTAMP` or `REPLAYED`) from any other 401 or 403, which
+  something in front of it sent, such as a gateway wanting the provider's
+  credentials.
 - **A busy executor is waited for inside the claim.** A 429, a 503 with
   `BUSY` or `DRAINING`, or a job it turned away as `BUSY`, `DRAINING` or
   `DUPLICATE_RUNNING` is tried again after its `retry-after` (else a
@@ -3954,7 +3958,10 @@ does) can answer an invoke with a stream: server-sent events, or NDJSON when
 the request prefers it, one signed frame per event. The worker hears
 `accepted` as each job starts, then each `job.updateProgress()` and
 `job.log()` as the handler makes it, written to the job at once, then the
-outcome. A long job's progress shows while it runs, and a job the executor
+outcome. Each value and line is recorded, and its `progress` event emitted,
+once: the outcome does not carry them again, so over either binding a
+listener hears the last value once. A long job's progress shows while it
+runs, and a job the executor
 never started is noticed after `heartbeat.acceptTimeoutMs`, whether or not
 the executor keeps outcomes.
 
@@ -6297,6 +6304,14 @@ skips to the end of that escalation.
 
 An in-process run can only be stopped through its signal. If it ignores the
 signal, it may be reported `detached`.
+
+A `child-process` run whose parent dies without stopping it (a crash, a
+`SIGKILL`) stops too: the child sees its channel to the parent close, aborts
+the run's signal, and exits once the handler returns, or `closeTimeout` less
+500 ms later if it does not. A child still waiting to start exits at once.
+Nothing records the outcome, since the process that would is gone. A handler
+that blocks its event loop (a synchronous loop with no `await`) cannot hear
+the parent go, and runs until it yields or something kills it.
 
 `stop({ timeout?, force? })` stops the ticker, waits for runs in flight
 (killing them at `timeout`), releases the lock, and closes an owned driver.

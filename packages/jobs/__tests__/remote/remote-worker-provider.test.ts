@@ -616,6 +616,74 @@ describe("httpsExecute", () => {
     });
   });
 
+  for (const [name, gateway, said] of [
+    [
+      "a gateway's 401 in front of the executor is named as the gateway's",
+      () =>
+        new Response('{"message":"Unauthorized"}', {
+          status: 401,
+          headers: { "content-type": "application/json" },
+        }),
+      "something in front of it refused the request (401)",
+    ],
+    [
+      "a gateway's 403 with no body too",
+      () => new Response(null, { status: 403 }),
+      "something in front of it refused the request (403)",
+    ],
+    [
+      "the control: the executor's own 401 is the signature's",
+      undefined,
+      "refused the worker's signature (401 SIGNATURE_INVALID)",
+    ],
+  ] as const) {
+    it(name, async () => {
+      const handle = createRemoteExecutor({
+        handlers: { resize: async () => "ok" },
+        secret: SECRET,
+      });
+      // The control's invoke reaches an executor with another key, which
+      // refuses its signature itself.
+      const other = createRemoteExecutor({
+        handlers: { resize: async () => "ok" },
+        secret: "another-secret-not-a-real-one-0123456789",
+      });
+      const server = Bun.serve({
+        port: 0,
+        hostname: "127.0.0.1",
+        async fetch(request) {
+          const body =
+            request.method === "POST" ? await request.clone().text() : "";
+          if (!body.includes('"op":"invoke"')) {
+            return await handle(request);
+          }
+          return gateway === undefined ? await other(request) : gateway();
+        },
+      });
+      open.servers.push(server);
+      const { logger, events } = createTestLogger();
+      const jobs = context(logger);
+      const worker = jobs.remoteWorker(
+        "media",
+        {
+          provider: httpsExecute({
+            url: `http://127.0.0.1:${server.port}/jobs`,
+          }),
+          secret: SECRET,
+        },
+        // A claim waits for the executor until its lock runs out, so a
+        // short lock keeps close() short.
+        { pollInterval: 5, maxBlock: 10, lockDuration: 2_000 },
+      );
+      void worker.run();
+      await jobs.queue("media").add("resize", {}, { attempts: 1 });
+      await waitFor(() => lines(events, "error").length > 0, {
+        timeout: 5_000,
+      });
+      expect(lines(events, "error")[0]).toContain(said);
+    });
+  }
+
   it("streams like a plain url, and answers once at the end with binding http", async () => {
     const handle = createRemoteExecutor({
       handlers: { resize: async () => "ok" },

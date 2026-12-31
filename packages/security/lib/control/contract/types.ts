@@ -454,12 +454,18 @@ export interface OperatorDto {
   readonly name: string | null;
   /** The person acting on their behalf for this request (an admin impersonating them), from `authenticate`; `null` when it is the operator themselves. */
   readonly realActor: { readonly id: string; readonly name?: string } | null;
-  /** Their roles: from bindings, or `owners`. Empty under a host's own `authorize`. */
+  /** Their roles: from bindings, or `owners`. Empty under a host's own `authorize`. A break-glass session holds none: see {@link OperatorDto.breakGlass}. */
   readonly roles: readonly {
     readonly role: SecurityRole;
     readonly scope: PolicyScopeId;
     readonly source: "binding" | "owners";
   }[];
+  /**
+   * Whether this is a break-glass session, which acts as owner on global
+   * whatever `roles` says, under the built-in roles and a host's own
+   * `authorize` alike; `false` for every other operator.
+   */
+  readonly breakGlass: boolean;
   /**
    * The request's client address as this API sees it (under its trust-proxy
    * rules), canonical; `null` when it has none. The manual-ban form warns

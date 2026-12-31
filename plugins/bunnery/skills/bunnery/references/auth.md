@@ -249,6 +249,13 @@ The silent ones come first, then the loud ones.
     helpers the same `name` option, `{ name: (user) => user.name }`, to never
     show one. Rules of `authorizeSecurityApi` that list permissions need
     `operators:read` for the UI to ask for names. (`lib/security/names.ts`)
+20. **`user.changeEmail` on without `emailVerification.sendVerificationEmail`.**
+    better-auth confirms a new address by e-mail and, with no sender,
+    answers `/change-email` with 400 "Verification email isn't enabled"
+    (with `updateEmailWithoutVerification`, for a confirmed address only).
+    `describeAuth` then sets `account.changeEmail: false`, so @bunnery/ui's
+    account page leaves the change out, and warns
+    `change-email-without-sender`. Give it a sender. (`lib/ui/describe.ts`)
 
 ## Testing
 

@@ -36,7 +36,7 @@ import {
   sealedFields,
 } from "@bunnery/security/sealing";
 import { sqliteStore, storeTables } from "@bunnery/security/store";
-import { check, checkEqual, summary } from "../shared/check";
+import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 
 title("secrets sealed at rest");
@@ -250,7 +250,17 @@ try {
     (await rotating.get("alertChannel", "on-call"))?.doc,
     channel,
   );
-  const result = await resealStore(rotating, rotated);
+  await checkRejects(
+    "a codec sealing under another key than the store's is refused",
+    () => resealStore(rotating, sealedFields({ keys: [OCTOBER, NOVEMBER] })),
+    { name: "ConfigError" },
+  );
+  // A reseal script builds its own codec from the same keys: it reads what
+  // the store's codec found, so it works as the store's own would.
+  const result = await resealStore(
+    rotating,
+    sealedFields({ keys: [NOVEMBER, OCTOBER] }),
+  );
   show("resealStore", result);
   checkEqual("both channels resealed", result.resealed, 2);
   await rotating.close();

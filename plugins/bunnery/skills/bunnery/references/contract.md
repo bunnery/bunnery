@@ -102,14 +102,18 @@ test("the sender checks and hands back the same message", async () => {
 
 The silent ones come first, then the loud ones.
 
-1. **`try/catch` around a guard catches nothing.** The mismatch is returned,
+1. **A guard built from `mergeContracts()`' result.** Its inbound side is the
+   outer layers' wire schemas alone, so an inner layer's refinement (a route's
+   tenant check under its router's shape check) is not checked. Guard with
+   each layer's own contract, outermost first, or run the layers.
+2. **`try/catch` around a guard catches nothing.** The mismatch is returned,
    so test `instanceof ContractError`.
-2. **`policy: "warn"` where the value is used.** It passes the raw, unchecked
+3. **`policy: "warn"` where the value is used.** It passes the raw, unchecked
    message on. Use `"error"` where parts are read.
-3. **The wrong side in a browser.** The page sends the server's `inbound`.
-4. **`@bunnery/common` (the root) imported in browser code** for the guards.
+4. **The wrong side in a browser.** The page sends the server's `inbound`.
+5. **`@bunnery/common` (the root) imported in browser code** for the guards.
    That pulls in the server. Import `@bunnery/contract`.
-5. **`z.date()` in a schema for a JSON wire.** The value is a string there.
+6. **`z.date()` in a schema for a JSON wire.** The value is a string there.
    Use `z.coerce.date()` in a receiver, or `z.iso.datetime()` as the wire
    type.
 6. **A forgotten `await`.** The type is a `MaybePromise`.
@@ -122,6 +126,8 @@ The silent ones come first, then the loud ones.
 9. **An error hook's `error` is always an `Error`.** A thrown string or
    object reaches the log wrapped (`readError`), with the original as
    `cause`: read `error.cause` for it.
+10. **A forgotten `await`.** The type is a `MaybePromise`.
+11. **`.sync()` with an async schema** throws `TypeError`.
 
 ## Testing
 

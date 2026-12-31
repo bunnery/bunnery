@@ -339,3 +339,81 @@ describe("child runtime: a close before the handler is called", () => {
     expect(existsSync(child.ready)).toBe(true);
   });
 });
+
+describe("child runtime: the parent going away", () => {
+  /** A child runtime over a fake transport whose channel the test closes. */
+  function harness() {
+    const sent: ChildToParent[] = [];
+    const exits: number[] = [];
+    const messages: ((message: ParentToChild) => void)[] = [];
+    const disconnects: (() => void)[] = [];
+    runChildProtocol({
+      onMessage: (listener) => {
+        messages.push(listener);
+      },
+      onDisconnect: (listener) => {
+        disconnects.push(listener);
+      },
+      send: (message) => {
+        sent.push(message);
+      },
+      exit: (code) => {
+        exits.push(code);
+      },
+    });
+    return {
+      sent,
+      exits,
+      deliver: (message: ParentToChild) => {
+        for (const listener of [...messages]) {
+          listener(message);
+        }
+      },
+      disconnect: () => {
+        for (const listener of [...disconnects]) {
+          listener();
+        }
+      },
+    };
+  }
+
+  it("exits at once while still waiting for `start`", () => {
+    const child = harness();
+    child.disconnect();
+    expect(child.exits).toEqual([CLOSE_EXIT_CODE]);
+    expect(child.sent.map((message) => message.t)).toEqual(["ready"]);
+  });
+
+  it("leaves a settled run's exit to the run", async () => {
+    const child = harness();
+    const startedAt = Date.now();
+    child.deliver({
+      t: "start",
+      runId: "run-1",
+      ctx: {
+        runId: "run-1",
+        runnerId: "gone",
+        runnerName: "gone",
+        namespace: "test",
+        attempt: 1,
+        source: "manual",
+        mode: "child-process",
+        startedAt,
+        deadline: null,
+        args: null,
+        file: handler("echo"),
+        closeTimeout: 1_000,
+        forwardLogs: false,
+      },
+    });
+    await waitFor(() =>
+      child.sent.some(
+        (message) => message.t === "done" || message.t === "error",
+      ),
+    );
+    const exits = [...child.exits];
+    child.disconnect();
+    await Bun.sleep(700);
+    expect(child.exits).toEqual(exits);
+  });
+});

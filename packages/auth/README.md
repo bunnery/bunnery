@@ -527,7 +527,7 @@ app.get("/auth/config.json", describeAuthHandler(auth, { authBase: "https://id.e
 | `password` | the length rules and whether a reset can be requested | `minPasswordLength` (8), `maxPasswordLength` (128), `sendResetPassword` |
 | `emailVerification` | whether verification e-mails are sent | `emailVerification.sendVerificationEmail` |
 | `twoFactor` | the plugin, its e-mailed or texted code, backup codes, the issuer | the `two-factor` plugin's options |
-| `account` | the profile fields, changing the e-mail, deleting the account, linking a provider, passkeys, and how old a session may be before a sensitive change asks to confirm it's you | `user.changeEmail`, `user.deleteUser`, `account.accountLinking`, `session.freshAge` (one day) |
+| `account` | the profile fields, changing the e-mail, deleting the account, linking a provider, passkeys, and how old a session may be before a sensitive change asks to confirm it's you | `user.changeEmail` (offered only with `emailVerification.sendVerificationEmail` or `updateEmailWithoutVerification`), `user.deleteUser`, `account.accountLinking`, `session.freshAge` (one day) |
 | `organization` | the plugin, and whether users may create one | `allowUserToCreateOrganization` |
 | `captcha` | better-auth's captcha plugin: its provider, its site key when its options hold one, the action its tokens must be made for, its endpoints | the `captcha` plugin's options (`expectedAction` for the action), never its `secretKey` |
 
@@ -1084,6 +1084,7 @@ Each is logged at most once per mount (for `describeAuth`, once per instance), w
 | `account-enumeration` | `describeAuth`: sign-up is on and e-mail verification is not required, so signing up with an address in use answers that it is taken. |
 | `error-page` | `describeAuth`: `onAPIError.errorURL` is not set, so a failed social sign-in or an expired link lands on better-auth's own page. |
 | `reset-without-sender` | `describeAuth`: e-mail and password is on without `sendResetPassword`, so no password can be reset. |
+| `change-email-without-sender` | `describeAuth`: `user.changeEmail` is on without `emailVerification.sendVerificationEmail`, so better-auth refuses every change of address (the account page leaves it out), or, with `updateEmailWithoutVerification`, every change of a confirmed one (the page says it cannot). |
 | `field-without-placeholder` | `describeAuth`: a sign-up or profile field has no example to show (once per field). |
 | `unvalidated-field` | `describeAuth`: a field of `user.additionalFields` has no validator, so better-auth stores any value for it (once per field). |
 | `rate-limit` | better-auth's own limiter is on (`rateLimit.enabled`, or production by default) and a limit of @bunnery/security (a declared limit, a preset, a route profile's, the login defences), or a @bunnery/common `throttle()` ahead of the mount, also counted the request: a sign-in is counted twice by two rules. At the first such request. |

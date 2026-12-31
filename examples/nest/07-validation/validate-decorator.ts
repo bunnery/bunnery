@@ -50,7 +50,8 @@
  *   each issue with `target: "body"` (or `"status"`) and `key: "<status>"`,
  *   scrubbed the same way as a request issue.
  * - `reply<typeof responses>(status, body, { headers })` types the body from
- *   the status's declaration; the interceptor applies the status and headers
+ *   the status's declaration (a 409 with the 201's body is a type error,
+ *   `replyTyping()` below); the interceptor applies the status and headers
  *   and checks the body. A status the route never declared (smuggled past
  *   the types) is refused like any other mismatch.
  * - A thrown `HttpException` is checked against its own status's declaration:
@@ -297,6 +298,13 @@ class ConfirmationsController {
       { reference: "BK-2", seats: 2 },
       { headers: { "x-answered": "reply" } },
     );
+  }
+
+  /** The body is the status's own: a 409 with the 201's body does not compile. */
+  replyTyping() {
+    // @ts-expect-error a Confirmation is not the 409's Problem
+    reply<typeof responses>(409, { reference: "BK-4", seats: 1 });
+    return reply<typeof responses>(409, { reason: "title taken" });
   }
 
   /** A status the route never declared, smuggled past `reply()`'s types. */

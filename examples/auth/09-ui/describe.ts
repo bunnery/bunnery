@@ -18,7 +18,9 @@
  *   pages on another origin, `Cache-Control: no-store`.
  * - The warnings: `account-enumeration`, `error-page`,
  *   `reset-without-sender`, `field-without-placeholder`,
- *   `unvalidated-field`, each once per instance.
+ *   `unvalidated-field`, each once per instance; and
+ *   `change-email-without-sender`, with which the account page does not
+ *   offer to change the e-mail address (better-auth would refuse it).
  */
 import { describeAuth, describeAuthHandler } from "@bunnery/auth/ui";
 import { BunHttpAdapter, createTestLogger, noopLogger } from "@bunnery/common";
@@ -180,6 +182,44 @@ checkEqual(
   "sign-up that reveals who has an account: account-enumeration, alone",
   openWarned,
   ["account-enumeration"],
+);
+
+// Changing the e-mail address needs a sender: better-auth confirms the new
+// address by e-mail, and without one refuses the change.
+const quietUrls = {
+  ...sharedOptions(memory()),
+  onAPIError: { throw: true, errorURL: "https://app.example.test/auth/error" },
+  emailAndPassword: {
+    enabled: true,
+    requireEmailVerification: true,
+    sendResetPassword: async () => {},
+  },
+};
+const unsent = createTestLogger();
+const changeUnsent = await describeAuth(
+  betterAuth({ ...quietUrls, user: { changeEmail: { enabled: true } } }),
+  { logger: unsent.logger },
+);
+checkEqual(
+  "user.changeEmail without sendVerificationEmail: not offered, and warned",
+  [
+    changeUnsent.account.changeEmail,
+    unsent.events.map((event) => event.fields?.warning),
+  ],
+  [false, ["change-email-without-sender"]],
+);
+const changeSent = await describeAuth(
+  betterAuth({
+    ...quietUrls,
+    user: { changeEmail: { enabled: true } },
+    emailVerification: { sendVerificationEmail: async () => {} },
+  }),
+  { logger: noopLogger },
+);
+checkEqual(
+  "with a sender the account page offers it",
+  changeSent.account.changeEmail,
+  true,
 );
 
 /* ------------------------------------------------------------------ */

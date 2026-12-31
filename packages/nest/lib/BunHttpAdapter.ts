@@ -112,6 +112,7 @@ import {
   recordErrorBodies,
 } from "@bunnery/common/lib/BunResponse";
 import { containerListenHint } from "@bunnery/common/lib/listenHint";
+import { loggedError } from "@bunnery/common/lib/utils/errorLog";
 import {
   markVerifyingServer,
   REBIND_LISTENER,
@@ -715,7 +716,8 @@ const RESPONSE_HOOK_WATCHED = Symbol("bun-nest.responseHookWatched");
 /**
  * Whether `name` (lower-case) is a header a refused response set for itself,
  * which the error answering it must not carry: `Location`, `Set-Cookie`,
- * `Content-*`, `ETag`, `Last-Modified` (bun-validate §4.4.2).
+ * `Content-*` but `Content-Security-Policy`, `ETag`, `Last-Modified`
+ * (bun-validate §4.4.2).
  */
 function isRefusedResponseOwnHeader(name: string): boolean {
   return (
@@ -723,7 +725,9 @@ function isRefusedResponseOwnHeader(name: string): boolean {
     name === "set-cookie" ||
     name === "etag" ||
     name === "last-modified" ||
-    name.startsWith("content-")
+    // Its body's own `Content-*`; a `Content-Security-Policy` is the page's
+    // policy, set for the whole request (helmet's), and stays.
+    (name.startsWith("content-") && !name.startsWith("content-security-policy"))
   );
 }
 
@@ -3635,7 +3639,9 @@ export class BunHttpAdapter<
               const where = target
                 ? ` (${target.method} ${target.path}, ${status})`
                 : "";
-              const detail = err instanceof Error ? err.stack : String(err);
+              const logged = loggedError(err, status);
+              const detail =
+                logged instanceof Error ? logged.stack : String(logged);
               // A client error (4xx) is the client's doing: a warning.
               if (status < 500) {
                 this.logger.warn(`${message}${where}`, detail);

@@ -101,6 +101,11 @@ text.t(CHECKOUT.total, { amount: 12.5 }); // "Total: 12,5": no French yet, so En
 - **`text.rich(entry, args)`** renders tags: each tag's function in `args`
   is given the tag's content, and the result is a list of text and whatever
   the functions return (`rich(CHECKOUT.terms, { link: (c) => <a href="/terms">{c}</a> })`).
+  A renderer with typed parameters types the result: with
+  `link = (words: readonly string[]): string => …` the result is a
+  `string[]`, and with one taking and making an `Element`, a
+  `(string | Element)[]`. An inline renderer's content is typed, but its
+  result is not inferred from it: its list is `unknown[]`, so annotate it.
 - **Quoting**: a `'` before `{`, `}`, `<` or `>` starts literal text, up to
   the next `'`, so `"service:'<id>'"` shows `service:<id>` and
   `"'{name}'"` shows `{name}`; `''` is one apostrophe, and any other `'` is

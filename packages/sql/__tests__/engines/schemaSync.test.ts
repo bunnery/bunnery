@@ -506,6 +506,73 @@ function registerSuite(backend: SqlBackend): void {
       expect(await syncQuoted(drifted, { dryRun: true })).toEqual([]);
     });
 
+    it("builds again a unique index whose build failed on duplicates, even one Postgres left behind invalid (#1443)", async () => {
+      const prefix = runPrefix();
+      await createQuoted(accounts(prefix, false));
+      const definition = accounts(prefix);
+      const table = dialect.quote(definition.tables[0].name);
+      const name = `ux_${prefix}account_email`;
+      const insert = async (id: string) => {
+        await sql().unsafe(
+          `INSERT INTO ${table} (${dialect.quote("id")}, ${dialect.quote("user")}, ${dialect.quote("email")}) VALUES ('${id}', 'u', 'a@example.com')`,
+        );
+      };
+      await insert("1");
+      await insert("2");
+      // The build fails on the duplicate. Postgres's `CONCURRENTLY` leaves
+      // the index behind, invalid; the other engines leave nothing.
+      const failed = await syncQuoted(definition).then(
+        () => "built",
+        () => "failed",
+      );
+      expect(failed).toBe("failed");
+      await sql().unsafe(
+        `DELETE FROM ${table} WHERE ${dialect.quote("id")} = '2'`,
+      );
+      const plan = await syncQuoted(definition, { dryRun: true });
+      expect(
+        plan.map(({ kind, target, reason, blocking, applied }) => ({
+          kind,
+          target,
+          reason,
+          blocking,
+          applied,
+        })),
+      ).toEqual(
+        backend.name === "postgres"
+          ? [
+              {
+                kind: "drop-index",
+                target: name,
+                reason:
+                  "is invalid: an earlier build of it failed and left it behind",
+                blocking: false,
+                applied: false,
+              },
+              {
+                kind: "create-index",
+                target: name,
+                reason: "rebuilt, as its earlier build did not finish",
+                blocking: false,
+                applied: false,
+              },
+            ]
+          : [
+              {
+                kind: "create-index",
+                target: name,
+                reason: "the driver defines it and the table does not have it",
+                blocking: backend.name === "sqlite",
+                applied: false,
+              },
+            ],
+      );
+      const applied = await syncQuoted(definition);
+      expect(applied.every((change) => change.applied)).toBe(true);
+      expect(await syncQuoted(definition, { dryRun: true })).toEqual([]);
+      await expect(insert("3")).rejects.toThrow();
+    });
+
     it("rebuilds unique a plain index the definition now marks unique", async () => {
       const prefix = runPrefix();
       const plain = accounts(prefix, false);

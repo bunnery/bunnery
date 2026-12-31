@@ -102,7 +102,10 @@ describe("the package's own resolution", () => {
       { logger },
     );
     expect(calls.map(([level, message]) => [level, message])).toEqual([
-      ["warn", "contract part refined by an inner layer"],
+      [
+        "warn",
+        "contract part refined by an inner layer; documents show the outer layer's schema, and the inner one still runs",
+      ],
     ]);
   });
 

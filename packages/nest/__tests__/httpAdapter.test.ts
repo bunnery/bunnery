@@ -1903,3 +1903,68 @@ describe("BunHttpAdapter: a request timeout's log line", () => {
     ]);
   });
 });
+
+describe("BunHttpAdapter: the log of a body that does not parse", () => {
+  /** A password-shaped placeholder planted in a malformed sign-in. */
+  const planted = "demo-password-not-a-real-secret";
+
+  /** What the adapter's logger received for a malformed sign-in and a crash under `env`. */
+  async function logged(env: string): Promise<{
+    warn: string[];
+    error: string[];
+  }> {
+    const previous = Bun.env.NODE_ENV;
+    Bun.env.NODE_ENV = env;
+    try {
+      const adapter = new BunHttpAdapter();
+      const logger = new Logger("test");
+      const warn = spyOn(logger, "warn").mockImplementation(() => {});
+      const error = spyOn(logger, "error").mockImplementation(() => {});
+      adapter.setLogger(logger);
+      adapter.post("/login", (_req, res) => res.send("routed"));
+      adapter.get("/boom", () => {
+        throw new Error("boom");
+      });
+      for (const body of [
+        `{"user":"ada","password":"${planted}"`,
+        `{"user":"ada","password": ${planted}}`,
+      ]) {
+        const response = await adapter.fetch("/login", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body,
+        });
+        expect(response.status).toBe(400);
+      }
+      await adapter.fetch("/boom");
+      return {
+        warn: warn.mock.calls.map((call) => call.map(String).join("\n")),
+        error: error.mock.calls.map((call) => call.map(String).join("\n")),
+      };
+    } finally {
+      Bun.env.NODE_ENV = previous;
+    }
+  }
+
+  it("in production: the 4xx without its stack or the body; the 5xx with its stack", async () => {
+    const { warn, error } = await logged("production");
+    expect(warn).toHaveLength(2);
+    for (const line of warn) {
+      expect(line).toContain("(POST /login, 400)");
+      expect(line).toContain("SyntaxError: the request body does not parse");
+      expect(line).not.toContain("demo");
+      expect(line).not.toContain("    at ");
+    }
+    expect(error).toHaveLength(1);
+    expect(error[0]).toContain("    at ");
+  });
+
+  it("in development: the stack stays, the body is not there", async () => {
+    const { warn } = await logged("development");
+    expect(warn).toHaveLength(2);
+    for (const line of warn) {
+      expect(line).toContain("    at ");
+      expect(line).not.toContain(planted);
+    }
+  });
+});

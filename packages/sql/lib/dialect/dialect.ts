@@ -390,11 +390,18 @@ function makeDialects(fail: SqlConfigError): Record<SqlAdapter, SqlDialect> {
        FROM information_schema.columns
       WHERE table_name IN (${tables.map((_, i) => `$${i + 1}`).join(", ")})
         AND ${schema === undefined ? "table_schema = ANY (current_schemas(false))" : `table_schema = $${tables.length + 1}`}`,
+    // `pg_indexes` lists an index a failed `CREATE INDEX CONCURRENTLY` left
+    // behind like any other; only `pg_index.indisvalid` says it is invalid
+    // (#1443), which a sync rebuilds.
     describeIndexes: (_table, schema) =>
-      `SELECT indexname AS name, indexdef AS definition, NULL AS columns,
-            indexdef LIKE 'CREATE UNIQUE INDEX %' AS uniq
-       FROM pg_indexes
-      WHERE tablename = $1 AND ${schema === undefined ? "schemaname = ANY (current_schemas(false))" : "schemaname = $2"}`,
+      `SELECT x.indexname AS name, x.indexdef AS definition, NULL AS columns,
+            x.indexdef LIKE 'CREATE UNIQUE INDEX %' AS uniq,
+            i.indisvalid AS valid
+       FROM pg_indexes x
+       JOIN pg_namespace n ON n.nspname = x.schemaname
+       JOIN pg_class c ON c.relname = x.indexname AND c.relnamespace = n.oid
+       JOIN pg_index i ON i.indexrelid = c.oid
+      WHERE x.tablename = $1 AND ${schema === undefined ? "x.schemaname = ANY (current_schemas(false))" : "x.schemaname = $2"}`,
     addColumn: (table, column) =>
       `ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${column}`,
     alterColumnType: (table, column, type) =>

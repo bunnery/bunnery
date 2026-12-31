@@ -196,3 +196,113 @@ describe("logging an unhandled client error", () => {
     expect(printed.length).toBeLessThan(2000);
   });
 });
+
+/** A password-shaped placeholder planted in malformed sign-ins. */
+const PLANTED = "demo-password-not-a-real-secret";
+
+/** Two malformed sign-ins carrying it: quoted (the brace missing) and bare. */
+const MALFORMED = [
+  `{"user":"ada","password":"${PLANTED}"`,
+  `{"user":"ada","password": ${PLANTED}}`,
+];
+
+/** Everything the adapter logged, as a sink would print it. */
+async function logOf(env: string): Promise<{
+  printed: string;
+  events: ReturnType<typeof createTestLogger>["events"];
+}> {
+  const previous = Bun.env.NODE_ENV;
+  Bun.env.NODE_ENV = env;
+  try {
+    const app = new BunHttpAdapter(0);
+    const { logger, events } = createTestLogger();
+    app.setLogger(logger);
+    app.post("/login", (_req, res) => res.send("routed"));
+    app.get("/boom", () => {
+      throw new Error("boom");
+    });
+    for (const body of MALFORMED) {
+      const response = await app.fetch("/login", {
+        method: "POST",
+        headers: JSON_HEADERS,
+        body,
+      });
+      expect(response.status).toBe(400);
+    }
+    await app.fetch("/boom");
+    const printed = events
+      .map((event) =>
+        [
+          JSON.stringify(event.fields),
+          Bun.inspect(event.error),
+          event.error?.stack ?? "",
+        ].join("\n"),
+      )
+      .join("\n");
+    return { printed, events };
+  } finally {
+    Bun.env.NODE_ENV = previous;
+  }
+}
+
+describe("the log of a body that does not parse", () => {
+  it("never carries the body, in production or in development", async () => {
+    for (const env of ["production", "development"]) {
+      const { printed, events } = await logOf(env);
+      expect(events.length, env).toBe(3);
+      expect(printed, env).not.toContain(PLANTED);
+    }
+  });
+
+  it("in production: a 4xx at warn without its stack or the parser's reason; a 5xx unchanged", async () => {
+    const { events } = await logOf("production");
+    const refusals = events.filter((event) => event.fields?.status === 400);
+    expect(refusals.map((event) => event.level)).toEqual(["warn", "warn"]);
+    for (const event of refusals) {
+      expect(event.error?.stack).toBe(
+        "SyntaxError: the request body does not parse",
+      );
+      // The parser's reason can quote the body ("Unexpected identifier").
+      expect(Bun.inspect(event.error)).not.toContain("demo");
+      // The fields a handler or a sink reads still say what it was.
+      expect(event.error).toMatchObject({
+        status: 400,
+        type: "entity.parse.failed",
+      });
+    }
+    const crash = events.find((event) => event.fields?.status === 500);
+    expect(crash?.level).toBe("error");
+    expect(crash?.error?.stack).toContain("\n    at ");
+  });
+
+  it("in development: the stack and the parser's reason stay", async () => {
+    const { events } = await logOf("development");
+    const refusal = events.find((event) => event.fields?.status === 400);
+    expect(refusal?.error?.message).toStartWith("JSON Parse error");
+    expect(refusal?.error?.stack).toContain("\n    at ");
+  });
+
+  it("logs nothing under NODE_ENV=test", async () => {
+    const { events } = await logOf("test");
+    expect(events).toHaveLength(0);
+  });
+
+  it("leaves the error itself whole: an error handler still reads err.body", async () => {
+    const app = new BunHttpAdapter(0);
+    let seen: string | undefined;
+    app.post("/login", (_req, res) => res.send("routed"));
+    app.setErrorHandler(((err, _req, res, _next) => {
+      seen =
+        Object.getOwnPropertyDescriptor(err, "body")?.value === MALFORMED[0]
+          ? "whole"
+          : "cut";
+      res.status(400).send("refused");
+    }) satisfies RouterErrorMiddlewareHandler);
+    await app.fetch("/login", {
+      method: "POST",
+      headers: JSON_HEADERS,
+      body: MALFORMED[0],
+    });
+    expect(seen).toBe("whole");
+  });
+});

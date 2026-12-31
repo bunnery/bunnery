@@ -498,6 +498,79 @@ describe("describeAuth: warnings, once each", () => {
     ]);
   });
 
+  test("user.changeEmail without a sender: the change is offered only where better-auth makes it, and warned", async () => {
+    // No sender: better-auth refuses every change, so the page leaves it out.
+    const bare = await described(
+      make({ user: { changeEmail: { enabled: true } } }),
+    );
+    expect(bare.description.account.changeEmail).toBe(false);
+    expect(bare.warnings).toEqual(["change-email-without-sender"]);
+    expect(bare.events[0]?.message).toBe(
+      "@bunnery/auth: user.changeEmail is on but emailVerification.sendVerificationEmail is not set, so better-auth refuses every change of address and the account page leaves the change out. Give sendVerificationEmail a function that e-mails the url it is handed.",
+    );
+    // An unconfirmed address changes at once: offered, a confirmed one refused.
+    const unconfirmed = await described(
+      make({
+        user: {
+          changeEmail: { enabled: true, updateEmailWithoutVerification: true },
+        },
+      }),
+    );
+    expect(unconfirmed.description.account.changeEmail).toBe(true);
+    expect(unconfirmed.warnings).toEqual(["change-email-without-sender"]);
+    expect(unconfirmed.events[0]?.message).toBe(
+      "@bunnery/auth: user.changeEmail is on but emailVerification.sendVerificationEmail is not set, so better-auth changes an unconfirmed address at once and refuses to change a confirmed one, which the account page then says it cannot do. Give sendVerificationEmail a function that e-mails the url it is handed.",
+    );
+    // The control: with a sender it is offered, and nothing is said.
+    const sent = await described(
+      make({
+        user: { changeEmail: { enabled: true } },
+        emailVerification: { sendVerificationEmail: noop },
+      }),
+    );
+    expect(sent.description.account.changeEmail).toBe(true);
+    expect(sent.warnings).toEqual([]);
+  });
+
+  test("the description matches better-auth: without a sender, /change-email answers 400", async () => {
+    const auth = make({
+      user: { changeEmail: { enabled: true } },
+      emailAndPassword: { enabled: true, sendResetPassword: noop },
+    });
+    const origin = {
+      "content-type": "application/json",
+      origin: "http://localhost",
+    };
+    const signUp = await auth.handler(
+      new Request("http://localhost/api/auth/sign-up/email", {
+        method: "POST",
+        headers: origin,
+        body: JSON.stringify({
+          email: "jane@example.com",
+          password: "a-long-password-1",
+          name: "Jane",
+        }),
+      }),
+    );
+    const cookie = signUp.headers
+      .getSetCookie()
+      .map((line) => line.split(";")[0])
+      .join("; ");
+    const change = await auth.handler(
+      new Request("http://localhost/api/auth/change-email", {
+        method: "POST",
+        headers: { ...origin, cookie },
+        body: JSON.stringify({ newEmail: "jane.doe@example.com" }),
+      }),
+    );
+    // The message @bunnery/ui's account page reads to say why.
+    expect([change.status, await change.json()]).toEqual([
+      400,
+      { message: "Verification email isn't enabled" },
+    ]);
+    expect((await described(auth)).description.account.changeEmail).toBe(false);
+  });
+
   test("the recommended configuration draws none", async () => {
     expect((await described(make())).warnings).toEqual([]);
   });

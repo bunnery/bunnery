@@ -2135,7 +2135,22 @@ describe("BunRouter: setName", () => {
     router.get("/a", () => {}).setName("taken");
     router.get("/b", () => {});
 
-    expect(() => router.setName("taken")).toThrow("already exists");
+    expect(() => router.setName("taken")).toThrow(
+      'Route with name "taken" already exists.',
+    );
+    expect(() => router.setName("taken")).not.toThrow("exists..");
+  });
+
+  it("refuses a name a mounted router brings, so a named router mounts once", () => {
+    const named = new BunRouter();
+    named.get("/item", () => {}).setName("item");
+    const app = new BunRouter();
+    app.use("/a", named);
+
+    expect(() => app.use("/b", named)).toThrow(
+      'Route with name "item" already exists.',
+    );
+    expect(app.route("item")).toBe("/a/item");
   });
 });
 

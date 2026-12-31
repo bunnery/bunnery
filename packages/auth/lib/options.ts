@@ -28,6 +28,7 @@ export type WarningKind =
   | "account-enumeration"
   | "error-page"
   | "reset-without-sender"
+  | "change-email-without-sender"
   | "field-without-placeholder"
   | "unvalidated-field"
   | "double-captcha";

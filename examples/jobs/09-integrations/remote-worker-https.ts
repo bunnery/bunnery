@@ -23,8 +23,10 @@
  *   credentials in the URL, a header the worker writes itself, an unknown key;
  * - the URL's fragment is dropped, and `describe()` says the scheme and host;
  * - a token the platform no longer accepts fails no job: the gateway's 401
- *   opens the breaker, the job waits in its claim, and completes once the
- *   platform takes the token again;
+ *   opens the breaker, its alert names something in front of the executor
+ *   (not the worker's signature, which an executor's own 401 names), the job
+ *   waits in its claim, and completes once the platform takes the token
+ *   again;
  * - `GET /providers` lists it with `facets: ["execute"]`.
  */
 import process from "node:process";
@@ -215,6 +217,13 @@ try {
     timeout: 30_000,
   });
   show("alert", alerts[0]);
+  check(
+    "the alert names the gateway, not the worker's signature",
+    alerts[0]?.includes(
+      "something in front of it refused the request (401)",
+    ) === true && !alerts[0].includes("refused the worker's signature"),
+    alerts[0],
+  );
   const held = (await queue.getJob(waiting.id))!;
   checkEqual(
     "still active, on its first attempt, not failed",

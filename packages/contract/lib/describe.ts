@@ -443,8 +443,9 @@ function jsonDocs(decl: PartDecl): Map<string, string | undefined> {
  * router, then a route), all for one transport. Per side, key and part:
  *
  * - **inbound**, the outermost layer declaring the part is the wire schema
- *   (it sees the raw value); a later one only refines what it produced, and
- *   each such refinement is logged as a warning;
+ *   (it sees the raw value); a later one only refines what it produced, so
+ *   it is left out of the result, and each such refinement is logged as a
+ *   warning;
  * - **outbound**, the innermost wins: a route over its router over the
  *   adapter;
  * - a checking schema wins over a `documented()` one wherever they sit, with
@@ -456,8 +457,12 @@ function jsonDocs(decl: PartDecl): Map<string, string | undefined> {
  *   key, never merged per part.
  *
  * Every part of the result records the origin it came from, which
- * `describeContract` puts on each row. The result is a contract like any
- * other, so it can be described or guarded.
+ * `describeContract` puts on each row. The result describes the wire, for
+ * documents and clients: its inbound side holds the outer layers' schemas
+ * alone, so a guard built from it does not check an inner layer's
+ * refinement (a tenant check on a route, under its router's shape check).
+ * To enforce the layers, run each one, or guard with each layer's own
+ * contract in order, outermost first.
  *
  * @param layers  The layers' contracts, outermost first, each with its origin (a layer's name or path).
  * @param options Where warnings go.
@@ -570,11 +575,14 @@ export function mergeContracts<T extends TransportSpec>(
           part,
         };
         if (side === "inbound" && checking.length > 1) {
-          warn("contract part refined by an inner layer", {
-            ...where,
-            wire: winner.origin,
-            refinedBy: checking.slice(1).map((c) => c.origin),
-          });
+          warn(
+            "contract part refined by an inner layer; documents show the outer layer's schema, and the inner one still runs",
+            {
+              ...where,
+              wire: winner.origin,
+              refinedBy: checking.slice(1).map((c) => c.origin),
+            },
+          );
         }
         if (winner.checks) {
           const wanted = jsonDocs(winner.decl);

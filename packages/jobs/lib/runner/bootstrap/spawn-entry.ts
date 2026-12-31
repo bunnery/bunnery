@@ -21,6 +21,9 @@ runChildProtocol({
   disconnect: () => {
     process.disconnect?.();
   },
+  onDisconnect: (listener) => {
+    process.on("disconnect", listener);
+  },
   exit: (code: number) => {
     process.exit(code);
   },

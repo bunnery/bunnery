@@ -145,6 +145,16 @@ export type HeaderValueFor<M, N extends string> =
     : string | string[];
 
 /**
+ * The object `set(fields)` takes: each header name with the value
+ * {@link HeaderValueFor} gives it.
+ *
+ * @internal
+ */
+export type HeaderFieldsFor<M, F> = {
+  [K in keyof F]: K extends string ? HeaderValueFor<M, K> : never;
+};
+
+/**
  * The value `cookie(name, …)` takes: the declared cookie's `value` type,
  * else any cookie value.
  *

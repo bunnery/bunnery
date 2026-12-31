@@ -7,13 +7,19 @@
  */
 import type { EnglishEntry } from "./core/define";
 import type { Formats } from "./core/formats";
-import type { RichRenderer, Translator } from "./core/formatter";
+import type {
+  RichRenderer as FormatterRenderer,
+  Translator,
+} from "./core/formatter";
 import type {
   MessageArgs,
   MessageArgsParam,
   MessageTags,
   TextDirection,
 } from "./core/types";
+
+/** A tag's renderer in a rich call: given the tag's content (text, and the nodes the renderers made), it makes a node. */
+export type RichRenderer<Node> = (children: readonly (string | Node)[]) => Node;
 
 /** A rich message's arguments: its values, and a renderer per tag, given the tag's content. */
 export type RichValues<S extends string, Node> = {
@@ -22,11 +28,21 @@ export type RichValues<S extends string, Node> = {
       [T in MessageTags<S>]: unknown;
     })
   ]: K extends MessageTags<S>
-    ? (children: readonly (string | Node)[]) => Node
+    ? RichRenderer<Node>
     : K extends keyof MessageArgs<S>
       ? MessageArgs<S>[K]
       : never;
 };
+
+/**
+ * Where a rich call infers its `Node`: every argument is a value or a
+ * renderer returning a `Node`. {@link RichValues} alone is a mapped type
+ * over the message's keys, which TypeScript does not infer through while
+ * it is still inferring the message.
+ */
+type RichNodeSite<Node> = Readonly<
+  Record<string, string | number | Date | RichRenderer<Node>>
+>;
 
 /** A message's text, from its catalogue entry or its key. */
 export interface TextFunction {
@@ -67,10 +83,16 @@ export interface LocaleText {
    * In a right-to-left locale each value is wrapped in Unicode isolation
    * marks. Bound, like {@link LocaleText.t}.
    */
-  readonly rich: <S extends string, Node>(
-    message: EnglishEntry<string, S>,
-    args: RichValues<S, Node>,
-  ) => (string | Node)[];
+  readonly rich: {
+    <S extends string, Node>(
+      message: EnglishEntry<string, S>,
+      args: RichValues<S, Node>,
+    ): (string | Node)[];
+    <S extends string, Node>(
+      message: EnglishEntry<string, S>,
+      args: RichValues<S, Node> & RichNodeSite<Node>,
+    ): (string | Node)[];
+  };
 }
 
 /** The isolation marks a value of a right-to-left sentence is wrapped in, in text. */
@@ -81,9 +103,7 @@ const ISOLATE = (value: string): string => `\u2068${value}\u2069`;
  * the tag's content. Its signature cannot be checked at run time; the
  * call's types ask for it.
  */
-function isRenderer<Node>(
-  value: unknown,
-): value is (children: readonly (string | Node)[]) => Node {
+function isRenderer<Node>(value: unknown): value is RichRenderer<Node> {
   return typeof value === "function";
 }
 
@@ -144,7 +164,7 @@ export function createLocaleText(
     args: Readonly<Record<string, TValue>>,
   ): (string | Node)[] {
     onUse?.(message.key, message.message);
-    const render: RichRenderer<string | Node> = {
+    const render: FormatterRenderer<string | Node> = {
       tag: (name, children) => {
         const renderer = args[name];
         return isRenderer<Node>(renderer)

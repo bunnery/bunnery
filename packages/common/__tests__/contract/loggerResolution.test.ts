@@ -87,7 +87,10 @@ describe("bun-common's resolution of a contract logger option", () => {
       { logger },
     );
     expect(events.map((e) => [e.level, e.message])).toEqual([
-      ["warn", "contract part refined by an inner layer"],
+      [
+        "warn",
+        "contract part refined by an inner layer; documents show the outer layer's schema, and the inner one still runs",
+      ],
     ]);
   });
 

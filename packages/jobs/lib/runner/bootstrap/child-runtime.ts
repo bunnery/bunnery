@@ -75,6 +75,11 @@ export interface ChildTransport {
   onMessage: (listener: (message: ParentToChild) => void) => void;
   /** Closes the channel, when the transport has one. */
   disconnect?: () => void;
+  /**
+   * Registers a listener for the parent going away (its channel closing
+   * without a `close` message), when the transport can tell.
+   */
+  onDisconnect?: (listener: () => void) => void;
   /** Ends the process, when the transport can. */
   exit?: (code: number) => void;
 }
@@ -236,6 +241,16 @@ export function runChildProtocol(transport: ChildTransport): void {
     void execute(transport, message.ctx);
   });
 
+  // A parent that dies (a crash, a SIGKILL) sends no `close`. Waiting for a
+  // `start` that cannot come, the child ends now; a run under way is stopped
+  // as a `close` stops it (`execute` listens too), since nothing else would
+  // ever stop it.
+  transport.onDisconnect?.(() => {
+    if (!running) {
+      transport.exit?.(CLOSE_EXIT_CODE);
+    }
+  });
+
   transport.send({
     t: "ready",
     pid: process.pid,
@@ -286,6 +301,18 @@ async function execute(
       controller.abort();
       scheduleSelfExit(ctx, () => attempt.settled, transport);
     }
+  });
+
+  // The parent went away: nobody will send a `close`, and nobody will hear
+  // the outcome. The handler's signal aborts and it gets the same grace as
+  // after a `close`; then the child ends, settled or not.
+  transport.onDisconnect?.(() => {
+    if (attempt.settled) {
+      return;
+    }
+    closedWith ??= "kill";
+    controller.abort();
+    scheduleSelfExit(ctx, () => attempt.settled, transport);
   });
 
   const context: RunContext = {

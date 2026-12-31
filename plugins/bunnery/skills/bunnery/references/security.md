@@ -347,7 +347,10 @@ The silent ones come first, then the loud ones.
     the secrets in them. From 4.2.0 they fail with `SealedFieldError`. Give the
     key a new id first in `keys`, keep the old id on `new Uint8Array(32)`, run
     `resealStore(store, codec)` until `resealed` is 0, then remove the old
-    entry (the 4.2.0 changelog has the steps). A string or plain `Uint8Array`
+    entry (the 4.2.0 changelog has the steps). Before 4.4.0 a codec built
+    apart from the store's reported 0 at once and moved nothing: pass the
+    store's codec, or, from 4.4.0, one built from the same keys and fields
+    (another key or field map is a `ConfigError`). A string or plain `Uint8Array`
     key was never affected.
 
 15. **CAPTCHA test keys refused in tests.** Turnstile's and hCaptcha's
@@ -543,6 +546,12 @@ The silent ones come first, then the loud ones.
     lookup is a `403`. A throwing lookup answers `null` names and logs one
     warning each time it fails, never failing the request; names are never written to the
     audit chain, which keeps ids. (`lib/control/operatorNames.ts`)
+46. **A break-glass session with no roles.** `GET /operators/me` lists in
+    `roles` only role bindings and `owners`, so a break-glass session's
+    `roles` is `[]` though it acts as owner on global. Read
+    `breakGlass: true` to tell one (`false` for every other operator), or
+    ask `GET /meta/permissions` for what the session may do; never gate on
+    `roles` alone. (`lib/control/routes.ts`)
 
 ## Testing
 

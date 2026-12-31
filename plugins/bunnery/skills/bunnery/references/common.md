@@ -299,7 +299,9 @@ The silent ones come first, then the loud ones.
 14. **A route that expects a broken body.** A body declared JSON or XML that does
     not parse is answered `400` before the route runs, XML included since 4.2.0.
     To answer it as JSON, handle `type: "entity.parse.failed"` in an error
-    handler; the text is in `err.body`.
+    handler; the text is in `err.body`. Don't log `err.body` yourself: the
+    adapter's own log leaves it out (a password in a broken sign-in), and in
+    production logs the refusal as `the request body does not parse`.
 15. **A `Response` with a body kept and sent again.** Its body can be sent once:
     the second `res.send(kept)` is an error for the error handlers. Build it
     per request. One without a body can be kept: `res.send()` answers on a copy
@@ -361,6 +363,13 @@ The silent ones come first, then the loud ones.
     `@bunnery/common/contract`) first. `retry`'s `shouldRetry` and `onRetry`
     get an `Error` the same way, a thrown non-`Error` wrapped with the value
     as its `cause`, while `retry` still rejects with what was thrown.
+24. **`devTypes()` under `bun --watch` before 4.4.0.** On Bun 1.5.0 the first
+    save ended `bun --watch` (exit 143), so `bun-client watch` stopped
+    following: the token file's `SIGTERM` listener re-raised the reload's
+    signal in the watcher's own process. From 4.4.0 it exits with 143
+    instead and the app restarts. On an older @bunnery/common, give the app a
+    `SIGTERM` listener of its own (`await app.close(); process.exit(0)`).
+    (`lib/docs/devTypes.ts`)
 
 ## Testing
 

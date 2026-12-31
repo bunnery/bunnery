@@ -515,6 +515,70 @@ function cases(name: string, make: () => Backend): void {
       });
     });
 
+    it("resealStore: an equal codec built apart from the store's reseals what the store's found stale", async () => {
+      await withBackend(make, async (backend, open) => {
+        await putSecrets(open(sealedFields({ keys: [OLD] })));
+        const rotated = open(sealedFields({ keys: [NEW, OLD] }));
+        // Built again from the same keys and fields, field map written in
+        // another order: a reseal script does this.
+        const equal = sealedFields({
+          keys: [NEW, OLD],
+          fields: {
+            doc: Object.fromEntries(
+              Object.entries(DEFAULT_SEALED_FIELDS.doc ?? {}).toReversed(),
+            ),
+          },
+        });
+        const result = await resealStore(rotated, equal);
+        expect(result.resealed).toBeGreaterThan(0);
+        expect(markerKeyId((await backend.doc("agentKey", "k1")).secret)).toBe(
+          "2026-11",
+        );
+        expect(await resealStore(rotated, equal)).toMatchObject({
+          resealed: 0,
+        });
+      });
+    });
+
+    it("resealStore refuses a codec unlike the store's, and a store without one, rather than report nothing to do", async () => {
+      await withBackend(make, async (backend, open) => {
+        await putSecrets(open(sealedFields({ keys: [OLD] })));
+        const rotated = open(sealedFields({ keys: [NEW, OLD] }));
+        await expect(
+          resealStore(rotated, sealedFields({ keys: [OLD, NEW] })),
+        ).rejects.toMatchObject({
+          name: "ConfigError",
+          message:
+            'resealStore(): the codec seals under key "2026-10" but the store\'s seals under "2026-11": pass the codec the store was built with',
+        });
+        await expect(
+          resealStore(
+            rotated,
+            sealedFields({
+              keys: [NEW, OLD],
+              fields: { doc: { agentKey: ["secret"] } },
+            }),
+          ),
+        ).rejects.toMatchObject({
+          name: "ConfigError",
+          message:
+            "resealStore(): the codec seals other fields than the store's: pass the codec the store was built with",
+        });
+        // Refused before anything was written.
+        expect(markerKeyId((await backend.doc("agentKey", "k1")).secret)).toBe(
+          "2026-10",
+        );
+        const plain = open(undefined);
+        await expect(
+          resealStore(plain, sealedFields({ keys: [NEW, OLD] })),
+        ).rejects.toMatchObject({
+          name: "ConfigError",
+          message:
+            "resealStore(): the store was not built with a sealedFields() codec, so there is nothing it can reseal",
+        });
+      });
+    });
+
     it("a wrong key is refused: another key under the same id, or an id the ring lacks", async () => {
       await withBackend(make, async (_backend, open) => {
         await putSecrets(open(sealedFields({ keys: [NEW] })));

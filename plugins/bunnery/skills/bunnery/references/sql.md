@@ -179,6 +179,11 @@ The silent ones come first, then the loud ones.
     body instead. `all` takes its bind values as `string[]` and types its
     rows with `sql.unsafe<TRow[]>(text, params)`, never a cast.
     (`lib/sync/types.ts`)
+13. **A unique index added over duplicate rows.** The sync's build fails; on
+    Postgres it leaves the index behind, invalid, and the next sync plans a
+    `drop-index` and a `create-index` to rebuild it (before 4.4.0 it kept the
+    invalid one for good). Remove the duplicates first, or each rebuild fails
+    the same way. (`lib/sync/sync.ts`)
 
 ## Testing
 
