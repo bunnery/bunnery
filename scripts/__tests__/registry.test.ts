@@ -5,9 +5,10 @@
  */
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, resolve, win32 } from "node:path";
 import { afterAll, describe, expect, it } from "bun:test";
 import {
+  folderName,
   isOwnName,
   pack,
   shipsDeclarations,
@@ -18,6 +19,21 @@ const dir = mkdtempSync(join(tmpdir(), "registry-test-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 describe("the local registry", () => {
+  it("packs each package into a folder named after it, from a Windows path too", () => {
+    const windows = win32.join("D:\\a\\bunnery\\bunnery", "packages", "common");
+    expect(windows).toBe("D:\\a\\bunnery\\bunnery\\packages\\common");
+    expect(folderName(windows)).toBe("common");
+    expect(folderName("/home/ada/bunnery/packages/create-bunnery")).toBe(
+      "create-bunnery",
+    );
+    // The negative control: the `/`-only split it had kept the whole path,
+    // which joined under the tarballs' folder names no folder Windows allows.
+    expect(windows.replace(/^.*\//, "")).toBe(windows);
+    expect(
+      win32.join("D:\\t\\registry", windows.replace(/^.*\//, "")),
+    ).toContain("registry\\D:");
+  });
+
   it("knows bunnery's names", () => {
     expect(isOwnName("@bunnery/create")).toBe(true);
     expect(isOwnName("create-bunnery")).toBe(true);

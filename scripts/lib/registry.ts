@@ -19,6 +19,7 @@
  */
 import { mkdir, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
+import process from "node:process";
 import { readPackedManifest, unresolvedProtocols } from "../pack-guard";
 
 /**
@@ -139,7 +140,7 @@ async function withBuilt<T>(
     ));
   try {
     if (wanted) {
-      const built = await run(["bun", "run", script], folder);
+      const built = await run([process.execPath, "run", script], folder);
       if (built.code !== 0)
         throw new Error(
           `bun run ${script} in ${folder} failed: ${built.out}${built.err}`,
@@ -149,6 +150,15 @@ async function withBuilt<T>(
   } finally {
     if (made) await rm(output, { recursive: true, force: true });
   }
+}
+
+/**
+ * A package folder's own name, the last segment of its path, with `/` or `\`
+ * before it: the path is the system's (`D:\a\bunnery\packages\common` on
+ * Windows), and a `/`-only split kept the whole of a Windows path.
+ */
+export function folderName(folder: string): string {
+  return folder.replace(/^.*[\\/]/, "");
 }
 
 /**
@@ -165,7 +175,7 @@ export async function pack(
     declarations = false,
   }: { build?: boolean; declarations?: boolean } = {},
 ): Promise<Packed> {
-  const into = join(dir, folder.replace(/^.*\//, ""));
+  const into = join(dir, folderName(folder));
   await mkdir(into, { recursive: true });
   const source = (await Bun.file(join(folder, "package.json")).json()) as {
     scripts?: Record<string, string>;
@@ -190,7 +200,15 @@ export async function pack(
 /** `bun pm pack` of a package whose files are ready. */
 async function packBuilt(folder: string, into: string): Promise<Packed> {
   const { out, err, code } = await run(
-    ["bun", "pm", "pack", "--ignore-scripts", "--quiet", "--destination", into],
+    [
+      process.execPath,
+      "pm",
+      "pack",
+      "--ignore-scripts",
+      "--quiet",
+      "--destination",
+      into,
+    ],
     folder,
   );
   const files = (await readdir(into)).filter((name) => name.endsWith(".tgz"));
