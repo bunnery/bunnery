@@ -51,7 +51,7 @@ export class MemoryStorage implements Storage<
    * Releases a memory file's buffer — or every memory file found inside an
    * object. A no-op without `force` when `removeAfter` is `false`.
    */
-  public async removeFile(file: unknown, force?: boolean): Promise<void> {
+  public async removeFile(file: object, force?: boolean): Promise<void> {
     if (this.options?.removeAfter === false && !force) return;
     if (!isObject(file)) return;
 
@@ -61,10 +61,12 @@ export class MemoryStorage implements Storage<
       file.type === "memory" &&
       isBuffer(file.buffer)
     ) {
-      delete (file as Partial<MemoryStorageFile>).buffer;
+      Reflect.deleteProperty(file, "buffer");
     } else {
       await Promise.all(
-        values(file).map((value) => this.removeFile(value, force)),
+        values(file)
+          .filter(isObject)
+          .map((value) => this.removeFile(value, force)),
       );
     }
   }

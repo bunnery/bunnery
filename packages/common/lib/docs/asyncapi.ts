@@ -50,11 +50,10 @@
  * Deterministic: two calls over one source deep-equal (plan §9.2).
  */
 import type { ContractEntry } from "../contract/describe";
-import { isSchema } from "../contract/transport";
 import type { BunRouter } from "../BunRouter";
 import { BunWebSocket } from "../BunWebSocket";
 import { ConfigError } from "../errors";
-import type { LoggerLike } from "../logging";
+import type { LogFields, LoggerLike } from "../logging";
 import type { ListedRoute } from "../routeModel";
 import type { StandardSchemaV1 } from "../types/standardSchema";
 import { listRoutes } from "../routeModel";
@@ -69,7 +68,11 @@ import type { LiftedSchema } from "./lift";
 import type { DocWarning } from "./openapi";
 import type { OpenApiSecurityScheme } from "./security";
 import type { AsyncApiDocument } from "./types";
-import { toJsonSchema } from "./convert";
+import type { JsonObject, JsonValue } from "@bunnery/contract/lib/json";
+import type { Route } from "../utils/route";
+import type { Unchecked } from "../utils/unchecked";
+import { isJsonObject, isPlainObject as isPlainValue, stringsOf } from "./json";
+import { isStandardSchema, toJsonSchema } from "./convert";
 import { liftComponents } from "./lift";
 import { toOpenApiPath } from "./openapi";
 import { danglingRefs, pruneSchemaComponents } from "./refs";
@@ -113,8 +116,8 @@ export interface AsyncApiServerOptions {
   readonly protocol?: string;
   /** Prose for the document. */
   readonly description?: string;
-  /** Server variables (`{host}`), and any other AsyncAPI server field. */
-  readonly [field: string]: unknown;
+  /** Server variables (`{host}`), and any other AsyncAPI server field, as JSON. */
+  readonly [field: string]: JsonValue | undefined;
 }
 
 /** Options for {@link generateAsyncApi}. */
@@ -126,7 +129,7 @@ export interface AsyncApiOptions {
   /** `info.description`, CommonMark. Default: none. */
   description?: string;
   /** The rest of `info` (`contact`, `license`, …). */
-  info?: Readonly<Record<string, unknown>>;
+  info?: Readonly<JsonObject>;
   /**
    * `servers`, keyed by name. Default: one `app` server — its host
    * `localhost:<port>` when the source's bound port is known, else a `{host}`
@@ -186,23 +189,21 @@ export interface AsyncApiResult {
   warnings: readonly DocWarning[];
 }
 
-/** Whether `value` is a plain object. */
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  if (typeof value !== "object" || value === null) return false;
-  const proto = Object.getPrototypeOf(value) as unknown;
-  return proto === Object.prototype || proto === null;
+/** Whether `value` is a plain JSON object (a literal, or one with a null prototype). */
+function isPlainObject(value: JsonValue | undefined): value is JsonObject {
+  return isJsonObject(value) && isPlainValue(value);
 }
 
 /** JSON with sorted keys and no `$schema`, so two JSON Schemas compare by content. */
-function canonicalJson(value: unknown): string {
-  return JSON.stringify(value, (_key, child: unknown) => {
+function canonicalJson(value: Unchecked): string {
+  return JSON.stringify(value, (_key, child: Unchecked): Unchecked => {
     if (typeof child !== "object" || child === null || Array.isArray(child)) {
       return child;
     }
-    const sorted: Record<string, unknown> = {};
+    const sorted: Record<string, Unchecked> = {};
     for (const key of Object.keys(child).sort()) {
       if (key !== "$schema") {
-        sorted[key] = (child as Record<string, unknown>)[key];
+        sorted[key] = Reflect.get(child, key);
       }
     }
     return sorted;
@@ -253,7 +254,7 @@ interface ChannelBuild {
   /** The address template, e.g. `/rooms/{room}`. */
   address: string;
   /** The channel object being built. */
-  channel: Record<string, unknown>;
+  channel: JsonObject;
 }
 
 /** The SSE body rows of a route, when it is one (a GET whose contract body is kind `"sse"`). */
@@ -308,7 +309,7 @@ export function generateAsyncApi(
   const collecting: LoggerLike = {
     log: () => {},
     error: () => {},
-    warn: (message: unknown, fields?: unknown) => {
+    warn: (message: string, fields?: LogFields | Error) => {
       warn(
         "operation",
         fields === undefined
@@ -330,15 +331,23 @@ export function generateAsyncApi(
   const claimed = new Map<string, string>(); // name → canonical body
 
   /** Rewrites `#/components/schemas/<name>` refs through `rename`. */
-  const rewriteRefs = (
-    node: unknown,
+  function rewriteRefs(
+    node: JsonObject,
     rename: ReadonlyMap<string, string>,
-  ): unknown => {
+  ): JsonObject;
+  function rewriteRefs(
+    node: JsonValue,
+    rename: ReadonlyMap<string, string>,
+  ): JsonValue;
+  function rewriteRefs(
+    node: JsonValue,
+    rename: ReadonlyMap<string, string>,
+  ): JsonValue {
     if (Array.isArray(node)) {
       return node.map((child) => rewriteRefs(child, rename));
     }
     if (!isPlainObject(node)) return node;
-    const out: Record<string, unknown> = {};
+    const out: JsonObject = {};
     for (const [key, child] of Object.entries(node)) {
       if (key === "$ref" && typeof child === "string") {
         const prefix = "#/components/schemas/";
@@ -354,7 +363,7 @@ export function generateAsyncApi(
       out[key] = rewriteRefs(child, rename);
     }
     return out;
-  };
+  }
 
   const registerBatch = (
     batch: LiftedSchema,
@@ -392,9 +401,9 @@ export function generateAsyncApi(
     }
     let schema = batch.schema;
     if (rename.size > 0) {
-      schema = rewriteRefs(schema, rename) as JsonSchemaLike;
+      schema = rewriteRefs(schema, rename);
       for (const [index, [name, body]] of bodies.entries()) {
-        bodies[index] = [name, rewriteRefs(body, rename) as JsonSchemaLike];
+        bodies[index] = [name, rewriteRefs(body, rename)];
       }
     }
     for (const [name, body] of bodies) {
@@ -411,8 +420,8 @@ export function generateAsyncApi(
     route: string | undefined,
   ): JsonSchemaLike => {
     let json: JsonSchemaLike;
-    if (isSchema(schema)) {
-      json = toJsonSchema(schema as StandardSchemaV1, {
+    if (isStandardSchema(schema)) {
+      json = toJsonSchema(schema, {
         direction,
         ...(options.converters === undefined
           ? {}
@@ -472,9 +481,9 @@ export function generateAsyncApi(
   /* ---------------------------------------------------------------- *
    * The channels, messages and operations.
    * ---------------------------------------------------------------- */
-  const channels: Record<string, unknown> = {};
-  const operations: Record<string, unknown> = {};
-  const messages: Record<string, unknown> = {};
+  const channels: Record<string, JsonObject> = {};
+  const operations: JsonObject = {};
+  const messages: JsonObject = {};
   const channelIds = new Map<string, string>(); // id → where it came from
   const operationIds = new Map<string, string>(); // id → where it came from
 
@@ -530,15 +539,18 @@ export function generateAsyncApi(
   const registerMessages = (
     build: ChannelBuild,
     where: string,
-    receives: readonly (readonly [string, Record<string, unknown>])[],
-    sends: readonly (readonly [string, Record<string, unknown>])[],
+    receives: readonly (readonly [string, JsonObject])[],
+    sends: readonly (readonly [string, JsonObject])[],
   ): { receive: Map<string, string>; send: Map<string, string> } => {
-    const linked = build.channel.messages as Record<string, unknown>;
+    const linked = isPlainObject(build.channel.messages)
+      ? build.channel.messages
+      : {};
+    build.channel.messages = linked;
     const ids = {
       receive: new Map<string, string>(),
       send: new Map<string, string>(),
     };
-    const claim = (messageId: string, message: Record<string, unknown>) => {
+    const claim = (messageId: string, message: JsonObject) => {
       const key = `${build.id}.${messageId}`;
       if (Object.hasOwn(linked, messageId) || Object.hasOwn(messages, key)) {
         throw new ConfigError(
@@ -551,10 +563,10 @@ export function generateAsyncApi(
     };
     /** The message titled with its direction (a type split over both sides). */
     const titled = (
-      message: Record<string, unknown>,
+      message: JsonObject,
       type: string,
       direction: "client → server" | "server → client",
-    ): Record<string, unknown> => ({
+    ): JsonObject => ({
       name: message.name,
       title: `${type} (${direction})`,
       ...message,
@@ -597,9 +609,9 @@ export function generateAsyncApi(
     templateParams: readonly { name: string; pattern?: string }[],
     paramsSchema: StandardSchemaV1 | undefined,
     where: string,
-  ): Record<string, unknown> | undefined => {
+  ): JsonObject | undefined => {
     if (templateParams.length === 0) return undefined;
-    const properties: Record<string, unknown> = {};
+    const properties: JsonObject = {};
     if (paramsSchema !== undefined) {
       const json = emitSchema(paramsSchema, "input", `${where} params`, where);
       if (isPlainObject(json.properties)) {
@@ -608,9 +620,8 @@ export function generateAsyncApi(
     }
     return Object.fromEntries(
       templateParams.map((param) => {
-        const given = isPlainObject(properties[param.name])
-          ? (properties[param.name] as JsonSchemaLike)
-          : undefined;
+        const property = properties[param.name];
+        const given = isPlainObject(property) ? property : undefined;
         let schema: JsonSchemaLike = given ?? { type: "string" };
         if (param.pattern !== undefined && schema.pattern === undefined) {
           schema = { ...schema, pattern: param.pattern };
@@ -666,13 +677,10 @@ export function generateAsyncApi(
       (entry) => entry.side === side,
     );
     return keys
-      .map(
-        (key) =>
-          [
-            key,
-            entries.find((entry) => entry.key === key && entry.part === "data"),
-          ] as [string, ContractEntry | undefined],
-      )
+      .map((key): [string, ContractEntry | undefined] => [
+        key,
+        entries.find((entry) => entry.key === key && entry.part === "data"),
+      ])
       .filter((pair): pair is [string, ContractEntry] => pair[1] !== undefined);
   };
 
@@ -723,14 +731,7 @@ export function generateAsyncApi(
         },
         ...(isPlainObject(declared.properties) ? declared.properties : {}),
       },
-      required: [
-        "type",
-        ...(Array.isArray(declared.required)
-          ? (declared.required as unknown[]).filter(
-              (name): name is string => typeof name === "string",
-            )
-          : []),
-      ],
+      required: ["type", ...stringsOf(declared.required)],
     };
   };
 
@@ -823,29 +824,27 @@ export function generateAsyncApi(
     const outbound = rowsByType(route, "outbound");
     const replies = meta?.replies ?? {};
 
-    const inboundMessages = inbound.map(
-      ([type, row]): [string, Record<string, unknown>] => [
-        type,
-        {
-          name: type,
-          contentType: "application/json",
-          payload: envelopePayload(
-            type,
-            idField,
-            row.schema === null
-              ? null
-              : emitSchema(
-                  row.schema,
-                  "input",
-                  `${where} message "${type}"`,
-                  where,
-                ),
-          ),
-        },
-      ],
-    );
+    const inboundMessages = inbound.map(([type, row]): [string, JsonObject] => [
+      type,
+      {
+        name: type,
+        contentType: "application/json",
+        payload: envelopePayload(
+          type,
+          idField,
+          row.schema === null
+            ? null
+            : emitSchema(
+                row.schema,
+                "input",
+                `${where} message "${type}"`,
+                where,
+              ),
+        ),
+      },
+    ]);
     const outboundMessages = outbound.map(
-      ([type, row]): [string, Record<string, unknown>] => {
+      ([type, row]): [string, JsonObject] => {
         // The implicit error frame (channelContract's own declaration, a
         // `documented()` schema) is marked as the framework's, not the app's,
         // and documented as the runtime sends it: flat, not enveloped.
@@ -995,10 +994,10 @@ export function generateAsyncApi(
     const direction: SchemaDirection =
       route.responseOutput === "parsed" ? "output" : "input";
     /** The events: [name, its message]. An `sseVariants()` event's payload is `anyOf` its variants, with `x-variants` (`./sseEvents.ts`). */
-    const events: [string, Record<string, unknown>][] = [];
+    const events: [string, JsonObject][] = [];
     for (const row of rows) {
       const contentType =
-        (row.schema as { data?: unknown } | null)?.data === "text"
+        row.schema !== null && Reflect.get(row.schema, "data") === "text"
           ? "text/plain"
           : "application/json";
       const documented = documentSseEvents(row, (data, event, variant) =>
@@ -1077,7 +1076,7 @@ export function generateAsyncApi(
       type: string,
       messageDoc: WsMessageDoc | undefined,
       direction: "client → server" | "server → client",
-    ): Record<string, unknown> => ({
+    ): JsonObject => ({
       name: type,
       ...(messageDoc?.summary === undefined
         ? doc === undefined
@@ -1110,11 +1109,11 @@ export function generateAsyncApi(
     const ids = registerMessages(
       build,
       where,
-      receives.map(([type, messageDoc]): [string, Record<string, unknown>] => [
+      receives.map(([type, messageDoc]): [string, JsonObject] => [
         type,
         docMessage(type, messageDoc, "client → server"),
       ]),
-      sends.map(([type, messageDoc]): [string, Record<string, unknown>] => [
+      sends.map(([type, messageDoc]): [string, JsonObject] => [
         type,
         docMessage(type, messageDoc, "server → client"),
       ]),
@@ -1166,9 +1165,8 @@ export function generateAsyncApi(
    * ---------------------------------------------------------------- */
   const coveredPaths = new Set<string>();
   for (const route of routes) {
-    const terminal = (
-      table[route.routeIndex] as { callbacks?: unknown[] } | undefined
-    )?.callbacks?.at(-1);
+    const record: Route | undefined = table[route.routeIndex];
+    const terminal = record?.callbacks.at(-1);
     const doc = routeDocFor(terminal);
     if (doc?.hidden === true) {
       // A hidden channel stays hidden: its path counts as covered, so the
@@ -1213,8 +1211,7 @@ export function generateAsyncApi(
   }
 
   /* The bare ws() routes, from the socket's own listing. */
-  const socketInstance =
-    socket ?? (router.getBunWebsocket() as BunWebSocket | undefined);
+  const socketInstance = socket ?? router.getBunWebsocket();
   if (socketInstance !== undefined) {
     for (const listed of socketInstance.wsRoutes()) {
       if (coveredPaths.has(listed.path)) {
@@ -1242,16 +1239,11 @@ export function generateAsyncApi(
    * name an SSE channel of this document. */
   const sseAddresses = new Set(
     Object.values(channels)
-      .filter(
-        (channel) =>
-          (channel as Record<string, unknown>)["x-bun-common-sse"] === true,
-      )
-      .map((channel) => (channel as { address: string }).address),
+      .filter((channel) => channel["x-bun-common-sse"] === true)
+      .map((channel) => channel.address),
   );
   for (const [id, channel] of Object.entries(channels)) {
-    const fallback = (channel as Record<string, unknown>)[
-      "x-bun-common-sse-fallback"
-    ];
+    const fallback = channel["x-bun-common-sse-fallback"];
     if (typeof fallback !== "string") continue;
     const addressed = addressOf(fallback, `channel ${id}`);
     if (addressed === undefined) continue;
@@ -1281,7 +1273,7 @@ export function generateAsyncApi(
             : { security: options.security }),
         },
   );
-  const securitySchemes: Record<string, unknown> = {};
+  const securitySchemes: Record<string, JsonObject> = {};
   if (security.securitySchemes !== undefined) {
     for (const [name, scheme] of Object.entries(security.securitySchemes)) {
       const mapped = toAsyncApiSecurityScheme(scheme);
@@ -1291,7 +1283,7 @@ export function generateAsyncApi(
           ? {}
           : {
               description: [
-                (mapped.scheme as { description?: string }).description,
+                mapped.scheme.description,
                 `Note — ${mapped.browserNote}`,
               ]
                 .filter((part): part is string => typeof part === "string")
@@ -1300,7 +1292,7 @@ export function generateAsyncApi(
       };
     }
   }
-  const serverSecurity: Record<string, unknown>[] = [];
+  const serverSecurity: JsonObject[] = [];
   for (const requirement of security.security ?? []) {
     const names = Object.keys(requirement);
     if (names.length !== 1) {
@@ -1317,7 +1309,7 @@ export function generateAsyncApi(
     serverSecurity.push(
       scopes.length === 0
         ? { $ref: `#/components/securitySchemes/${name}` }
-        : { ...(securitySchemes[name] as object), scopes: [...scopes] },
+        : { ...securitySchemes[name], scopes: [...scopes] },
     );
   }
 
@@ -1327,7 +1319,7 @@ export function generateAsyncApi(
   // The bound port of the socket's server, when it is known (a shared server
   // that has not started listening yet has none).
   const port = socketInstance?.port;
-  const servers: Record<string, unknown> =
+  const servers: JsonObject =
     options.servers === undefined
       ? {
           app: {
@@ -1362,6 +1354,30 @@ export function generateAsyncApi(
           ]),
         );
 
+  const componentSection =
+    components.size > 0 ||
+    Object.keys(messages).length > 0 ||
+    Object.keys(securitySchemes).length > 0
+      ? {
+          ...(components.size > 0
+            ? {
+                schemas: Object.fromEntries(
+                  [...components].sort(([a], [b]) => (a < b ? -1 : 1)),
+                ),
+              }
+            : {}),
+          ...(Object.keys(messages).length > 0
+            ? {
+                messages: Object.fromEntries(
+                  Object.entries(messages).sort(([a], [b]) => (a < b ? -1 : 1)),
+                ),
+              }
+            : {}),
+          ...(Object.keys(securitySchemes).length > 0
+            ? { securitySchemes }
+            : {}),
+        }
+      : undefined;
   const document: AsyncApiDocument = {
     asyncapi: "3.0.0",
     info: {
@@ -1376,38 +1392,10 @@ export function generateAsyncApi(
     servers,
     ...(Object.keys(channels).length > 0 ? { channels } : {}),
     ...(Object.keys(operations).length > 0 ? { operations } : {}),
-    ...(components.size > 0 ||
-    Object.keys(messages).length > 0 ||
-    Object.keys(securitySchemes).length > 0
-      ? {
-          components: {
-            ...(components.size > 0
-              ? {
-                  schemas: Object.fromEntries(
-                    [...components].sort(([a], [b]) => (a < b ? -1 : 1)),
-                  ),
-                }
-              : {}),
-            ...(Object.keys(messages).length > 0
-              ? {
-                  messages: Object.fromEntries(
-                    Object.entries(messages).sort(([a], [b]) =>
-                      a < b ? -1 : 1,
-                    ),
-                  ),
-                }
-              : {}),
-            ...(Object.keys(securitySchemes).length > 0
-              ? { securitySchemes }
-              : {}),
-          },
-        }
-      : {}),
+    ...(componentSection === undefined ? {} : { components: componentSection }),
   };
 
-  pruneSchemaComponents(
-    document as unknown as Parameters<typeof pruneSchemaComponents>[0],
-  );
+  pruneSchemaComponents({ ...document, components: componentSection });
   const dangling = danglingRefs(document);
   if (dangling.length > 0) {
     warn(

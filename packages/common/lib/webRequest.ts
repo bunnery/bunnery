@@ -1,4 +1,5 @@
-import type { XmlNode } from "./utils/native";
+import type { DefaultRequestBody } from "./types/general";
+import type { JsonObject, JsonValue } from "./utils/native";
 import { stringify as stringifyQuery } from "picoquery";
 
 /**
@@ -77,7 +78,7 @@ export interface ParsedBodyFormat {
  */
 export function serializeParsedBody(
   kind: string | undefined,
-  value: unknown,
+  value: DefaultRequestBody,
   format: ParsedBodyFormat,
 ): string {
   switch (kind) {
@@ -87,7 +88,7 @@ export function serializeParsedBody(
       return stringifyQuery(value ?? {}, format.urlencoded);
     case "xml":
       return serializeXml(
-        (value ?? {}) as Record<string, XmlNode>,
+        isDocument(value) ? value : {},
         format.attributeNamePrefix ?? "@_",
         format.textNodeName ?? "#text",
       );
@@ -105,14 +106,24 @@ function escapeXml(text: string): string {
     .replaceAll('"', "&quot;");
 }
 
+/** Whether a parsed body is a document: an object, not an array or bytes. */
+function isDocument(value: DefaultRequestBody): value is JsonObject {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    !ArrayBuffer.isView(value)
+  );
+}
+
 /** An attribute's or a text node's value as text (always a leaf when parsed). */
-function leafText(value: XmlNode): string {
+function leafText(value: JsonValue): string {
   return typeof value === "object" ? JSON.stringify(value) : String(value);
 }
 
 /** A parsed XML document (`parseXmlToObject`'s shape) as XML text. */
 function serializeXml(
-  document: Record<string, XmlNode>,
+  document: JsonObject,
   prefix: string,
   textKey: string,
 ): string {
@@ -126,14 +137,14 @@ function serializeXml(
 /** One element (or repeated siblings, for an array) of a parsed document. */
 function xmlElement(
   name: string,
-  node: XmlNode,
+  node: JsonValue,
   prefix: string,
   textKey: string,
 ): string {
   if (Array.isArray(node)) {
     return node.map((item) => xmlElement(name, item, prefix, textKey)).join("");
   }
-  if (typeof node !== "object") {
+  if (typeof node !== "object" || node === null) {
     return `<${name}>${escapeXml(String(node))}</${name}>`;
   }
   let attributes = "";

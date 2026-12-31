@@ -7,9 +7,10 @@
  * keeps for the parked layer, only on that timeout, so a request that is
  * answered pays nothing for it.
  */
+import type { Unchecked } from "./utils/unchecked";
 
 /** A returned value, described as the hint names it. */
-function describeReturned(value: unknown, response: object): string {
+function describeReturned(value: Unchecked, response: object): string {
   if (value === null) {
     return "null";
   }
@@ -56,7 +57,7 @@ export function returnValueHint(
   /** The route's path as registered, e.g. `/users/:id`. */
   path: string | null | undefined,
   /** What the handler returned, never `undefined`. */
-  value: unknown,
+  value: Unchecked,
   /** The request's response. */
   response: object,
 ): string {

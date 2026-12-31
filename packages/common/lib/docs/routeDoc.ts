@@ -15,6 +15,8 @@
  */
 import type { DtoClass } from "../classDto";
 import type { StandardSchemaV1 } from "../types/standardSchema";
+import type { JsonValue } from "@bunnery/contract/lib/json";
+import type { Unchecked } from "../utils/unchecked";
 import type { JsonSchemaLike } from "./convert";
 
 /** One declared response. */
@@ -34,7 +36,7 @@ export interface RouteResponseDoc {
     Record<string, { description?: string; schema?: JsonSchemaLike }>
   >;
   /** Examples, by name, merged into the media-type object. Default: none. */
-  examples?: Readonly<Record<string, { summary?: string; value: unknown }>>;
+  examples?: Readonly<Record<string, { summary?: string; value: JsonValue }>>;
 }
 
 /**
@@ -230,7 +232,7 @@ export interface RouteDoc {
    * yield to {@link RouteDoc.errors} and {@link RouteDoc.cache} when those
    * are given. Default: none.
    */
-  extensions?: Readonly<Record<`x-${string}`, unknown>>;
+  extensions?: Readonly<Record<`x-${string}`, JsonValue>>;
 }
 
 /**
@@ -278,9 +280,15 @@ const ROUTE_DOC_METADATA = "bun:describe";
  * application's always is); read structurally, so this module neither
  * imports nor types the polyfill.
  */
-const reflectMeta = Reflect as unknown as {
-  getMetadata?: (key: unknown, target: object) => unknown;
-};
+const reflectMeta: object = Reflect;
+
+/** Whether `holder` carries the reflect-metadata polyfill's `getMetadata`. */
+function hasMetadataReader(holder: object): holder is {
+  /** The polyfill's reader: the metadata `target` holds under `key`. */
+  getMetadata: (key: string, target: object) => Unchecked;
+} {
+  return "getMetadata" in holder && typeof holder.getMetadata === "function";
+}
 
 /**
  * The doc recorded against a terminal callback, if any. Reads `undefined` for
@@ -295,7 +303,10 @@ const reflectMeta = Reflect as unknown as {
  * When both exist, `describe()`'s doc is merged over the metadata's, per
  * top-level key.
  */
-export function routeDocFor(callback: unknown): RouteDoc | undefined {
+export function routeDocFor(
+  callback: object | undefined,
+): RouteDoc | undefined {
+  // A caller without types may pass anything: the check stays.
   if (
     (typeof callback !== "function" && typeof callback !== "object") ||
     callback === null
@@ -304,7 +315,9 @@ export function routeDocFor(callback: unknown): RouteDoc | undefined {
   }
   const target = docAliases.get(callback) ?? callback;
   const stored = routeDocs.get(target);
-  const meta = reflectMeta.getMetadata?.(ROUTE_DOC_METADATA, target);
+  const meta = hasMetadataReader(reflectMeta)
+    ? reflectMeta.getMetadata(ROUTE_DOC_METADATA, target)
+    : undefined;
   if (typeof meta !== "object" || meta === null) return stored;
   const written: RouteDoc = meta;
   return stored === undefined ? written : { ...written, ...stored };

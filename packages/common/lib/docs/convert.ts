@@ -35,9 +35,24 @@ import {
   zodConverter,
 } from "./converters";
 import type { JsonSchemaLike } from "./types";
+import { readError } from "@bunnery/contract/lib/readError";
+import { readJsonObject } from "./json";
+import type { Unchecked } from "../utils/unchecked";
 
 /** A JSON Schema document (or fragment), as the converters produce it. */
 export type { JsonSchemaLike } from "./types";
+
+/**
+ * Whether `value` is a Standard Schema, as {@link isSchema} checks one (a
+ * `~standard.validate` function), read as the spec's type: what a document
+ * generator holds in a schema's place is that or JSON, which has no function.
+ *
+ * @param value A schema, a raw JSON Schema, or what a helper carries.
+ * @internal
+ */
+export function isStandardSchema(value: Unchecked): value is StandardSchemaV1 {
+  return isSchema(value);
+}
 
 /** Which side of a schema a conversion describes. */
 export type SchemaDirection = "input" | "output";
@@ -212,13 +227,6 @@ export function withJsonSchema<S extends StandardSchemaV1>(
   return schema;
 }
 
-/** Whether `value` is a plain JSON-Schema-shaped object. */
-function isPlainObject(value: unknown): value is JsonSchemaLike {
-  if (typeof value !== "object" || value === null) return false;
-  const proto = Object.getPrototypeOf(value) as unknown;
-  return proto === Object.prototype || proto === null;
-}
-
 /**
  * The converter chain for a vendor (plan §4.3 step 3): the call's own, else
  * the registered, else the built-in — the first the chain holds, not one per
@@ -269,7 +277,8 @@ function convertInternal(
         // regression (zod#6613) does not apply to this checkout.
         libraryOptions: { unrepresentable: "any" },
       });
-      if (isPlainObject(json)) return json;
+      const read = readJsonObject(json);
+      if (read !== undefined) return read;
       warn({
         vendor,
         stage: "jsonSchema",
@@ -279,7 +288,7 @@ function convertInternal(
       warn({
         vendor,
         stage: "jsonSchema",
-        message: `~standard.jsonSchema.${direction}() threw: ${(error as Error).message}; falling back to the vendor converters`,
+        message: `~standard.jsonSchema.${direction}() threw: ${readError(error).message}; falling back to the vendor converters`,
       });
     }
   }
@@ -307,7 +316,7 @@ function convertInternal(
       warn({
         vendor,
         stage: "converter",
-        message: `the "${vendor}" converter threw: ${(error as Error).message}`,
+        message: `the "${vendor}" converter threw: ${readError(error).message}`,
       });
       return undefined;
     }

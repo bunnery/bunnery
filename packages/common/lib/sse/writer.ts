@@ -48,6 +48,13 @@ import { nestedOf } from "../contract/schemas";
 import { resolveLogger } from "../logging";
 import { formatSseBlock, sseDataText } from "./format";
 import { compileVariants, NOT_VARIANTS, SseVariantChecker } from "./variants";
+import type { SseGuard, SseWire } from "./variants";
+import type { Thrown } from "../utils/thrown";
+import type { Unchecked } from "../utils/unchecked";
+
+/** What a writer's check of one event answers: `undefined` or the event (send it), or a promise of the verdict. */
+type SseCheck =
+  SseWire | undefined | Promise<SseWire | ContractError | undefined>;
 
 // ---------------------------------------------------------------------------
 // Types
@@ -257,7 +264,7 @@ export interface SseWriterOptions<C extends SseEvents | undefined = undefined> {
    * no message leaks, S5) and should close it. An error it throws is
    * logged. Default: none.
    */
-  readonly onError?: (error: unknown, writer: SseWriter<NoInfer<C>>) => void;
+  readonly onError?: (error: Thrown, writer: SseWriter<NoInfer<C>>) => void;
 }
 
 /** What a writer is built with: its options, plus what the request gives it. */
@@ -282,7 +289,7 @@ export interface SseWriterInit<
    * `when` takes second: `res.sse()` fills it with its `BunRequest`,
    * `sseResponse()` with its `request`. Default: none (`undefined`).
    */
-  readonly request?: unknown;
+  readonly request?: Unchecked;
   /**
    * The request's parsed parts, what an `sseVariants()` variant's `when`
    * takes first: `res.sse()` fills it with `req.valid`. Default: `{}`.
@@ -317,16 +324,13 @@ const encoder = new TextEncoder();
  * @param value A replay or source.
  * @internal
  */
-export function isAsyncIterable(
-  value: unknown,
-): value is AsyncIterable<unknown> {
+export function isAsyncIterable<T>(
+  value: Iterable<T> | AsyncIterable<T>,
+): value is AsyncIterable<T> {
   return (
     typeof value === "object" && value !== null && Symbol.asyncIterator in value
   );
 }
-
-/** A writer's guard: the contract core's sender, over `{ event, data, id }`. */
-type EventGuard = (message: unknown) => unknown;
 
 /** What an ordered step resolves to: its backpressure answer, boxed so the chain does not wait for it. */
 interface Queued {
@@ -335,9 +339,9 @@ interface Queued {
 }
 
 /** Set by `SseWriter`'s static block: hands an error to a writer's `onError` (or logs it and closes). */
-let failWriter: (
-  writer: SseWriter<SseEvents | undefined>,
-  error: unknown,
+let failWriter: <W extends SseEvents | undefined>(
+  writer: SseWriter<W>,
+  error: Thrown,
 ) => void;
 
 /**
@@ -378,7 +382,7 @@ export class SseWriter<C extends SseEvents | undefined = undefined> {
   /** Set by every write, cleared by the heartbeat: a heartbeat is sent only after a quiet interval. */
   #wrote = false;
   /** The contract's sender guard; `undefined` without a contract (or under `"off"`). */
-  readonly #guard: EventGuard | undefined;
+  readonly #guard: SseGuard | undefined;
   /** The contract's data format; `undefined` without a contract. */
   readonly #format: SseDataFormat | undefined;
   /** The checks of the contract's `sseVariants()` events (and of a `variant` on any other); `undefined` without a contract, or under `"off"`. */
@@ -392,14 +396,14 @@ export class SseWriter<C extends SseEvents | undefined = undefined> {
    * asynchronous verdict, the resume replay): a later `send()` goes behind
    * it. `undefined` when none is pending. It never rejects.
    */
-  #chain: Promise<unknown> | undefined;
+  #chain: Promise<void> | undefined;
   /** The logger, resolved on first use. */
   #logger: Logger | undefined;
   /** The `logger` option. */
   readonly #loggerOption: LoggerLike | undefined;
   /** The `onError` option. */
   readonly #onError:
-    ((error: unknown, writer: SseWriter<C>) => void) | undefined;
+    ((error: Thrown, writer: SseWriter<C>) => void) | undefined;
 
   /**
    * @param init The options, plus the request's `Last-Event-ID` and signal
@@ -455,11 +459,13 @@ export class SseWriter<C extends SseEvents | undefined = undefined> {
           log: () => this.#log(),
         });
       }
-      const guard = createSender(checked, "outbound", {
+      const sender = createSender(checked, "outbound", {
         policy,
         logger: this.#log(),
       });
-      this.#guard = guard.checks ? (guard as unknown as EventGuard) : undefined;
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions, no-restricted-syntax -- sse()'s facade: an sse() declaration's events are erased to AnyContract once their names leave the type; the sends are typed by the declaration the caller names, and its schemas check them at run time
+      const guard = sender as unknown as SseGuard;
+      this.#guard = guard.checks ? guard : undefined;
     }
 
     this.readable = new ReadableStream<Uint8Array>(
@@ -489,7 +495,7 @@ export class SseWriter<C extends SseEvents | undefined = undefined> {
 
     if (heartbeat > 0) {
       const timer = setInterval(() => this.#beat(), heartbeat);
-      (timer as { unref?: () => void }).unref?.();
+      timer.unref?.();
       this.#heartbeat = timer;
     }
 
@@ -635,7 +641,7 @@ export class SseWriter<C extends SseEvents | undefined = undefined> {
    * Hands `error` (from `resume`, or `sseResponse()`'s source) to
    * `onError`, or logs it and closes the writer.
    */
-  #fail(error: unknown): void {
+  #fail(error: Thrown): void {
     const hook = this.#onError;
     if (hook === undefined) {
       if (!this.#closed) {
@@ -677,7 +683,7 @@ export class SseWriter<C extends SseEvents | undefined = undefined> {
   }
 
   /** Checks an event against the contract: `undefined` (pass), or the guard's verdict. */
-  #check(message: SseMessage): unknown {
+  #check(message: SseMessage): SseCheck {
     // An `sseVariants()` event, or a `variant` on one without (`./variants.ts`).
     const variants = this.#variants?.check(message);
     if (variants !== NOT_VARIANTS) return variants;
@@ -693,7 +699,7 @@ export class SseWriter<C extends SseEvents | undefined = undefined> {
   }
 
   /** The text of an event's data, as the contract (or its absence) says. */
-  #dataText(data: unknown): string | undefined {
+  #dataText(data: Unchecked): string | undefined {
     if (data === undefined) return undefined;
     if (this.#format === "json") {
       // `undefined` for a value JSON cannot represent.
@@ -762,11 +768,11 @@ export class SseWriter<C extends SseEvents | undefined = undefined> {
           return;
         }
         if (isAsyncIterable(replay)) {
-          for await (const event of replay as AsyncIterable<SseMessage>) {
+          for await (const event of replay) {
             if (!(await this.#deliver(event))) return;
           }
         } else {
-          for (const event of replay as Iterable<SseMessage>) {
+          for (const event of replay) {
             if (!(await this.#deliver(event))) return;
           }
         }
@@ -782,8 +788,17 @@ export class SseWriter<C extends SseEvents | undefined = undefined> {
   }
 
   /** Checks and writes one replayed event in place (the replay holds the chain), waiting for the client to read. */
-  async #deliver(message: SseMessage): Promise<boolean> {
+  async #deliver(message: SseMessage | Uint8Array): Promise<boolean> {
     if (this.#closed) return false;
+    if (message instanceof Uint8Array) {
+      // Pre-encoded bytes, as send() takes them: on an untyped writer only.
+      if (this.#guard !== undefined || this.#format !== undefined) {
+        throw new TypeError(
+          "SseWriter: a writer with a contract checks its events, so it takes no pre-encoded bytes",
+        );
+      }
+      return this.#enqueue(message);
+    }
     const verdict = this.#check(message);
     if (isPromiseLike(verdict)) {
       const settled = await verdict;
@@ -861,9 +876,9 @@ export class SseWriter<C extends SseEvents | undefined = undefined> {
  * @param error  What failed.
  * @internal
  */
-export function failSseWriter(
-  writer: SseWriter<SseEvents | undefined>,
-  error: unknown,
+export function failSseWriter<C extends SseEvents | undefined>(
+  writer: SseWriter<C>,
+  error: Thrown,
 ): void {
   failWriter(writer, error);
 }

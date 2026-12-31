@@ -18,6 +18,7 @@ import {
   resolveMountThemeInput,
   resolveThemeInput,
 } from "../../../lib/kit/browser/themeColors";
+import { untyped } from "../../harness/untyped";
 
 describe("shell", () => {
   it("is full, tabs or none; the shell draws full, a mount none", () => {
@@ -61,7 +62,7 @@ describe("resolveMountThemeInput", () => {
   it('refuses what the server functions refuse, naming "inherit" among the schemes', () => {
     const thrown = (value: unknown) => {
       try {
-        resolveMountThemeInput(value, fail);
+        untyped(resolveMountThemeInput)(value, fail);
       } catch (error) {
         return (error as Error).message;
       }
@@ -80,7 +81,7 @@ describe("resolveMountThemeInput", () => {
       'theme: unknown key "font" (known: mode, light, dark)',
     );
     // Negative control: the server's check still refuses "inherit".
-    expect(() => resolveThemeInput("inherit", fail)).toThrow(
+    expect(() => untyped(resolveThemeInput)("inherit", fail)).toThrow(
       'theme must be "system", "light", "dark" or { mode?, light?, dark?, font?, radius? }',
     );
   });
@@ -109,8 +110,10 @@ describe("resolveMountTheme", () => {
   });
 
   it("negative control: a host reporting something else follows the OS", () => {
-    expect(resolveMountTheme("inherit", () => "Dark")).toBe("system");
-    expect(resolveMountTheme("inherit", () => "system")).toBe("system");
+    // A host function written in JavaScript, answering what its type refuses.
+    const fromHost = untyped(resolveMountTheme);
+    expect(fromHost("inherit", () => "Dark")).toBe("system");
+    expect(fromHost("inherit", () => "system")).toBe("system");
   });
 });
 

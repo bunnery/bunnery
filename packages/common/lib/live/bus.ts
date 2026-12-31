@@ -322,14 +322,18 @@ async function subscribe(current: Link, attempt: number): Promise<void> {
 
 /** Whether `message` has the shape of a {@link LiveBusMessage}. */
 function isMessage(message: unknown): message is LiveBusMessage {
-  const m = message as Partial<LiveBusMessage> | null | undefined;
   return (
-    typeof m?.origin === "string" &&
-    m.origin.length > 0 &&
-    typeof m.n === "number" &&
-    Number.isSafeInteger(m.n) &&
-    m.n > 0 &&
-    Array.isArray(m.tags)
+    typeof message === "object" &&
+    message !== null &&
+    "origin" in message &&
+    typeof message.origin === "string" &&
+    message.origin.length > 0 &&
+    "n" in message &&
+    typeof message.n === "number" &&
+    Number.isSafeInteger(message.n) &&
+    message.n > 0 &&
+    "tags" in message &&
+    Array.isArray(message.tags)
   );
 }
 

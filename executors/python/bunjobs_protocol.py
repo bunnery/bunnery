@@ -383,15 +383,37 @@ def _sid_fits(op: str, sid: str) -> bool:
     return sid != "-"
 
 
+def _is_refusal(op: str, seq: int) -> bool:
+    """A refusal: a ``close`` at seq 0, sent in the ``welcome``'s place for a ``hello`` that verified."""
+    return op == "close" and seq == 0
+
+
+def _seq_fits(op: str, seq: int) -> bool:
+    """``seq`` is 0 exactly for ``hello``, ``welcome``, ``ack`` and a refusal."""
+    return (seq == 0) == (op in UNSEQUENCED_OPS or _is_refusal(op, seq))
+
+
+def _is_handshake(op: str, seq: int) -> bool:
+    """HANDSHAKE is set on ``hello``, ``welcome`` and a refusal."""
+    return op in ("hello", "welcome") or _is_refusal(op, seq)
+
+
+def _frame_fits(op: str, seq: int, sid: str) -> bool:
+    """``_sid_fits``, and a refusal is MAC'd with the ``hello``'s nonce alone."""
+    if _is_refusal(op, seq):
+        return NONCE_PATTERN.fullmatch(sid) is not None
+    return _sid_fits(op, sid)
+
+
 def encode_binary(json_text: str, *, sid: str, direction: str, pn: int, seq: int, ack: int, key: bytes) -> bytes:
     """One MAC'd binary frame around a message's JSON: the flags follow its op and ``seq``."""
     op = loads(json_text)["op"]
-    if (seq == 0) != (op in UNSEQUENCED_OPS) or not _sid_fits(op, sid):
+    if not _seq_fits(op, seq) or not _frame_fits(op, seq, sid):
         raise ValueError(f'"{op}" cannot be sent with seq {seq} under sid {sid}')
     for value in (pn, seq, ack):
         if not 0 <= value <= MAX_COUNTER:
             raise ValueError("pn, seq and ack are whole numbers from 0 to 2^53 - 1")
-    flags = (FLAG_SEQUENCED if seq > 0 else 0) | (FLAG_HANDSHAKE if op in ("hello", "welcome") else 0)
+    flags = (FLAG_SEQUENCED if seq > 0 else 0) | (FLAG_HANDSHAKE if _is_handshake(op, seq) else 0)
     header = BINARY_HEADER.pack(b"BJ", 1, flags, bytes(8), pn, seq, ack, 0, 0, 1)
     payload = json_text.encode()
     tag = hmac.new(key, _binary_prefix(sid, direction) + header + payload, hashlib.sha256).digest()
@@ -453,11 +475,11 @@ def open_binary(frame: bytes, *, sid: str, direction: str, keys: list[bytes], se
     if not isinstance(message, dict) or not isinstance(message.get("op"), str):
         raise FrameRefused("malformed", "The frame's message is not an object with a string op")
     op = message["op"]
-    if (seq == 0) != (op in UNSEQUENCED_OPS):
-        raise FrameRefused("context", f'seq {seq} cannot carry "{op}": 0 is for hello, welcome and ack')
-    if (op in ("hello", "welcome")) != bool(flags & FLAG_HANDSHAKE):
-        raise FrameRefused("context", "HANDSHAKE is set exactly on hello and welcome")
-    if not _sid_fits(op, sid):
+    if not _seq_fits(op, seq):
+        raise FrameRefused("context", f'seq {seq} cannot carry "{op}": 0 is for hello, welcome, ack and a refusal\'s close')
+    if _is_handshake(op, seq) != bool(flags & FLAG_HANDSHAKE):
+        raise FrameRefused("context", "HANDSHAKE is set exactly on hello, welcome and a refusal's close")
+    if not _frame_fits(op, seq, sid):
         raise FrameRefused("context", f'"{op}" cannot be MAC\'d with this sid')
     return {"pn": pn, "seq": seq, "ack": ack, "message": message, "json": json_text, "key": key_index}
 

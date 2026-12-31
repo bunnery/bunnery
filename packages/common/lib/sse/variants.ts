@@ -30,14 +30,38 @@ import type { Logger } from "../logging";
 import type { SseEventMap, SseVariants, SseVariantSpec } from "./declaration";
 import { ContractError, createSender } from "../contract/guard";
 import { isPromiseLike } from "../contract/model";
-import { sseTransport } from "../contract/sse";
-import { isSseVariants } from "./declaration";
+import type { Guard } from "../contract/guard";
+import type { Thrown } from "../utils/thrown";
+import type { Unchecked } from "../utils/unchecked";
+import { isSseVariants, sseContract } from "./declaration";
 
 /** A `when` that threw (or answered a non-boolean): kept, so every later event of the stream fails the same way. */
 interface Failed {
   /** What it threw. */
-  readonly error: unknown;
+  readonly error: Thrown;
 }
+
+/**
+ * An event as a sender guard checks it: its name, its data and its id.
+ *
+ * @internal
+ */
+export interface SseWire {
+  /** The event's name (`message` when it has no `event:` line). */
+  readonly event: string;
+  /** The event's data, before its schema checks it. */
+  readonly data: Unchecked;
+  /** The event's id, when it has one. */
+  readonly id?: string | number;
+}
+
+/**
+ * A sender guard of an event stream: the event back when it passes, or the
+ * `ContractError` refusing it (synchronously, or as a promise).
+ *
+ * @internal
+ */
+export type SseGuard = Guard<SseWire, SseWire>;
 
 /**
  * The `when` answers of one stream: each `when` is asked once, with the
@@ -49,9 +73,9 @@ interface Failed {
  */
 export class SseWhenScope {
   /** The request's parsed parts, what a `when` takes first. */
-  readonly #valid: unknown;
+  readonly #valid: object;
   /** The request, what a `when` takes second. */
-  readonly #request: unknown;
+  readonly #request: Unchecked;
   /** The answers so far. */
   readonly #answers = new Map<
     NonNullable<SseVariantSpec["when"]>,
@@ -62,7 +86,7 @@ export class SseWhenScope {
    * @param valid   The request's parsed parts (`req.valid`); `{}` when none.
    * @param request The request that opened the stream.
    */
-  constructor(valid: unknown, request: unknown) {
+  constructor(valid: object | undefined, request: Unchecked) {
     this.#valid = valid ?? {};
     this.#request = request;
   }
@@ -93,15 +117,16 @@ export class SseWhenScope {
     name: string,
     when: NonNullable<SseVariantSpec["when"]>,
   ): MaybePromise<boolean> | Failed {
-    let answer: unknown;
+    // A `when` without types may answer anything: each check stays.
+    let answer: Unchecked;
     try {
-      answer = when(this.#valid as never, this.#request);
+      answer = when(this.#valid, this.#request);
     } catch (error) {
       return { error };
     }
     if (typeof answer === "boolean") return answer;
     if (isPromiseLike(answer)) {
-      return Promise.resolve(answer).then((resolved: unknown) => {
+      return Promise.resolve(answer).then((resolved: Unchecked) => {
         if (typeof resolved !== "boolean") {
           throw new TypeError(
             `variant ${JSON.stringify(name)}: when must resolve to a boolean`,
@@ -134,11 +159,16 @@ export interface SseVariantRunner<I> {
   readonly tag: (issues: readonly I[], variant: string) => I[];
 }
 
+/** Whether none of `list` is a promise. */
+function isSettledList<T>(
+  list: readonly MaybePromise<T>[],
+): list is readonly T[] {
+  return !list.some((v) => v instanceof Promise);
+}
+
 /** Settles each of `list`, staying synchronous when it can. */
-function all<T>(list: readonly MaybePromise<T>[]): MaybePromise<T[]> {
-  return list.some((v) => v instanceof Promise)
-    ? Promise.all(list)
-    : (list as T[]);
+function all<T>(list: readonly MaybePromise<T>[]): MaybePromise<readonly T[]> {
+  return isSettledList(list) ? list : Promise.all(list);
 }
 
 /** `then` that stays synchronous for a plain value. */
@@ -265,7 +295,7 @@ export interface EventVariants {
   /** The declaration. */
   readonly decl: SseVariants;
   /** Variant name to its guard (policy `"error"`, so it reports and never logs). */
-  readonly guards: ReadonlyMap<string, (message: unknown) => unknown>;
+  readonly guards: ReadonlyMap<string, SseGuard>;
 }
 
 /**
@@ -274,7 +304,7 @@ export interface EventVariants {
  * @param verdict What the guard returned (settled).
  * @internal
  */
-export function issuesOf(verdict: unknown): ValidationIssue[] {
+export function issuesOf(verdict: SseWire | ContractError): ValidationIssue[] {
   return verdict instanceof ContractError ? [...verdict.issues] : [];
 }
 
@@ -301,24 +331,23 @@ export function compileVariants(
       continue;
     }
     outbound[name] = {};
-    const guards = new Map<string, (message: unknown) => unknown>();
+    const guards = new Map<string, SseGuard>();
     for (const [variant, spec] of Object.entries(decl.table)) {
-      const one = sseTransport.contract({
+      const one = sseContract({
         outbound: { [name]: { data: spec.data } },
-      } as never);
-      guards.set(
-        variant,
-        createSender(one, "outbound", {
-          policy: "error",
-        }) as unknown as (message: unknown) => unknown,
-      );
+      });
+      const guard = createSender(one, "outbound", {
+        policy: "error",
+      });
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions, no-restricted-syntax -- sse()'s facade: an sse() declaration's events are erased to AnyContract once their names leave the type; the sends are typed by the declaration the caller names, and its schemas check them at run time
+      guards.set(variant, guard as unknown as SseGuard);
     }
     variants.set(name, { decl, guards });
   }
   return variants.size === 0
     ? { checked: nested, variants }
     : {
-        checked: sseTransport.contract({ outbound } as never),
+        checked: sseContract({ outbound }),
         variants,
       };
 }
@@ -326,12 +355,22 @@ export function compileVariants(
 /** What {@link SseVariantChecker.check} answers for an event it does not check: the writer's own guard does. */
 export const NOT_VARIANTS: unique symbol = Symbol("not variants");
 
+/**
+ * What {@link SseVariantChecker.check} answers: {@link NOT_VARIANTS},
+ * `undefined` to send the event, or a promise of `undefined` or the
+ * refusing `ContractError`.
+ *
+ * @internal
+ */
+export type SseVariantVerdict =
+  typeof NOT_VARIANTS | undefined | Promise<ContractError | undefined>;
+
 /** What a {@link SseVariantChecker} asks `when` with, and where it logs. */
 interface SseVariantContext {
   /** The request's parsed parts, `when`'s first argument; `{}` when absent. */
   readonly valid: object | undefined;
   /** The request that opened the stream, `when`'s second argument. */
-  readonly request: unknown;
+  readonly request: Unchecked;
   /** The writer's logger. */
   readonly log: () => Logger;
   /**
@@ -387,11 +426,11 @@ export class SseVariantChecker {
    */
   check(message: {
     readonly event?: string;
-    readonly data?: unknown;
+    readonly data?: Unchecked;
     readonly id?: string | number;
-  }): unknown {
+  }): SseVariantVerdict {
     const name = message.event ?? "message";
-    const named = (message as { readonly variant?: unknown }).variant;
+    const named: Unchecked = "variant" in message ? message.variant : undefined;
     const set = this.#variants.get(name);
     if (set === undefined) {
       if (named === undefined) return NOT_VARIANTS;
@@ -447,7 +486,7 @@ export class SseVariantChecker {
     if (decided instanceof Promise) {
       return decided.then(
         (issues) => this.#settle(name, issues),
-        (error: unknown) => this.#whenFailed(name, error),
+        (error: Thrown) => this.#whenFailed(name, error),
       );
     }
     const verdict = this.#settle(name, decided);
@@ -485,7 +524,7 @@ export class SseVariantChecker {
   }
 
   /** A `when` that failed: thrown under `"error"` (rejected, from a promise), logged under `"warn"` (the event is sent). */
-  #whenFailed(name: string, error: unknown): undefined {
+  #whenFailed(name: string, error: Thrown): undefined {
     if (this.#policy === "error") throw error;
     this.#context.log().error("an event's variant check failed; sending it", {
       event: name,

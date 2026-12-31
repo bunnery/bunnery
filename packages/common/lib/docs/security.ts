@@ -1,12 +1,14 @@
 /**
- * Security declarations for the generated documents, moved from @bunnery/jobs
- * (`lib/api/spec/security.ts`) in AD (a): the mapping is generic — how a host
- * authenticates stays opaque to the generator, so these are documentation the
- * host supplies through `securitySchemes` and `security`. @bunnery/jobs' own
- * `spec/security.ts` is now a shim that translates this module's
- * {@link ConfigError} into @bunnery/jobs' own (a `JobsError`).
+ * Security declarations for the generated documents, moved from @bunnery/jobs:
+ * the mapping is generic — how a host authenticates stays opaque to the
+ * generator, so these are documentation the host supplies through
+ * `securitySchemes` and `security`. @bunnery/jobs' own `spec/security.ts` is
+ * a shim that translates this module's {@link ConfigError} into
+ * @bunnery/jobs' own (a `JobsError`).
  */
+import type { JsonObject } from "@bunnery/contract/lib/json";
 import { ConfigError } from "../errors";
+import { isJsonObject } from "./json";
 
 /**
  * An OpenAPI 3.1 security scheme. Only the fields the AsyncAPI mapping reads
@@ -36,8 +38,8 @@ export type OpenApiSecurityScheme =
   | {
       /** OAuth 2. */
       type: "oauth2";
-      /** The flows, in OpenAPI form. */
-      flows: Record<string, unknown>;
+      /** The flows, in OpenAPI form: each flow a JSON object. */
+      flows: JsonObject;
       /** Human description. */
       description?: string;
     }
@@ -86,7 +88,9 @@ export function openApiSecurity(
 
   const security =
     (options !== false && options.security) ||
-    Object.keys(schemes).map((name) => ({ [name]: [] as string[] }));
+    Object.keys(schemes).map((name): Record<string, readonly string[]> => ({
+      [name]: [],
+    }));
 
   for (const requirement of security) {
     for (const name of Object.keys(requirement)) {
@@ -101,12 +105,28 @@ export function openApiSecurity(
 
   return {
     securitySchemes: structuredClone(schemes),
-    security: structuredClone(security) as Record<string, string[]>[],
+    security: copyRequirements(security),
   };
 }
 
+/**
+ * A copy of security requirements, each scheme's scopes a list of its own.
+ *
+ * @param requirements The requirements, as an option holds them.
+ * @internal
+ */
+export function copyRequirements(
+  requirements: readonly Readonly<Record<string, readonly string[]>>[],
+): Record<string, string[]>[] {
+  return requirements.map((requirement) =>
+    Object.fromEntries(
+      Object.entries(requirement).map(([name, scopes]) => [name, [...scopes]]),
+    ),
+  );
+}
+
 /** An AsyncAPI 3.0 security scheme. */
-export type AsyncApiSecurityScheme = Record<string, unknown> & {
+export type AsyncApiSecurityScheme = JsonObject & {
   /** The AsyncAPI scheme type. */
   type: string;
 };
@@ -127,7 +147,7 @@ export interface MappedAsyncApiScheme {
 export function toAsyncApiSecurityScheme(
   scheme: OpenApiSecurityScheme,
 ): MappedAsyncApiScheme {
-  const description =
+  const description: { description?: string } =
     scheme.description === undefined ? {} : { description: scheme.description };
 
   switch (scheme.type) {
@@ -162,10 +182,7 @@ export function toAsyncApiSecurityScheme(
           type: "oauth2",
           flows: Object.fromEntries(
             Object.entries(scheme.flows).map(([name, flow]) => {
-              const { scopes, ...rest } = (flow ?? {}) as Record<
-                string,
-                unknown
-              >;
+              const { scopes, ...rest } = isJsonObject(flow) ? flow : {};
               return [
                 name,
                 {

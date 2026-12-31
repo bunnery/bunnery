@@ -113,6 +113,7 @@ describe("the lib/docs import graph (plan risk 1f)", () => {
       // typed-client PR-M1: typesHash (imports nothing).
       "lib/docs/hash.ts",
       "lib/docs/index.ts",
+      "lib/docs/json.ts",
       "lib/docs/lift.ts",
       "lib/docs/openapi.ts",
       "lib/docs/refs.ts",

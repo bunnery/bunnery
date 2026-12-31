@@ -9,9 +9,10 @@ import { X509Certificate } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createServer } from "node:https";
 import type { Server } from "node:https";
-import type { AddressInfo, Socket } from "node:net";
+import type { Socket } from "node:net";
 import { Readable } from "node:stream";
-import type { TLSSocket } from "node:tls";
+import { TLSSocket } from "node:tls";
+import type { PeerCertificate } from "node:tls";
 import { ConfigError } from "../errors";
 import type { FetchInit } from "../BunRouter";
 import { noopLogger, resolveLogger } from "../logging";
@@ -61,6 +62,11 @@ export interface MtlsFront {
   reload: (tls: Omit<MtlsOptions, "logger">) => void;
   /** Stops listening and closes every connection. */
   close: () => Promise<void>;
+}
+
+/** The port of `address`, as `server.address()` answers once listening. */
+function boundPort(address: ReturnType<Server["address"]>): number {
+  return typeof address === "object" && address !== null ? address.port : 0;
 }
 
 /** The first Bun whose `node:https` reports the peer certificate's contents. */
@@ -201,22 +207,22 @@ export async function serveMtls(
       rejectUnauthorized: mode === "require",
     },
     (message: IncomingMessage, res: ServerResponse) => {
-      const socket = message.socket as TLSSocket;
+      const socket = message.socket;
       let certificate: X509Certificate | undefined;
-      if (socket.authorized) {
-        const peer = socket.getPeerCertificate(false) as {
-          raw?: Uint8Array;
-        } | null;
+      if (socket instanceof TLSSocket && socket.authorized) {
+        // An empty object, or null, when the client sent none.
+        const peer: Partial<PeerCertificate> | null =
+          socket.getPeerCertificate(false);
         if (peer?.raw !== undefined && peer.raw.length > 0) {
           certificate = new X509Certificate(peer.raw);
         }
       }
       const method = message.method ?? "GET";
       const host = message.headers.host ?? `${hostname}:${port}`;
-      const body =
+      const body: ReadableStream<Uint8Array> | undefined =
         method === "GET" || method === "HEAD"
           ? undefined
-          : (Readable.toWeb(message) as ReadableStream<Uint8Array>);
+          : Readable.toWeb(message);
       const request = new Request(`https://${host}${message.url ?? "/"}`, {
         method,
         headers: headersOf(message),
@@ -256,7 +262,7 @@ export async function serveMtls(
       resolve();
     });
   });
-  port = (server.address() as AddressInfo).port;
+  port = boundPort(server.address());
   const url = new URL(
     `https://${hostname.includes(":") ? `[${hostname}]` : hostname}:${port}`,
   );

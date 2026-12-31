@@ -121,15 +121,18 @@ function buildEtag(
   return `W/"${size.toString(16)}-${Math.floor(lastModified).toString(16)}${suffix}"`;
 }
 
+/** The entity of each HTML-significant character. */
+const HTML_ESCAPES: Readonly<Record<string, string>> = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&#39;",
+};
+
 /** Escapes the five HTML-significant characters, for the redirect body. */
 function escapeHtml(value: string): string {
-  return value.replace(
-    /[&<>"']/g,
-    (char) =>
-      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
-        char
-      ] as string,
-  );
+  return value.replace(/[&<>"']/g, (char) => HTML_ESCAPES[char] ?? char);
 }
 
 /** An entry for a path that resolved to nothing servable. */
@@ -237,30 +240,31 @@ export interface ServeStaticErrorConstructor {
  * `new ServeStaticError(404)` has `status` (and `statusCode`) `404`.
  */
 // eslint-disable-next-line @typescript-eslint/no-redeclare -- a value and an instance type of one name, as lib.d.ts declares Error
-export const ServeStaticError: ServeStaticErrorConstructor =
-  class ServeStaticError extends Error {
-    /** The HTTP status: 400, 403 or 404. */
-    public readonly status: ServeStaticStatus;
-    /** Alias of {@link status}, as `http-errors` sets both. */
-    public readonly statusCode: ServeStaticStatus;
-    /** Always `true`: a client error's message is safe to show. */
-    public readonly expose = true as const;
+export const ServeStaticError: ServeStaticErrorConstructor = class ServeStaticError<
+  S extends ServeStaticStatus = ServeStaticStatus,
+> extends Error {
+  /** The HTTP status: 400, 403 or 404. */
+  public readonly status: S;
+  /** Alias of {@link status}, as `http-errors` sets both. */
+  public readonly statusCode: S;
+  /** Always `true`: a client error's message is safe to show. */
+  public readonly expose = true as const;
 
-    constructor(
-      /** The HTTP status the error carries. */
-      status: ServeStaticStatus,
-    ) {
-      super(STATUS_CODES[status]);
-      this.name =
-        status === 400
-          ? "BadRequestError"
-          : status === 403
-            ? "ForbiddenError"
-            : "NotFoundError";
-      this.status = status;
-      this.statusCode = status;
-    }
-  } as ServeStaticErrorConstructor;
+  constructor(
+    /** The HTTP status the error carries. */
+    status: S,
+  ) {
+    super(STATUS_CODES[status]);
+    this.name =
+      status === 400
+        ? "BadRequestError"
+        : status === 403
+          ? "ForbiddenError"
+          : "NotFoundError";
+    this.status = status;
+    this.statusCode = status;
+  }
+};
 
 /** Normalises the `index` option into the list of filenames to try. */
 function resolveIndexNames(index: ServeStaticOptions["index"]): string[] {
@@ -278,7 +282,7 @@ interface PrecompressedConfig {
   /** The codings with extensions, in the server's preference order. */
   order: readonly CompressionEncoding[];
   /** `order` followed by `identity`, for negotiation. */
-  provided: readonly string[];
+  provided: readonly (CompressionEncoding | "identity")[];
   /** The sibling extensions of each coding in `order`, each with its dot. */
   extensions: ReadonlyMap<CompressionEncoding, readonly string[]>;
   /** See `ServeStaticPrecompressedOptions.fallback`. */
@@ -312,7 +316,7 @@ function resolvePrecompressed(
     Record<CompressionEncoding, string | readonly string[]>
   > = { ...DEFAULT_PRECOMPRESSED_EXTENSIONS, ...options.extensions };
   for (const key of Object.keys(merged)) {
-    if (!DEFAULT_COMPRESSION_ENCODINGS.includes(key as CompressionEncoding)) {
+    if (!DEFAULT_COMPRESSION_ENCODINGS.some((encoding) => encoding === key)) {
       throw new TypeError(
         `precompressed.extensions: unknown encoding "${key}"`,
       );
@@ -588,7 +592,7 @@ export function createServeStaticHandler(
       if (encoding === "identity") {
         return null;
       }
-      const coding = encoding as CompressionEncoding;
+      const coding = encoding;
       for (const extension of config.extensions.get(coding) ?? []) {
         const sibling = await resolveSibling(entry.path + extension);
         if (sibling) {

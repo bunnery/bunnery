@@ -7,8 +7,12 @@
  */
 import { ConfigError } from "@bunnery/common";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { hcaptcha, turnstile } from "../../lib/challenge/captcha";
-import type { VerifyFetch } from "../../lib/challenge/captcha";
+import {
+  hcaptcha,
+  siteverifyCaptcha,
+  turnstile,
+} from "../../lib/challenge/captcha";
+import type { CaptchaKind, VerifyFetch } from "../../lib/challenge/captcha";
 import type { ChallengeContext } from "../../lib/challenge/types";
 
 const CONTEXT: ChallengeContext = {
@@ -300,5 +304,44 @@ describe("a hosted CAPTCHA against a local fake siteverify, through the real fet
     expect((await provider.verify("bad", CONTEXT)).ok).toBe(false);
     expect(seen.map((form) => form.response)).toEqual(["good", "bad"]);
     expect(seen[0]!.secret).toBe("s3cret");
+  });
+});
+
+describe("a provider's own data", () => {
+  it("reaches the descriptor, a member that is undefined left out", async () => {
+    /** What a provider written outside the package might pass: `size` only when one was chosen. */
+    const size: string | undefined = undefined;
+    const kind: CaptchaKind = {
+      id: "acme",
+      name: "Acme",
+      field: "acme-response",
+      verifyUrl: "https://captcha.example.com/siteverify",
+      script: "https://captcha.example.com/api.js",
+      origins: { script: [], frame: [], connect: [], style: [] },
+      html: () => '<div class="acme"></div>',
+      data: { theme: "dark", size },
+      answers: {
+        score: false,
+        action: false,
+        cdata: false,
+        maxTokenLength: 2048,
+        tokenLifetimeMs: 120_000,
+      },
+      testSecrets: [],
+      testHost: "example.com",
+      postsSiteKey: false,
+      retries: false,
+      score: () => undefined,
+    };
+    const descriptor = await siteverifyCaptcha(kind, {
+      siteKey: "site-key",
+      secret: "s3cret",
+    }).issue(CONTEXT);
+    expect(descriptor.data).toEqual({
+      siteKey: "site-key",
+      field: "acme-response",
+      theme: "dark",
+    });
+    expect(Object.keys(descriptor.data ?? {})).not.toContain("size");
   });
 });

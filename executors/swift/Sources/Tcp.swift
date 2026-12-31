@@ -67,6 +67,20 @@ enum Tcp {
         return sid != "-"
     }
 
+    /// A refusal: a close at seq 0, sent in the welcome's place for a hello that verified, MAC'd with its nonce.
+    static func isRefusal(_ op: String, _ seq: UInt64) -> Bool { op == "close" && seq == 0 }
+
+    /// seq is 0 exactly for hello, welcome, ack and a refusal.
+    static func seqFits(_ op: String, _ seq: UInt64) -> Bool { (seq == 0) == (unsequenced(op) || isRefusal(op, seq)) }
+
+    /// HANDSHAKE is set on hello, welcome and a refusal.
+    static func isHandshake(_ op: String, _ seq: UInt64) -> Bool { op == "hello" || op == "welcome" || isRefusal(op, seq) }
+
+    /// sidFits, and a refusal is MAC'd with a nonce alone.
+    static func frameFits(_ op: String, _ seq: UInt64, _ sid: String) -> Bool {
+        isRefusal(op, seq) ? isNonce(sid) : sidFits(op, sid)
+    }
+
     static func prefix(_ sid: String, _ dir: String) -> [UInt8] { Array("BJ1b\n\(sid)\n\(dir)\n".utf8) }
 
     static func fromBase64url(_ text: String) -> [UInt8] {
@@ -118,10 +132,10 @@ enum Tcp {
     static func encode(_ json: String, sid: String, dir: String, pn: UInt64, seq: UInt64, ack: UInt64, key: String) -> [UInt8]? {
         let payload = Array(json.utf8)
         guard let op = JSON.parse(payload)?["op"]?.string else { return nil }
-        guard (seq == 0) == unsequenced(op), sidFits(op, sid) else { return nil }
+        guard seqFits(op, seq), frameFits(op, seq, sid) else { return nil }
         var flags: UInt8 = 0
         if seq > 0 { flags |= flagSequenced }
-        if op == "hello" || op == "welcome" { flags |= flagHandshake }
+        if isHandshake(op, seq) { flags |= flagHandshake }
         var head: [UInt8] = [66, 74, 1, flags] + [UInt8](repeating: 0, count: 8)
         head += u64(pn) + u64(seq) + u64(ack)
         head += [UInt8](repeating: 0, count: 10) + [0, 1]
@@ -160,7 +174,7 @@ enum Tcp {
         guard Array(text.utf8) == payload, let message = JSON.parse(payload)?.object, let op = message["op"]?.string else {
             throw Refused(reason: "malformed")
         }
-        guard (seq == 0) == unsequenced(op), (op == "hello" || op == "welcome") == (flags & flagHandshake != 0), sidFits(op, sid) else {
+        guard seqFits(op, seq), isHandshake(op, seq) == (flags & flagHandshake != 0), frameFits(op, seq, sid) else {
             throw Refused(reason: "context")
         }
         return Opened(pn: pn, seq: seq, ack: ack, message: message, json: text, key: key)
@@ -250,6 +264,25 @@ enum Tcp {
                     ended = true
                 }
             }
+        }
+
+        /// Refuses a hello whose MAC verified: a close naming code in the welcome's place, at seq 0 with HANDSHAKE,
+        /// MAC'd with the hello's nonce under the key that verified it, since TCP carries no close reason. A hello
+        /// with no usable nonce gets none. Answers what to throw.
+        func refuse(_ code: String, _ helloNonce: String?, supported: Bool = false) -> Closed {
+            guard let helloNonce, isNonce(helloNonce) else { return Closed() }
+            var close = JObject(["op": "close", "code": .string(code)])
+            if supported { close["supported"] = .array([JSON(1)]) }
+            close["at"] = JSON(Protocol.nowMs())
+            with {
+                guard let frame = encode(JSON.object(close).text, sid: helloNonce, dir: "e", pn: pn, seq: 0, ack: 0, key: key) else { return }
+                pn += 1
+                let length = UInt32(frame.count)
+                if !writeAll([UInt8(length >> 24), UInt8(length >> 16 & 0xff), UInt8(length >> 8 & 0xff), UInt8(length & 0xff)] + frame) {
+                    ended = true
+                }
+            }
+            return Closed()
         }
 
         func problem(_ code: String, _ detail: String) {
@@ -400,22 +433,25 @@ enum Tcp {
         #endif
     }
 
-    /// Answers a valid hello with welcome; any other is refused by closing, as TCP carries no reason. Answers its pn.
+    /// Answers a valid hello with welcome; one that does not verify gets no answer: nothing is signed for a stranger.
+    /// Answers its pn.
     static func handshake(_ session: Session, _ bytes: [UInt8], confidential: Bool) throws -> UInt64 {
         // SIGNATURE_INVALID, or not a frame at all.
         guard let opened = try? open(bytes, sid: "-", dir: "g", keys: Config.secrets, sealedSession: false, maxBytes: maxFrameBytes) else {
             throw Closed()
         }
+        // It verified: from here on, a refusal is signed with the key that did.
+        session.with { session.key = Config.secrets[opened.key] }
         let hello = opened.message
         let at = Protocol.nowMs()
         guard hello["op"]?.string == "hello", hello["role"]?.string == "gateway", let helloNonce = hello["nonce"]?.string, isNonce(helloNonce)
-        else { throw Closed() }  // VALIDATION
-        guard Protocol.isInt(hello["t"], 0) else { throw Closed() }
+        else { throw session.refuse("VALIDATION", hello["nonce"]?.string) }
+        guard Protocol.isInt(hello["t"], 0) else { throw session.refuse("SIGNATURE_TIMESTAMP", helloNonce) }
         let t = Protocol.whole(hello["t"])
-        if abs(at - t * 1000) > windowMs { throw Closed() }  // SIGNATURE_TIMESTAMP
-        if !helloNonces.remember(helloNonce, until: t * 1000 + windowMs + 1, now: at) { throw Closed() }  // REPLAYED
+        if abs(at - t * 1000) > windowMs { throw session.refuse("SIGNATURE_TIMESTAMP", helloNonce) }
+        if !helloNonces.remember(helloNonce, until: t * 1000 + windowMs + 1, now: at) { throw session.refuse("REPLAYED", helloNonce) }
         guard (hello["protocols"]?.array ?? []).contains(where: { Protocol.isInt($0) && Protocol.whole($0) == 1 }) else {
-            throw Closed()  // UNSUPPORTED_PROTOCOL
+            throw session.refuse("UNSUPPORTED_PROTOCOL", helloNonce, supported: true)
         }
         // It cannot seal: a session that asks, or that nothing else would hide, does not open.
         if case .bool(true) = hello["seal"] { throw Closed() }
@@ -427,8 +463,6 @@ enum Tcp {
         session.with {
             if let asked = wanted("heartbeatMs") ?? wanted("keepaliveMs"), asked >= 1 { session.heartbeatMs = max(session.heartbeatMs, asked) }
             if let delay = wanted("ackDelayMs"), delay >= 0 { session.ackDelayMs = min(delay, maxAckDelayMs) }
-            // Everything from the welcome on is MAC'd with the key that verified the hello.
-            session.key = Config.secrets[opened.key]
             if let keepalive = wanted("keepaliveMs"), keepalive >= 1 { timing["keepaliveMs"] = JSON(keepalive) }
             timing["heartbeatMs"] = JSON(session.heartbeatMs)
         }

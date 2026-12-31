@@ -48,7 +48,7 @@ import type { BunRouter } from "../BunRouter";
 import type { DtoClass } from "../classDto";
 import { fromDto, isDtoClass } from "../classDto";
 import { ConfigError } from "../errors";
-import type { LoggerLike } from "../logging";
+import type { LogFields, LoggerLike } from "../logging";
 import type { ListedRoute } from "../routeModel";
 import type { StandardSchemaV1 } from "../types/standardSchema";
 import { bodyPlacement, listRoutes } from "../routeModel";
@@ -61,12 +61,21 @@ import type { LiftedSchema } from "./lift";
 import type { RouteDoc, RouteResponseDoc } from "./routeDoc";
 import type { OpenApiSecurityScheme } from "./security";
 import type { OpenApiDocument } from "./types";
-import { toJsonSchema } from "./convert";
+import type { JsonObject, JsonValue } from "@bunnery/contract/lib/json";
+import type { Route, RouteCallback } from "../utils/route";
+import type { Unchecked } from "../utils/unchecked";
+import {
+  isJsonObject,
+  isPlainObject as isPlainValue,
+  readJsonValue,
+  stringsOf,
+} from "./json";
+import { isStandardSchema, toJsonSchema } from "./convert";
 import { addDiscriminators } from "./discriminator";
 import { liftComponents } from "./lift";
 import { danglingRefs, pruneSchemaComponents } from "./refs";
 import { routeDocFor } from "./routeDoc";
-import { openApiSecurity } from "./security";
+import { copyRequirements, openApiSecurity } from "./security";
 import { documentSseEvents } from "./sseEvents";
 
 /**
@@ -536,8 +545,8 @@ export interface OpenApiOptions {
   version: string;
   /** `info.description`, CommonMark. Default: none. */
   description?: string;
-  /** The rest of `info` (`contact`, `license`, `termsOfService`, `summary`). */
-  info?: Readonly<Record<string, unknown>>;
+  /** The rest of `info` (`contact`, `license`, `termsOfService`, `summary`), as JSON. */
+  info?: Readonly<JsonObject>;
   /**
    * `servers`. Default: `[{ url: "/" }]`, so paths are relative to wherever
    * the document is served from.
@@ -545,7 +554,8 @@ export interface OpenApiOptions {
   servers?: readonly {
     url: string;
     description?: string;
-    variables?: unknown;
+    /** The server's URL variables, as JSON. Default: none. */
+    variables?: JsonObject;
   }[];
   /** `components.securitySchemes`. Default: none declared. */
   securitySchemes?: Readonly<Record<string, OpenApiSecurityScheme>>;
@@ -559,7 +569,7 @@ export interface OpenApiOptions {
    * still appears, without a description. Default: `{}`.
    */
   tags?: Readonly<
-    Record<string, { description?: string; externalDocs?: unknown }>
+    Record<string, { description?: string; externalDocs?: JsonObject }>
   >;
   /**
    * Sections of tags, for a sidebar two levels deep: each group heads the
@@ -759,15 +769,15 @@ function reasonPhrase(status: number): string {
 }
 
 /** JSON with sorted keys and no `$schema`, so two JSON Schemas compare by content. */
-function canonicalJson(value: unknown): string {
-  return JSON.stringify(value, (_key, child: unknown) => {
+function canonicalJson(value: Unchecked): string {
+  return JSON.stringify(value, (_key, child: Unchecked): Unchecked => {
     if (typeof child !== "object" || child === null || Array.isArray(child)) {
       return child;
     }
-    const sorted: Record<string, unknown> = {};
+    const sorted: Record<string, Unchecked> = {};
     for (const key of Object.keys(child).sort()) {
       if (key !== "$schema") {
-        sorted[key] = (child as Record<string, unknown>)[key];
+        sorted[key] = Reflect.get(child, key);
       }
     }
     return sorted;
@@ -813,7 +823,7 @@ interface OperationIdClaim {
   /** Its method, as the listing carries it. */
   readonly method: string;
   /** Its terminal callback, the key of its `.describe()` doc. */
-  readonly terminal: unknown;
+  readonly terminal: RouteCallback | undefined;
   /** Its mount: the route record's `group` as written, `""` outside any mount. */
   readonly mount: string;
   /** Its path within the mount; `undefined` when the path does not start with it. */
@@ -821,8 +831,8 @@ interface OperationIdClaim {
 }
 
 /** A route record's mount — its `group`, joined across nested mounts — `""` for none. */
-function mountOf(record: unknown): string {
-  const group = (record as { group?: unknown } | undefined)?.group;
+function mountOf(record: Route | undefined): string {
+  const group = record?.group;
   return typeof group === "string" ? group : "";
 }
 
@@ -903,20 +913,18 @@ function mountSuffix(mount: string, first: string): string {
 }
 
 /** Whether a converted JSON Schema describes an array (@bunnery/jobs' emission rule). */
-function isArraySchema(schema: unknown): boolean {
-  if (typeof schema !== "object" || schema === null) return false;
-  const type = (schema as { type?: unknown }).type;
+function isArraySchema(schema: JsonValue | undefined): boolean {
+  if (!isJsonObject(schema)) return false;
+  const type = schema.type;
   return type === "array" || (Array.isArray(type) && type.includes("array"));
 }
 
 /** The media type a body with files is documented as. */
 const MULTIPART = "multipart/form-data";
 
-/** Whether `value` is a plain object. */
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  if (typeof value !== "object" || value === null) return false;
-  const proto = Object.getPrototypeOf(value) as unknown;
-  return proto === Object.prototype || proto === null;
+/** Whether `value` is a plain JSON object (a literal, or one with a null prototype). */
+function isPlainObject(value: JsonValue | undefined): value is JsonObject {
+  return isJsonObject(value) && isPlainValue(value);
 }
 
 /** A `.describe()` response entry, normalised to the object form. */
@@ -972,7 +980,7 @@ export function generateOpenApi(
   const collecting: LoggerLike = {
     log: () => {},
     error: () => {},
-    warn: (message: unknown, fields?: unknown) => {
+    warn: (message: string, fields?: LogFields | Error) => {
       warn(
         "request",
         fields === undefined
@@ -1002,15 +1010,23 @@ export function generateOpenApi(
   const claimed = new Map<string, string>(); // name → canonical body
 
   /** Rewrites `#/components/schemas/<name>` refs through `rename`. */
-  const rewriteRefs = (
-    node: unknown,
+  function rewriteRefs(
+    node: JsonObject,
     rename: ReadonlyMap<string, string>,
-  ): unknown => {
+  ): JsonObject;
+  function rewriteRefs(
+    node: JsonValue,
+    rename: ReadonlyMap<string, string>,
+  ): JsonValue;
+  function rewriteRefs(
+    node: JsonValue,
+    rename: ReadonlyMap<string, string>,
+  ): JsonValue {
     if (Array.isArray(node)) {
       return node.map((child) => rewriteRefs(child, rename));
     }
     if (!isPlainObject(node)) return node;
-    const out: Record<string, unknown> = {};
+    const out: JsonObject = {};
     for (const [key, child] of Object.entries(node)) {
       if (key === "$ref" && typeof child === "string") {
         const prefix = "#/components/schemas/";
@@ -1026,7 +1042,7 @@ export function generateOpenApi(
       out[key] = rewriteRefs(child, rename);
     }
     return out;
-  };
+  }
 
   /**
    * Registers a lifted batch, resolving name collisions against every schema
@@ -1068,9 +1084,9 @@ export function generateOpenApi(
     }
     let schema = batch.schema;
     if (rename.size > 0) {
-      schema = rewriteRefs(schema, rename) as JsonSchemaLike;
+      schema = rewriteRefs(schema, rename);
       for (const [index, [name, body]] of bodies.entries()) {
-        bodies[index] = [name, rewriteRefs(body, rename) as JsonSchemaLike];
+        bodies[index] = [name, rewriteRefs(body, rename)];
       }
     }
     for (const [name, body] of bodies) {
@@ -1095,9 +1111,8 @@ export function generateOpenApi(
   ): JsonSchemaLike => {
     const given = isDtoClass(schema) ? fromDto(schema) : schema;
     let json: JsonSchemaLike;
-    if (isSchema(given)) {
-      // `isSchema` narrows to its guard, not StandardSchemaV1 — cast back.
-      json = toJsonSchema(given as StandardSchemaV1, {
+    if (isStandardSchema(given)) {
+      json = toJsonSchema(given, {
         direction,
         ...(options.converters === undefined
           ? {}
@@ -1162,10 +1177,9 @@ export function generateOpenApi(
     direction: SchemaDirection,
   ): string => {
     const given = isDtoClass(schema) ? fromDto(schema) : schema;
-    if (isSchema(given)) {
-      // `isSchema` narrows to its guard, not StandardSchemaV1 — cast back.
+    if (isStandardSchema(given)) {
       return canonicalJson(
-        toJsonSchema(given as StandardSchemaV1, {
+        toJsonSchema(given, {
           direction,
           ...(options.converters === undefined
             ? {}
@@ -1179,7 +1193,7 @@ export function generateOpenApi(
   /* ---------------------------------------------------------------- *
    * The paths walk.
    * ---------------------------------------------------------------- */
-  const paths: Record<string, Record<string, unknown>> = {};
+  const paths: Record<string, JsonObject> = {};
   const operationIds = new Map<string, OperationIdClaim>(); // id → its claim
   const tagsUsed: string[] = [];
   /** Routes already warned for having no tag (once per route, not per path). */
@@ -1190,12 +1204,10 @@ export function generateOpenApi(
     json: JsonSchemaLike,
     location: "query" | "header" | "cookie",
     note: string | undefined,
-  ): Record<string, unknown>[] => {
+  ): JsonObject[] => {
     const properties = isPlainObject(json.properties) ? json.properties : {};
-    const required = new Set(
-      Array.isArray(json.required) ? (json.required as string[]) : [],
-    );
-    const out: Record<string, unknown>[] = [];
+    const required = new Set(stringsOf(json.required));
+    const out: JsonObject[] = [];
     for (const [name, property] of Object.entries(properties)) {
       const schema = isPlainObject(property) ? property : {};
       out.push({
@@ -1220,9 +1232,8 @@ export function generateOpenApi(
   };
 
   for (const route of routes) {
-    const record = table[route.routeIndex] as
-      { callbacks?: unknown[] } | undefined;
-    const terminal = record?.callbacks?.at(-1);
+    const record: Route | undefined = table[route.routeIndex];
+    const terminal = record?.callbacks.at(-1);
     const doc = routeDocFor(terminal);
     if (doc?.hidden === true) continue;
     if (options.filter !== undefined && !options.filter(route)) continue;
@@ -1338,7 +1349,7 @@ export function generateOpenApi(
       }
 
       /* The parameters. */
-      const parameters: Record<string, unknown>[] = [];
+      const parameters: JsonObject[] = [];
       const paramsJson = ((): JsonSchemaLike | undefined => {
         const override = overrideFor("params", rowFor("params"));
         if (override !== undefined) return override;
@@ -1360,9 +1371,8 @@ export function generateOpenApi(
         }
       }
       for (const param of template.params) {
-        const property = isPlainObject(paramProperties[param.name])
-          ? (paramProperties[param.name] as JsonSchemaLike)
-          : undefined;
+        const given = paramProperties[param.name];
+        const property = isPlainObject(given) ? given : undefined;
         let schema: JsonSchemaLike =
           property === undefined ? { type: "string" } : { ...property };
         if (param.pattern !== undefined && schema.pattern === undefined) {
@@ -1451,7 +1461,7 @@ export function generateOpenApi(
 
       /* The request body, and the multipart body's files. */
       const files = doc?.request?.files;
-      let requestBody: Record<string, unknown> | undefined;
+      let requestBody: JsonObject | undefined;
       if (doc?.request?.body !== undefined) {
         const given = doc.request.body;
         const checking = bodyRows.find(
@@ -1471,7 +1481,7 @@ export function generateOpenApi(
         const mediaTypes =
           doc.requestMediaTypes ??
           (files === undefined ? ["application/json"] : [MULTIPART]);
-        const content: Record<string, unknown> = {};
+        const content: JsonObject = {};
         for (const mediaType of mediaTypes) {
           content[mediaType] = {
             schema: emitSchema(given, "input", "request.body", route.key),
@@ -1491,7 +1501,7 @@ export function generateOpenApi(
         const row = bodyRows[0];
         const placement = bodyPlacement(row);
         const mediaTypes = doc?.requestMediaTypes ?? [MULTIPART];
-        const content: Record<string, unknown> = {};
+        const content: JsonObject = {};
         for (const mediaType of mediaTypes) {
           content[mediaType] = {
             schema: emitSchema(row.schema!, "input", "request.body", route.key),
@@ -1502,7 +1512,7 @@ export function generateOpenApi(
           content,
         };
       } else if (bodyRows.length > 0) {
-        const content: Record<string, unknown> = {};
+        const content: JsonObject = {};
         let required = false;
         for (const row of bodyRows) {
           const placement = bodyPlacement(row);
@@ -1514,7 +1524,7 @@ export function generateOpenApi(
         requestBody = { required, content };
       } else if (files !== undefined) {
         /* Files and no fields: a multipart body of files alone. */
-        const content: Record<string, unknown> = {};
+        const content: JsonObject = {};
         for (const mediaType of doc?.requestMediaTypes ?? [MULTIPART])
           content[mediaType] = {};
         requestBody = { required: doc?.requestRequired ?? false, content };
@@ -1621,7 +1631,7 @@ export function generateOpenApi(
         responses,
         ...(doc?.security === undefined
           ? {}
-          : { security: doc.security.map((r) => ({ ...r })) }),
+          : { security: copyRequirements(doc.security) }),
         ...(doc?.extensions === undefined ? {} : { ...doc.extensions }),
         ...bunExtensions,
       };
@@ -1653,6 +1663,21 @@ export function generateOpenApi(
   const tagOrder =
     grouped === undefined ? tagsUsed : grouped.flatMap((group) => group.tags);
 
+  const componentSection =
+    components.size > 0 || security.securitySchemes !== undefined
+      ? {
+          ...(components.size > 0
+            ? {
+                schemas: Object.fromEntries(
+                  [...components].sort(([a], [b]) => (a < b ? -1 : 1)),
+                ),
+              }
+            : {}),
+          ...(security.securitySchemes === undefined
+            ? {}
+            : { securitySchemes: security.securitySchemes }),
+        }
+      : undefined;
   const document: OpenApiDocument = {
     openapi: "3.1.2",
     info: {
@@ -1663,7 +1688,9 @@ export function generateOpenApi(
         : { description: options.description }),
       ...(options.info === undefined ? {} : { ...options.info }),
     },
-    servers: structuredClone(options.servers ?? [{ url: "/" }]),
+    servers: (options.servers ?? [{ url: "/" }]).map((server) =>
+      structuredClone(server),
+    ),
     ...(tagOrder.length > 0
       ? {
           tags: tagOrder.map((name) => ({
@@ -1678,28 +1705,11 @@ export function generateOpenApi(
       ? {}
       : { [TAG_GROUPS_EXTENSION]: grouped }),
     paths,
-    ...(components.size > 0 || security.securitySchemes !== undefined
-      ? {
-          components: {
-            ...(components.size > 0
-              ? {
-                  schemas: Object.fromEntries(
-                    [...components].sort(([a], [b]) => (a < b ? -1 : 1)),
-                  ),
-                }
-              : {}),
-            ...(security.securitySchemes === undefined
-              ? {}
-              : { securitySchemes: security.securitySchemes }),
-          },
-        }
-      : {}),
+    ...(componentSection === undefined ? {} : { components: componentSection }),
     ...(security.security === undefined ? {} : { security: security.security }),
   };
 
-  pruneSchemaComponents(
-    document as unknown as Parameters<typeof pruneSchemaComponents>[0],
-  );
+  pruneSchemaComponents({ ...document, components: componentSection });
   addDiscriminators(document);
   const dangling = danglingRefs(document);
   if (dangling.length > 0) {
@@ -1754,7 +1764,7 @@ interface IdempotencyMark {
  * covering a `GET` too), so that operation is documented as untouched.
  */
 function idempotencyMarkOf(route: ListedRoute): IdempotencyMark | undefined {
-  const value = route.extensions?.[IDEMPOTENCY_EXTENSION];
+  const value = readJsonValue(route.extensions?.[IDEMPOTENCY_EXTENSION]);
   if (!isPlainObject(value)) return undefined;
   const { header, required, methods } = value;
   if (
@@ -1770,7 +1780,7 @@ function idempotencyMarkOf(route: ListedRoute): IdempotencyMark | undefined {
 function idempotencyProblem(
   description: string,
   codes: readonly string[],
-): Record<string, unknown> {
+): JsonObject {
   return {
     description,
     content: {
@@ -1799,7 +1809,7 @@ function idempotencyProblem(
  * The `429` a throttled route answers (`throttle()`'s default
  * `onLimited`), documented unless the route declares its own `429`.
  */
-function throttledResponse(): Record<string, unknown> {
+function throttledResponse(): JsonObject {
   return {
     description:
       "Too Many Requests: a throttle limit is exceeded (see x-bun-throttle).",
@@ -1842,8 +1852,8 @@ function throttledResponse(): Record<string, unknown> {
   };
 }
 
-/** One emitted `x-tagGroups` entry. */
-interface TagGroupEntry {
+/** One emitted `x-tagGroups` entry, a JSON object. */
+interface TagGroupEntry extends JsonObject {
   /** The group's name. */
   name: string;
   /** Its tags, each used by some documented operation, each in one group. */
@@ -1861,18 +1871,18 @@ function checkTagGroups(
 ): NonNullable<OpenApiOptions["tagGroups"]> {
   const names = new Set<string>();
   for (const group of groups) {
-    const name: unknown = (group as { name?: unknown } | null)?.name;
-    const tags: unknown = (group as { tags?: unknown } | null)?.tags;
+    // A caller without types may pass anything: each check stays.
+    const entry: Unchecked = group;
+    const held = typeof entry === "object" && entry !== null;
+    const name: Unchecked = held ? Reflect.get(entry, "name") : undefined;
+    const tags: Unchecked = held ? Reflect.get(entry, "tags") : undefined;
     if (typeof name !== "string" || name === "") {
       throw new ConfigError(
         "generateOpenApi(): every tagGroups entry needs a non-empty `name`",
         { name },
       );
     }
-    if (
-      !Array.isArray(tags) ||
-      tags.some((tag: unknown) => typeof tag !== "string")
-    ) {
+    if (!Array.isArray(tags) || !stringsOnly(tags)) {
       throw new ConfigError(
         `generateOpenApi(): tag group "${name}" needs \`tags\`, a list of tag names`,
         { name },
@@ -1887,6 +1897,11 @@ function checkTagGroups(
     names.add(name);
   }
   return groups;
+}
+
+/** Whether every member of `list` is a string. */
+function stringsOnly(list: readonly Unchecked[]): boolean {
+  return list.every((item) => typeof item === "string");
 }
 
 /**
@@ -1969,12 +1984,12 @@ function bunExtensionsFor(
   route: ListedRoute,
   doc: RouteDoc | undefined,
   warn: Warn,
-): Record<string, unknown> {
-  const given: Readonly<Record<string, unknown>> = doc?.extensions ?? {};
-  const out: Record<string, unknown> = {};
+): JsonObject {
+  const given: Readonly<JsonObject> = doc?.extensions ?? {};
+  const out: JsonObject = {};
 
   /** Warns when a hand-written extension disagrees with the generated value. */
-  const agree = (name: string, value: unknown, source: string): void => {
+  const agree = (name: string, value: Unchecked, source: string): void => {
     if (
       Object.hasOwn(given, name) &&
       canonicalJson(given[name]) !== canonicalJson(value)
@@ -1991,7 +2006,7 @@ function bunExtensionsFor(
   out[ROUTE_KEY_EXTENSION] = route.key;
 
   /** A declared list, its non-strings dropped with a warning. */
-  const strings = (list: unknown, field: string): string[] => {
+  const strings = (list: Unchecked, field: string): string[] => {
     if (!Array.isArray(list)) {
       warn(
         "operation",
@@ -2001,7 +2016,8 @@ function bunExtensionsFor(
       return [];
     }
     const kept: string[] = [];
-    for (const item of list as unknown[]) {
+    const items: readonly Unchecked[] = list;
+    for (const item of items) {
       if (typeof item === "string") {
         kept.push(item);
       } else {
@@ -2063,7 +2079,8 @@ function bunExtensionsFor(
     )
       continue;
     agree(name, value, "the route's middleware");
-    out[name] = value;
+    const json = readJsonValue(value);
+    if (json !== undefined) out[name] = json;
   }
   return out;
 }
@@ -2097,7 +2114,7 @@ function buildResponses(
     direction: SchemaDirection,
   ) => string,
   warn: Warn,
-): Record<string, unknown> {
+): JsonObject {
   const contract = route.contract;
   const outbound = (contract?.entries ?? []).filter(
     (entry) => entry.side === "outbound",
@@ -2109,7 +2126,7 @@ function buildResponses(
     );
   const variantsTable = contract?.sides.outbound?.variants ?? {};
 
-  const responses: Record<string, unknown> = {};
+  const responses: Record<string, JsonObject> = {};
 
   for (const key of keys) {
     const rows = outbound.filter((entry) => entry.key === key);
@@ -2119,7 +2136,7 @@ function buildResponses(
       rows.length > 0 && rows.every((row) => row.implicit === true);
 
     /* Headers: one row per variant (or one for a plain status). */
-    const headers: Record<string, unknown> = {};
+    const headers: Record<string, JsonObject> = {};
     /** Header name → the variants declaring it (undefined = all of them). */
     const headerVariants = new Map<string, string[] | undefined>();
     const cookieNames = new Map<string, string[] | undefined>();
@@ -2135,9 +2152,7 @@ function buildResponses(
         const properties = isPlainObject(json.properties)
           ? json.properties
           : {};
-        const required = new Set(
-          Array.isArray(json.required) ? (json.required as string[]) : [],
-        );
+        const required = new Set(stringsOf(json.required));
         for (const [name, property] of Object.entries(properties)) {
           const schema = isPlainObject(property) ? property : {};
           const declares = headerVariants.get(name);
@@ -2199,7 +2214,7 @@ function buildResponses(
     if (variants !== undefined) {
       for (const [name, declares] of headerVariants) {
         if (declares === undefined) continue;
-        const header = headers[name] as Record<string, unknown>;
+        const header = headers[name];
         header.required = false;
         const note = `Present only in variant${
           declares.length === 1 ? "" : "s"
@@ -2214,7 +2229,7 @@ function buildResponses(
           ([, declares]) => declares !== undefined,
         );
         if (partial.length > 0) {
-          const header = headers["Set-Cookie"] as Record<string, unknown>;
+          const header = headers["Set-Cookie"];
           header.required = false;
           header.description = `${String(header.description)} ${partial
             .map(
@@ -2227,7 +2242,7 @@ function buildResponses(
     }
 
     /* Content: one media type per row, `oneOf` across variants. */
-    const content: Record<string, unknown> = {};
+    const content: JsonObject = {};
     const byMedia = new Map<string, ContractEntry[]>();
     for (const row of rows) {
       if (row.part !== "body" || row.schema === null) continue;
@@ -2270,7 +2285,7 @@ function buildResponses(
       };
     }
 
-    const response: Record<string, unknown> = {
+    const response: JsonObject = {
       description:
         rows.length > 0 || !Number.isNaN(status)
           ? reasonPhrase(status)
@@ -2287,7 +2302,7 @@ function buildResponses(
       response.description = `${String(response.description)} Declared by the framework (a validator's failure response), not by the route.`;
     }
     if (variants !== undefined) {
-      const perVariant: Record<string, unknown> = {};
+      const perVariant: JsonObject = {};
       for (const name of variants.names) {
         perVariant[name] = {
           ...(variants.descriptions[name] === undefined
@@ -2327,7 +2342,7 @@ function buildResponses(
     const normalised = normalizeResponseDoc(spec);
     const declared = Object.hasOwn(responses, statusKey);
     if (declared) {
-      const response = responses[statusKey] as Record<string, unknown>;
+      const response = responses[statusKey];
       if (normalised === null) {
         warn(
           "response",
@@ -2367,7 +2382,8 @@ function buildResponses(
         response.description = normalised.description;
       }
       if (normalised.headers !== undefined) {
-        const headers = (response.headers ??= {}) as Record<string, unknown>;
+        const headers = isPlainObject(response.headers) ? response.headers : {};
+        response.headers = headers;
         for (const [name, header] of Object.entries(normalised.headers)) {
           if (!Object.hasOwn(headers, name)) {
             headers[name] = {
@@ -2501,7 +2517,7 @@ function isMultipart(mediaType: string): boolean {
 }
 
 /** Whether a schema is an inline object a file property can join (no `$ref` or combinator to respect). */
-function isInlineObject(schema: unknown): schema is Record<string, unknown> {
+function isInlineObject(schema: JsonValue | undefined): schema is JsonObject {
   return (
     isPlainObject(schema) &&
     schema.type === "object" &&
@@ -2524,7 +2540,7 @@ function isInlineObject(schema: unknown): schema is Record<string, unknown> {
  * makes the body required.
  */
 function addFiles(
-  requestBody: Record<string, unknown>,
+  requestBody: JsonObject,
   files: NonNullable<NonNullable<RouteDoc["request"]>["files"]>,
   warn: (message: string) => void,
 ): void {
@@ -2549,7 +2565,7 @@ function addFiles(
         ? {}
         : { "x-bun-max-bytes": file.maxBytes }),
     };
-    const described =
+    const described: { description?: string } =
       file.description === undefined ? {} : { description: file.description };
     properties[name] =
       count === 1
@@ -2564,10 +2580,7 @@ function addFiles(
     if (file.mediaTypes !== undefined && file.mediaTypes.length > 0)
       encoding[name] = { contentType: file.mediaTypes.join(", ") };
   }
-  const content = requestBody.content as Record<
-    string,
-    Record<string, unknown>
-  >;
+  const content = isPlainObject(requestBody.content) ? requestBody.content : {};
   const multipart = Object.keys(content).filter(isMultipart);
   if (multipart.length === 0) {
     warn(
@@ -2577,6 +2590,7 @@ function addFiles(
   }
   for (const mediaType of multipart) {
     const media = content[mediaType];
+    if (!isPlainObject(media)) continue;
     const fields = media.schema;
     const filesObject: JsonSchemaLike = {
       type: "object",
@@ -2587,16 +2601,14 @@ function addFiles(
     if (fields === undefined) {
       schema = filesObject;
     } else if (isInlineObject(fields)) {
-      const own = (fields.properties ?? {}) as Record<string, unknown>;
+      const own = isPlainObject(fields.properties) ? fields.properties : {};
       for (const name of Object.keys(properties)) {
         if (name in own)
           warn(
             `request.files.${name}: the body's fields declare "${name}" too; the file is documented`,
           );
       }
-      const ownRequired = Array.isArray(fields.required)
-        ? (fields.required as string[])
-        : [];
+      const ownRequired = stringsOf(fields.required);
       const allRequired = [...new Set([...ownRequired, ...required])];
       schema = {
         ...fields,
@@ -2604,12 +2616,12 @@ function addFiles(
         ...(allRequired.length > 0 ? { required: allRequired } : {}),
       };
     } else {
-      schema = { allOf: [fields as JsonSchemaLike, filesObject] };
+      schema = { allOf: [fields, filesObject] };
     }
     media.schema = schema;
     if (Object.keys(encoding).length > 0)
       media.encoding = {
-        ...((media.encoding as Record<string, unknown> | undefined) ?? {}),
+        ...(isPlainObject(media.encoding) ? media.encoding : {}),
         ...structuredClone(encoding),
       };
   }
@@ -2638,9 +2650,9 @@ function bodySchemaFor(
     };
   }
   if (row.kind === "chunks") {
-    const chunk = (schema as { chunk?: unknown }).chunk;
-    const framing = (schema as { framing?: unknown }).framing;
-    const json = isSchema(chunk)
+    const chunk: Unchecked = Reflect.get(schema, "chunk");
+    const framing: Unchecked = Reflect.get(schema, "framing");
+    const json = isStandardSchema(chunk)
       ? emitSchema(chunk, direction, `response body (${mediaType})`, route)
       : {};
     return {
@@ -2659,6 +2671,7 @@ function bodySchemaFor(
     };
   }
   if (row.kind === "sse") {
+    const dataFormat: Unchecked = Reflect.get(schema, "data");
     const events = [
       ...new Set(
         (row.nested ?? [])
@@ -2673,12 +2686,11 @@ function bodySchemaFor(
           ? "unspecified"
           : events.map((event) => `\`${event}\``).join(", ")
       }. Each \`data:\` line carries one event's data as ${
-        (schema as { data?: unknown }).data === "text" ? "text" : "JSON"
+        dataFormat === "text" ? "text" : "JSON"
       }.`,
       // How each event's `data:` decodes, for a client generator to fill
       // the stream's decoding (typed-client PR-S1's follow-up).
-      "x-sse-data":
-        (schema as { data?: unknown }).data === "text" ? "text" : "json",
+      "x-sse-data": dataFormat === "text" ? "text" : "json",
       // An event declared with `sseVariants()`: `anyOf` its variants and
       // their `x-variants` table (`./sseEvents.ts`).
       "x-sse-events": Object.fromEntries(

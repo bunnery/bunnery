@@ -30,6 +30,7 @@ import type {
   BunResponseTransformBody,
   BunRouter,
   Logger,
+  LogValue,
   NextFunction,
   RouterMiddlewareHandler,
 } from "@bunnery/common";
@@ -344,8 +345,9 @@ export class SecurityService {
     /**
      * The application's adapter, @bunnery/nest's `BunHttpAdapter`, or Nest's
      * `HttpAdapterHost`, whose adapter is used as soon as it has one.
+     * Anything else is refused with a `ConfigError`.
      */
-    adapter: unknown,
+    adapter: LogValue,
   ) {
     const { security, owned } = engineOf(source);
     this.security = security;

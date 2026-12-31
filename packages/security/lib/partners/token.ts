@@ -14,7 +14,7 @@ import type {
 } from "./types";
 import { createHash, KeyObject, timingSafeEqual } from "node:crypto";
 import { parseJson, readError } from "@bunnery/contract";
-import type { JsonObject } from "@bunnery/contract";
+import type { JsonValue } from "@bunnery/contract";
 import { isJsonObject } from "../policy/unchecked";
 import { ConfigError } from "@bunnery/common";
 import {
@@ -287,7 +287,9 @@ export function createAuthenticator(context: AuthenticatorContext): {
     issue: (
       client: AuthenticatedClient,
       req: BunRequest,
-    ) => JsonObject | Promise<JsonObject>,
+    ) =>
+      | { readonly [member: string]: JsonValue | undefined }
+      | Promise<{ readonly [member: string]: JsonValue | undefined }>,
   ) => (req: BunRequest, res: BunResponse, next: NextFunction) => Promise<void>;
 } {
   const {
@@ -588,7 +590,7 @@ export function createAuthenticator(context: AuthenticatorContext): {
         return;
       }
       const { ok: _ok, ...client } = outcome;
-      let answer: JsonObject;
+      let answer: { readonly [member: string]: JsonValue | undefined };
       try {
         answer = await issue(client, req);
       } catch (error) {

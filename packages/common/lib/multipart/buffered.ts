@@ -70,7 +70,7 @@ let utils: BusboyUtils | undefined;
 /** busboy's helpers, copied into an object of one fixed shape on first use. */
 function busboyUtils(): BusboyUtils {
   if (utils === undefined) {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports -- loaded on first use, see above
+    // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/consistent-type-assertions -- require() answers any: busboy's lib/utils.js, loaded on first use (see above), exports the helpers BusboyUtils names
     const loaded = require("busboy/lib/utils.js") as BusboyUtils;
     // Copied once: `loaded` is busboy's module object, whose fields a
     // compiled build cannot see, so each read in a parse would be a lookup

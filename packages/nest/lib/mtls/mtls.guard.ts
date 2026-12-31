@@ -7,6 +7,7 @@ import type {
   BunResponse,
   RouterMiddlewareHandler,
 } from "@bunnery/common";
+import type { Thrown } from "@bunnery/common/lib/utils/thrown";
 import type { CanActivate, ExecutionContext } from "@nestjs/common";
 import type { ClientCertificateGuardOptions } from "./mtls.interface";
 import { ConfigError } from "@bunnery/common";
@@ -77,9 +78,9 @@ export class ClientCertificateGuard implements CanActivate {
     const res = http.getResponse<BunResponse>();
     // 0: undecided, 1: passed, 2: failed with `failure`.
     let state = 0;
-    let failure: unknown;
+    let failure: Thrown;
     let pass: ((value: boolean) => void) | undefined;
-    let fail: ((error: unknown) => void) | undefined;
+    let fail: ((error: Thrown) => void) | undefined;
     const returned = this.#check(
       http.getRequest<BunRequest>(),
       res,

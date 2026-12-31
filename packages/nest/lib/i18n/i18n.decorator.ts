@@ -2,11 +2,24 @@
  * The decorators of `@bunnery/nest/i18n`: the request's language and text
  * as handler parameters, and the injection of the instance.
  */
-import type { BunRequest } from "@bunnery/common";
-import type { ExecutionContext } from "@nestjs/common";
+import type { BunRequest, LogValue } from "@bunnery/common";
+import type { ExecutionContext, PipeTransform, Type } from "@nestjs/common";
 import { createParamDecorator, Inject } from "@nestjs/common";
 import { I18N } from "./i18n.constants";
 import { localeOf, textOf } from "./i18n.service";
+
+/**
+ * A parameter decorator that takes no data, only pipes, which run on its
+ * value. Named here so the declaration carries no Nest default (`any`) and
+ * no type only one Nest major exports.
+ */
+type PipedParamDecorator = (
+  ...pipes: (
+    | Type<PipeTransform<LogValue, LogValue>>
+    | PipeTransform<LogValue, LogValue>
+    | undefined
+  )[]
+) => ParameterDecorator;
 
 /**
  * The request's language as a handler parameter: the canonical tag
@@ -19,7 +32,7 @@ import { localeOf, textOf } from "./i18n.service";
  *
  * @throws A `TypeError` (a `500`) on a request `I18nModule` did not see.
  */
-export const Locale = createParamDecorator(
+export const Locale: PipedParamDecorator = createParamDecorator(
   (_data: undefined, context: ExecutionContext): string =>
     localeOf(context.switchToHttp().getRequest<BunRequest>(), "@Locale()"),
 );
@@ -35,7 +48,7 @@ export const Locale = createParamDecorator(
  *
  * @throws A `TypeError` (a `500`) on a request `I18nModule` did not see.
  */
-export const Text = createParamDecorator(
+export const Text: PipedParamDecorator = createParamDecorator(
   (_data: undefined, context: ExecutionContext) =>
     textOf(context.switchToHttp().getRequest<BunRequest>(), "@Text()"),
 );

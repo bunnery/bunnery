@@ -78,6 +78,18 @@ fun maxFrameBytes(): Int = MAX_BODY_BYTES + HEADER_BYTES + MAC_BYTES
 
 fun unsequenced(op: String): Boolean = op == "hello" || op == "welcome" || op == "ack"
 
+/** A refusal: a `close` at seq 0, sent in the `welcome`'s place for a `hello` that verified, MAC'd with its nonce. */
+fun isRefusal(op: String, seq: Long): Boolean = op == "close" && seq == 0L
+
+/** seq is 0 exactly for `hello`, `welcome`, `ack` and a refusal. */
+fun seqFits(op: String, seq: Long): Boolean = (seq == 0L) == (unsequenced(op) || isRefusal(op, seq))
+
+/** HANDSHAKE is set on `hello`, `welcome` and a refusal. */
+fun isHandshake(op: String, seq: Long): Boolean = op == "hello" || op == "welcome" || isRefusal(op, seq)
+
+/** [sidFits], and a refusal is MAC'd with a nonce alone. */
+fun frameFits(op: String, seq: Long, sid: String): Boolean = if (isRefusal(op, seq)) NONCE.matches(sid) else sidFits(op, sid)
+
 /** A frame refused, with its reason: too-large, malformed, mac or context. */
 class FrameRefused(val reason: String, detail: String) : Exception(detail)
 
@@ -142,10 +154,10 @@ fun opOf(json: String): String {
  */
 fun encodeBinary(json: String, sid: String, dir: String, pn: Long, seq: Long, ack: Long, key: String, sealKey: ByteArray?): ByteArray {
     val op = opOf(json)
-    require((seq == 0L) == unsequenced(op) && sidFits(op, sid)) { "\"$op\" cannot be sent with seq $seq under sid $sid" }
+    require(seqFits(op, seq) && frameFits(op, seq, sid)) { "\"$op\" cannot be sent with seq $seq under sid $sid" }
     val flags =
         (if (seq > 0) FLAG_SEQUENCED else 0) or
-            (if (op == "hello" || op == "welcome") FLAG_HANDSHAKE else 0) or
+            (if (isHandshake(op, seq)) FLAG_HANDSHAKE else 0) or
             (if (sealKey == null) 0 else FLAG_SEALED)
     val header = ByteBuffer.allocate(HEADER_BYTES)
     header.put('B'.code.toByte()).put('J'.code.toByte()).put(1).put(flags.toByte())
@@ -235,9 +247,9 @@ fun openBinary(bytes: ByteArray, sid: String, dir: String, keys: List<String>, o
         }
     val message = asObj(parsed)
     val op = message?.get("op") as? String ?: throw FrameRefused("malformed", "The frame's message is not an object with a string op")
-    if ((seq == 0L) != unsequenced(op)) throw FrameRefused("context", "seq $seq cannot carry \"$op\": 0 is for hello, welcome and ack")
-    if ((op == "hello" || op == "welcome") != (flags and FLAG_HANDSHAKE != 0)) throw FrameRefused("context", "HANDSHAKE is set exactly on hello and welcome")
-    if (!sidFits(op, sid)) throw FrameRefused("context", "\"$op\" cannot be MAC'd with this sid")
+    if (!seqFits(op, seq)) throw FrameRefused("context", "seq $seq cannot carry \"$op\": 0 is for hello, welcome, ack and a refusal's close")
+    if (isHandshake(op, seq) != (flags and FLAG_HANDSHAKE != 0)) throw FrameRefused("context", "HANDSHAKE is set exactly on hello, welcome and a refusal's close")
+    if (!frameFits(op, seq, sid)) throw FrameRefused("context", "\"$op\" cannot be MAC'd with this sid")
     return Opened(pn, seq, ack, message, json, keyIndex)
 }
 
@@ -394,7 +406,32 @@ class Session(private val conn: Connection, private val confidential: Boolean) {
         }
     }
 
-    /** Answers a valid `hello` with `welcome`; any other is refused by closing, as TCP carries no reason. */
+    /**
+     * Refuses a `hello` whose MAC verified: a `close` naming [code] in the
+     * `welcome`'s place, at seq 0 with HANDSHAKE, MAC'd with the `hello`'s
+     * nonce under the key that verified it, since TCP carries no close
+     * reason. A `hello` with no usable nonce gets none. Answers what to throw.
+     */
+    @Synchronized
+    private fun refuse(code: String, nonce: String?, supported: List<Long>? = null): Closed {
+        if (nonce != null && NONCE.matches(nonce)) {
+            val close = linkedMapOf<String, Any?>("op" to "close", "code" to code)
+            if (supported != null) close["supported"] = supported
+            close["at"] = now()
+            try {
+                val frame = encodeBinary(Json.write(close), nonce, "e", pn, 0, 0, key, null)
+                pn++
+                out.write(ByteBuffer.allocate(4).putInt(frame.size).array())
+                out.write(frame)
+                out.flush()
+            } catch (error: IOException) {
+                ended = true
+            }
+        }
+        return Closed(null)
+    }
+
+    /** Answers a valid `hello` with `welcome`; one that does not verify gets no answer: nothing is signed for a stranger. */
     private fun handshake(bytes: ByteArray) {
         val opened =
             try {
@@ -402,15 +439,17 @@ class Session(private val conn: Connection, private val confidential: Boolean) {
             } catch (refused: FrameRefused) {
                 throw Closed(null) // SIGNATURE_INVALID, or not a frame at all.
             }
+        // It verified: from here on, a refusal is signed with the key that did.
+        key = SECRETS[opened.key]
         val hello = opened.message
         val at = now()
         val nonce = hello["nonce"] as? String
-        if (hello["op"] != "hello" || hello["role"] != "gateway" || nonce == null || !NONCE.matches(nonce)) throw Closed(null) // VALIDATION
+        if (hello["op"] != "hello" || hello["role"] != "gateway" || nonce == null || !NONCE.matches(nonce)) throw refuse("VALIDATION", nonce)
         val t = whole(hello["t"])
-        if (t == null || t < 0 || kotlin.math.abs(at - t * 1000) > WINDOW_MS) throw Closed(null) // SIGNATURE_TIMESTAMP
-        if (!rememberNonce(nonce, t * 1000 + WINDOW_MS + 1, at)) throw Closed(null) // REPLAYED
+        if (t == null || t < 0 || kotlin.math.abs(at - t * 1000) > WINDOW_MS) throw refuse("SIGNATURE_TIMESTAMP", nonce)
+        if (!rememberNonce(nonce, t * 1000 + WINDOW_MS + 1, at)) throw refuse("REPLAYED", nonce)
         val speaks = (hello["protocols"] as? List<*>)?.any { whole(it) == 1L } ?: false
-        if (!speaks) throw Closed(null) // UNSUPPORTED_PROTOCOL
+        if (!speaks) throw refuse("UNSUPPORTED_PROTOCOL", nonce, listOf(1L))
         peerPn = opened.pn
         if (asObj(hello["worker"]) != null) worker = hello["worker"]
         val want = asObj(hello["want"]) ?: mapOf()
@@ -418,8 +457,6 @@ class Session(private val conn: Connection, private val confidential: Boolean) {
         if (asked != null && asked >= 1) heartbeatMs = maxOf(heartbeatMs, asked)
         val delay = whole(want["ackDelayMs"])
         if (delay != null && delay >= 0) ackDelayMs = minOf(delay, MAX_ACK_DELAY_MS)
-        // Everything from the welcome on is MAC'd with the key that verified the hello.
-        key = SECRETS[opened.key]
         val random = ByteArray(16)
         RANDOM.nextBytes(random)
         val own = Base64.getUrlEncoder().withoutPadding().encodeToString(random)

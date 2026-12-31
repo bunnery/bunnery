@@ -85,12 +85,15 @@
  * - The handler carries the contract (`getContract`), so documents find it.
  */
 import { readError } from "@bunnery/contract/lib/readError";
+import { parseJson } from "@bunnery/contract/lib/json";
+import type { JsonObject } from "@bunnery/contract/lib/json";
 import type { Server, ServerWebSocket, WebSocketHandler } from "bun";
 import type { BunRequest } from "./BunRequest";
 import type { BunResponse } from "./BunResponse";
 import type {
   ChannelContract,
   ChannelErrorCode,
+  ChannelMessages,
   ChannelRequestSchemas,
   ChannelSpec,
 } from "./contract/channel";
@@ -103,7 +106,6 @@ import type {
   WebSocketUpgradeHook,
 } from "./BunWebSocket";
 import type { ValidationIssue } from "./contract/model";
-import type { ContractError } from "./contract/guard";
 import type { StandardSchemaV1 } from "./types/standardSchema";
 import type {
   ChannelDecryptor,
@@ -111,12 +113,14 @@ import type {
 } from "./utils/secureSockets";
 import { channelContract, channelErrorFrame } from "./contract/channel";
 import { createReceiver, createSender } from "./contract/guard";
+import type { Guard } from "./contract/guard";
 import { attachContract } from "./contract/transport";
 import { ConfigError } from "./errors";
 import { resolveLogger } from "./logging";
 import { secureSockets } from "./utils/secureSockets";
 import { WS_LIFECYCLE, WS_MOUNT, WsMountHook } from "./utils/wsUpgrade";
 import { validate } from "./BunValidate";
+import type { Unchecked } from "./utils/unchecked";
 
 export type {
   ChannelDecryptor,
@@ -211,7 +215,7 @@ type HandlerResult<S extends ChannelSpec, T> = [ReplyType<S, T>] extends [never]
  * `S` defaults to any channel (untyped params, any return).
  */
 export type ChannelHandlers<
-  M extends Readonly<Record<string, unknown>> = Record<string, never>,
+  M extends ChannelMessages = Record<string, never>,
   S extends ChannelSpec = ChannelSpec,
   TCustom extends object | undefined = object | undefined,
 > = {
@@ -299,8 +303,8 @@ export interface Channel<S extends ChannelSpec = ChannelSpec> {
    * (`-1` backpressure, `0` dropped — or not written: a refused asynchronous
    * check, a failed write — else the bytes sent); never rejects.
    */
-  send: <T extends ChannelSendTypes<S["sends"]>>(
-    ws: ServerWebSocket<unknown>,
+  send: <T extends ChannelSendTypes<S["sends"]>, D>(
+    ws: ServerWebSocket<D>,
     type: T,
     ...args: SendArgs<S["sends"][T]>
   ) => Promise<number>;
@@ -322,8 +326,8 @@ export interface Channel<S extends ChannelSpec = ChannelSpec> {
    * `server.publish()` know nothing of the keys: what they send is in plain
    * text, and the client closes the connection.
    */
-  publish: <T extends ChannelSendTypes<S["sends"]>>(
-    target: ServerWebSocket<unknown> | Server<unknown>,
+  publish: <T extends ChannelSendTypes<S["sends"]>, D>(
+    target: ServerWebSocket<D> | Server<D>,
     topic: string,
     type: T,
     ...args: PublishArgs<S["sends"][T]>
@@ -358,17 +362,27 @@ const SOCKETS = new WeakMap<object, SocketState>();
 /** The name a `data`-carrying part has in a channel's contract. */
 const DATA = "data";
 
+/** A message as the channel's guards see it: its type and its data, before or after its schema. */
+interface WireMessage {
+  /** The message's type. */
+  readonly type: string;
+  /** Its data. */
+  readonly [DATA]: Unchecked;
+}
+
 /** Whether `value` is a `channelContract()` result (its `contract`, `meta` and `spec`), not a spec. */
 function isChannelContract(value: unknown): value is ChannelContract {
   if (typeof value !== "object" || value === null) return false;
-  const candidate = value as Partial<Record<keyof ChannelContract, unknown>>;
   return (
-    typeof candidate.contract === "object" &&
-    candidate.contract !== null &&
-    typeof candidate.meta === "object" &&
-    candidate.meta !== null &&
-    typeof candidate.spec === "object" &&
-    candidate.spec !== null &&
+    "contract" in value &&
+    typeof value.contract === "object" &&
+    value.contract !== null &&
+    "meta" in value &&
+    typeof value.meta === "object" &&
+    value.meta !== null &&
+    "spec" in value &&
+    typeof value.spec === "object" &&
+    value.spec !== null &&
     !("receives" in value)
   );
 }
@@ -409,22 +423,31 @@ export function defineChannel(
     () =>
       ownLogger ?? mountLogger?.() ?? (fallback ??= resolveLogger(undefined)),
   );
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- defineChannel()'s facade: a channel contract is erased to AnyContract once its keys leave the type; the handlers and sends are typed by the contract the caller names, and its schemas check them at run time
   const inbound = createReceiver(contract, "inbound", {
     policy: declared.messageValidation?.in ?? "error",
     logger,
-  });
-  const outbound = createSender(contract, "outbound", {
+  }) as Guard<Unchecked, WireMessage>;
+  const sender = createSender(contract, "outbound", {
     policy: declared.messageValidation?.out ?? "error",
     logger,
-  }) as unknown as (message: unknown) => unknown;
+  });
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions, no-restricted-syntax -- defineChannel()'s facade: a channel contract is erased to AnyContract once its keys leave the type; the handlers and sends are typed by the contract the caller names, and its schemas check them at run time
+  const outbound = sender as unknown as Guard<WireMessage, WireMessage>;
   const idField = meta.idField ?? meta.envelope.idField;
 
   /** The frame's correlation id, under the envelope's field. */
-  const idOf = (frame: Record<string, unknown>): string | undefined =>
-    typeof frame[idField] === "string" ? (frame[idField] as string) : undefined;
+  const idOf = (frame: JsonObject): string | undefined => {
+    const id = frame[idField];
+    return typeof id === "string" ? id : undefined;
+  };
 
   /** A message's wire text: `{ type, <idField>?, data }`. */
-  const wire = (type: string, data: unknown, id: string | undefined): string =>
+  const wire = (
+    type: string,
+    data: Unchecked,
+    id: string | undefined,
+  ): string =>
     JSON.stringify(
       id === undefined
         ? { type, [DATA]: data }
@@ -467,9 +490,9 @@ export function defineChannel(
       string,
       | ((
           ws: ServerWebSocket<never>,
-          data: unknown,
+          data: Unchecked,
           frame: HandledFrame<string>,
-        ) => unknown)
+        ) => Unchecked)
       | undefined
     >
   > = {};
@@ -523,7 +546,7 @@ export function defineChannel(
     on: object,
     write: (text: string) => number | Promise<number>,
     type: string,
-    data: unknown,
+    data: Unchecked,
     id?: string,
   ): Promise<number> => {
     const verdict = outbound({ type, [DATA]: data });
@@ -562,9 +585,9 @@ export function defineChannel(
       }
       message = new TextDecoder().decode(message);
     }
-    let frame: Record<string, unknown>;
+    let frame: JsonObject;
     try {
-      const parsed: unknown = JSON.parse(message);
+      const parsed = parseJson(message);
       if (
         typeof parsed !== "object" ||
         parsed === null ||
@@ -581,7 +604,7 @@ export function defineChannel(
         });
         return;
       }
-      frame = parsed as Record<string, unknown>;
+      frame = parsed;
     } catch {
       refuse(ws, "VALIDATION", {
         issues: [
@@ -606,20 +629,14 @@ export function defineChannel(
     const verdict = await inbound({ type, [DATA]: frame[DATA] });
     if (verdict instanceof Error) {
       // A ContractError: the issues are already value-free.
-      refuse(
-        ws,
-        "VALIDATION",
-        { issues: (verdict as ContractError).issues },
-        id,
-      );
+      refuse(ws, "VALIDATION", { issues: verdict.issues }, id);
       return;
     }
     const handler = routeHandlers[type];
     if (handler === undefined) return;
-    let result: unknown;
+    let result: Unchecked;
     try {
-      const parsed = verdict as Record<string, unknown>;
-      result = await handler(ws, parsed[DATA], { type, id });
+      result = await handler(ws, verdict[DATA], { type, id });
     } catch (error) {
       logger.error("a channel handler threw", {
         type,
@@ -736,7 +753,7 @@ export function defineChannel(
             headers: { ...headers, ...(result?.headers ?? {}) },
           };
         },
-      } as WebSocketRouteOptions<TCustom>;
+      };
     },
     handler(handlers, options) {
       const encrypting =
@@ -757,6 +774,7 @@ export function defineChannel(
           `defineChannel("${declared.path}"): handler() got a decryptor, and the channel is not encrypted: declare it with encrypted: true`,
         );
       }
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- defineChannel()'s facade: a channel contract is erased to AnyContract once its keys leave the type; the handlers and sends are typed by the contract the caller names, and its schemas check them at run time
       routeHandlers = handlers as typeof routeHandlers;
       ownLogger =
         options?.logger === undefined
@@ -792,11 +810,13 @@ export function defineChannel(
       attachContract(handler, contract);
       return handler;
     },
-    send(ws, type, ...args: unknown[]) {
+    send(ws, type, ...args) {
       // A `null` entry takes no data: its one argument is the options.
       const noData = declared.sends[type] === null;
       const data = noData ? undefined : args[0];
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- defineChannel()'s facade: a channel contract is erased to AnyContract once its keys leave the type; the handlers and sends are typed by the contract the caller names, and its schemas check them at run time
       const options = (noData ? args[0] : args[1]) as SendOptions | undefined;
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- send() takes any socket; its writers take the bottom type, and read its data only on an encrypted channel, whose sockets the router's upgrade built
       const socket = ws as ServerWebSocket<never>;
       return writeChecked(
         socket,
@@ -810,8 +830,8 @@ export function defineChannel(
         options?.id,
       );
     },
-    publish(target, topic, type, ...args: unknown[]) {
-      const [data] = args as [unknown];
+    publish(target, topic, type, ...args) {
+      const [data] = args;
       // A socket and a server publish alike (Bun's `ws.publish` skips the
       // sender, `server.publish` reaches everyone); each in its own chain.
       return writeChecked(

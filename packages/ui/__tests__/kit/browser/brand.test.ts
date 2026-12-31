@@ -11,10 +11,11 @@ import {
   resolveBrand,
   resolveMountBrand,
 } from "../../../lib/kit/browser/brand";
+import { untyped } from "../../harness/untyped";
 
 /** `resolveBrand` with a plain `Error`. */
 const check = (value: unknown) =>
-  resolveBrand(value, (message) => new Error(message));
+  untyped(resolveBrand)(value, (message: string) => new Error(message));
 
 /** The message `check(value)` throws. */
 function refusal(value: unknown): string {

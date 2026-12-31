@@ -18,7 +18,9 @@ import type {
 } from "../lib/provider/index";
 import type { SummonFacet, Summoner } from "../lib/summon/index";
 import type { LiveEnv, SectionId } from "./plan";
-import { createLogger } from "@bunnery/common";
+import { createLogger, noopLogger } from "@bunnery/common";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { BunJobs, summonStaticArgs } from "../lib/index";
 import { ecsRunTask, lambdaInvoke } from "../lib/providers/aws";
 import { acaJob } from "../lib/providers/azure";
@@ -123,6 +125,9 @@ interface SectionRun {
   /** A provider naming a resource that does not exist, for a read-only `validate()`. */
   missing?: () => Summoner;
 }
+
+/** The namespace the worker pool's run fixes, so its static arguments stay the same from run to run. */
+const POOL_NAMESPACE = "bunnery-live-pool";
 
 /** The suffix that names a resource no one has: read, never created. */
 const MISSING = "bunnery-live-missing";
@@ -339,7 +344,7 @@ function sectionRun(id: SectionId, env: LiveEnv): SectionRun {
               build: () =>
                 cloudRunWorkerPool({ ...base, workerPool, maxInstances: 2 }),
               singles: 1,
-              fixedNamespace: "bunnery-live-pool",
+              fixedNamespace: POOL_NAMESPACE,
             },
           ],
           missing: () =>
@@ -448,6 +453,47 @@ function sectionRun(id: SectionId, env: LiveEnv): SectionRun {
       };
     }
   }
+}
+
+/**
+ * The static arguments a lookup pool of `summoner` is deployed with, for the
+ * run's one queue. They name the namespace, the queue and the provider's
+ * kind and grace, never a setting, and reading them calls nothing: the
+ * context's file driver is never opened (a memory driver is refused for a
+ * summon, since no other process could reach it).
+ */
+async function staticArgs(
+  summoner: Summoner,
+  namespace: string,
+): Promise<string[]> {
+  const jobs = new BunJobs({
+    namespace,
+    driver: { type: "file", root: join(tmpdir(), "bunnery-live-unopened") },
+    logger: noopLogger,
+    summon: { "single-1": policy(summoner) },
+  });
+  try {
+    return summonStaticArgs(jobs, "single-1");
+  } finally {
+    await jobs.close();
+  }
+}
+
+/**
+ * The static arguments to deploy the `cloud-run-pool` section's pool with,
+ * for the dry run: the same for every project, region and pool, so they are
+ * read from a pool config of placeholders, and nothing is called.
+ */
+export async function poolStaticArgs(): Promise<string[]> {
+  return await staticArgs(
+    cloudRunWorkerPool({
+      project: "my-live-project",
+      region: "europe-west1",
+      workerPool: "bunnery-live-pool",
+      maxInstances: 2,
+    }),
+    POOL_NAMESPACE,
+  );
 }
 
 /** The driver config for the run's URL; the plan has already refused any other. */
@@ -788,15 +834,9 @@ async function runSection(context: RunContext, id: SectionId): Promise<void> {
       `bunnery-live-${context.runId}-${id}-${variant.label}`;
     context.namespaces.add(namespace);
     if (variant.fixedNamespace !== undefined) {
-      const jobs = new BunJobs({
-        namespace,
-        driver: { type: "memory" },
-        summon: { "single-1": policy(summoner) },
-      });
       context.out.line(
-        `   the pool's static arguments: ${summonStaticArgs(jobs, "single-1").join(" ")}`,
+        `   the pool's static arguments: ${(await staticArgs(summoner, namespace)).join(" ")}`,
       );
-      await jobs.close();
     }
     for (let index = 1; index <= variant.singles; index++) {
       if (context.signal.aborted) {

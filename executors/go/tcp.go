@@ -65,6 +65,26 @@ func maxFrameBytes() int { return int(config.maxBodyBytes) + headerBytes + macBy
 // unsequenced is whether an op is sent with seq 0.
 func unsequenced(op string) bool { return op == "hello" || op == "welcome" || op == "ack" }
 
+// isRefusal is whether a frame is a refusal: a `close` at seq 0, sent in the
+// `welcome`'s place for a `hello` that verified, MAC'd with its nonce.
+func isRefusal(op string, seq int64) bool { return op == "close" && seq == 0 }
+
+// seqFits: seq is 0 exactly for `hello`, `welcome`, `ack` and a refusal.
+func seqFits(op string, seq int64) bool { return (seq == 0) == (unsequenced(op) || isRefusal(op, seq)) }
+
+// isHandshake is whether a frame carries HANDSHAKE: `hello`, `welcome` and a refusal.
+func isHandshake(op string, seq int64) bool {
+	return op == "hello" || op == "welcome" || isRefusal(op, seq)
+}
+
+// frameFits is sidFits, and a refusal is MAC'd with a nonce alone.
+func frameFits(op string, seq int64, sid string) bool {
+	if isRefusal(op, seq) {
+		return noncePattern.MatchString(sid)
+	}
+	return sidFits(op, sid)
+}
+
 // frameRefused is a frame refused: reason is too-large, malformed, mac or context.
 type frameRefused struct{ reason, detail string }
 
@@ -142,14 +162,14 @@ func encodeBinary(text, sid, dir string, pn, seq, ack int64, key string, sealKey
 	parsed, _ := parseJSON([]byte(text))
 	object, _ := asObject(parsed)
 	op, _ := asString(object["op"])
-	if (seq == 0) != unsequenced(op) || !sidFits(op, sid) {
+	if !seqFits(op, seq) || !frameFits(op, seq, sid) {
 		return nil, fmt.Errorf(`"%s" cannot be sent with seq %d under sid %s`, op, seq, sid)
 	}
 	flags := byte(0)
 	if seq > 0 {
 		flags |= flagSequenced
 	}
-	if op == "hello" || op == "welcome" {
+	if isHandshake(op, seq) {
 		flags |= flagHandshake
 	}
 	if sealKey != nil {
@@ -280,13 +300,13 @@ func openBinary(b []byte, sid, dir string, keys []string, openKey []byte, maxByt
 	if !isObject || !isString {
 		return none, refused("malformed", "The frame's message is not an object with a string op")
 	}
-	if (seq == 0) != unsequenced(op) {
-		return none, refused("context", fmt.Sprintf(`seq %d cannot carry "%s": 0 is for hello, welcome and ack`, seq, op))
+	if !seqFits(op, seq) {
+		return none, refused("context", fmt.Sprintf(`seq %d cannot carry "%s": 0 is for hello, welcome, ack and a refusal's close`, seq, op))
 	}
-	if (op == "hello" || op == "welcome") != (flags&flagHandshake != 0) {
-		return none, refused("context", "HANDSHAKE is set exactly on hello and welcome")
+	if isHandshake(op, seq) != (flags&flagHandshake != 0) {
+		return none, refused("context", "HANDSHAKE is set exactly on hello, welcome and a refusal's close")
 	}
-	if !sidFits(op, sid) {
+	if !frameFits(op, seq, sid) {
 		return none, refused("context", fmt.Sprintf(`"%s" cannot be MAC'd with this sid`, op))
 	}
 	return openedFrame{pn, seq, ack, message, text, keyIndex}, nil
@@ -381,6 +401,27 @@ func (s *session) send(message Object, sid string) {
 	_, _ = s.conn.Write(append(length, frame...))
 }
 
+// refuse refuses a `hello` whose MAC verified: a `close` naming code in the
+// `welcome`'s place, at seq 0 with HANDSHAKE, MAC'd with the `hello`'s nonce
+// under the key that verified it, since TCP carries no close reason. A
+// `hello` with no usable nonce gets none. It answers the error that closes.
+func (s *session) refuse(code, nonce string, extra ...Field) error {
+	if noncePattern.MatchString(nonce) {
+		message := append(Object{{"op", "close"}, {"code", code}}, extra...)
+		message = append(message, Field{"at", nowMs()})
+		s.mu.Lock()
+		frame, err := encodeBinary(string(mustMarshal(message)), nonce, "e", s.pn, 0, 0, s.key, nil)
+		if err == nil {
+			s.pn++
+			length := make([]byte, 4)
+			binary.BigEndian.PutUint32(length, uint32(len(frame)))
+			_, _ = s.conn.Write(append(length, frame...))
+		}
+		s.mu.Unlock()
+	}
+	return &closed{}
+}
+
 // serve reads the connection's frames in turn until it ends.
 func (s *session) serve() {
 	defer s.finish()
@@ -419,24 +460,27 @@ func (s *session) serve() {
 	}
 }
 
-// handshake answers a valid `hello` with `welcome`; any other is refused by closing, as TCP carries no reason.
+// handshake answers a valid `hello` with `welcome`. One that does not verify
+// is refused by closing with no answer: nothing is signed for a stranger.
 func (s *session) handshake(b []byte) error {
 	opened, err := openBinary(b, "-", "g", config.secrets, nil, maxFrameBytes())
 	if err != nil {
 		return &closed{} // SIGNATURE_INVALID, or not a frame at all.
 	}
+	// It verified: from here on, a refusal is signed with the key that did.
+	s.key = config.secrets[opened.key]
 	hello := opened.message
 	now := nowMs()
 	nonce, _ := asString(hello["nonce"])
 	if hello["op"] != "hello" || hello["role"] != "gateway" || !noncePattern.MatchString(nonce) {
-		return &closed{} // VALIDATION
+		return s.refuse("VALIDATION", nonce)
 	}
 	t, ok := asInt(hello["t"])
 	if !ok || t < 0 || now-t*1000 > windowMs || t*1000-now > windowMs {
-		return &closed{} // SIGNATURE_TIMESTAMP
+		return s.refuse("SIGNATURE_TIMESTAMP", nonce)
 	}
 	if !rememberNonce(nonce, t*1000+windowMs+1, now) {
-		return &closed{} // REPLAYED
+		return s.refuse("REPLAYED", nonce)
 	}
 	speaks := false
 	protocols, _ := hello["protocols"].([]any)
@@ -446,7 +490,7 @@ func (s *session) handshake(b []byte) error {
 		}
 	}
 	if !speaks {
-		return &closed{} // UNSUPPORTED_PROTOCOL
+		return s.refuse("UNSUPPORTED_PROTOCOL", nonce, Field{"supported", []int{1}})
 	}
 	s.peerPn = opened.pn
 	if worker, isObject := asObject(hello["worker"]); isObject {
@@ -463,8 +507,6 @@ func (s *session) handshake(b []byte) error {
 	if delay, isInt := asInt(want["ackDelayMs"]); isInt && delay >= 0 {
 		s.ackDelay = min(delay, maxAckDelayMs)
 	}
-	// Everything from the welcome on is MAC'd with the key that verified the hello.
-	s.key = config.secrets[opened.key]
 	random := make([]byte, 16)
 	_, _ = rand.Read(random)
 	own := base64.RawURLEncoding.EncodeToString(random)

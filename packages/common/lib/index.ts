@@ -911,9 +911,9 @@ export interface TypeIsFunction {
 export const accepts: AcceptsFunction = (request) => createAccepts(request);
 
 /** The `Content-Type` of a request-like value (type-is's backward-compatible object form). */
-function contentTypeOf(value: unknown): unknown {
+function contentTypeOf(value: string | RequestHeadersLike) {
   return value !== null && typeof value === "object"
-    ? (value as RequestHeadersLike).headers["content-type"]
+    ? value.headers["content-type"]
     : value;
 }
 

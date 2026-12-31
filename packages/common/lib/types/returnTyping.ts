@@ -18,10 +18,11 @@ import type { StandardSchemaV1 } from "./standardSchema";
  *
  * @internal
  */
-// strict-types decision pending: D17, a top type that phantom shapes and specs are checked against
 export type AnyReply = Reply<
   number,
+  // eslint-disable-next-line no-restricted-syntax -- a type-level top: a phantom shape's widest value, which every declared shape is checked against
   unknown,
+  // eslint-disable-next-line no-restricted-syntax -- a type-level top: a phantom shape's widest value, which every declared shape is checked against
   unknown,
   string | undefined,
   string | undefined

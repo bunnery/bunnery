@@ -1,4 +1,4 @@
-import type { LiveEnv } from "../e2e/plan";
+import type { LiveEnv, Setting } from "../e2e/plan";
 import type {
   ProviderCallContext,
   SummonFacet,
@@ -10,13 +10,23 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { main } from "../e2e/live";
 import {
+  DRIVER_SETTING,
+  envTemplate,
   liveRedactor,
   parseArgs,
   planRun,
   SECTIONS,
   secretNames,
+  usage,
 } from "../e2e/plan";
-import { recording, StartedRegistry, stopEverything } from "../e2e/run";
+import {
+  poolStaticArgs,
+  recording,
+  StartedRegistry,
+  stopEverything,
+} from "../e2e/run";
+import { BunJobs } from "../lib/index";
+import { cloudRunWorkerPool } from "../lib/providers/google";
 import { ecsRunTask } from "../lib/providers/aws";
 
 /**
@@ -95,6 +105,7 @@ describe("the live script's command line", () => {
       dryRun: false,
       budgetUsd: 1,
       help: false,
+      envTemplate: false,
     });
     expect(
       parseArgs(["--only", "ecs,fly", "--dry-run", "--budget=0.5"]),
@@ -103,6 +114,11 @@ describe("the live script's command line", () => {
       dryRun: true,
       budgetUsd: 0.5,
       help: false,
+      envTemplate: false,
+    });
+    expect(parseArgs(["--env-template", "--only", "ssh"])).toMatchObject({
+      only: ["ssh"],
+      envTemplate: true,
     });
   });
 
@@ -242,6 +258,283 @@ describe("the refusals of a real run, before any call", () => {
     expect(plan.running.map((one) => one.section.id)).not.toContain("render");
     expect(plan.running).toHaveLength(7);
     expect(plan.refusals).toEqual([]);
+  });
+});
+
+/** Every setting the script reads, the driver's first, each once. */
+const ALL_SETTINGS = [
+  DRIVER_SETTING,
+  ...new Map(
+    SECTIONS.flatMap((section) => section.settings).map((one) => [
+      one.name,
+      one,
+    ]),
+  ).values(),
+];
+
+/** The template's `export NAME=value` lines, as name and value, in order. */
+function exportsOf(text: string): [string, string][] {
+  return [...text.matchAll(/^export ([A-Z][A-Z0-9_]*)=(.*)$/gm)].map(
+    (match) => [match[1] ?? "", match[2] ?? ""],
+  );
+}
+
+/** The names an `export` list holds more than once. */
+function repeated(exports: readonly [string, string][]): string[] {
+  const names = exports.map(([name]) => name);
+  return names.filter((name, index) => names.indexOf(name) !== index);
+}
+
+/** What bash makes of a template: its syntax check, then each setting's value once loaded. */
+function loaded(text: string): { syntax: number; values: Map<string, string> } {
+  const syntax = Bun.spawnSync(["bash", "-n"], {
+    stdin: new TextEncoder().encode(text),
+    stderr: "ignore",
+  }).exitCode;
+  const names = ALL_SETTINGS.map((one) => one.name);
+  const run = Bun.spawnSync(
+    [
+      "bash",
+      "-c",
+      `set -a; . /dev/stdin; set +a; for name in ${names.join(" ")}; do printf '%s=%s\\n' "$name" "\${!name-<unset>}"; done`,
+    ],
+    {
+      stdin: new TextEncoder().encode(text),
+      env: { PATH: Bun.env.PATH ?? "" },
+    },
+  );
+  const values = new Map<string, string>();
+  for (const line of run.stdout.toString().split("\n")) {
+    const at = line.indexOf("=");
+    if (at > 0) {
+      values.set(line.slice(0, at), line.slice(at + 1));
+    }
+  }
+  return { syntax, values };
+}
+
+/** What a setting lacks for `--help`, the template and the README: an empty text, a missing example or default. */
+function settingProblems(setting: Setting): string[] {
+  const problems: string[] = [];
+  for (const [field, value] of [
+    ["about", setting.about],
+    ["format", setting.format],
+    ["howToGet", setting.howToGet],
+  ] as const) {
+    if (value.trim() === "") {
+      problems.push(`${setting.name}: no ${field}`);
+    }
+  }
+  if (!setting.secret && (setting.example ?? "").trim() === "") {
+    problems.push(`${setting.name}: no example`);
+  }
+  if (setting.secret && setting.example !== undefined) {
+    problems.push(`${setting.name}: a secret with an example`);
+  }
+  if (!setting.required && (setting.unset ?? "").trim() === "") {
+    problems.push(`${setting.name}: optional, but no word on what unset does`);
+  }
+  return problems;
+}
+
+/**
+ * The settings the README's "Getting each setting" does not name in its
+ * section's subsection (`### The driver`, `### ecs`, …).
+ */
+function unexplained(readme: string): string[] {
+  const start = readme.indexOf("\n## Getting each setting\n");
+  if (start < 0) {
+    return ['the README has no "Getting each setting" section'];
+  }
+  const rest = readme.slice(start + 1);
+  const end = rest.indexOf("\n## ", 1);
+  const part = end < 0 ? rest : rest.slice(0, end);
+  const subsection = (heading: string): string => {
+    const at = part.indexOf(`\n### ${heading}\n`);
+    if (at < 0) {
+      return "";
+    }
+    const after = part.slice(at + 1);
+    const next = after.indexOf("\n### ", 1);
+    return next < 0 ? after : after.slice(0, next);
+  };
+  const problems: string[] = [];
+  const driver = subsection("The driver");
+  if (!driver.includes(`\`${DRIVER_SETTING.name}\``)) {
+    problems.push(`driver: ${DRIVER_SETTING.name}`);
+  }
+  for (const section of SECTIONS) {
+    const text = subsection(`\`${section.id}\``);
+    for (const one of section.settings) {
+      if (!text.includes(`\`${one.name}\``)) {
+        problems.push(`${section.id}: ${one.name}`);
+      }
+    }
+  }
+  return problems;
+}
+
+describe("--env-template", () => {
+  it("prints a template bash reads, each setting once, every value blank, calling nothing", async () => {
+    trapFetch();
+    const run = await cli(["--env-template"], fullEnv(), false);
+    expect(run.code).toBe(0);
+    expect(fetched).toEqual([]);
+    // Not even a secret set in this shell reaches it.
+    expect(run.text).not.toContain(PLACEHOLDER);
+    const exports = exportsOf(run.text);
+    expect(exports.map(([name]) => name).sort()).toEqual(
+      ALL_SETTINGS.map((one) => one.name).sort(),
+    );
+    expect(repeated(exports)).toEqual([]);
+    expect(exports.filter(([, value]) => value !== "")).toEqual([]);
+    const { syntax, values } = loaded(run.text);
+    expect(syntax).toBe(0);
+    for (const one of ALL_SETTINGS) {
+      expect(values.get(one.name), one.name).toBe("");
+    }
+    // Negative controls: a broken line fails bash; a repeated key, a
+    // filled-in secret and a second copy are each caught.
+    expect(loaded(`${run.text}\nexport BROKEN="`).syntax).not.toBe(0);
+    const filled = run.text.replace(
+      "export AWS_SECRET_ACCESS_KEY=",
+      "export AWS_SECRET_ACCESS_KEY=not-blank",
+    );
+    expect(loaded(filled).values.get("AWS_SECRET_ACCESS_KEY")).toBe(
+      "not-blank",
+    );
+    expect(exportsOf(filled).filter(([, value]) => value !== "")).toEqual([
+      ["AWS_SECRET_ACCESS_KEY", "not-blank"],
+    ]);
+    expect(repeated(exportsOf(`${run.text}\nexport AWS_REGION=`))).toEqual([
+      "AWS_REGION",
+    ]);
+  });
+
+  it("narrows to --only's sections and the driver, keeping a shared setting", async () => {
+    const names = (text: string): string[] =>
+      exportsOf(text).map(([name]) => name);
+    const ssh = await cli(["--env-template", "--only", "ssh"], {});
+    expect(ssh.code).toBe(0);
+    expect(names(ssh.text)).toEqual([
+      DRIVER_SETTING.name,
+      ...(SECTIONS.find((one) => one.id === "ssh")?.settings ?? []).map(
+        (one) => one.name,
+      ),
+    ]);
+    // Lambda alone still lists the AWS settings ECS would have listed first.
+    const lambda = await cli(["--env-template", "--only", "lambda"], {});
+    expect(names(lambda.text)).toContain("AWS_SECRET_ACCESS_KEY");
+    expect(names(lambda.text)).not.toContain("LIVE_ECS_CLUSTER");
+    expect(lambda.text).toContain("Required for lambda.");
+    // The negative control: without --only, ECS's settings are there.
+    const all = await cli(["--env-template"], {});
+    expect(names(all.text)).toContain("LIVE_ECS_CLUSTER");
+    expect(all.text).toContain("Required for ecs, lambda.");
+    const refused = await cli(["--env-template", "--only", "heroku"], {});
+    expect(refused.code).toBe(2);
+  });
+
+  it("gives every setting how to get it, its format, an example or why there is none", () => {
+    expect(ALL_SETTINGS.flatMap(settingProblems)).toEqual([]);
+    const help = usage().join("\n");
+    const template = envTemplate(undefined).join("\n");
+    for (const one of ALL_SETTINGS) {
+      expect(help, one.name).toContain(one.howToGet);
+      expect(template, one.name).toContain(one.howToGet);
+    }
+    // The negative control: a setting with nothing to say is reported.
+    expect(
+      settingProblems({
+        ...DRIVER_SETTING,
+        name: "LIVE_EMPTY",
+        howToGet: " ",
+        secret: false,
+        example: undefined,
+        required: false,
+        unset: undefined,
+      }),
+    ).toEqual([
+      "LIVE_EMPTY: no howToGet",
+      "LIVE_EMPTY: no example",
+      "LIVE_EMPTY: optional, but no word on what unset does",
+    ]);
+  });
+
+  it("is left whole by the redactor, which still hides a real credential", () => {
+    const redact = liveRedactor({});
+    for (const line of [...usage(), ...envTemplate(undefined)]) {
+      expect(redact(line)).toBe(line);
+    }
+    // The negative controls: the old help line lost its first word, and a
+    // credential written as NAME: value is still hidden.
+    expect(
+      redact(
+        "    GOOGLE_APPLICATION_CREDENTIALS: the path of a service-account key file",
+      ),
+    ).toContain("[REDACTED] path");
+    expect(
+      redact("AWS_SECRET_ACCESS_KEY: abcdefghijklmnopqrstuvwxyz0123456789ABCD"),
+    ).not.toContain("abcdefghijklmnopqrstuvwxyz0123456789ABCD");
+  });
+
+  it("matches the README, which says how to get every setting in its section", () => {
+    const readme = readFileSync(
+      join(import.meta.dir, "..", "e2e", "README.md"),
+      "utf8",
+    );
+    expect(unexplained(readme)).toEqual([]);
+    expect(readme).toContain("--env-template");
+    // The negative control: a setting missing from its subsection is reported.
+    expect(
+      unexplained(readme.replaceAll("`LIVE_SSH_BUN`", "`LIVE_SSH_BUNX`")),
+    ).toContain("ssh: LIVE_SSH_BUN");
+  });
+});
+
+describe("the worker pool's static arguments", () => {
+  it("are printed by the dry run, before the pool exists, calling nothing", async () => {
+    trapFetch();
+    const run = await cli(["--dry-run", "--only", "cloud-run-pool"], {});
+    expect(run.code).toBe(2);
+    expect(fetched).toEqual([]);
+    const line = run.lines.find((one) =>
+      one.startsWith(
+        "cloud-run-pool: deploy the pool with these static arguments: ",
+      ),
+    );
+    expect(line).toContain("--bun-jobs-summon-namespace=bunnery-live-pool");
+    expect(line).toContain("--bun-jobs-summon-lookup=1");
+    expect(line).not.toContain("--bun-jobs-summon-id=");
+    // The same arguments whatever the settings, as a fixed pool needs.
+    expect(await poolStaticArgs()).toEqual(
+      (line ?? "").split(": ").at(-1)?.split(" ") ?? [],
+    );
+    // The negative control: another section's dry run does not print them.
+    const ssh = await cli(["--dry-run", "--only", "ssh"], {});
+    expect(ssh.text).not.toContain("static arguments");
+  });
+
+  it("are read over a driver a summon takes, which the memory driver is not", () => {
+    // Why the run does not read them over a memory driver: it is refused.
+    expect(
+      () =>
+        new BunJobs({
+          namespace: "bunnery-live-pool",
+          driver: { type: "memory" },
+          logger: noopLogger,
+          summon: {
+            "single-1": {
+              summoner: cloudRunWorkerPool({
+                project: "my-live-project",
+                region: "europe-west1",
+                workerPool: "bunnery-live-pool",
+                maxInstances: 2,
+              }),
+            },
+          },
+        }),
+    ).toThrow("memory driver cannot be shared");
   });
 });
 

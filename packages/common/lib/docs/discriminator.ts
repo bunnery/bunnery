@@ -11,8 +11,11 @@
  * schema that already has one is left as it is.
  */
 
+import type { JsonObject, JsonValue } from "@bunnery/contract/lib/json";
+import { isJsonObject as isObject } from "./json";
+
 /** A JSON Schema object, as the document holds it. */
-type SchemaObject = Record<string, unknown>;
+type SchemaObject = JsonObject;
 
 /** The prefix of a `$ref` to a named schema component. */
 const COMPONENT_REF = "#/components/schemas/";
@@ -28,11 +31,6 @@ const METHODS = [
   "patch",
   "trace",
 ] as const;
-
-/** Whether `value` is a plain JSON object. */
-function isObject(value: unknown): value is SchemaObject {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 /** A tagged union's `discriminator` object. */
 interface Discriminator {
@@ -50,8 +48,8 @@ interface Discriminator {
  * @internal
  */
 export function discriminatorFor(
-  schema: unknown,
-  components: Readonly<Record<string, unknown>>,
+  schema: JsonValue | undefined,
+  components: Readonly<Record<string, JsonValue>>,
 ): Discriminator | undefined {
   if (!isObject(schema) || schema.discriminator !== undefined) {
     return undefined;
@@ -59,7 +57,7 @@ export function discriminatorFor(
   const members = schema.oneOf ?? schema.anyOf;
   if (!Array.isArray(members) || members.length < 2) return undefined;
 
-  const resolve = (value: unknown): unknown => {
+  const resolve = (value: JsonValue | undefined): JsonValue | undefined => {
     if (isObject(value) && typeof value.$ref === "string") {
       const ref = value.$ref;
       return ref.startsWith(COMPONENT_REF)
@@ -81,7 +79,9 @@ export function discriminatorFor(
   const tagOf = (object: SchemaObject, name: string): string | undefined => {
     const required = object.required;
     if (!Array.isArray(required) || !required.includes(name)) return undefined;
-    const property = resolve((object.properties as SchemaObject)[name]);
+    const properties = object.properties;
+    if (!isObject(properties)) return undefined;
+    const property = resolve(properties[name]);
     return isObject(property) && typeof property.const === "string"
       ? property.const
       : undefined;
@@ -96,7 +96,7 @@ export function discriminatorFor(
     if (values.some((value) => value === undefined)) continue;
     if (new Set(values).size !== values.length) continue;
     const mapping: Record<string, string> = {};
-    members.forEach((member: unknown, index) => {
+    members.forEach((member, index) => {
       if (isObject(member) && typeof member.$ref === "string") {
         mapping[values[index]!] = member.$ref;
       }
@@ -110,19 +110,19 @@ export function discriminatorFor(
 
 /** `schema` with its `discriminator` added when it qualifies, else `schema` itself. */
 function withDiscriminator(
-  schema: unknown,
-  components: Readonly<Record<string, unknown>>,
-): unknown {
+  schema: JsonValue,
+  components: Readonly<Record<string, JsonValue>>,
+): JsonValue {
   const discriminator = discriminatorFor(schema, components);
-  return discriminator === undefined
+  return discriminator === undefined || !isObject(schema)
     ? schema
-    : { ...(schema as SchemaObject), discriminator };
+    : { ...schema, discriminator: { ...discriminator } };
 }
 
 /** Adds the `discriminator` to each media type's schema of a `content` map. */
 function addToContent(
-  content: unknown,
-  components: Readonly<Record<string, unknown>>,
+  content: JsonValue | undefined,
+  components: Readonly<Record<string, JsonValue>>,
 ): void {
   if (!isObject(content)) return;
   for (const media of Object.values(content)) {
@@ -140,15 +140,15 @@ function addToContent(
  *
  * @internal
  */
-export function addDiscriminators(document: object): void {
-  const doc = document as SchemaObject;
+export function addDiscriminators(document: JsonObject): void {
+  const doc = document;
   const components = isObject(doc.components) ? doc.components : undefined;
   const schemas: SchemaObject =
     components !== undefined && isObject(components.schemas)
       ? components.schemas
       : {};
-  for (const name of Object.keys(schemas)) {
-    schemas[name] = withDiscriminator(schemas[name], schemas);
+  for (const [name, schema] of Object.entries(schemas)) {
+    schemas[name] = withDiscriminator(schema, schemas);
   }
   if (!isObject(doc.paths)) return;
   for (const item of Object.values(doc.paths)) {

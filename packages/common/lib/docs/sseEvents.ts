@@ -15,6 +15,7 @@
  * @internal
  */
 import type { ContractEntry } from "../contract/describe";
+import type { Unchecked } from "../utils/unchecked";
 import type { JsonSchemaLike } from "./convert";
 import { isSseVariants } from "../sse/declaration";
 
@@ -50,11 +51,14 @@ export function documentSseEvents(
     if (list === undefined) groups.set(name, [nested]);
     else list.push(nested);
   }
-  const events = (row.schema as { events?: Record<string, unknown> } | null)
-    ?.events;
+  const events: Unchecked =
+    row.schema === null ? undefined : Reflect.get(row.schema, "events");
   const out: DocumentedSseEvent[] = [];
   for (const [name, rows] of groups) {
-    const declared = events?.[name];
+    const declared: Unchecked =
+      typeof events === "object" && events !== null
+        ? Reflect.get(events, name)
+        : undefined;
     if (!rows.some((r) => r.variant !== undefined)) {
       const data = rows[0].schema;
       out.push({

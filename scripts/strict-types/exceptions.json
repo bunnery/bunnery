@@ -300,6 +300,24 @@
     "reason": "a socket's data under its route's own custom-data type: the route's upgrade built it, from its onUpgrade or data function"
   },
   {
+    "file": "packages/common/lib/channel.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 5,
+    "reason": "defineChannel()'s facade: a channel contract is erased to AnyContract once its keys leave the type; the handlers and sends are typed by the contract the caller names, and its schemas check them at run time"
+  },
+  {
+    "file": "packages/common/lib/channel.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "send() takes any socket; its writers take the bottom type, and read its data only on an encrypted channel, whose sockets the router's upgrade built"
+  },
+  {
+    "file": "packages/common/lib/channel.ts",
+    "rule": "no-restricted-syntax",
+    "count": 1,
+    "reason": "defineChannel()'s facade: a channel contract is erased to AnyContract once its keys leave the type; the handlers and sends are typed by the contract the caller names, and its schemas check them at run time"
+  },
+  {
     "file": "packages/common/lib/compression.ts",
     "rule": "@typescript-eslint/consistent-type-assertions",
     "count": 1,
@@ -312,6 +330,12 @@
     "reason": "a dictionary coding is negotiated only from the configured dictionaries, with the dictionary the request named"
   },
   {
+    "file": "packages/common/lib/contract/logger.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "every LoggerLike is a ContractLoggerLike, and resolveLogger refuses at run time what is not one: the bare { warn, error } it refuses is taken below"
+  },
+  {
     "file": "packages/common/lib/defineRoutes.ts",
     "rule": "@typescript-eslint/consistent-type-assertions",
     "count": 1,
@@ -322,6 +346,48 @@
     "rule": "no-restricted-syntax",
     "count": 5,
     "reason": "a type-level top: a phantom shape's widest value, which every declared shape is checked against"
+  },
+  {
+    "file": "packages/common/lib/docs/converters.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "a registered converter's schemas: the vendor's own, which the function injected for that vendor converts"
+  },
+  {
+    "file": "packages/common/lib/docs/devTypes.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "Object.defineProperties() answers its target's type: the accessors and methods it defines are exactly the four DevTypesRouter adds to the router"
+  },
+  {
+    "file": "packages/common/lib/docs/selfHosted.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "require() answers any: the optional peer's lib/hosted, loaded on first use, exports the members HostedModule names"
+  },
+  {
+    "file": "packages/common/lib/docs/viewer.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "the pins resolved by a loop: each key is its pin resolved to the pin's own shape, which the type cannot follow through the loop over the pins"
+  },
+  {
+    "file": "packages/common/lib/envelope/mac.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 3,
+    "reason": "WebCrypto reads any Uint8Array; its type names an ArrayBuffer-backed one"
+  },
+  {
+    "file": "packages/common/lib/multipart/buffered.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "require() answers any: busboy's lib/utils.js, loaded on first use (see above), exports the helpers BusboyUtils names"
+  },
+  {
+    "file": "packages/common/lib/multipart/stream.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 2,
+    "reason": "pump's stand-in: pipeline.__promisify__, loaded on the first call, called with the arguments given"
   },
   {
     "file": "packages/common/lib/reply.ts",
@@ -342,6 +408,48 @@
     "reason": "a commit's body under its kind: the response that committed it chose the kind from the body it holds"
   },
   {
+    "file": "packages/common/lib/sse/channel.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 2,
+    "reason": "sse()'s facade: an sse() declaration's events are erased to AnyContract once their names leave the type; the sends are typed by the declaration the caller names, and its schemas check them at run time"
+  },
+  {
+    "file": "packages/common/lib/sse/channel.ts",
+    "rule": "no-restricted-syntax",
+    "count": 1,
+    "reason": "sse()'s facade: an sse() declaration's events are erased to AnyContract once their names leave the type; the sends are typed by the declaration the caller names, and its schemas check them at run time"
+  },
+  {
+    "file": "packages/common/lib/sse/declaration.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "a variant union's Standard Schema: its result is the first matching variant's own, one of the table's outputs, which the type cannot follow through the loop over the table"
+  },
+  {
+    "file": "packages/common/lib/sse/variants.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 2,
+    "reason": "sse()'s facade: an sse() declaration's events are erased to AnyContract once their names leave the type; the sends are typed by the declaration the caller names, and its schemas check them at run time"
+  },
+  {
+    "file": "packages/common/lib/sse/variants.ts",
+    "rule": "no-restricted-syntax",
+    "count": 1,
+    "reason": "sse()'s facade: an sse() declaration's events are erased to AnyContract once their names leave the type; the sends are typed by the declaration the caller names, and its schemas check them at run time"
+  },
+  {
+    "file": "packages/common/lib/sse/writer.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 2,
+    "reason": "sse()'s facade: an sse() declaration's events are erased to AnyContract once their names leave the type; the sends are typed by the declaration the caller names, and its schemas check them at run time"
+  },
+  {
+    "file": "packages/common/lib/sse/writer.ts",
+    "rule": "no-restricted-syntax",
+    "count": 1,
+    "reason": "sse()'s facade: an sse() declaration's events are erased to AnyContract once their names leave the type; the sends are typed by the declaration the caller names, and its schemas check them at run time"
+  },
+  {
     "file": "packages/common/lib/types/general.ts",
     "rule": "@typescript-eslint/no-explicit-any",
     "count": 1,
@@ -352,6 +460,18 @@
     "rule": "no-restricted-syntax",
     "count": 1,
     "reason": "an error handler's input: whatever was thrown or passed to next(x), a caught value it narrows"
+  },
+  {
+    "file": "packages/common/lib/types/responseTyping.ts",
+    "rule": "no-restricted-syntax",
+    "count": 2,
+    "reason": "a type-level top: a phantom shape's widest value, which every declared shape is checked against"
+  },
+  {
+    "file": "packages/common/lib/types/returnTyping.ts",
+    "rule": "no-restricted-syntax",
+    "count": 2,
+    "reason": "a type-level top: a phantom shape's widest value, which every declared shape is checked against"
   },
   {
     "file": "packages/common/lib/types/routeTyping.ts",
@@ -448,6 +568,12 @@
     "rule": "no-restricted-syntax",
     "count": 6,
     "reason": "the ws.data copy: a walk over any upgrade data, each value copied as it is, whatever its type"
+  },
+  {
+    "file": "packages/common/lib/webrtc/signalling.ts",
+    "rule": "@typescript-eslint/consistent-type-assertions",
+    "count": 1,
+    "reason": "a hand-written schema's output: its field checks keep exactly the shape T names, which a table of fields cannot carry into the type"
   },
   {
     "file": "packages/contract/lib/errors.ts",

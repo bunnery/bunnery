@@ -1619,6 +1619,29 @@ function binaryPrefix(sid, dir) {
 }
 
 /** A `hello` is MAC'd with `-`, a `welcome` with a nonce, nothing else with `-`. */
+/**
+ * Whether a frame is a refusal: a `close` at seq 0, sent in the `welcome`'s
+ * place for a `hello` that verified, MAC'd with that `hello`'s nonce.
+ */
+function isRefusal(op, seq) {
+  return op === "close" && seq === 0;
+}
+
+/** Whether a frame's op may be MAC'd with `sid`: a refusal only with a nonce. */
+function fitsFrame(op, seq, sid) {
+  return isRefusal(op, seq) ? NONCE_PATTERN.test(sid) : sidFits(op, sid);
+}
+
+/** Whether a frame carries HANDSHAKE: `hello`, `welcome` and a refusal. */
+function isHandshake(op, seq) {
+  return op === "hello" || op === "welcome" || isRefusal(op, seq);
+}
+
+/** Whether `seq` fits the op: 0 exactly for `hello`, `welcome`, `ack` and a refusal. */
+function seqFits(op, seq) {
+  return (seq === 0) === (UNSEQUENCED_OPS.has(op) || isRefusal(op, seq));
+}
+
 function sidFits(op, sid) {
   if (op === "hello") {
     return sid === "-";
@@ -1679,12 +1702,12 @@ function sessionKeys(key, sid) {
  */
 function encodeBinary(json, { sid, dir, pn, seq, ack, key, sealKey }) {
   const { op } = JSON.parse(json);
-  if ((seq === 0) !== UNSEQUENCED_OPS.has(op) || !sidFits(op, sid)) {
+  if (!seqFits(op, seq) || !fitsFrame(op, seq, sid)) {
     throw new Error(`"${op}" cannot be sent with seq ${seq} under sid ${sid}`);
   }
   const flags =
     (seq > 0 ? FLAG_SEQUENCED : 0) |
-    (op === "hello" || op === "welcome" ? FLAG_HANDSHAKE : 0) |
+    (isHandshake(op, seq) ? FLAG_HANDSHAKE : 0) |
     (sealKey === undefined ? 0 : FLAG_SEALED);
   const header = Buffer.alloc(HEADER_BYTES);
   header[0] = 0x42;
@@ -1842,22 +1865,19 @@ function openBinary(bytes, { sid, dir, keys, openKey, maxBytes }) {
     );
   }
   const { op } = message;
-  if ((seq === 0) !== UNSEQUENCED_OPS.has(op)) {
+  if (!seqFits(op, seq)) {
     throw new FrameRefused(
       "context",
-      `seq ${seq} cannot carry "${op}": 0 is for hello, welcome and ack`,
+      `seq ${seq} cannot carry "${op}": 0 is for hello, welcome, ack and a refusal's close`,
     );
   }
-  if (
-    (op === "hello" || op === "welcome") !==
-    ((flags & FLAG_HANDSHAKE) !== 0)
-  ) {
+  if (isHandshake(op, seq) !== ((flags & FLAG_HANDSHAKE) !== 0)) {
     throw new FrameRefused(
       "context",
-      "HANDSHAKE is set exactly on hello and welcome",
+      "HANDSHAKE is set exactly on hello, welcome and a refusal's close",
     );
   }
-  if (!sidFits(op, sid)) {
+  if (!fitsFrame(op, seq, sid)) {
     throw new FrameRefused("context", `"${op}" cannot be MAC'd with this sid`);
   }
   return { pn, seq, ack, message, json, key: keyIndex };
@@ -1986,7 +2006,30 @@ class Session {
     }
   }
 
-  /** Answers a valid `hello` with `welcome`; refuses any other by closing, as TCP carries no reason. */
+  /**
+   * Refuses a `hello` whose MAC verified: a `close` naming `code` in the
+   * `welcome`'s place, at seq 0 with HANDSHAKE, MAC'd with the `hello`'s
+   * nonce under the key that verified it, since TCP carries no close reason.
+   * A `hello` with no usable nonce gets none. Answers what to throw.
+   */
+  refuse(code, nonce, extra = {}) {
+    if (typeof nonce === "string" && NONCE_PATTERN.test(nonce)) {
+      const frame = encodeBinary(
+        JSON.stringify({ op: "close", code, ...extra, at: Date.now() }),
+        { sid: nonce, dir: "e", pn: this.pn, seq: 0, ack: 0, key: this.key },
+      );
+      this.pn++;
+      const length = Buffer.alloc(4);
+      length.writeUInt32BE(frame.length);
+      this.socket.write(Buffer.concat([length, frame]));
+    }
+    return new Closed(null);
+  }
+
+  /**
+   * Answers a valid `hello` with `welcome`. One that does not verify is
+   * refused by closing with no answer: nothing is signed for a stranger.
+   */
   handshake(bytes) {
     let opened;
     try {
@@ -2002,26 +2045,28 @@ class Session {
     const hello = opened.message;
     const now = Date.now();
     const { t, nonce } = hello;
+    // It verified: from here on, a refusal is signed with the key that did.
+    this.key = SECRETS[opened.key];
     if (
       hello.op !== "hello" ||
       hello.role !== "gateway" ||
       typeof nonce !== "string" ||
       !NONCE_PATTERN.test(nonce)
     ) {
-      throw new Closed(null); // VALIDATION
+      throw this.refuse("VALIDATION", nonce);
     }
     if (
       !Number.isSafeInteger(t) ||
       t < 0 ||
       Math.abs(now - t * 1000) > WINDOW_MS
     ) {
-      throw new Closed(null); // SIGNATURE_TIMESTAMP
+      throw this.refuse("SIGNATURE_TIMESTAMP", nonce);
     }
     if (!rememberNonce(nonce, t * 1000 + WINDOW_MS + 1, now)) {
-      throw new Closed(null); // REPLAYED
+      throw this.refuse("REPLAYED", nonce);
     }
     if (!Array.isArray(hello.protocols) || !hello.protocols.includes(1)) {
-      throw new Closed(null); // UNSUPPORTED_PROTOCOL
+      throw this.refuse("UNSUPPORTED_PROTOCOL", nonce, { supported: [1] });
     }
     this.peerPn = opened.pn;
     const isObject = (value) =>
@@ -2035,8 +2080,6 @@ class Session {
     if (Number.isSafeInteger(want.ackDelayMs) && want.ackDelayMs >= 0) {
       this.ackDelayMs = Math.min(want.ackDelayMs, MAX_ACK_DELAY_MS);
     }
-    // Everything from the welcome on is MAC'd with the key that verified the hello.
-    this.key = SECRETS[opened.key];
     const own = randomBytes(16).toString("base64url");
     const sid = `${nonce}.${own}`;
     // Sealed when the gateway asks, or when nothing else hides the frames.

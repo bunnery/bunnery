@@ -171,14 +171,31 @@ describe("defineChannel: incoming frames", () => {
       for (const issue of issues) {
         expect(issue.target).toBe("data");
         expect(issue.key).toBe("say");
-        // Value-free: a message and a path, never the offending value.
-        expect(Object.keys(issue).sort()).toEqual([
-          "key",
-          "message",
-          "path",
-          "target",
-        ]);
+        // Value-free: a message, a path and the rule that failed, with the
+        // schema's values for it when it has any (`keyword`, `params`),
+        // never the offending value.
+        expect(
+          Object.keys(issue).filter(
+            (name) =>
+              ![
+                "key",
+                "keyword",
+                "message",
+                "params",
+                "path",
+                "target",
+              ].includes(name),
+          ),
+        ).toEqual([]);
       }
+      // `text` names its JSON Schema type; `at` (a date, which JSON Schema
+      // has no type for) names the keyword alone.
+      expect(
+        issues.map((issue) => [issue.path, issue.keyword, issue.params]),
+      ).toEqual([
+        ["text", "type", { type: "string" }],
+        ["at", "type", undefined],
+      ]);
       expect(raw[0]).not.toContain(SECRET);
       // The socket stays open, and a good frame still reaches the handler.
       expect(client.readyState).toBe(WebSocket.OPEN);
@@ -345,6 +362,8 @@ describe("defineChannel: closeOnInvalid", () => {
               path: "text",
               key: "say",
               message: "Invalid input: expected string, received number",
+              keyword: "type",
+              params: { type: "string" },
             },
           ],
         },

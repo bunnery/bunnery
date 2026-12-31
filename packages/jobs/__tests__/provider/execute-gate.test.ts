@@ -17,7 +17,7 @@
  * version is a decision, made when every condition holds; nothing here makes
  * it.
  */
-import { noopLogger } from "@bunnery/common";
+import { getPort, noopLogger } from "@bunnery/common";
 import { describe, expect, it } from "bun:test";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -27,8 +27,9 @@ import { runExecuteConformance } from "../../lib/provider/testing/execute";
 import { fakeExecutePlatform } from "../../lib/provider/testing/executeFake";
 import { lambdaExecute } from "../../lib/providers/aws";
 import { httpsExecute } from "../../lib/providers/https";
-import { tcpExecute } from "../../lib/providers/tcp";
-import { wsExecute } from "../../lib/providers/ws";
+import { tcpExecute, tcpListen } from "../../lib/providers/tcp";
+import { udpExecute, udpListen } from "../../lib/providers/udp";
+import { wsExecute, wsListen } from "../../lib/providers/ws";
 import { createRemoteExecutor } from "../../lib/remote";
 import { createAzureHandler } from "../../lib/remote/adapters/azure";
 import { createCloudflareHandler } from "../../lib/remote/adapters/cloudflare";
@@ -36,7 +37,12 @@ import { createHttpHandler } from "../../lib/remote/adapters/http";
 import { createLambdaHandler } from "../../lib/remote/adapters/lambda";
 import { runRuntimeAdapterConformance } from "../../lib/remote/testing/adapter";
 import { conformRemoteExecutor } from "../../lib/remote/testing/conform";
-import { serveHttp, serveTcp, serveWebSocket } from "../../lib/remote/serve";
+import {
+  serveHttp,
+  serveTcp,
+  serveUdp,
+  serveWebSocket,
+} from "../../lib/remote/serve";
 import {
   fromAzureResponse,
   fromLambdaResult,
@@ -195,30 +201,41 @@ interface ProviderRow {
   readonly run: () => Promise<ConformanceReport[]>;
 }
 
+/** Where a session row's kit reaches the executor, and how it is stopped. */
+interface SessionTarget<TConfig> {
+  /** The provider's config. */
+  readonly config: TConfig;
+  /** Stops whatever the row started for it. */
+  readonly stop: () => Promise<void>;
+}
+
 /**
  * Both kits for a session-shaped provider: the host-side kit on the facet
  * (its exchange checks do not apply to a session, and say so), and the
  * executor kit on the executor the provider reaches, served over HTTP beside
  * its session server. The executor kit has no checks of its own for the
- * `ws` and `tcp` bindings yet: those transports' sessions are held to their
- * behaviour by their own suites (remote-websocket, remote-tcp*).
+ * `ws`, `tcp` and `udp` bindings yet, nor for an executor that dials in: those
+ * transports' sessions are held to their behaviour by their own suites
+ * (remote-websocket, remote-tcp*, remote-udp*, remote-*-listen).
+ *
+ * `target` serves the executor over the provider's binding, for a worker that
+ * dials it, or names an address for the facet to listen on, for executors
+ * that dial in (direction `reverse`), which needs nothing served.
  */
 async function sessionRow<TConfig>(
   provider: Parameters<typeof runExecuteConformance<TConfig, TConfig>>[0],
-  session: (executor: ReturnType<typeof createRemoteExecutor>) => {
-    readonly url: URL;
-    readonly stop: (force?: boolean) => Promise<void>;
-  },
-  config: (url: URL) => TConfig,
+  target: (
+    executor: ReturnType<typeof createRemoteExecutor>,
+  ) => Promise<SessionTarget<TConfig>>,
 ): Promise<ConformanceReport[]> {
   const executor = createRemoteExecutor({ secret: SECRET, handlers });
-  const server = session(executor);
+  const session = await target(executor);
   const http = serveHttp(executor, { port: 0, hostname: "127.0.0.1" });
   const platform = fakeExecutePlatform();
   try {
     return [
       await runExecuteConformance(provider, {
-        config: config(server.url),
+        config: session.config,
         platform,
       }),
       await conformRemoteExecutor({
@@ -230,8 +247,15 @@ async function sessionRow<TConfig>(
   } finally {
     await platform.close();
     await http.stop(true);
-    await server.stop(true);
+    await session.stop();
   }
+}
+
+/** A loopback address for a facet the executors dial into: nothing is served on it. */
+async function listenTarget<TConfig>(
+  config: (port: number) => TConfig,
+): Promise<SessionTarget<TConfig>> {
+  return { config: config(await getPort()), stop: async () => {} };
 }
 
 /** One row per first-party execute provider, by its name. */
@@ -239,20 +263,70 @@ const PROVIDERS: Record<string, ProviderRow> = {
   "@bunnery/jobs:ws": {
     session: true,
     run: async () =>
+      await sessionRow(wsExecute, async (executor) => {
+        const server = serveWebSocket(executor, {
+          port: 0,
+          hostname: "127.0.0.1",
+        });
+        return {
+          config: { url: server.url.href },
+          stop: async () => await server.stop(true),
+        };
+      }),
+  },
+  "@bunnery/jobs:ws-reverse": {
+    session: true,
+    run: async () =>
       await sessionRow(
-        wsExecute,
-        (executor) =>
-          serveWebSocket(executor, { port: 0, hostname: "127.0.0.1" }),
-        (url) => ({ url: url.href }),
+        wsListen,
+        async () =>
+          await listenTarget((port) => ({
+            listen: `ws://127.0.0.1:${port}/jobs`,
+          })),
       ),
   },
   "@bunnery/jobs:tcp": {
     session: true,
     run: async () =>
+      await sessionRow(tcpExecute, async (executor) => {
+        const server = serveTcp(executor, { port: 0, hostname: "127.0.0.1" });
+        return {
+          config: { url: server.url.href },
+          stop: async () => await server.stop(true),
+        };
+      }),
+  },
+  "@bunnery/jobs:tcp-reverse": {
+    session: true,
+    run: async () =>
       await sessionRow(
-        tcpExecute,
-        (executor) => serveTcp(executor, { port: 0, hostname: "127.0.0.1" }),
-        (url) => ({ url: url.href }),
+        tcpListen,
+        async () =>
+          await listenTarget((port) => ({ url: `tcp://127.0.0.1:${port}` })),
+      ),
+  },
+  "@bunnery/jobs:udp": {
+    session: true,
+    run: async () =>
+      await sessionRow(udpExecute, async (executor) => {
+        const server = await serveUdp(executor, {
+          port: 0,
+          hostname: "127.0.0.1",
+          healthPort: 0,
+        });
+        return {
+          config: { url: `udp://127.0.0.1:${server.port}` },
+          stop: async () => await server.stop(true),
+        };
+      }),
+  },
+  "@bunnery/jobs:udp-reverse": {
+    session: true,
+    run: async () =>
+      await sessionRow(
+        udpListen,
+        async () =>
+          await listenTarget((port) => ({ url: `udp://127.0.0.1:${port}` })),
       ),
   },
   "@bunnery/jobs:lambda-execute": {

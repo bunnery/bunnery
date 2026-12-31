@@ -65,7 +65,7 @@ export type RawMultipartFile = FileInfo & {
  * @typeParam T The file record this storage produces.
  * @typeParam K The options it was built with.
  */
-export interface Storage<T extends StorageFile = StorageFile, K = unknown> {
+export interface Storage<T extends StorageFile = StorageFile, K = object> {
   /** Stores one received file and answers its record. */
   handleFile: (file: MultiPartFileRecord, req: BunRequest) => Promise<T>;
   /**
@@ -260,7 +260,7 @@ export function transformUploadOptions(
   opts ??= DEFAULT_UPLOAD_OPTIONS;
   // Read before narrowing: past the three known kinds `opts` is `never`, yet
   // plain JS can still get there.
-  const storageType: unknown = opts.storageType;
+  const storageType: string | undefined = opts.storageType;
   validateFieldNameLimits(opts.limits);
 
   let storage: Storage;
@@ -269,7 +269,7 @@ export function transformUploadOptions(
   } else if (opts.storageType === undefined) {
     // Plain JS can pass a multer storage engine here: it is neither memory
     // nor runnable, so it is refused rather than silently ignored.
-    if ((opts as { storage?: unknown }).storage !== undefined) {
+    if (Reflect.get(opts, "storage") !== undefined) {
       throw new TypeError(
         'Upload options with a storage need storageType "custom" (and a storage implementing handleFile/removeFile)',
       );

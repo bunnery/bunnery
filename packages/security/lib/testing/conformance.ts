@@ -40,7 +40,7 @@ import { analyticsConformance } from "./analyticsConformance";
 import { headOf, raceBans, raceStore } from "./race";
 import { isArray } from "@bunnery/common";
 import { parseJson } from "@bunnery/contract";
-import type { JsonValue } from "@bunnery/contract";
+import type { JsonObject, JsonValue } from "@bunnery/contract";
 import type { StoreCrossProcessJob } from "./crossprocess-worker";
 import { isJsonObject } from "../policy/unchecked";
 import type { StoreCrossProcessResult } from "./race";
@@ -68,9 +68,25 @@ export interface StoreConformanceCrossProcess {
    * What the child's factory is called with: it must open the same store
    * the parent's factory opened for the case. Called per case with the
    * parent's store, so it can name the case's file or prefix. It reaches
-   * the child as JSON, so it is JSON data.
+   * the child as JSON, so it is JSON data: a JSON value, or an object whose
+   * members are, a member that is `undefined` left out.
    */
-  readonly options: (store: SecurityStoreDriver) => JsonValue;
+  readonly options: (
+    store: SecurityStoreDriver,
+  ) => JsonValue | { readonly [member: string]: JsonValue | undefined };
+}
+
+/** The harness's options as the child reads them: an `undefined` member left out. */
+function childOptions(
+  options: ReturnType<StoreConformanceCrossProcess["options"]>,
+): JsonValue {
+  if (typeof options !== "object" || options === null || Array.isArray(options))
+    return options;
+  const json: JsonObject = {};
+  for (const [member, value] of Object.entries(options)) {
+    if (value !== undefined) json[member] = value;
+  }
+  return json;
 }
 
 /** `runSecurityStoreConformance`'s options. */
@@ -2071,7 +2087,7 @@ export async function runSecurityStoreConformance(
                 ...(harness.export === undefined
                   ? {}
                   : { export: harness.export }),
-                options: harness.options(store),
+                options: childOptions(harness.options(store)),
                 ...job,
                 side: "child",
               },
@@ -2133,7 +2149,7 @@ export async function runSecurityStoreConformance(
                 ...(harness.export === undefined
                   ? {}
                   : { export: harness.export }),
-                options: harness.options(store),
+                options: childOptions(harness.options(store)),
                 docId: "xp-bans",
                 policyId: "xp-bans",
                 count: 0,

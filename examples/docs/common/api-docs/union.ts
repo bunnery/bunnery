@@ -1,5 +1,6 @@
 import { BunHttpAdapter, reply, returns } from "@bunnery/common";
 import { generateOpenApi } from "@bunnery/common/lib/docs";
+import type { JsonValue } from "@bunnery/common/contract";
 import { z } from "zod";
 
 const Book = z.object({ kind: z.literal("book"), title: z.string() });
@@ -19,15 +20,28 @@ app.get(
   }),
 );
 
-/** The parts of the document this file reads. */
-interface Answer {
-  content: Record<string, { schema: { discriminator?: object } }>;
+/** The member `key` of a JSON object; `undefined` for anything else. */
+function member(
+  value: JsonValue | undefined,
+  key: string,
+): JsonValue | undefined {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? value[key]
+    : undefined;
 }
-type Paths = Record<string, { get: { responses: Record<string, Answer> } }>;
 
 const info = { title: "Shop", version: "1.0.0" };
-const paths = generateOpenApi(app, info).document.paths as Paths;
-const { responses } = paths["/items/{id}"].get;
-console.log("Statuses:", Object.keys(responses).join(", "));
-const { schema } = responses["200"].content["application/json"];
-console.log("Discriminator:", JSON.stringify(schema.discriminator));
+const { document } = generateOpenApi(app, info);
+const item = member(member(document.paths, "/items/{id}"), "get");
+const responses = member(item, "responses");
+const statuses =
+  typeof responses === "object" && responses !== null
+    ? Object.keys(responses)
+    : [];
+console.log("Statuses:", statuses.join(", "));
+const ok = member(
+  member(member(responses, "200"), "content"),
+  "application/json",
+);
+const discriminator = member(member(ok, "schema"), "discriminator");
+console.log("Discriminator:", JSON.stringify(discriminator));

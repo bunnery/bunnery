@@ -36,6 +36,56 @@ export interface Setting {
   secret: boolean;
   /** What it is, for the README and `--help`. */
   about: string;
+  /** The value's format, for `--env-template`. */
+  format: string;
+  /** A value of that format, for `--env-template`; `undefined` for a secret, whose example would be a value to paste. */
+  example: string | undefined;
+  /**
+   * How to get it, in a sentence or two: the console or CLI step, and the
+   * permissions it needs. `--help` and `--env-template` print it; the
+   * README's "Getting each setting" has every step in full.
+   */
+  howToGet: string;
+  /** For an optional setting, what the run does without it; `undefined` for a required one. */
+  unset: string | undefined;
+}
+
+/** What a setting's helper takes besides its name and whether it is required or secret. */
+interface SettingText {
+  /** {@link Setting.about}. */
+  about: string;
+  /** {@link Setting.format}. */
+  format: string;
+  /** {@link Setting.example}; left out for a secret. */
+  example?: string;
+  /** {@link Setting.howToGet}. */
+  howToGet: string;
+}
+
+/** What an optional setting's helper takes: its text, and what the run does without it. */
+interface OptionalSettingText extends SettingText {
+  /** {@link Setting.unset}. */
+  unset: string;
+}
+
+/** A setting from its text. */
+function setting(
+  name: string,
+  required: boolean,
+  isSecret: boolean,
+  text: SettingText,
+  unset: string | undefined,
+): Setting {
+  return {
+    name,
+    required,
+    secret: isSecret,
+    about: text.about,
+    format: text.format,
+    example: isSecret ? undefined : text.example,
+    howToGet: text.howToGet,
+    unset,
+  };
 }
 
 /** One section of the plan. */
@@ -55,47 +105,90 @@ export interface Section {
 }
 
 /** A required, non-secret setting. */
-function needs(name: string, about: string): Setting {
-  return { name, required: true, secret: false, about };
+function needs(name: string, text: SettingText): Setting {
+  return setting(name, true, false, text, undefined);
 }
 
 /** An optional, non-secret setting. */
-function may(name: string, about: string): Setting {
-  return { name, required: false, secret: false, about };
+function may(name: string, text: OptionalSettingText): Setting {
+  return setting(name, false, false, text, text.unset);
 }
 
 /** A required secret. */
-function secret(name: string, about: string): Setting {
-  return { name, required: true, secret: true, about };
+function secret(name: string, text: SettingText): Setting {
+  return setting(name, true, true, text, undefined);
 }
 
 /** An optional secret. */
-function maySecret(name: string, about: string): Setting {
-  return { name, required: false, secret: true, about };
+function maySecret(name: string, text: OptionalSettingText): Setting {
+  return setting(name, false, true, text, text.unset);
 }
 
 /** The driver every section's workers reach. Read by the whole run. */
-export const DRIVER_SETTING: Setting = secret(
-  "LIVE_DRIVER_URL",
-  "the driver database for this run, reachable from the cloud over TLS: postgres:// with sslmode=require (or verify-ca, verify-full), or rediss://",
-);
+export const DRIVER_SETTING: Setting = secret("LIVE_DRIVER_URL", {
+  about:
+    "the driver database for this run, reachable from the cloud over TLS: postgres:// with sslmode=require (or verify-ca, verify-full), or rediss://",
+  format:
+    "a URL, postgres://… with sslmode=require (or verify-ca, verify-full), or rediss://…",
+  howToGet:
+    "Create a small managed Postgres or Redis that the internet can reach over TLS and copy its connection URL. Put the same URL in each unit's own environment too (the task definition, function, Machines, job, pool, service or host): the summon never carries it.",
+});
 
 /** The AWS settings ECS and Lambda share. */
 const AWS_CREDENTIALS: readonly Setting[] = [
-  secret("AWS_ACCESS_KEY_ID", "the access key id of the run's IAM principal"),
-  secret("AWS_SECRET_ACCESS_KEY", "its secret access key"),
-  maySecret("AWS_SESSION_TOKEN", "a session token, for temporary credentials"),
-  needs("AWS_REGION", "the region, e.g. eu-west-1"),
+  secret("AWS_ACCESS_KEY_ID", {
+    about: "the access key id of the run's IAM principal",
+    format:
+      "an access key id: AKIA... for an IAM user, ASIA... for temporary credentials",
+    howToGet:
+      "IAM console, Users, Create user (no console access), attach the README's ecs or lambda policy, then Security credentials, Create access key (or aws iam create-access-key --user-name bunnery-live).",
+  }),
+  secret("AWS_SECRET_ACCESS_KEY", {
+    about: "its secret access key",
+    format: "the secret access key that came with the key id (40 characters)",
+    howToGet:
+      "Shown once, beside the access key id, when the key is created; AWS cannot show it again, so make a new key if it is lost.",
+  }),
+  maySecret("AWS_SESSION_TOKEN", {
+    about: "a session token, for temporary credentials",
+    format: "a session token",
+    howToGet:
+      "Only for temporary credentials, which aws sts get-session-token or aws sts assume-role prints with their key pair. Leave it blank for an IAM user's own key.",
+    unset: "the key pair is used on its own, as an IAM user's long-term key",
+  }),
+  needs("AWS_REGION", {
+    about: "the region, e.g. eu-west-1",
+    format: "an AWS region code",
+    example: "eu-west-1",
+    howToGet:
+      "The region that holds the cluster or the function (the console's region menu).",
+  }),
 ];
 
 /** The Google settings both Cloud Run sections share. */
 const GOOGLE_SETTINGS: readonly Setting[] = [
-  needs(
-    "GOOGLE_APPLICATION_CREDENTIALS",
-    "the path of a service-account key file (the path is read, never printed with the file's contents)",
-  ),
-  needs("LIVE_GCP_PROJECT", "the Google Cloud project id"),
-  needs("LIVE_GCP_REGION", "the region, e.g. europe-west1"),
+  needs("GOOGLE_APPLICATION_CREDENTIALS", {
+    about:
+      "the path of a service-account key file (the path is read, never printed with the file's contents)",
+    format: "the absolute path of a service-account key file (JSON)",
+    example: "/home/me/.config/bunnery-live/gcp-key.json",
+    howToGet:
+      "gcloud iam service-accounts create bunnery-live, grant it the README's cloud-run (or cloud-run-pool) role on the job or pool, then gcloud iam service-accounts keys create <file> --iam-account <its email>. Keep the file outside the repository.",
+  }),
+  needs("LIVE_GCP_PROJECT", {
+    about: "the Google Cloud project id",
+    format: "a project id",
+    example: "my-live-project",
+    howToGet:
+      "The project that holds the job or the pool (gcloud config get project).",
+  }),
+  needs("LIVE_GCP_REGION", {
+    about: "the region, e.g. europe-west1",
+    format: "a Cloud Run region",
+    example: "europe-west1",
+    howToGet:
+      "The region the job or the pool was deployed in (gcloud run jobs list, or gcloud run worker-pools list).",
+  }),
 ];
 
 /** The worker every summoned unit runs, named in each section's calls. */
@@ -108,17 +201,42 @@ export const SECTIONS: readonly Section[] = [
     title: "ECS RunTask (ecsRunTask)",
     settings: [
       ...AWS_CREDENTIALS,
-      may(
-        "LIVE_AWS_ROLE_ARN",
-        "a second role to assume, for the assumeRole path (optional)",
-      ),
-      needs("LIVE_ECS_CLUSTER", "the cluster, with FARGATE and FARGATE_SPOT"),
-      needs(
-        "LIVE_ECS_TASK_DEFINITION",
-        `the task definition (family:revision), whose container "worker" has an entryPoint running bun ${WORKER}`,
-      ),
-      needs("LIVE_ECS_SUBNET", "a subnet with outbound access to the driver"),
-      needs("LIVE_ECS_SECURITY_GROUP", "a security group for the task"),
+      may("LIVE_AWS_ROLE_ARN", {
+        about: "a second role to assume, for the assumeRole path",
+        format: "an IAM role ARN",
+        example: "arn:aws:iam::<account-id>:role/bunnery-live-assumed",
+        howToGet:
+          "IAM console, Roles, Create role, with a trust policy that lets the run's user call sts:AssumeRole and the README's ecs policy attached; the user's own policy also allows sts:AssumeRole on this ARN.",
+        unset: "the summon through an assumed role is skipped",
+      }),
+      needs("LIVE_ECS_CLUSTER", {
+        about: "the cluster, with FARGATE and FARGATE_SPOT",
+        format: "a cluster name or ARN",
+        example: "bunnery-live",
+        howToGet:
+          "aws ecs create-cluster --cluster-name bunnery-live --capacity-providers FARGATE FARGATE_SPOT (or the ECS console, Clusters, Create cluster, AWS Fargate).",
+      }),
+      needs("LIVE_ECS_TASK_DEFINITION", {
+        about: `the task definition (family:revision), whose container "worker" has an entryPoint running bun ${WORKER}`,
+        format: "family:revision",
+        example: "bunnery-live-worker:1",
+        howToGet:
+          "aws ecs register-task-definition with a Fargate task (0.25 vCPU, 0.5 GB) whose container named worker runs the worker image, with LIVE_DRIVER_URL in its environment and an execution role that may pull the image and write its logs.",
+      }),
+      needs("LIVE_ECS_SUBNET", {
+        about: "a subnet with outbound access to the driver",
+        format: "a subnet id",
+        example: "subnet-0abc1234def567890",
+        howToGet:
+          "A public subnet of the cluster's VPC, with a route to an internet gateway (VPC console, Subnets): the task gets a public IP to reach the driver.",
+      }),
+      needs("LIVE_ECS_SECURITY_GROUP", {
+        about: "a security group for the task",
+        format: "a security group id",
+        example: "sg-0abc1234def567890",
+        howToGet:
+          "A security group in the same VPC that allows outbound traffic to the driver's port and needs no inbound rule (aws ec2 create-security-group).",
+      }),
     ],
     calls: [
       "validate(): DescribeClusters and DescribeTaskDefinition",
@@ -139,12 +257,29 @@ export const SECTIONS: readonly Section[] = [
     title: "Lambda Invoke (lambdaInvoke)",
     settings: [
       ...AWS_CREDENTIALS,
-      needs(
-        "LIVE_LAMBDA_FUNCTION",
-        `the function's name; a container image running bun ${WORKER}`,
-      ),
-      needs("LIVE_LAMBDA_ARN", "the same function's ARN"),
-      needs("LIVE_LAMBDA_ALIAS", "an alias of it, e.g. live"),
+      needs("LIVE_LAMBDA_FUNCTION", {
+        about:
+          "the function's name: a container image whose handler reads the summon from the invoke payload",
+        format: "a function name",
+        example: "bunnery-live-worker",
+        howToGet:
+          "Create a container-image function (Lambda console, Create function, Container image) whose handler reads its summon from the invoke payload, with 512 MB, a 5-minute timeout, LIVE_DRIVER_URL in its environment, and asynchronous retries set to 0.",
+      }),
+      needs("LIVE_LAMBDA_ARN", {
+        about: "the same function's ARN",
+        format: "a function ARN",
+        example:
+          "arn:aws:lambda:eu-west-1:<account-id>:function:bunnery-live-worker",
+        howToGet:
+          "The same function's ARN, from its console page or aws lambda get-function --function-name bunnery-live-worker --query Configuration.FunctionArn.",
+      }),
+      needs("LIVE_LAMBDA_ALIAS", {
+        about: "an alias of it, e.g. live",
+        format: "an alias name",
+        example: "live",
+        howToGet:
+          "aws lambda publish-version --function-name bunnery-live-worker, then aws lambda create-alias --function-name bunnery-live-worker --name live --function-version 1 (the version it printed).",
+      }),
     ],
     calls: [
       "validate(): GetFunctionConfiguration and GetFunctionEventInvokeConfig",
@@ -161,13 +296,34 @@ export const SECTIONS: readonly Section[] = [
     id: "fly",
     title: "Fly Machines (flyMachines)",
     settings: [
-      secret("FLY_API_TOKEN", "a deploy token for the app (fly tokens deploy)"),
-      needs("LIVE_FLY_APP", "the app"),
-      needs("LIVE_FLY_REGION", "the region for created Machines, e.g. ams"),
-      needs(
-        "LIVE_FLY_MACHINES",
-        "two stopped Machine ids of the app, comma-separated; create mode uses the first one's image",
-      ),
+      secret("FLY_API_TOKEN", {
+        about: "a deploy token for the app (fly tokens deploy)",
+        format: "a Fly deploy token (it starts with FlyV1)",
+        howToGet:
+          "fly tokens create deploy -a bunnery-live -x 24h -n bunnery-live: a deploy token reaches that one app only. Revoke it after the run with fly tokens revoke.",
+      }),
+      needs("LIVE_FLY_APP", {
+        about: "the app",
+        format: "an app name",
+        example: "bunnery-live",
+        howToGet:
+          "fly apps create bunnery-live: an app of its own for the run, so the deploy token reaches nothing else.",
+      }),
+      needs("LIVE_FLY_REGION", {
+        about: "the region for created Machines, e.g. ams",
+        format: "a Fly region code",
+        example: "ams",
+        howToGet:
+          "Any region fly platform regions lists; the Machines create mode makes are placed there.",
+      }),
+      needs("LIVE_FLY_MACHINES", {
+        about:
+          "two stopped Machine ids of the app, comma-separated; create mode uses the first one's image",
+        format: "two Machine ids, comma-separated",
+        example: "148e1234a56789,2865ab12cd3456",
+        howToGet:
+          "fly secrets set for LIVE_DRIVER_URL on the app, then fly machine create <worker image> -a bunnery-live --vm-memory 256 twice (it creates them stopped); fly machine list -a bunnery-live shows their ids.",
+      }),
     ],
     calls: [
       "validate() in wake mode: GET each named Machine",
@@ -187,10 +343,13 @@ export const SECTIONS: readonly Section[] = [
     title: "Cloud Run jobs (cloudRunJob)",
     settings: [
       ...GOOGLE_SETTINGS,
-      needs(
-        "LIVE_CLOUD_RUN_JOB",
-        `the job, whose container "worker" runs bun ${WORKER}`,
-      ),
+      needs("LIVE_CLOUD_RUN_JOB", {
+        about: `the job, whose container "worker" runs bun ${WORKER}`,
+        format: "a job name",
+        example: "bunnery-live-worker",
+        howToGet:
+          "gcloud run jobs create bunnery-live-worker --region <region> --max-retries 0 --task-timeout 10m --container worker --image <worker image>, with LIVE_DRIVER_URL from --set-secrets (or --set-env-vars).",
+      }),
     ],
     calls: [
       "validate(): the token, then GET the job",
@@ -209,10 +368,14 @@ export const SECTIONS: readonly Section[] = [
     title: "Cloud Run worker pools (cloudRunWorkerPool)",
     settings: [
       ...GOOGLE_SETTINGS,
-      needs(
-        "LIVE_CLOUD_RUN_POOL",
-        "the worker pool, deployed at 0 instances with the static arguments the dry run prints",
-      ),
+      needs("LIVE_CLOUD_RUN_POOL", {
+        about:
+          "the worker pool, deployed at 0 instances with the static arguments the dry run prints",
+        format: "a worker pool name",
+        example: "bunnery-live-pool",
+        howToGet:
+          "Deploy it with manual scaling and its container's args set to the static arguments bun e2e/live.ts --dry-run --only cloud-run-pool prints (gcloud run worker-pools deploy), then scale it to 0 instances.",
+      }),
     ],
     calls: [
       "validate(): the token, then GET the pool",
@@ -228,15 +391,47 @@ export const SECTIONS: readonly Section[] = [
     id: "aca",
     title: "Container Apps jobs (acaJob)",
     settings: [
-      needs("AZURE_TENANT_ID", "the service principal's tenant"),
-      needs("AZURE_CLIENT_ID", "the service principal's client id"),
-      secret("AZURE_CLIENT_SECRET", "its client secret"),
-      needs("LIVE_AZURE_SUBSCRIPTION", "the subscription id"),
-      needs("LIVE_AZURE_RESOURCE_GROUP", "the resource group"),
-      needs(
-        "LIVE_ACA_JOB",
-        `the job, with a manual trigger, whose container "worker" runs bun ${WORKER}`,
-      ),
+      needs("AZURE_TENANT_ID", {
+        about: "the service principal's tenant",
+        format: "a tenant id (a GUID)",
+        example: "11111111-2222-3333-4444-55555555aaaa",
+        howToGet:
+          "Printed as tenant by az ad sp create-for-rbac (the README's aca steps), or az account show --query tenantId.",
+      }),
+      needs("AZURE_CLIENT_ID", {
+        about: "the service principal's client id",
+        format: "an application (client) id (a GUID)",
+        example: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeee0001",
+        howToGet:
+          'Printed as appId by az ad sp create-for-rbac --name bunnery-live --role "Container Apps Jobs Operator" --scopes <the job\'s resource id>.',
+      }),
+      secret("AZURE_CLIENT_SECRET", {
+        about: "its client secret",
+        format: "the service principal's client secret",
+        howToGet:
+          "Printed as password by az ad sp create-for-rbac, once; az ad sp credential reset --id <appId> makes a new one.",
+      }),
+      needs("LIVE_AZURE_SUBSCRIPTION", {
+        about: "the subscription id",
+        format: "a subscription id (a GUID)",
+        example: "00000000-1111-2222-3333-44444444abcd",
+        howToGet:
+          "az account show --query id, or the portal's Subscriptions page.",
+      }),
+      needs("LIVE_AZURE_RESOURCE_GROUP", {
+        about: "the resource group",
+        format: "a resource group name",
+        example: "bunnery-live",
+        howToGet:
+          "az group create --name bunnery-live --location westeurope: a group of its own, so the run's role reaches nothing else.",
+      }),
+      needs("LIVE_ACA_JOB", {
+        about: `the job, with a manual trigger, whose container "worker" runs bun ${WORKER}`,
+        format: "a Container Apps job name",
+        example: "bunnery-live-worker",
+        howToGet:
+          "az containerapp job create --name bunnery-live-worker --resource-group bunnery-live --environment <environment> --trigger-type Manual --replica-timeout 600 --replica-retry-limit 0 --container-name worker --image <worker image>, with LIVE_DRIVER_URL as a secret.",
+      }),
     ],
     calls: [
       "validate(): the token, then GET the job",
@@ -254,12 +449,27 @@ export const SECTIONS: readonly Section[] = [
     id: "render",
     title: "Render one-off jobs (renderJob)",
     settings: [
-      secret("RENDER_API_KEY", "an API key for the workspace"),
-      needs(
-        "LIVE_RENDER_SERVICE",
-        `the base service (srv-…), built from a repository holding worker.ts (a copy of ${WORKER}), with LIVE_DRIVER_URL in its environment`,
-      ),
-      may("LIVE_RENDER_PLAN", "a plan other than the service's (optional)"),
+      secret("RENDER_API_KEY", {
+        about: "an API key for the workspace",
+        format: "a Render API key (it starts with rnd_)",
+        howToGet:
+          "Account Settings, API Keys, Create API key: choose the run's workspace and give Services Read & write (which covers one-off jobs); the key is shown once. Delete it after the run.",
+      }),
+      needs("LIVE_RENDER_SERVICE", {
+        about: `the base service (srv-…), built from a repository holding worker.ts (a copy of ${WORKER}), with LIVE_DRIVER_URL in its environment`,
+        format: "a service id",
+        example: "srv-abc123def456ghi789",
+        howToGet:
+          "New, Background Worker, from a repository holding worker.ts and @bunnery/jobs (the README's Dockerfile), with LIVE_DRIVER_URL in its environment; the id is in the service's URL and settings.",
+      }),
+      may("LIVE_RENDER_PLAN", {
+        about: "a plan other than the service's",
+        format: "a Render instance type",
+        example: "standard",
+        howToGet:
+          "Any instance type other than the service's own, from Render's pricing page.",
+        unset: "the extra summon on another instance type is skipped",
+      }),
     ],
     calls: [
       "validate(): GET the service",
@@ -278,22 +488,58 @@ export const SECTIONS: readonly Section[] = [
     id: "ssh",
     title: "SSH with systemd-run (sshSystemdRun)",
     settings: [
-      needs(
-        "LIVE_SSH_KEY_FILE",
-        "the private key's path (passed to ssh; this script never reads it)",
-      ),
-      needs("LIVE_SSH_HOST", "the host, which you control"),
-      may("LIVE_SSH_PORT", "its port (default 22)"),
-      needs("LIVE_SSH_USER", "the login user, with lingering on"),
-      needs(
-        "LIVE_SSH_HOST_KEY",
-        "the host's public key, as ssh-keyscan prints it, from a channel you trust",
-      ),
-      needs("LIVE_SSH_BUN", "Bun's absolute path on the host"),
-      needs(
-        "LIVE_SSH_ENTRY",
-        `the worker file's absolute path on the host (a copy of ${WORKER})`,
-      ),
+      needs("LIVE_SSH_KEY_FILE", {
+        about:
+          "the private key's path (passed to ssh; this script never reads it)",
+        format: "the absolute path of a private key file",
+        example: "/home/me/.ssh/bunnery-live",
+        howToGet:
+          "ssh-keygen -t ed25519 -f ~/.ssh/bunnery-live -C bunnery-live (no passphrase, or one loaded into ssh-agent), then add the .pub line to the host user's ~/.ssh/authorized_keys.",
+      }),
+      needs("LIVE_SSH_HOST", {
+        about: "the host, which you control",
+        format: "a host name or IP address",
+        example: "203.0.113.10",
+        howToGet:
+          "A Linux host with systemd that you control, reachable from where the run starts.",
+      }),
+      may("LIVE_SSH_PORT", {
+        about: "its port",
+        format: "a TCP port",
+        example: "22",
+        howToGet: "The port the host's sshd listens on.",
+        unset: "port 22",
+      }),
+      needs("LIVE_SSH_USER", {
+        about: "the login user, with lingering on",
+        format: "a user name on the host",
+        example: "bunnery",
+        howToGet:
+          "A user of its own on the host (sudo useradd -m bunnery), with lingering on: sudo loginctl enable-linger bunnery.",
+      }),
+      needs("LIVE_SSH_HOST_KEY", {
+        about:
+          "the host's public key without its host name (type and base64), from a channel you trust",
+        format: "a public key without the host name: <type> <base64>",
+        example:
+          "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleNotARealHostKeyExampleExample",
+        howToGet:
+          "On the host itself, or over a channel you trust: cat /etc/ssh/ssh_host_ed25519_key.pub | cut -d' ' -f1,2. ssh-keyscan -t ed25519 <host> | cut -d' ' -f2- gives the same line, but only trust it over a network you trust.",
+      }),
+      needs("LIVE_SSH_BUN", {
+        about: "Bun's absolute path on the host",
+        format: "an absolute path on the host",
+        example: "/home/bunnery/.bun/bin/bun",
+        howToGet:
+          "Install Bun as that user (curl -fsSL https://bun.sh/install | bash), then command -v bun prints the path.",
+      }),
+      needs("LIVE_SSH_ENTRY", {
+        about: `the worker file's absolute path on the host (a copy of ${WORKER})`,
+        format: "an absolute path on the host",
+        example: "/home/bunnery/live/worker.ts",
+        howToGet:
+          "Copy worker.ts into a folder on the host, run bun add @bunnery/jobs there, and give the unit LIVE_DRIVER_URL (for example with systemctl --user set-environment).",
+      }),
     ],
     calls: [
       "validate(): ssh with the pinned host key, systemd-run --version, lingering, Bun's and the entry's paths",
@@ -318,6 +564,8 @@ export interface LiveArgs {
   budgetUsd: number;
   /** Print the usage and the settings, call nothing. */
   help: boolean;
+  /** Print a commented shell template of the settings (only `--only`'s sections, when given), call nothing. */
+  envTemplate: boolean;
 }
 
 /** The command line could not be read: the run refuses, with exit code 2. */
@@ -373,6 +621,7 @@ export function parseArgs(argv: readonly string[]): LiveArgs {
   let dryRun = false;
   let budgetUsd = DEFAULT_BUDGET_USD;
   let help = false;
+  let envTemplate = false;
   for (let index = 0; index < argv.length; index++) {
     const arg = argv[index];
     const [flag, inline] =
@@ -404,11 +653,14 @@ export function parseArgs(argv: readonly string[]): LiveArgs {
       case "-h":
         help = true;
         break;
+      case "--env-template":
+        envTemplate = true;
+        break;
       default:
         throw new LiveUsageError(`unknown argument "${arg}" (see --help)`);
     }
   }
-  return { only, dryRun, budgetUsd, help };
+  return { only, dryRun, budgetUsd, help, envTemplate };
 }
 
 /** One section, as the environment configures it. */
@@ -600,24 +852,130 @@ export function describePlan(plan: LivePlan, env: LiveEnv): string[] {
   return lines;
 }
 
-/** The usage, with every setting. */
+/**
+ * A setting's kind, as `--help` and `--env-template` show it: "required" or
+ * "optional", and "secret". Written in brackets before any colon, since the
+ * redactor reads "NAME: word" after a credential-like name as a credential
+ * and hides the word.
+ */
+function kindOf(setting: Setting): string {
+  return `(${setting.required ? "required" : "optional"}${setting.secret ? ", secret" : ""})`;
+}
+
+/** The usage, with every setting and how to get it. */
 export function usage(): string[] {
   const lines = [
     "bun --no-env-file e2e/live.ts [--only <sections>] [--dry-run] [--budget <usd>]",
+    "bun e2e/live.ts --env-template [--only <sections>] > <a file outside the repository>",
     "",
     `  --only <a,b>    the sections to run: ${SECTION_IDS.join(", ")}`,
     "                  (default: every section whose settings are all set)",
     "  --dry-run       print every call and the cost bound; call nothing",
     `  --budget <usd>  refuse a plan that may cost more (default ${DEFAULT_BUDGET_USD})`,
+    "  --env-template  print a commented shell template of the settings, secrets",
+    "                  blank (only --only's sections, when given); call nothing",
     "",
-    `  ${DRIVER_SETTING.name}: ${DRIVER_SETTING.about}`,
+    "  driver",
+    ...settingHelp(DRIVER_SETTING),
   ];
   for (const section of SECTIONS) {
     lines.push("", `  ${section.id}: ${section.title}`);
-    for (const setting of section.settings) {
-      lines.push(
-        `    ${setting.name}${setting.required ? "" : " (optional)"}${setting.secret ? " [secret]" : ""}: ${setting.about}`,
-      );
+    for (const one of section.settings) {
+      lines.push(...settingHelp(one));
+    }
+  }
+  return lines;
+}
+
+/** One setting's lines in `--help`. */
+function settingHelp(setting: Setting): string[] {
+  return [
+    `    ${setting.name} ${kindOf(setting)} ${setting.about}`,
+    `      get it: ${setting.howToGet}`,
+  ];
+}
+
+/** The sections a template covers, each with the settings no earlier section listed. */
+function templateSections(
+  only: readonly SectionId[] | undefined,
+): { section: Section; settings: Setting[] }[] {
+  const listed = new Set<string>();
+  const sections: { section: Section; settings: Setting[] }[] = [];
+  for (const section of SECTIONS) {
+    if (only !== undefined && !only.includes(section.id)) {
+      continue;
+    }
+    const settings = section.settings.filter((one) => !listed.has(one.name));
+    for (const one of settings) {
+      listed.add(one.name);
+    }
+    sections.push({ section, settings });
+  }
+  return sections;
+}
+
+/** The sections (among `only`'s, when given) that read a setting. */
+function readersOf(
+  name: string,
+  only: readonly SectionId[] | undefined,
+): SectionId[] {
+  return SECTIONS.filter(
+    (section) =>
+      (only === undefined || only.includes(section.id)) &&
+      section.settings.some((one) => one.name === name),
+  ).map((section) => section.id);
+}
+
+/** One setting's comment block and its blank `export` line. */
+function templateBlock(setting: Setting, readers: readonly string[]): string[] {
+  const need = setting.required
+    ? `Required${readers.length === 0 ? "" : ` for ${readers.join(", ")}`}`
+    : `Optional${readers.length === 0 ? "" : ` (${readers.join(", ")})`}; unset, ${setting.unset ?? "it is left out"}`;
+  return [
+    `# ${setting.name} ${kindOf(setting)} ${setting.about}`,
+    `# ${need}.${setting.secret ? " It is a secret, so only whether it is set is ever printed." : ""}`,
+    `# Format: ${setting.format}`,
+    ...(setting.example === undefined ? [] : [`# Example: ${setting.example}`]),
+    `# How to get it: ${setting.howToGet}`,
+    `export ${setting.name}=`,
+  ];
+}
+
+/**
+ * The `--env-template` text: a commented shell file of every setting (or
+ * only `only`'s sections' and the driver's), each once, every value blank.
+ * Fill it in outside the repository and load it into one shell; the script
+ * never reads it.
+ */
+export function envTemplate(only: readonly SectionId[] | undefined): string[] {
+  const lines = [
+    "# Settings for @bunnery/jobs' live checks (packages/jobs/e2e/live.ts).",
+    `# Sections: ${(only ?? SECTION_IDS).join(", ")}. Every value is blank; secrets stay out of this template.`,
+    "#",
+    "# 1. Save it outside the repository, readable by you alone:",
+    "#      bun e2e/live.ts --env-template > ~/bunnery-live.env && chmod 600 ~/bunnery-live.env",
+    '# 2. Fill in the values. e2e/README.md, "Getting each setting", has every step and permission.',
+    "# 3. Load it into this shell only, then check the plan and run:",
+    "#      set -a; . ~/bunnery-live.env; set +a",
+    "#      bun --no-env-file e2e/live.ts --dry-run",
+    "#      bun --no-env-file e2e/live.ts",
+    "# The script never reads this file: only the shell you loaded it into does.",
+    "# A blank value is the same as unset.",
+    "",
+    "# == driver: every section's workers reach it",
+    "",
+    ...templateBlock(DRIVER_SETTING, []),
+  ];
+  for (const { section, settings } of templateSections(only)) {
+    lines.push("", `# == ${section.id}: ${section.title}`);
+    if (settings.length < section.settings.length) {
+      const shared = section.settings
+        .filter((one) => !settings.includes(one))
+        .map((one) => one.name);
+      lines.push(`# Also reads ${shared.join(", ")}, set above.`);
+    }
+    for (const one of settings) {
+      lines.push("", ...templateBlock(one, readersOf(one.name, only)));
     }
   }
   return lines;

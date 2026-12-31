@@ -72,6 +72,22 @@ inline bool sid_fits(const string& op, const string& sid) {
   return sid != "-";
 }
 
+/// A refusal: a close at seq 0, sent in the welcome's place for a hello that verified, MAC'd with its nonce.
+inline bool is_refusal(const string& op, std::uint64_t seq) { return op == "close" && seq == 0; }
+
+/// seq is 0 exactly for hello, welcome, ack and a refusal.
+inline bool seq_fits(const string& op, std::uint64_t seq) { return (seq == 0) == (unsequenced(op) || is_refusal(op, seq)); }
+
+/// HANDSHAKE is set on hello, welcome and a refusal.
+inline bool is_handshake(const string& op, std::uint64_t seq) {
+  return op == "hello" || op == "welcome" || is_refusal(op, seq);
+}
+
+/// sid_fits, and a refusal is MAC'd with a nonce alone.
+inline bool frame_fits(const string& op, std::uint64_t seq, const string& sid) {
+  return is_refusal(op, seq) ? is_nonce(sid) : sid_fits(op, sid);
+}
+
 inline string prefix(const string& sid, const string& dir) { return "BJ1b\n" + sid + "\n" + dir + "\n"; }
 
 inline string bytes_of(const crypto::Digest& digest) {
@@ -155,10 +171,10 @@ inline std::optional<string> encode(const string& json_text, const string& sid, 
   const Value* op_value = message.get("op");
   if (!message.is_obj() || !op_value || !op_value->is_str()) return std::nullopt;
   const string op = op_value->text;
-  if ((seq == 0) != unsequenced(op) || !sid_fits(op, sid)) return std::nullopt;
+  if (!seq_fits(op, seq) || !frame_fits(op, seq, sid)) return std::nullopt;
   unsigned flags = 0;
   if (seq > 0) flags |= FLAG_SEQUENCED;
-  if (op == "hello" || op == "welcome") flags |= FLAG_HANDSHAKE;
+  if (is_handshake(op, seq)) flags |= FLAG_HANDSHAKE;
   string head = "BJ";
   head.push_back('\x01');
   head.push_back(static_cast<char>(flags));
@@ -214,8 +230,7 @@ inline Opened open(const string& bytes, const string& sid, const string& dir, co
   const Value* op_value = message.get("op");
   if (!message.is_obj() || !op_value || !op_value->is_str()) throw Refused{"malformed"};
   const string op = op_value->text;
-  if ((seq == 0) != unsequenced(op) || (op == "hello" || op == "welcome") != ((flags & FLAG_HANDSHAKE) != 0) ||
-      !sid_fits(op, sid))
+  if (!seq_fits(op, seq) || is_handshake(op, seq) != ((flags & FLAG_HANDSHAKE) != 0) || !frame_fits(op, seq, sid))
     throw Refused{"context"};
   return Opened{pn, seq, ack, std::move(message), payload, *found};
 }
@@ -288,6 +303,26 @@ struct Session : std::enable_shared_from_this<Session> {
     string out;
     for (int shift = 24; shift >= 0; shift -= 8) out.push_back(static_cast<char>((length >> shift) & 0xff));
     if (!write_all(out + *frame)) ended = true;
+  }
+
+  /// Refuses a hello whose MAC verified: a close naming `code` in the welcome's place, at seq 0 with HANDSHAKE,
+  /// MAC'd with the hello's nonce under the key that verified it, since TCP carries no close reason. A hello with
+  /// no usable nonce gets none. Answers what to throw.
+  Closed refuse(const string& code, const string& hello_nonce, bool supported = false) {
+    if (is_nonce(hello_nonce)) {
+      Value close = Value::obj({{"op", Value::str("close")}, {"code", Value::str(code)}});
+      if (supported) close.set("supported", Value::arr({Value::integer(1)}));
+      close.set("at", Value::integer(now()));
+      std::lock_guard lock(mutex);
+      if (const auto frame = encode(close.write(), hello_nonce, "e", pn, 0, 0, key)) {
+        ++pn;
+        const auto length = static_cast<std::uint32_t>(frame->size());
+        string out;
+        for (int shift = 24; shift >= 0; shift -= 8) out.push_back(static_cast<char>((length >> shift) & 0xff));
+        if (!write_all(out + *frame)) ended = true;
+      }
+    }
+    return Closed{};
   }
 
   void problem(const string& code, const string& detail) {
@@ -499,7 +534,8 @@ inline void dispatch(const std::shared_ptr<Session>& session, Value message) {
   }
 }
 
-/// Answers a valid hello with welcome; any other is refused by closing, as TCP carries no reason. Answers its pn.
+/// Answers a valid hello with welcome; one that does not verify gets no answer: nothing is signed for a stranger.
+/// Answers its pn.
 inline std::uint64_t handshake(const std::shared_ptr<Session>& session, const string& bytes, bool confidential) {
   const Config& cfg = config();
   Opened opened;
@@ -508,18 +544,23 @@ inline std::uint64_t handshake(const std::shared_ptr<Session>& session, const st
   } catch (const Refused&) {
     throw Closed{std::nullopt};  // SIGNATURE_INVALID, or not a frame at all.
   }
+  {
+    // It verified: from here on, a refusal is signed with the key that did.
+    std::lock_guard lock(session->mutex);
+    session->key = cfg.secrets[opened.key];
+  }
   const Value& hello = opened.message;
   const int64_t at = now();
   const string hello_nonce = hello.s("nonce");
-  if (hello.s("op") != "hello" || hello.s("role") != "gateway" || !is_nonce(hello_nonce)) throw Closed{};  // VALIDATION
+  if (hello.s("op") != "hello" || hello.s("role") != "gateway" || !is_nonce(hello_nonce)) throw session->refuse("VALIDATION", hello_nonce);
   const Value* t_value = hello.get("t");
   const auto t = t_value ? t_value->safe_int() : std::nullopt;
-  if (!t || *t < 0 || std::llabs(at - *t * 1000) > WINDOW_MS) throw Closed{};  // SIGNATURE_TIMESTAMP
-  if (!remember_nonce(hello_nonce, *t * 1000 + WINDOW_MS + 1, at)) throw Closed{};  // REPLAYED
+  if (!t || *t < 0 || std::llabs(at - *t * 1000) > WINDOW_MS) throw session->refuse("SIGNATURE_TIMESTAMP", hello_nonce);
+  if (!remember_nonce(hello_nonce, *t * 1000 + WINDOW_MS + 1, at)) throw session->refuse("REPLAYED", hello_nonce);
   bool speaks = false;
   if (const Value* protocols = hello.get("protocols"); protocols && protocols->kind == Value::Kind::Arr)
     for (const auto& entry : protocols->items) speaks = speaks || entry.safe_int() == std::optional<int64_t>(1);
-  if (!speaks) throw Closed{};  // UNSUPPORTED_PROTOCOL
+  if (!speaks) throw session->refuse("UNSUPPORTED_PROTOCOL", hello_nonce, true);
   // It cannot seal: a session that asks, or that nothing else would hide, does not open.
   const Value* seal = hello.get("seal");
   if ((seal && seal->kind == Value::Kind::Bool && seal->flag) || !confidential) throw Closed{};
@@ -535,8 +576,6 @@ inline std::uint64_t handshake(const std::shared_ptr<Session>& session, const st
     std::lock_guard lock(session->mutex);
     if (asked && *asked >= 1) session->heartbeat_ms = std::max(session->heartbeat_ms, *asked);
     if (const auto delay = want_int("ackDelayMs"); delay && *delay >= 0) session->ack_delay_ms = std::min(*delay, MAX_ACK_DELAY_MS);
-    // Everything from the welcome on is MAC'd with the key that verified the hello.
-    session->key = cfg.secrets[opened.key];
     if (const auto keepalive = want_int("keepaliveMs"); keepalive && *keepalive >= 1) timing.set("keepaliveMs", Value::integer(*keepalive));
     timing.set("heartbeatMs", Value::integer(session->heartbeat_ms));
   }

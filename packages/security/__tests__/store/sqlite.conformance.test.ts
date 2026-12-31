@@ -34,7 +34,8 @@ await runSecurityStoreConformance(
     crossProcess: {
       module: new URL("../../lib/store/sqlite.ts", import.meta.url).pathname,
       export: "sqliteStore",
-      options: () => ({ path: current }),
+      // The default prefix: an undefined member is left out on the way to the child.
+      options: () => ({ path: current, prefix: undefined }),
     },
   },
 );

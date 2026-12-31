@@ -19,6 +19,7 @@
  *
  * The output is deterministic: two calls on the same input deep-equal.
  */
+import type { JsonValue } from "@bunnery/contract/lib/json";
 import type { ConversionWarning, JsonSchemaLike } from "./convert";
 
 /** What {@link liftComponents} takes. */
@@ -47,10 +48,10 @@ export interface LiftedSchema {
 }
 
 /** Whether `value` is a plain (non-array) object. */
-function isPlainObject(value: unknown): value is JsonSchemaLike {
+function isPlainObject(value: JsonValue | undefined): value is JsonSchemaLike {
   if (typeof value !== "object" || value === null) return false;
   if (Array.isArray(value)) return false;
-  const proto = Object.getPrototypeOf(value) as unknown;
+  const proto = Reflect.getPrototypeOf(value);
   return proto === Object.prototype || proto === null;
 }
 
@@ -83,7 +84,7 @@ export function liftComponents(
   // cyclic input terminate; a shared node's own children need no recount —
   // the whole node becomes one component.
   const counts = new Map<object, number>();
-  const count = (node: unknown): void => {
+  const count = (node: JsonValue | undefined): void => {
     if (typeof node !== "object" || node === null) return;
     const seen = (counts.get(node) ?? 0) + 1;
     counts.set(node, seen);
@@ -142,7 +143,7 @@ export function liftComponents(
   // root into a component (§4.4.2).
   let rootLifted = false;
   const scanned = new Set<object>();
-  const scanRefs = (node: unknown): void => {
+  const scanRefs = (node: JsonValue | undefined): void => {
     if (typeof node !== "object" || node === null) return;
     if (scanned.has(node)) return;
     scanned.add(node);
@@ -230,10 +231,10 @@ export function liftComponents(
     components.set(name, body);
   };
 
-  function transform(node: unknown): unknown {
+  function transform(node: JsonValue): JsonValue {
     if (typeof node !== "object" || node === null) return node;
     if (Array.isArray(node)) return node.map((child) => transform(child));
-    const object = node as JsonSchemaLike;
+    const object = node;
 
     // A shared identity becomes a component: its first occurrence builds the
     // body, every later one — and any self-reference met while building — is

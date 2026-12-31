@@ -116,17 +116,22 @@ Each part is a section of `executor.mjs`, in this order:
 - **Routes.** `post` takes a request through the protocol header, the size,
   the signature, JSON, the version, the schema, and only then the op. A
   refusal before the signature is checked is never signed.
-- **The tcp binding.** `encodeBinary` and `openBinary` are the binary
-  frame: a 48-byte header, the payload, and an HMAC-SHA256 tag, or the
-  payload encrypted with AES-256-GCM and its 16-byte tag on a sealed
-  session (`sessionKeys`: HKDF-SHA256 over both nonces, one key per
-  direction). `Session` is one connection: the preface, a `hello` that must
-  verify under a key, sit within 300 s, carry an unseen nonce and offer
-  version 1 (or the connection closes with no answer), a `welcome` MAC'd
-  with the key that verified it, then packet numbers that only go up, a
-  repeated frame dropped, a gap closed with `SEQUENCE_GAP`, a bare `ack`
-  after the `hello`'s `ackDelayMs`, heartbeats, and on SIGTERM a
-  `close DRAINING` with `drain: true` while the running jobs finish.
+- **The tcp binding.** `encodeBinary` and `openBinary` are the binary frame:
+  a 48-byte header, the payload, and an HMAC-SHA256 tag, or the payload
+  encrypted with AES-256-GCM and its 16-byte tag on a sealed session
+  (`sessionKeys`: HKDF-SHA256 over both nonces, one key per direction). The
+  frame also carries a `hello`'s refusal: a `close` at seq 0, with
+  HANDSHAKE, MAC'd with a nonce alone; a `close` at seq 0 without HANDSHAKE,
+  or MAC'd with a session's id, is refused as `context`. `Session` is one
+  connection: the preface, a `hello` that must verify under a key (one that
+  does not gets no answer: nothing is signed for it), sit within 300 s,
+  carry an unseen nonce and offer version 1 (one that does not is refused
+  with a `close` naming the reason in the `welcome`'s place, MAC'd with the
+  `hello`'s nonce under the key that verified it), a `welcome` MAC'd with
+  the key that verified it, then packet numbers that only go up, a repeated
+  frame dropped, a gap closed with `SEQUENCE_GAP`, a bare `ack` after the
+  `hello`'s `ackDelayMs`, heartbeats, and on SIGTERM a `close DRAINING` with
+  `drain: true` while the running jobs finish.
 
 ## What it leaves out
 

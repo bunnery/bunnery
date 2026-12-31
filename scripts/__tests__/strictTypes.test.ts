@@ -219,16 +219,20 @@ describe("the effective config", () => {
       expect(severity(testFile, RULES[kind]) ?? 0, `${kind} in a test`).toBe(0);
   });
 
-  test("a listed file has its listed kinds off (no-unsafe-* back to warnings) and the rest on", () => {
-    const file = [...known.keys()].find((path) => {
-      const counts = known.get(path) ?? {};
-      return (counts.assertion ?? 0) > 0 && (counts.any ?? 0) === 0;
-    });
-    expect(file, "a listed file with casts and no any").toBeDefined();
-    const config = printConfig(file ?? "");
-    expect(severity(config, RULES.assertion)).toBe(0);
-    expect(severity(config, RULES.any)).toBe(2);
+  // Like the unsafe-* case below: once no listed file has casts and no
+  // `any`, there is none to read, so this skips, visibly.
+  const castsNoAny = [...known.keys()].find((path) => {
+    const counts = known.get(path) ?? {};
+    return (counts.assertion ?? 0) > 0 && (counts.any ?? 0) === 0;
   });
+  test.skipIf(castsNoAny === undefined)(
+    "a listed file has its listed kinds off (no-unsafe-* back to warnings) and the rest on",
+    () => {
+      const config = printConfig(castsNoAny ?? "");
+      expect(severity(config, RULES.assertion)).toBe(0);
+      expect(severity(config, RULES.any)).toBe(2);
+    },
+  );
 
   // Once the lists hold no `unsafe-*` finding there is no listed file to
   // read, so this skips, visibly, rather than reading a config for "".
@@ -250,13 +254,13 @@ describe("check 1: the bunfig blocks are generated from known.json", () => {
     expect(compareBlocks(bunfig, known)).toEqual([]);
   });
 
-  test("control: a block with a file removed, or edited rules, fails", () => {
-    const first = [...known.keys()][0] ?? "";
-    const fewer = new Map(known);
-    fewer.delete(first);
+  test("control: a block with another list of files, or edited rules, fails", () => {
+    // One file more than the list holds, so it works on an empty list too.
+    const other = new Map(known);
+    other.set("packages/contract/lib/__strict_types_other__.ts", { any: 1 });
     const edited = bunfig.replace(
       readBlock(bunfig, MARKERS.known) ?? "",
-      knownBlock(fewer),
+      knownBlock(other),
     );
     expect(compareBlocks(edited, known).map((p) => p.case)).toEqual(["block"]);
     const rules = bunfig.replace(
@@ -318,57 +322,62 @@ describe("check 2: each listed file has exactly its counts", () => {
     expect(problems.map((p) => p.message)).toEqual([]);
   });
 
-  test("control: one finding fewer says lower it; one more names the new one", async () => {
-    const file =
-      [...known.keys()].find((path) => (known.get(path)?.assertion ?? 0) > 0) ??
-      "";
-    const first = tree.findings.findIndex(
-      (f) => f.file === file && f.kind === "assertion",
-    );
-    const fewer = {
-      ...tree,
-      findings: tree.findings.filter((_f, index) => index !== first),
-    };
-    const lower = compareCounts(fewer, known);
-    expect(lower.map((p) => p.case)).toEqual(["count"]);
-    expect(lower[0]?.message).toContain("lower it to");
-    expect(lower[0]?.message).toContain(file);
-
-    // A real copy of the listed file with one more cast planted.
-    const dir = join(scratch, "listed");
-    mkdirSync(dir, { recursive: true });
-    const copy = join(dir, "copy.ts");
-    writeFileSync(
-      copy,
-      `${readFileSync(join(ROOT, file), "utf8")}\nexport const planted = 1 as number;\n`,
-    );
-    const planted = await lintScan({
-      cwd: ROOT,
-      base: dir,
-      paths: [copy],
-      jobs: false,
-      noIgnore: true,
-    });
-    const original = tree.findings.filter(
-      (f) => f.file === file && f.kind === "assertion",
-    ).length;
-    const casts = planted.findings.filter((f) => f.kind === "assertion");
-    expect(casts.length).toBe(original + 1);
-    const more = compareCounts(
-      {
+  // Needs a listed file with casts; once none is listed, this skips, visibly.
+  const listedCasts = [...known.keys()].find(
+    (path) => (known.get(path)?.assertion ?? 0) > 0,
+  );
+  test.skipIf(listedCasts === undefined)(
+    "control: one finding fewer says lower it; one more names the new one",
+    async () => {
+      const file = listedCasts ?? "";
+      const first = tree.findings.findIndex(
+        (f) => f.file === file && f.kind === "assertion",
+      );
+      const fewer = {
         ...tree,
-        findings: [
-          ...tree.findings.filter(
-            (f) => !(f.file === file && f.kind === "assertion"),
-          ),
-          ...casts.map((f) => ({ ...f, file })),
-        ],
-      },
-      known,
-    );
-    expect(more.map((p) => p.case)).toEqual(["count"]);
-    expect(more[0]?.message).toContain("more than the");
-  });
+        findings: tree.findings.filter((_f, index) => index !== first),
+      };
+      const lower = compareCounts(fewer, known);
+      expect(lower.map((p) => p.case)).toEqual(["count"]);
+      expect(lower[0]?.message).toContain("lower it to");
+      expect(lower[0]?.message).toContain(file);
+
+      // A real copy of the listed file with one more cast planted.
+      const dir = join(scratch, "listed");
+      mkdirSync(dir, { recursive: true });
+      const copy = join(dir, "copy.ts");
+      writeFileSync(
+        copy,
+        `${readFileSync(join(ROOT, file), "utf8")}\nexport const planted = 1 as number;\n`,
+      );
+      const planted = await lintScan({
+        cwd: ROOT,
+        base: dir,
+        paths: [copy],
+        jobs: false,
+        noIgnore: true,
+      });
+      const original = tree.findings.filter(
+        (f) => f.file === file && f.kind === "assertion",
+      ).length;
+      const casts = planted.findings.filter((f) => f.kind === "assertion");
+      expect(casts.length).toBe(original + 1);
+      const more = compareCounts(
+        {
+          ...tree,
+          findings: [
+            ...tree.findings.filter(
+              (f) => !(f.file === file && f.kind === "assertion"),
+            ),
+            ...casts.map((f) => ({ ...f, file })),
+          ],
+        },
+        known,
+      );
+      expect(more.map((p) => p.case)).toEqual(["count"]);
+      expect(more[0]?.message).toContain("more than the");
+    },
+  );
 });
 
 describe("check 3: an unlisted shipped file has no finding", () => {
@@ -507,7 +516,7 @@ describe("the lists' files", () => {
   test("known.json is in --write's own format, and readable", () => {
     const text = readFileSync(join(ROOT, KNOWN_PATH), "utf8");
     expect(formatKnown(readKnown(JSON.parse(text)))).toBe(text);
-    expect(known.size).toBeGreaterThan(0);
+    expect(known.size).toBe(Object.keys(JSON.parse(text)).length);
   });
 
   test("declarations.json is in the same format, lists existing files, and never grows", () => {

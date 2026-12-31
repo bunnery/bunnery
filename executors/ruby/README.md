@@ -156,10 +156,15 @@ run several copies.
 - **The tcp binding** (`lib/tcp.rb`): `Tcp.encode` and `Tcp.open` are the
   binary frame, a 48-byte header, the payload and an HMAC-SHA256 tag, or on
   a sealed session the payload encrypted with AES-256-GCM (OpenSSL) and its
-  16-byte tag (`session_keys`: `OpenSSL::KDF.hkdf` over both nonces, one
-  key per direction). A `Session` is one connection: the preface, a
-  `hello` that must verify under a key, sit within 300 s, carry an unseen
-  nonce and offer version 1 (or the connection closes with no answer), a
+  16-byte tag (`session_keys`: `OpenSSL::KDF.hkdf` over both nonces, one key
+  per direction). The frame also carries a `hello`'s refusal: a `close` at
+  seq 0, with HANDSHAKE, MAC'd with a nonce alone; a `close` at seq 0
+  without HANDSHAKE, or MAC'd with a session's id, is refused as `context`.
+  A `Session` is one connection: the preface, a `hello` that must verify
+  under a key (one that does not gets no answer: nothing is signed for it),
+  sit within 300 s, carry an unseen nonce and offer version 1 (one that does
+  not is refused with a `close` naming the reason in the `welcome`'s place,
+  MAC'd with the `hello`'s nonce under the key that verified it), a
   `welcome` MAC'd with the key that verified it, then packet numbers that
   only go up, a repeated frame dropped, a gap closed with `SEQUENCE_GAP`, a
   bare `ack` after the `hello`'s `ackDelayMs`, heartbeats, and on SIGTERM a
