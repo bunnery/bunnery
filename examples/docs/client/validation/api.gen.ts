@@ -4,7 +4,7 @@
  * `manifest` it takes. Do not edit; regenerate it, and run the same command
  * with `--check` in CI.
  *
- * typesHash: 905f8ccf11bf2d1f
+ * typesHash: f2c93b1cc81f5805
  */
 import type { RouteManifest } from "@bunnery/client";
 
@@ -12,7 +12,7 @@ import type { RouteManifest } from "@bunnery/client";
  * The documents' hash, as the header records it: the `buster` of a
  * persisted query cache (`@bunnery/client/persist`).
  */
-export const typesHash = "905f8ccf11bf2d1f";
+export const typesHash = "f2c93b1cc81f5805";
 
 export interface Routes {
   "POST /todos": {
@@ -40,6 +40,8 @@ export interface Routes {
             | "body";
           message: string;
           path: string;
+          keyword?: string;
+          params?: Record<string, string | number | boolean>;
         }[];
       };
     };

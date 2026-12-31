@@ -4927,7 +4927,9 @@ throws, and whatever was already stored is removed.
 | `handleNoFiles(req, opts)` | fields only (`none`) |
 
 Text fields land in `body`: bracketed names are nested (`address[city]`) and
-repeated names become arrays.
+repeated names become arrays. Files come back in the order the request sent
+them, on each field too, as multer answers them, however long each takes to
+store.
 
 | Upload option | Default | Meaning |
 |---|---|---|

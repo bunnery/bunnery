@@ -184,7 +184,10 @@ export function errorFromResponse(
     kind: "http",
     status: response.status,
     code: `HTTP_${response.status}`,
-    title: response.statusText || `Request failed (${response.status})`,
+    // No status text (an HTTP/2 answer has none): the status alone, as the
+    // security UI titles one; in another language the screen words every
+    // `HTTP_<status>` by its code.
+    title: response.statusText || `HTTP ${response.status}`,
     detail: snippet || undefined,
     instance: path,
   });

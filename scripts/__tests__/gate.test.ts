@@ -12,7 +12,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
   afterAll,
   beforeAll,
@@ -26,8 +26,10 @@ import {
   exampleDirectories,
   formatResults,
   gateChecks,
+  installNested,
   kindFromHistory,
   matches,
+  nestedLockProjects,
   parseExports,
   parseGateArgs,
   planErrors,
@@ -36,6 +38,7 @@ import {
   ROOT,
   runGate,
   serverEnvironments,
+  SITE_PAGES_TIMEOUT_SECONDS,
   ticketFor,
   treeId,
 } from "../gate";
@@ -86,6 +89,23 @@ describe("the gate's list", () => {
     expect(byName.get("examples-jobs-sqlite")?.env).toEqual({
       EXAMPLE_DRIVER: "sqlite",
     });
+  });
+
+  test("the site's pages have time for every page at the measured rate", async () => {
+    // 6.4 s of wall time a page, measured by the gate's run of 2026-12-30;
+    // the timeout keeps a margin of a quarter over that for the pages there
+    // are now, so a site that outgrows it fails here, not in a gate's hour.
+    const pages = (
+      await Array.fromAsync(
+        new Bun.Glob("**/*.mdx").scan(join(ROOT, "site/content")),
+      )
+    ).length;
+    expect(byName.get("site-pages")).toMatchObject({
+      kind: "latency",
+      command: ["bun", "run", "pages"],
+      timeoutSeconds: SITE_PAGES_TIMEOUT_SECONDS,
+    });
+    expect(SITE_PAGES_TIMEOUT_SECONDS).toBeGreaterThan(pages * 6.4 * 1.25);
   });
 
   test("jobs' database suite is the exclusive phase, with the servers", () => {
@@ -532,11 +552,21 @@ describe("runGate through a stub wrapper", () => {
   let dir: string;
   const events = () =>
     readFileSync(join(dir, "events.log"), "utf8").trim().split("\n");
-  /** A bun-test-shaped job that logs its start and end. */
-  const job = (name: string, ms: number, code = 0): string[] => [
+  /**
+   * A bun-test-shaped job that logs its start and end. With `meets`, it
+   * first waits (10 s at most) until each of those jobs has started, so a
+   * check that runs beside them is seen to, however slowly a loaded machine
+   * starts processes; run one after another, it waits in vain and ends first.
+   */
+  const job = (
+    name: string,
+    ms: number,
+    code = 0,
+    meets: readonly string[] = [],
+  ): string[] => [
     "bash",
     "-c",
-    `echo "start ${name}" >> "$EVENTS"; sleep ${ms / 1000}; echo "end ${name}" >> "$EVENTS"; printf ' 1 pass\\n 0 fail\\nRan 1 tests across 1 files.\\n'; exit ${code}`,
+    `echo "start ${name}" >> "$EVENTS"; for _ in $(seq 200); do ${meets.map((other) => `grep -qx "start ${other}" "$EVENTS" &&`).join(" ")} break; sleep 0.05; done; sleep ${ms / 1000}; echo "end ${name}" >> "$EVENTS"; printf ' 1 pass\\n 0 fail\\nRan 1 tests across 1 files.\\n'; exit ${code}`,
   ];
   const check = (
     name: string,
@@ -588,9 +618,11 @@ exec "$@"
     delete process.env.DIR;
   });
 
+  /** The latency checks wait for each other and the first CPU check to start. */
+  const meets = ["lat-a", "lat-b", "cpu-1"];
   const checks: Check[] = [
-    check("lat-a", "latency", 600),
-    check("lat-b", "latency", 600),
+    { ...check("lat-a", "latency", 600), command: job("lat-a", 600, 0, meets) },
+    { ...check("lat-b", "latency", 600), command: job("lat-b", 600, 0, meets) },
     check("cpu-1", "cpu", 200),
     check("cpu-2", "cpu", 200),
     check("cpu-after", "cpu", 100, { after: ["lat-*"] }),
@@ -725,4 +757,115 @@ exec "$@"
     expect(results[0]?.ticket).toBe("t-lat-a-99999999");
     expect(events()).toContain("start lat-a");
   }, 30_000);
+});
+
+describe("the nested projects the gate installs first", () => {
+  let dir: string;
+  const git = (...args: string[]) =>
+    Bun.spawnSync({ cmd: ["git", ...args], cwd: dir, stdout: "pipe" });
+  /** A project at `path` with a `file:` dependency, its lock written by bun. */
+  const project = (path: string) => {
+    const at = join(dir, path);
+    mkdirSync(join(at, "dep"), { recursive: true });
+    writeFileSync(
+      join(at, "dep", "package.json"),
+      JSON.stringify({ name: "dep", version: "1.0.0" }),
+    );
+    writeFileSync(
+      join(at, "package.json"),
+      JSON.stringify({
+        name: path.replaceAll("/", "-"),
+        private: true,
+        dependencies: { dep: "file:./dep" },
+      }),
+    );
+    const made = Bun.spawnSync({
+      cmd: [process.execPath, "install"],
+      cwd: at,
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    expect(made.exitCode, made.stderr.toString()).toBe(0);
+  };
+
+  beforeAll(() => {
+    dir = mkdtempSync(join(tmpdir(), "gate-locks-"));
+    git("init", "-q");
+    writeFileSync(join(dir, ".gitignore"), "ignored/\n");
+    project("."); // the workspace's own: installed before the gate
+    project("a");
+    project("tools/b");
+    project("docs/plans/x/evidence"); // a plan's evidence: no check reads it
+    project("ignored/c"); // ignored by git
+    mkdirSync(join(dir, "loose"));
+    writeFileSync(join(dir, "loose", "bun.lock"), "{}"); // no package.json
+    git("add", "-A");
+    git(
+      "-c",
+      "user.name=t",
+      "-c",
+      "user.email=t@example.com",
+      "commit",
+      "-qm",
+      "x",
+    );
+  });
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  test("are found from the tree, outside docs/, the root and ignored paths", () => {
+    expect(nestedLockProjects(dir)).toEqual(["a", "tools/b"]);
+  });
+
+  test("include a new project before it is committed, with no list to edit", () => {
+    project("new/one");
+    try {
+      expect(nestedLockProjects(dir)).toEqual(["a", "new/one", "tools/b"]);
+    } finally {
+      rmSync(join(dir, "new"), { recursive: true, force: true });
+    }
+  });
+
+  test("are installed frozen, and a stale lock is reported with its log", async () => {
+    project("stale");
+    try {
+      // The manifest moves on and the lock does not: a frozen install refuses.
+      writeFileSync(
+        join(dir, "stale", "package.json"),
+        JSON.stringify({ name: "stale", private: true, dependencies: {} }),
+      );
+      const lines: string[] = [];
+      const failed = await installNested(dir, join(dir, "logs"), (line) =>
+        lines.push(line),
+      );
+      expect(failed.map((entry) => entry.dir)).toEqual(["stale"]);
+      expect(readFileSync(failed[0].log, "utf8")).toContain("frozen");
+      expect(lines).toEqual([
+        "gate: installed 2 nested projects frozen, 1 failed",
+      ]);
+    } finally {
+      rmSync(join(dir, "stale"), { recursive: true, force: true });
+    }
+  });
+
+  test("cover every bun.lock in this repository outside docs/", () => {
+    // Found another way, by walking the directories, so that a hand list in
+    // place of the discovery fails here once a project is added.
+    const onDisk = [
+      ...new Bun.Glob("**/bun.lock").scanSync({ cwd: ROOT, onlyFiles: true }),
+    ]
+      .filter(
+        (path) =>
+          !path.split("/").includes("node_modules") &&
+          !path.startsWith("docs/") &&
+          path !== "bun.lock" &&
+          !Bun.spawnSync({
+            cmd: ["git", "check-ignore", "-q", path],
+            cwd: ROOT,
+          }).success,
+      )
+      .map((path) => dirname(path));
+    const found = nestedLockProjects(ROOT);
+    expect(onDisk.filter((path) => !found.includes(path))).toEqual([]);
+    expect(found.length).toBeGreaterThanOrEqual(16);
+  });
 });

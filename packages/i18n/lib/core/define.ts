@@ -74,7 +74,7 @@ export function defineMessages<
     namespace,
     messages: Object.freeze({ ...messages }),
   };
-  for (const key of Object.keys(messages)) {
+  for (const [key, message] of Object.entries(messages)) {
     if (!KEY.test(key)) {
       throw new TypeError(
         `defineMessages(${JSON.stringify(namespace)}): ${JSON.stringify(key)} is not a key like "killRequested"`,
@@ -87,7 +87,7 @@ export function defineMessages<
     }
     catalogue[key] = Object.freeze({
       key: `${namespace}.${key}`,
-      message: messages[key],
+      message,
     });
   }
   const frozen = Object.freeze(catalogue);

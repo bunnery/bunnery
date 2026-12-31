@@ -4,7 +4,7 @@
  * lazily: `createClient<Routes>({ schemas: () => import("<this module>") })`.
  * Do not edit; regenerate it, and run the same command with `--check` in CI.
  *
- * typesHash: 905f8ccf11bf2d1f
+ * typesHash: f2c93b1cc81f5805
  */
 import { schemasFromZod } from "@bunnery/client/zod";
 import { z } from "zod/mini";
@@ -34,6 +34,13 @@ export const schemas = schemasFromZod<Routes>({
             ]),
             message: z.string(),
             path: z.string(),
+            keyword: z.optional(z.string()),
+            params: z.optional(
+              z.record(
+                z.string(),
+                z.union([z.string(), z.number(), z.boolean()]),
+              ),
+            ),
           }),
         ),
       }),

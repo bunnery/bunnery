@@ -42,6 +42,11 @@
  * alone phase's included, since packing writes @bunnery/ui's `dist/`, which a
  * UI then serves in place of its source; so they run last.
  *
+ * **Nested projects are installed first.** Every directory below the root
+ * with a `bun.lock` of its own (outside `docs/`), found from the tree, gets
+ * `bun install --frozen-lockfile` before any check starts
+ * ({@link installNested}); a failed install stops the gate.
+ *
  * **Tickets come from the tree**: `<session>-<check>-<tree>`, where `<tree>`
  * is the first 8 characters of the working tree's git tree id (committed or
  * not, untracked files included, ignored ones not). A changed tree gets new
@@ -321,6 +326,83 @@ function lintDirectories(root: string): string[] {
   return out.sort();
 }
 
+/**
+ * Every project with a `bun.lock` of its own below the root, found from the
+ * tree (tracked, and untracked but not ignored, so a new one counts before
+ * its commit), each a directory relative to `root`, sorted. The root's lock
+ * is the workspace's, installed before the gate; `docs/` holds the plans'
+ * evidence, which no check reads; `node_modules` is never in git's view.
+ */
+export function nestedLockProjects(root: string): string[] {
+  const listed = Bun.spawnSync({
+    cmd: [
+      "git",
+      "ls-files",
+      "--cached",
+      "--others",
+      "--exclude-standard",
+      "-z",
+      "--",
+      "*bun.lock",
+    ],
+    cwd: root,
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  if (listed.exitCode !== 0)
+    throw new Error(`git ls-files failed: ${listed.stderr.toString().trim()}`);
+  const dirs = new Set<string>();
+  for (const path of listed.stdout.toString().split("\0")) {
+    if (basename(path) !== "bun.lock") continue;
+    const dir = dirname(path);
+    if (dir === "." || dir === "docs" || dir.startsWith("docs/")) continue;
+    if (dir.split("/").includes("node_modules")) continue;
+    if (!existsSync(join(root, dir, "package.json"))) continue;
+    if (!existsSync(join(root, path))) continue; // deleted, not yet committed
+    dirs.add(dir);
+  }
+  return [...dirs].sort();
+}
+
+/** The command that installs one nested project, as its lock says. */
+export const NESTED_INSTALL = ["bun", "install", "--frozen-lockfile"] as const;
+
+/**
+ * Installs every nested project ({@link nestedLockProjects}) frozen, one
+ * after another, before any check runs, so the type check and every check in
+ * such a directory read what its lock records. Each install's output goes to
+ * `install-<slug>.log` in `logDir`. Resolves the directories whose install
+ * failed, with their logs.
+ */
+export async function installNested(
+  root: string,
+  logDir: string,
+  print: (line: string) => void,
+): Promise<{ dir: string; log: string }[]> {
+  mkdirSync(logDir, { recursive: true });
+  const failed: { dir: string; log: string }[] = [];
+  const dirs = nestedLockProjects(root);
+  for (const dir of dirs) {
+    const log = join(logDir, `install-${dir.replaceAll(/[^\w.-]+/g, "-")}.log`);
+    const out = openSync(log, "w");
+    try {
+      const child = Bun.spawn({
+        cmd: [...NESTED_INSTALL],
+        cwd: join(root, dir),
+        stdout: out,
+        stderr: out,
+      });
+      if ((await child.exited) !== 0) failed.push({ dir, log });
+    } finally {
+      closeSync(out);
+    }
+  }
+  print(
+    `gate: installed ${dirs.length - failed.length} nested projects frozen${failed.length > 0 ? `, ${failed.length} failed` : ""}`,
+  );
+  return failed;
+}
+
 /** A check name from a path: `examples/ui/jobs` → `ui-jobs`. */
 const slug = (path: string): string =>
   path.replace(/^examples\//, "").replaceAll(/[^\w.-]+/g, "-");
@@ -331,6 +413,19 @@ const slug = (path: string): string =>
  * as often as a serial one.
  */
 export const UI_SEEDS = 3;
+
+/**
+ * How long the site's `pages` check may take, in seconds: about 1.5 times
+ * its measured run. On 2026-12-30 the gate's run followed 712 of 745 pages in
+ * 4554 s (about 6.4 s of wall time a page, 4 at once, 0.5 cores) before the
+ * hour it then had ran out, so the whole site takes about 4800 s. Splitting
+ * it gains nothing: one section of 30 pages took 142.6 s at 4 at once,
+ * 126.7 s at 12, and 132.2 s as three runs of 4 side by side, each page
+ * slower by as much as more ran at once (a shared limit, not the CPU). The
+ * runs pack the checkout's packages too, and two packing one package at once
+ * can race. Raise it as the site grows: a page adds about 6.4 s.
+ */
+export const SITE_PAGES_TIMEOUT_SECONDS = 7200;
 
 /** The Nest columns a gate runs (CLAUDE.md, "Nest versions"). */
 export const NEST_COLUMNS = ["11.2.7", "12.2.0", "11.2.12"] as const;
@@ -469,7 +564,7 @@ export function gateChecks(root: string, matrixBase: string): Check[] {
     cwd: "site",
     command: ["bun", "run", "pages"],
     parser: "exit",
-    timeoutSeconds: 3600,
+    timeoutSeconds: SITE_PAGES_TIMEOUT_SECONDS,
   });
   heavy({
     name: "playground-security",
@@ -1530,6 +1625,10 @@ export async function main(argv: readonly string[]): Promise<number> {
     console.log(
       `gate: tree ${tree.slice(0, 8)}, ${checks.length} checks, logs in ${logDir}`,
     );
+    for (const dir of nestedLockProjects(ROOT))
+      console.log(
+        `${"install".padEnd(9)} ${dir.padEnd(28)} ${"(direct, first)".padEnd(40)} cd ${dir} && ${NESTED_INSTALL.join(" ")}`,
+      );
     for (const check of checks) {
       const ticket =
         check.kind === "light"
@@ -1562,6 +1661,16 @@ export async function main(argv: readonly string[]): Promise<number> {
     `gate: tree ${tree.slice(0, 8)}, ${checks.length} checks, logs in ${logDir}`,
   );
   const started = performance.now();
+  const installs = await installNested(ROOT, logDir, (line) =>
+    console.log(line),
+  );
+  if (installs.length > 0) {
+    for (const { dir, log } of installs)
+      console.error(
+        `gate: bun install --frozen-lockfile failed in ${dir}: ${log}`,
+      );
+    return 1;
+  }
   const results = await runGate(checks, {
     root: ROOT,
     session: args.session,

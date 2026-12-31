@@ -140,7 +140,9 @@ describe("a secret", () => {
     expect(found(encrypted.log)).toEqual([]);
     expect(encrypted.log).toContain("the payment service is down"); // it logs
     expect(found(control.log)).toEqual([SECRET, REPLY]); // control
-    expect(found(plain.log)).toEqual([SECRET]); // what a parser says is logged
+    // Without encryption too: @bunnery/common logs a refused body's error
+    // without the body and, in production, without the parser's reason.
+    expect(found(plain.log)).toEqual([]);
   });
 
   it("in the query is in no log and no error", () => {

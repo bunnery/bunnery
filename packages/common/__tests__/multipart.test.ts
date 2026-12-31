@@ -1376,3 +1376,51 @@ describe("multipart: a file part without a filename", () => {
     });
   }
 });
+
+describe("multipart: files come back in the order they were sent, as multer's do", () => {
+  /** A memory storage that stores "slow.txt" last, whatever its place. */
+  class SlowFirstStorage extends MemoryStorage {
+    override async handleFile(
+      ...args: Parameters<MemoryStorage["handleFile"]>
+    ): ReturnType<MemoryStorage["handleFile"]> {
+      if (args[0].originalFilename === "slow.txt") await Bun.sleep(30);
+      return super.handleFile(...args);
+    }
+  }
+  const options = () =>
+    transformUploadOptions({
+      storageType: "custom",
+      storage: new SlowFirstStorage(),
+    });
+  const sent = () =>
+    multipartRequest((fd) => {
+      fd.append("photos", new Blob(["1"]), "slow.txt");
+      fd.append("photos", new Blob(["2"]), "fast.txt");
+      fd.append("photos", new Blob(["3"]), "last.txt");
+    });
+  const ORDER = ["slow.txt", "fast.txt", "last.txt"];
+
+  it("handleMultipartAnyFiles", async () => {
+    const { files } = await handleMultipartAnyFiles(await sent(), options());
+    expect(files.map((file) => file.originalFilename)).toEqual(ORDER);
+  });
+
+  it("handleMultipartMultipleFiles", async () => {
+    const { files } = await handleMultipartMultipleFiles(
+      await sent(),
+      "photos",
+      3,
+      options(),
+    );
+    expect(files.map((file) => file.originalFilename)).toEqual(ORDER);
+  });
+
+  it("handleMultipartFileFields", async () => {
+    const { files } = await handleMultipartFileFields(
+      await sent(),
+      uploadFieldsToMap([{ name: "photos", maxCount: 3 }]),
+      options(),
+    );
+    expect(files.photos.map((file) => file.originalFilename)).toEqual(ORDER);
+  });
+});

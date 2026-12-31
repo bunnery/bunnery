@@ -196,9 +196,11 @@ describe("the site's menu", () => {
   test("the site's own pages, search and the footer's links come with the packages", () => {
     const menu = menuOf(built.get("index.html") as string);
     const { links } = read(menu);
-    expect(links.slice(0, 6)).toEqual([
+    expect(links.slice(0, 7)).toEqual([
       "/",
       "/start/",
+      // A page under Start follows it.
+      "/start/new-app/",
       "/ai-agents/",
       "/words/",
       SEARCH,

@@ -90,9 +90,6 @@ function readEndpoint(address: unknown): UdpEndpoint {
   return parsed.endpoint;
 }
 
-/** Whether the info line about the binding being experimental was logged in this process. */
-let announced = false;
-
 /**
  * Dials a worker that listens for executors over UDP, experimental, and
  * keeps `sessions` sessions open there. The executor sends its signed,
@@ -172,6 +169,9 @@ export async function dialUdp(
     return parsed.ok ? parsed.endpoint.label : "an address that is not udp";
   };
   const maxMessageBytes = UDP_LIMITS.maxMessageBytesMax;
+  // Whether this dialer logged that the binding is experimental: once per
+  // dialer, on its first connection, as serveUdp does once per server.
+  let announced = false;
   const dial = {
     ...(options.maxDatagramBytes === undefined
       ? {}

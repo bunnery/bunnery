@@ -1833,7 +1833,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "description": "The summon attempt's id: what a summoned worker's `summon.id` says. Empty for an outcome no attempt owns (`budget-exhausted`, `released`). Never a job id."
+            "description": "The summon attempt's id: what a summoned worker's `summon.id` says. Empty for an outcome no attempt owns (`budget-exhausted`, `released`, and a refused release: `failed` with detail `release:<code>`). Never a job id."
           },
           "outcome": {
             "type": "string",

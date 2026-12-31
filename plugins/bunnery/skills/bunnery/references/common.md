@@ -144,7 +144,8 @@ limits and @bunnery/security key on. Presets spread into the options:
   `cacheThrottleStore(cache)` from `@bunnery/cache/throttle`.
   (`lib/throttle.ts`)
 - Uploads: `handleMultipartSingleFile()` and friends, `DiskStorage`,
-  `MemoryStorage`. (`lib/multipart/index.ts`)
+  `MemoryStorage`. Files come back in the order the request sent them, as
+  multer's do. (`lib/multipart/index.ts`)
 - WebSockets: `app.ws(path, ...middleware, handlers, { onUpgrade })`, and
   typed message channels with `defineChannel`. A channel logs (a `"warn"`
   mismatch, a handler that threw, a failed reply, an encrypted hello it could

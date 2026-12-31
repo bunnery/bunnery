@@ -1055,9 +1055,9 @@ export function createI18n<
         if (strays === undefined || state.layer === undefined) continue;
         const known: Record<string, string | null> = {};
         let count = 0;
-        for (const key of Object.keys(strays)) {
+        for (const [key, text] of Object.entries(strays)) {
           if (english.has(key) || Object.hasOwn(adoptedTable, key)) {
-            known[key] = strays[key];
+            known[key] = text;
             count += 1;
           }
         }

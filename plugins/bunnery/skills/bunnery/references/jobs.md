@@ -847,6 +847,12 @@ The silent ones come first, then the loud ones.
     make the driver again with a new client. Other processes keep the stale
     statements until they reconnect: restart them, or run Bun 1.4.4 or later.
     (`lib/drivers/sql/stalePlans.ts`)
+56. **A runner `timeout` that leaves no room to start.** It counts from the
+    run's start, so in `child-process` and `worker` mode the process or
+    thread starting and loading the file are part of it: importing the
+    package root alone can take most of a second on a busy machine. A short
+    run with a one-second `timeout` then times out. Leave seconds of room.
+    (`lib/runner/executors/spawn.ts`, `worker.ts`)
 
 ## Testing
 
