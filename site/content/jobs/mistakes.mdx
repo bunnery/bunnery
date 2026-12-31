@@ -20,13 +20,17 @@ The worker and the code that adds jobs are not looking at the same queue. Check,
 - **A queue that is not paused.** `await queue.isPaused()` says. `queue.resume()` undoes `queue.pause()`.
 - **A job that is due.** A job added with `delay` or `runAt` is `delayed` until then.
 
+### Jobs wait and no worker takes them
+
+No worker is running on the queue: it crashed at start, or was never deployed. Nothing fails, so nothing says so. [Add a health check for Bun job workers](/jobs/how-to/health-check-job-workers/) answers `503` while a queue has work and no worker.
+
 ### A failed job was not tried again
 
 A job gets one try unless you give it more. Add `attempts: 3`, or any number, when you add it. [Retries](/jobs/retries/) explains the waits between tries.
 
 ### A job ran twice
 
-A worker that crashes, or stops answering for 30 seconds, loses the job it was running, and another worker runs it again. That keeps jobs from being lost, so write a job so that a second run does no harm. [Workers](/jobs/workers/) explains how a job is handed on.
+A worker that crashes, or stops answering for 30 seconds, loses the job it was running, and another worker runs it again. That keeps jobs from being lost, so write a job so that a second run does no harm. [Recover jobs when a Bun worker crashes](/jobs/how-to/recover-from-a-crashed-worker/) shows a job handed on, and how long it takes.
 
 The same job added twice is two jobs. Give it a `jobId` of your own: [Stop duplicate jobs](/jobs/how-to/stop-duplicate-jobs/) shows how.
 

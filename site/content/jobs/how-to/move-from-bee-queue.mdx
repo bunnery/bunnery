@@ -1,0 +1,172 @@
+---
+title: Migrate from Bee-Queue to @bunnery/jobs
+navTitle: From Bee-Queue
+description: "Move a Bee-Queue app to @bunnery/jobs on Bun: queues, process(), retries, delays and progress side by side, with the same Redis or a store you already run."
+related:
+  - /jobs/how-to/use-redis/
+  - /jobs/compare/
+  - /jobs/retries/
+---
+
+Bee-Queue is a small, fast queue on Redis: you create a job, chain its options, save it, and a worker's `process()` runs it. @bunnery/jobs has the same parts, with the options as one object instead of a chain, and it can keep the jobs in Redis, as Bee-Queue does, or in a store you already run. This page lists each Bee-Queue call beside the one that replaces it, shows a queue and a worker after the move, and names the places where the two behave differently.
+
+## Before
+
+A Bee-Queue queue with a job added once by id, retries with backoff, a time limit and a delayed job:
+
+```ts title="bee-queue.ts" from="examples/docs/move-from/jobs/how-to/move-from-bee-queue/bee-queue.ts"
+import BeeQueue from "bee-queue";
+
+interface Email {
+  to: string;
+}
+
+// The app before the move: Bee-Queue on Redis.
+const emails = new BeeQueue<Email>("emails", {
+  redis: { host: "127.0.0.1", port: 6379 },
+  activateDelayedJobs: true, // or delays and retries wait forever
+  removeOnSuccess: true,
+});
+
+await emails
+  .createJob({ to: "ada@example.com" })
+  .setId("welcome:ada")
+  .retries(2)
+  .backoff("exponential", 1000)
+  .timeout(10_000)
+  .save();
+
+await emails
+  .createJob({ to: "team@example.com" })
+  .delayUntil(Date.now() + 60_000)
+  .save();
+
+emails.process(5, async (job) => {
+  job.reportProgress(50);
+  return `sent to ${job.data.to}`;
+});
+
+emails.on("succeeded", (_job, result) => console.log(result));
+emails.on("failed", (_job, error) => console.log(error.message));
+```
+
+## Side by side
+
+| Bee-Queue                                 | @bunnery/jobs                                                            |
+| ----------------------------------------- | ------------------------------------------------------------------------ |
+| `new BeeQueue("emails", { redis })`       | `new BunQueue("emails", { namespace, driver })`                          |
+| `queue.createJob(data).save()`            | `queue.add(jobName, data, options)`                                      |
+| `queue.saveAll(jobs)`                     | `queue.addBulk(jobs)`                                                    |
+| `.setId(id)`                              | `jobId`                                                                  |
+| `.retries(2)`                             | `attempts: 3`: the first try counts                                      |
+| `.backoff("exponential", 1000)`           | `backoff: { type: "exponential", delay: 1000 }`                          |
+| `.backoff("fixed", 1000)`                 | `backoff: 1000`                                                          |
+| `.delayUntil(time)`                       | `runAt: time`, or `delay` in milliseconds                                |
+| `.timeout(ms)`                            | `timeout: ms`                                                            |
+| `queue.process(5, async (job) => ...)`    | `new BunQueueWorker(name, async (job) => ..., { concurrency: 5 })`       |
+| `job.reportProgress(n)`                   | `job.updateProgress(n)`                                                  |
+| `removeOnSuccess`, `removeOnFailure`      | `removeOnComplete`, `removeOnFail` on each job                           |
+| `stallInterval`, `checkStalledJobs()`     | `lockDuration` and `stalledInterval` on the worker; it checks by itself  |
+| `queue.checkHealth()`                     | `queue.count()`                                                          |
+| `queue.getJob(id)`, `queue.removeJob(id)` | `queue.getJob(id)`, `queue.removeJob(id)`                                |
+| `succeeded`, `failed` events              | `completed`, `dead` on the worker; `failed` for an attempt to be retried |
+| `job succeeded` across processes          | `publish: true` on the worker, `subscribe: true` on the queue            |
+
+## After the move
+
+In a folder with @bunnery/jobs installed:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `jobs.ts`. This page keeps the jobs in a SQLite file so it runs with no server. The comment shows the line for Redis, which Bee-Queue used.
+
+```ts title="jobs.ts" from="examples/docs/move-from/jobs/how-to/move-from-bee-queue/jobs.ts"
+import { BunQueue, BunQueueWorker } from "@bunnery/jobs";
+
+interface Email {
+  to: string;
+}
+
+// Bee-Queue's Redis settings become a store and a namespace.
+// With Redis, as Bee-Queue used:
+// driver: { type: "redis", url: process.env.REDIS_URL }
+const options = {
+  namespace: "my-app",
+  driver: { type: "sql", url: "sqlite://jobs.db" },
+} as const;
+const emails = new BunQueue<Email>("emails", options);
+
+// Bee-Queue: createJob(data).setId().retries(2).backoff()
+const welcome = {
+  jobId: "welcome:ada",
+  attempts: 3, // retries(2), plus the first try
+  backoff: { type: "exponential", delay: 1000 },
+  timeout: 10_000,
+} as const;
+const ada = { to: "ada@example.com" };
+await emails.add("welcome", ada, welcome);
+// Bee-Queue sets job.id to null; here the stored job comes back.
+const again = await emails.add("welcome", ada, welcome);
+console.log(`Second add was added: ${again.wasAdded}`);
+
+// Bee-Queue: .delayUntil(Date.now() + 60_000)
+await emails.add(
+  "digest",
+  { to: "team@example.com" },
+  { runAt: Date.now() + 60_000 },
+);
+
+// Bee-Queue: queue.process(5, async (job) => ...)
+const worker = new BunQueueWorker<Email, string>(
+  "emails",
+  async (job) => {
+    await job.updateProgress(50); // Bee-Queue: reportProgress
+    return `${job.name} sent to ${job.data.to}`;
+  },
+  { ...options, concurrency: 5 },
+);
+worker.on("completed", (_job, result) => console.log(result));
+worker.on("dead", (_job, error) => console.log(error.message));
+worker.on("drained", () => void worker.close());
+await worker.run();
+
+// Bee-Queue: checkHealth()
+const counts = await emails.count();
+console.log(`Delayed: ${counts.delayed}, done: ${counts.completed}`);
+await emails.close();
+```
+
+```sh title="Terminal"
+bun jobs.ts
+```
+
+```text title="You should see"
+Second add was added: false
+welcome sent to ada@example.com
+Delayed: 1, done: 1
+```
+
+The digest waits a minute. A worker running then picks it up.
+
+## What behaves differently
+
+- **Delays need no switch.** Bee-Queue runs delayed jobs and delayed retries only where a queue sets `activateDelayedJobs: true`. Here every worker runs them when they are due.
+- **A failed job is retried with a wait by default.** Bee-Queue retries at once unless you name a backoff. Here a job with tries left waits 1 s, then 2 s, 4 s, up to 5 minutes, unless you set `backoff`.
+- **An id that is taken returns the stored job.** Bee-Queue sets the new job's `id` to `null`. Here `add()` returns the job already stored under that id, with `wasAdded: false`, and changes nothing.
+- **Finished jobs are cleared for you.** Bee-Queue keeps every job until `removeOnSuccess` says otherwise. Here a completed job is kept for a day and then removed, and a dead one is kept until you remove it; `removeOnComplete` and `removeOnFail` change either.
+- **A queue holds several kinds of job.** Bee-Queue's queue runs one handler for one kind. Here each job has a name, such as `welcome` and `digest`, which the worker reads as `job.name`.
+- **More than Bee-Queue has:** schedules (`repeat: { cron }`), priorities, flows of jobs that wait for each other, and limits shared by every worker.
+
+## Keep your Redis
+
+@bunnery/jobs keeps its keys under `bun-jobs:`, and Bee-Queue under `bq:`, so both can share one Redis while you move. [Use Redis as a Bun job queue store](/jobs/how-to/use-redis/) sets it up.
+
+## Move the jobs in flight
+
+Bee-Queue's jobs stay in its own keys, where @bunnery/jobs does not read them. Point your producers at @bunnery/jobs and start its workers beside the Bee-Queue ones. Once `checkHealth()` shows Bee-Queue's queue with nothing waiting, delayed or active, stop its workers.
+
+## Next
+
+[Retry failed jobs with backoff in Bun](/jobs/retries/) shows the backoffs Bee-Queue's `fixed` and `exponential` become, and the ones it does not have.

@@ -23,6 +23,7 @@ const load = () =>
       "toml",
       "yaml",
       "ini",
+      "dockerfile",
     ],
   });
 

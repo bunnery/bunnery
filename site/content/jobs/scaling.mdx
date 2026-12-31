@@ -59,7 +59,7 @@ Workers running: 0
 - **`outstanding`** adds the jobs being worked on. It reaches zero only when everything is done.
 - **`workers`** counts the workers that reported in recently, from every program.
 
-Five jobs and no workers: this queue needs a worker.
+Five jobs and no workers: this queue needs a worker. [Add a health check for Bun job workers](/jobs/how-to/health-check-job-workers/) turns that rule into a route a monitor can call, and [Export job queue metrics to Prometheus](/jobs/how-to/export-queue-metrics-to-prometheus/) keeps the figures for charts and alerts.
 
 ## Limits every worker keeps
 
@@ -101,9 +101,9 @@ The duration is stored in milliseconds. Running workers read the new limits with
 
 ## Start workers when work arrives
 
-On a host that adds and removes copies of your app, such as Kubernetes, an **autoscaler** decides how many copies to run. Point it at the management API's demand route, `GET /queues/emails/demand`, which answers the same three figures. Scale on `outstanding`: scaling on `demand` would stop a worker in the middle of a long job, because `demand` is already zero while the last job runs.
+On a host that adds and removes copies of your app, such as Kubernetes, an **autoscaler** decides how many copies to run. Point it at the management API's demand route, `GET /queues/emails/demand`, which answers the same three figures. Scale on `outstanding`: scaling on `demand` would stop a worker in the middle of a long job, because `demand` is already zero while the last job runs. Step by step: [Autoscale Bun job workers with KEDA](/jobs/how-to/autoscale-workers-with-keda/), [Autoscale Bun job workers on GKE with an HPA](/jobs/how-to/autoscale-workers-on-gke/), [Scale Bun job workers on Azure Container Apps](/jobs/how-to/scale-on-azure-container-apps/), and [Scale Cloud Run worker pools for Bun jobs](/jobs/how-to/scale-cloud-run-worker-pools/), whose route is not yet proven end to end.
 
-@bunnery/jobs can also start workers itself, on a platform you describe, when demand appears. The package's README covers both, with recipes for each platform: [scaling on demand](https://github.com/bunnery/bunnery/blob/develop/packages/jobs/README.md#recipes-summoning-workers-and-scaling-on-demand).
+@bunnery/jobs can also start workers itself, on a platform you describe, when demand appears, and let them exit once the queue is empty: [Start job workers on demand in Bun](/jobs/summoning/). The package's README has recipes for each platform: [scaling on demand](https://github.com/bunnery/bunnery/blob/develop/packages/jobs/README.md#recipes-summoning-workers-and-scaling-on-demand).
 
 ## Next
 

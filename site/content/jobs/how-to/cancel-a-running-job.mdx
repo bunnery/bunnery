@@ -1,0 +1,177 @@
+---
+title: Cancel a running background job in Bun
+navTitle: Cancel a running job
+description: "Stop a @bunnery/jobs job that is already running: abort it with its signal and a timeout, or end it for good with job.fail() from your app or an admin script."
+related:
+  - /jobs/workers/
+  - /jobs/retries/
+  - /jobs/how-to/shut-down-workers-gracefully/
+  - /jobs/how-to/report-job-progress/
+---
+
+An export someone asked for an hour ago is still running, and they have changed their mind. Or a job is stuck on a slow server and should give up after a minute. This page stops a running job both ways: a time limit on each attempt, and a cancel sent from another program. Both reach the job through one thing, its signal, so the job's own code decides where it stops.
+
+## Give each attempt a time limit
+
+In a folder with @bunnery/jobs installed:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `timeout.ts`. The job has 1,000 rows to write and 200 milliseconds to write them:
+
+```ts title="timeout.ts" from="examples/docs/jobs/how-to/cancel-a-running-job/timeout.ts"
+import { BunQueue, BunQueueWorker, MemoryDriver } from "@bunnery/jobs";
+
+// One store in memory, shared by the queue and worker.
+const options = {
+  namespace: "my-app",
+  driver: new MemoryDriver(),
+};
+const exports = new BunQueue<{ rows: number }>("exports", options);
+
+// Give each attempt 200 milliseconds at most.
+const job = await exports.add("export", { rows: 1000 }, { timeout: 200 });
+
+const worker = new BunQueueWorker<{ rows: number }>(
+  "exports",
+  async (current, ctx) => {
+    for (let row = 1; row <= current.data.rows; row++) {
+      // Stop as soon as the time is up.
+      ctx.signal.throwIfAborted();
+      await Bun.sleep(10); // pretend to write a row
+      await current.updateProgress(row);
+    }
+  },
+  options,
+);
+worker.on("dead", () => void worker.close());
+await worker.run();
+
+const ended = await job.refresh();
+console.log(`State: ${ended?.state}`);
+console.log(`Reason: ${ended?.failedReason?.name}`);
+const rows = Number(ended?.progress);
+console.log(`Stopped early: ${rows < 1000}`);
+await exports.close();
+await options.driver.close();
+```
+
+```sh title="Terminal"
+bun timeout.ts
+```
+
+```text title="You should see"
+State: dead
+Reason: JobTimeoutError
+Stopped early: true
+```
+
+When the 200 milliseconds were up, the worker aborted `ctx.signal`, and `throwIfAborted()` threw at the next row. The attempt failed with a `JobTimeoutError`. The job had one attempt, the default, so it is `dead`. Give it `attempts: 3` and a timed-out attempt is tried again, like any other failure.
+
+## Cancel it from another program
+
+A cancel comes from somewhere else: an admin page, a script, the person who asked for the export. The job and the cancel then live in two programs, so they need a store both can reach. This one is a SQLite file.
+
+Create `queue.ts`:
+
+```ts title="queue.ts" from="examples/docs/jobs/how-to/cancel-a-running-job/queue.ts"
+import { BunQueue } from "@bunnery/jobs";
+
+// One SQLite file, so two programs share the jobs.
+export const options = {
+  namespace: "my-app",
+  driver: { type: "sql", url: "sqlite://jobs.db" },
+} as const;
+
+export const exports = new BunQueue<{ rows: number }>("exports", options);
+```
+
+Create `worker.ts`. It adds an export with an id you choose, `export-7`, and checks the signal before each row:
+
+```ts title="worker.ts" from="examples/docs/jobs/how-to/cancel-a-running-job/worker.ts"
+import { BunQueueWorker } from "@bunnery/jobs";
+import { exports, options } from "./queue";
+
+await exports.add("export", { rows: 6000 }, { jobId: "export-7" });
+
+const worker = new BunQueueWorker<{ rows: number }>(
+  "exports",
+  async (job, ctx) => {
+    console.log(`Started ${job.id}`);
+    for (let row = 1; row <= job.data.rows; row++) {
+      // A cancel aborts this signal at the next heartbeat.
+      if (ctx.signal.aborted) {
+        console.log(`${job.id} stopped at row ${row}`);
+        return;
+      }
+      await Bun.sleep(10); // pretend to write a row
+    }
+  },
+  // Renew the lock every second, so a cancel is seen
+  // within a second. The default is every 10 seconds.
+  { ...options, lockDuration: 3000 },
+);
+await worker.run();
+```
+
+Start it, and leave it running:
+
+```sh title="Terminal"
+bun worker.ts
+```
+
+```text title="You should see"
+Started export-7
+```
+
+In a second terminal, in the same folder, create `cancel.ts`:
+
+```ts title="cancel.ts" from="examples/docs/jobs/how-to/cancel-a-running-job/cancel.ts"
+import { exports } from "./queue";
+
+const job = await exports.getJob("export-7");
+console.log(`Before: ${job?.state}`);
+
+// Ends the job for good, whatever tries it has left.
+const cancelled = await job?.fail("cancelled by an admin");
+console.log(`Cancelled: ${cancelled}`);
+
+const after = await exports.getJob("export-7");
+console.log(`After: ${after?.state}`);
+console.log(`Reason: ${after?.failedReason?.message}`);
+await exports.close();
+```
+
+```sh title="Terminal"
+bun cancel.ts
+```
+
+```text title="You should see"
+Before: active
+Cancelled: true
+After: dead
+Reason: cancelled by an admin
+```
+
+Within a second, the first terminal prints `export-7 stopped at row` and a row number. Press Ctrl+C there to stop the worker.
+
+## What the important lines do
+
+- **`timeout`** is a job option, in milliseconds. It limits each attempt, not the job as a whole.
+- **`ctx.signal`** is the processor's `AbortSignal`. The worker aborts it on a timeout, on a cancel, and when the worker is closed and its time runs out. Pass it to `fetch()` and anything else that takes a signal, or check it in your loop.
+- **`job.fail(reason)`** sends the job to `dead` at once, from any program that shares the store. The job gets the `failed` and `dead` events, and goes to its dead-letter queue if it has one, as any job that gave up does. It answers `false` for a job that has already finished.
+- **The worker running it** finds out at its next heartbeat, which renews its lock every third of `lockDuration`: every 10 seconds by default. It aborts the signal and emits `lockLost`. Whatever the attempt returns after that is thrown away.
+
+A job that ignores its signal is not stopped. The worker stops waiting for it, but its code runs on to the end. Check the signal in every loop that can run long.
+
+## Not working
+
+- **`fail()` answers `false`.** The job had already finished, was removed, or was claimed again by another worker after you read it. Read it again with `getJob()`.
+- **The job is retried after a cancel.** Something threw instead of calling `fail()`. A thrown error is a failure, which is tried again while attempts remain. `fail()` is the way to stop for good.
+- **The worker never sees the cancel.** It checks the signal only between rows here. A processor waiting on one slow call sees it when that call returns, unless the call takes the signal too.
+
+## Next
+
+[Shut down Bun job workers without losing jobs](/jobs/how-to/shut-down-workers-gracefully/) uses the same signal when a worker stops for a deploy.

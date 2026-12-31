@@ -2,6 +2,9 @@
 title: Connect to SQLite, Postgres, MySQL or MariaDB
 navTitle: Connections
 description: Open a database from one URL setting with @bunnery/sql, see what changes between engines, and retry a statement when another writer holds a lock.
+related:
+  - /sql/how-to/retry-deadlocks/
+  - /sql/how-to/fix-mysql-public-key-retrieval/
 ---
 
 Your app probably uses SQLite on a laptop and Postgres or MySQL in production. With @bunnery/sql, one setting picks which: a file path for SQLite, a server's URL for the others. The code that reads it does not change.
@@ -151,6 +154,10 @@ unsafe() waited, and saw: 10
 - **The transaction's own statements run at once**, through `tx` or through the client.
 - **Don't wait inside a transaction for other work on the same client.** That work waits for the transaction, so the two wait for each other.
 - A client from `openSqlClient` is guarded from the start. Any other client is guarded from its first `dialect.transaction`.
+
+## Tables in a Postgres schema
+
+On Postgres, the tables can live in a schema of their own rather than wherever the connection's `search_path` puts them: [Keep tables in their own Postgres schema](/sql/how-to/use-a-postgres-schema/).
 
 ## Next
 

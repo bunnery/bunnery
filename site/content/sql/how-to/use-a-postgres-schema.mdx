@@ -1,0 +1,157 @@
+---
+title: Keep tables in their own Postgres schema
+navTitle: Postgres schema
+description: Put an app's tables in a Postgres schema of their own with @bunnery/sql, name them in statements with qualifiedTable, and run as a user who cannot create one.
+related:
+  - /sql/connections/
+  - /sql/schema-sync/
+  - /sql/how-to/share-a-database-between-packages/
+---
+
+A Postgres database can hold several **schemas**: named folders of tables, such as `billing` and `public`. Keeping one part of an app in its own schema keeps its tables apart from the rest, even when two parts each have an `invoices` table. This page puts a set of tables in a schema of their own with @bunnery/sql, names them in your own statements, and covers the database user who may not create schemas.
+
+**You will need** a Postgres server for the last steps, such as `docker run -d -p 5432:5432 -e POSTGRES_PASSWORD=password postgres:17`. The first steps run with no server.
+
+## Name the schema once
+
+```sh title="Terminal"
+bun add @bunnery/sql
+```
+
+Create `schema.ts`. The `schema` field puts every table and index in it:
+
+```ts title="schema.ts" from="examples/docs/sql/how-to/use-a-postgres-schema/schema.ts"
+import type { SqlDialect } from "@bunnery/sql/dialect";
+import type { SchemaDefinition } from "@bunnery/sql/schema";
+
+// Every table and index goes in the "billing" schema.
+export function billingSchema(dialect: SqlDialect): SchemaDefinition {
+  return {
+    schema: "billing",
+    tables: [
+      {
+        name: "invoices",
+        primaryKey: ["id"],
+        columns: [
+          { name: "id", type: dialect.idType, suffix: "NOT NULL" },
+          { name: "customer", type: dialect.idType, suffix: "NOT NULL" },
+          { name: "cents", type: "BIGINT", suffix: "NOT NULL" },
+        ],
+      },
+    ],
+    indexes: [
+      {
+        name: "ix_invoices_customer",
+        table: "invoices",
+        columns: ["customer"],
+      },
+    ],
+  };
+}
+```
+
+Create `show.ts`, which prints the statements for Postgres without connecting to one:
+
+```ts title="show.ts" from="examples/docs/sql/how-to/use-a-postgres-schema/show.ts"
+import { dialectFor } from "@bunnery/sql/dialect";
+import { createSchema, qualifiedTable } from "@bunnery/sql/schema";
+import { billingSchema } from "./schema";
+
+const dialect = dialectFor("postgres");
+const statements = createSchema(billingSchema(dialect), dialect);
+// The first line of each statement is enough to see the names.
+for (const statement of statements) {
+  console.log(statement.split("\n")[0]);
+}
+console.log(qualifiedTable(dialect, "billing", "invoices"));
+```
+
+```sh title="Terminal"
+bun show.ts
+```
+
+```text title="You should see"
+DO $bunnery$
+CREATE TABLE IF NOT EXISTS "billing".invoices (
+CREATE INDEX IF NOT EXISTS ix_invoices_customer ON "billing".invoices (customer)
+"billing".invoices
+```
+
+- **The first statement**, a `DO` block, creates the schema when it is missing, and does nothing when it is there.
+- **Every table and index** is written `"billing".invoices`. The schema's name is quoted, so Postgres uses it exactly as you wrote it, capitals included.
+- **`qualifiedTable(dialect, "billing", "invoices")`** names the table the same way in your own statements.
+
+Without `schema`, nothing is qualified, and the connection's `search_path` decides where a table goes, usually `public`.
+
+## Create and use the tables
+
+Create `app.ts`:
+
+```ts title="app.ts" from="examples/docs/sql/how-to/use-a-postgres-schema/app.ts"
+import process from "node:process";
+import { openSqlClient } from "@bunnery/sql/connection";
+import { dialectFor } from "@bunnery/sql/dialect";
+import { createSchema, qualifiedTable } from "@bunnery/sql/schema";
+import { resolveSyncOptions, syncSqlSchema } from "@bunnery/sql/sync";
+import { billingSchema } from "./schema";
+
+const url = process.env.DATABASE_URL ?? "";
+const dialect = dialectFor("postgres");
+const sql = openSqlClient("postgres", { url }, "The billing database");
+const backend = {
+  all: <T>(text: string, params: unknown[]): Promise<T[]> =>
+    sql.unsafe(text, params),
+  run: (text: string) => sql.unsafe(text),
+};
+
+const schema = billingSchema(dialect);
+for (const statement of createSchema(schema, dialect)) {
+  await sql.unsafe(statement);
+}
+// The sync reads and changes tables in "billing" alone.
+await syncSqlSchema(backend, dialect, schema, resolveSyncOptions({}));
+
+// Your own statements name the table the same way.
+const invoices = qualifiedTable(dialect, schema.schema, "invoices");
+const columns = ["id", "customer", "cents"];
+const save = dialect.upsert(invoices, columns, ["id"], ["cents"]);
+await sql.unsafe(save, ["i1", "ada", 4200]);
+
+const rows: { customer: string; cents: string }[] = await sql.unsafe(
+  `SELECT customer, cents FROM ${invoices}`,
+);
+for (const row of rows) console.log(`${row.customer}: ${row.cents}`);
+await sql.close();
+```
+
+```sh title="Terminal" needs="a Postgres server"
+DATABASE_URL=postgres://user:password@localhost:5432/postgres bun app.ts
+```
+
+```text title="You should see" needs="a Postgres server"
+ada: 4200
+```
+
+- **The sync** reads and changes the tables in `billing` alone. A table of the same name in another schema, such as `public.invoices`, is never read or touched.
+- **The upsert** is written against `invoices` as `qualifiedTable` named it, so it reaches the table in `billing` whatever the `search_path` says.
+
+## A user who may not create a schema
+
+In production, the app's database user often has no right to create a schema. Create it once as an administrator, and give the app's user the right to use it:
+
+```sql
+CREATE SCHEMA billing;
+GRANT USAGE, CREATE ON SCHEMA billing TO app;
+```
+
+`createSchema`'s first statement checks whether the schema exists before it tries to create one, so the app's user then runs it without the right to create schemas. When the schema is missing and the user may not create it, Postgres refuses it with a message that says what to do:
+
+```text
+The schema "billing" does not exist, and the connected user may not create it: create it first (CREATE SCHEMA "billing", then GRANT USAGE, CREATE ON SCHEMA "billing" to the user), or grant the user CREATE on the database
+```
+
+The name must be one Postgres accepts as a name: at most 63 characters, and not starting with `pg_`. A schema is a Postgres feature: on MySQL, MariaDB and SQLite, `createSchema` refuses it with `ConfigError: A table schema is a Postgres option, so the schema "billing" cannot be used on sqlite`, since a table there lives in the connection's database.
+
+## Next
+
+[One database for jobs, cache and security](/sql/how-to/share-a-database-between-packages/) puts several packages' tables in one database.

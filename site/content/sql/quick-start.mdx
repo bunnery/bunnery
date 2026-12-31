@@ -2,6 +2,10 @@
 title: Define a table once for SQLite, Postgres and MySQL
 navTitle: Quick start
 description: Describe a table once as data, create it on SQLite with @bunnery/sql, save rows with an upsert, and print the same table for Postgres. Ten minutes, no server.
+related:
+  - /sql/how-to/upsert-a-row/
+  - /sql/how-to/insert-many-rows/
+  - /sql/how-to/store-json/
 ---
 
 Every database speaks a slightly different SQL. Postgres calls a big number `BIGINT` and SQLite `INTEGER`; MySQL has no `CREATE INDEX IF NOT EXISTS`; each one writes "insert, or update if it is there" its own way. @bunnery/sql answers those questions for you. In this guide you describe a table once, as data, create it in a SQLite file, save some rows, and then print the same table as Postgres would need it.
@@ -134,13 +138,15 @@ CREATE TABLE IF NOT EXISTS notes (
 CREATE INDEX IF NOT EXISTS ix_notes_updated ON notes (updated_at);
 ```
 
-The schema did not change; only the dialect did. On Postgres the time column is a `BIGINT`, where SQLite used `INTEGER`. The same is true for MySQL and MariaDB: give `dialectFor` their name, or a URL to `detectAdapter`, and the rest of your code stays as it is.
+The schema did not change; only the dialect did. On Postgres the time column is a `BIGINT`, where SQLite used `INTEGER`. The same is true for MySQL and MariaDB: give `dialectFor` their name, or a URL to `detectAdapter`, and the rest of your code stays as it is. [Write SQL for Postgres, MySQL and SQLite at once](/sql/dialects/) lists what else a dialect answers for you.
 
 ## Not working?
 
 **`SQLiteError: no such table: notes`.** The `SELECT` ran before the table was created. Keep the `createSchema` loop above it, and `await` each statement.
 
 **`ConfigError: Cannot tell which SQL engine a "…" URL is for`.** The URL starts with something @bunnery/sql does not know. Use a path that starts with `./` or `/`, `:memory:`, or a URL that starts with `postgres:`, `mysql:`, `mariadb:`, `sqlite:` or `file:`.
+
+Starting a new app instead? [Create a bunnery app](/start/new-app/) with @bunnery/sql already set up, by choosing `--with sql`.
 
 ## Next
 

@@ -1,0 +1,161 @@
+---
+title: Return 202 Accepted and do the work in a job
+navTitle: 202 Accepted
+description: Answer an HTTP request at once with 202 Accepted and a status URL, run the slow part in a @bunnery/jobs worker, and let the caller ask how it went by job id.
+related:
+  - /common/quick-start/
+  - /jobs/queues/
+  - /jobs/how-to/send-emails-in-the-background/
+---
+
+Some requests ask for work that takes longer than anyone should wait for an answer: a report, an export, a video to convert. If the server does the work before it answers, the caller waits, and a proxy on the way may give up. This page builds an API that answers at once with `202 Accepted` and an address to check, does the work in a @bunnery/jobs worker, and answers that address with the job's progress and result.
+
+## The server
+
+Make a project with @bunnery/common for the HTTP side and @bunnery/jobs for the work:
+
+```sh title="Terminal"
+mkdir reports
+cd reports
+bun init -y
+bun add @bunnery/common @bunnery/jobs zod
+```
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/jobs/how-to/accept-work-over-http/server.ts"
+import { BunHttpAdapter, validate } from "@bunnery/common";
+import { BunJobs } from "@bunnery/jobs";
+import { z } from "zod";
+
+// What a request must send, checked before the handler.
+const ReportBody = z.object({
+  month: z.string().regex(/^\d{4}-\d{2}$/, "month must look like 2026-12"),
+});
+type Report = z.infer<typeof ReportBody>;
+const respond = { onFailure: "respond" } as const;
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "memory" },
+});
+
+// The slow part: it runs in a worker, not in the request.
+jobs.define<Report, string>(
+  "report",
+  async (job) => {
+    for (let part = 1; part <= 4; part++) {
+      await Bun.sleep(100); // pretend to add up a quarter
+      await job.updateProgress(part * 25);
+    }
+    return `https://files.example.com/${job.data.month}.csv`;
+  },
+  { attempts: 3 },
+);
+const queue = jobs.queue<Report, string>("jobs");
+await jobs.start({ concurrency: 2 });
+
+const app = new BunHttpAdapter();
+
+const checked = validate({ body: ReportBody }, respond);
+app.post("/reports", checked, async (req, res) => {
+  // req.body is { month: string }, or the request got a 400.
+  const job = await jobs.now("report", req.body);
+  const status = `/reports/${job.id}`;
+  res.status(202).location(status).json({ status });
+});
+
+app.get("/reports/:id", async (req, res) => {
+  const job = await queue.getJob(req.params.id);
+  if (!job || job.name !== "report") {
+    res.status(404).json({ error: "no such report" });
+    return;
+  }
+  res.json({
+    state: job.state,
+    progress: job.progress,
+    file: job.returnValue ?? null,
+  });
+});
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Leave it running.
+
+## Ask for a report
+
+Create `try.ts` in a second terminal. It asks for a report, checks the status address until the job is done, and then sends a month the server refuses:
+
+```ts title="try.ts" from="examples/docs/jobs/how-to/accept-work-over-http/try.ts"
+import { z } from "zod";
+
+const base = "http://127.0.0.1:3000";
+// The two answers this script reads, checked as they come.
+const Accepted = z.object({ status: z.string() });
+const Status = z.object({
+  state: z.string(),
+  file: z.string().nullable(),
+});
+
+const asked = await fetch(`${base}/reports`, {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ month: "2026-12" }),
+});
+const { status } = Accepted.parse(await asked.json());
+console.log(asked.status, "Accepted");
+
+// Ask how it went until it is done.
+let report: z.infer<typeof Status>;
+do {
+  await Bun.sleep(150);
+  const reply = await fetch(`${base}${status}`);
+  report = Status.parse(await reply.json());
+} while (report.state !== "completed" && report.state !== "dead");
+console.log(report.state, report.file);
+
+const bad = await fetch(`${base}/reports`, {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ month: "December" }),
+});
+console.log(bad.status, await bad.text());
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+202 Accepted
+completed https://files.example.com/2026-12.csv
+400 {"error":"Validation failed","issues":[{"target":"body","message":"month must look like 2026-12","path":"month"}]}
+```
+
+## What the important lines do
+
+- **`jobs.now("report", { month })`** stores the job and returns at once. The request ends there, with no wait for the work.
+- **`res.status(202).location(status)`** answers `202 Accepted`, which means "taken, not done yet". The `Location` header and the body both name the address to check.
+- **`queue.getJob(req.params.id)`** reads the job back by its id, from any program that shares the store. `state` is `waiting`, `active`, `completed` or, once its attempts run out, `dead`.
+- **`job.updateProgress(part * 25)`** records how far the job has got, so the status answer can show `progress` while it runs.
+- **`validate({ body: ReportBody })`** checks the body against the zod schema before the handler runs, refuses bad input with `400` in the request, and types `req.body` from the schema. [Validate a request body in Bun with zod](/common/validation/) shows the rest. A job should never be the first place a mistake is found, because by then nobody is waiting for the answer.
+
+## Go live
+
+- **Use a store every server reaches.** The memory store lives in one program. With two servers, the status request may reach the one that does not hold the job. Use Redis or Postgres: [Storage](/jobs/storage/) shows the line to change.
+- **Run the worker apart from the web server** when the work is heavy: one program calls `jobs.now`, and another calls `jobs.start()`. Both define the job the same way.
+- **Check who asks.** Anyone who knows a job's id can read its status here. Add your sign-in check to both routes before the report holds anything private.
+
+## Next
+
+[Send emails in the background from a Bun app](/jobs/how-to/send-emails-in-the-background/) uses the same split for mail, with retries when the mail server is busy.

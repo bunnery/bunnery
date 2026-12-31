@@ -21,6 +21,8 @@ In @bunnery/jobs, a **driver** is that place. Every queue, worker and runner tak
 
 Start with what you already run. If you have a Postgres database, use it. If you have none, SQLite is enough for one server.
 
+A page for each: [Redis](/jobs/how-to/use-redis/), [Postgres](/jobs/how-to/use-postgres/), [MySQL or MariaDB](/jobs/how-to/use-mysql/), [MongoDB](/jobs/how-to/use-mongodb/) and [SQLite on one server](/jobs/how-to/use-sqlite/).
+
 ## Try it with SQLite
 
 SQLite is a database in a single file, built into Bun, so there is nothing to install. In a folder with @bunnery/jobs installed:
@@ -143,6 +145,8 @@ export const driver: DriverConfig = {
 ```
 
 The changes it makes by default do not stop a running queue, apart from new indexes on SQLite, which hold up new jobs while they are built.
+
+@bunnery/cache and @bunnery/security can keep their tables in the same database as the queues, each under its own prefix: [One database for jobs, cache and security](/sql/how-to/share-a-database-between-packages/).
 
 ## Next
 

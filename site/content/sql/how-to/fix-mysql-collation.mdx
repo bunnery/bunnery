@@ -1,0 +1,175 @@
+---
+title: Fix case-insensitive ID columns in MySQL
+navTitle: MySQL collation
+description: Find identifier columns in a case-insensitive collation on MySQL or MariaDB with @bunnery/sql, warn once per process, and repair them with the schema sync.
+related:
+  - /sql/schema-sync/
+  - /sql/how-to/change-a-column-type/
+  - /sql/mistakes/
+---
+
+On MySQL and MariaDB, a column's **collation** decides how two values compare. Most collations ignore case, so a lookup for `ord-1` finds the order `ORD-1`. For a name that is meant to be read, that is a convenience. For an identifier, such as an order id or a cache key, it is a bug: two different ids are treated as one. @bunnery/sql declares every identifier column (`dialect.idType`) in a collation that compares letter for letter, but a table made by hand, or by an older version, may have another. This page finds such columns, warns about them once, and repairs them.
+
+**You will need** a MySQL or MariaDB server, such as `docker run -d -p 3307:3306 -e MYSQL_ROOT_PASSWORD=password -e MYSQL_DATABASE=shop mysql:8.4`. The runnable example in the repository, `examples/sql/04-connections/collation.ts`, runs the same steps on both.
+
+## The table and its schema
+
+```sh title="Terminal"
+bun add @bunnery/sql
+```
+
+Create `db.ts`. It connects to `DATABASE_URL`, and holds the schema the table should have:
+
+```ts title="db.ts" from="examples/docs/sql/how-to/fix-mysql-collation/db.ts"
+import process from "node:process";
+import { openSqlClient } from "@bunnery/sql/connection";
+import { detectAdapter, dialectFor } from "@bunnery/sql/dialect";
+import type { SchemaDefinition } from "@bunnery/sql/schema";
+
+const url = process.env.DATABASE_URL ?? "";
+const adapter = detectAdapter(url); // "mysql" or "mariadb"
+export const dialect = dialectFor(adapter);
+export const sql = openSqlClient(adapter, { url }, "The shop database");
+export const backend = {
+  all: <T>(text: string, params: unknown[]): Promise<T[]> =>
+    sql.unsafe(text, params),
+  run: (text: string) => sql.unsafe(text),
+};
+
+// What the table should be: an id compared letter for letter.
+export const schema: SchemaDefinition = {
+  tables: [
+    {
+      name: "orders",
+      primaryKey: ["id"],
+      columns: [
+        { name: "id", type: dialect.idType, suffix: "NOT NULL" },
+        { name: "status", type: dialect.longTextType },
+      ],
+    },
+  ],
+  indexes: [],
+};
+```
+
+Create `setup.ts`, which makes the table as someone might have by hand, and looks up an order in the wrong case:
+
+```ts title="setup.ts" from="examples/docs/sql/how-to/fix-mysql-collation/setup.ts"
+import { dialect, sql } from "./db";
+
+// Made by hand, in a collation that ignores case.
+await sql.unsafe(`CREATE TABLE IF NOT EXISTS orders (
+  id VARCHAR(191) CHARACTER SET utf8mb4
+    COLLATE utf8mb4_general_ci NOT NULL,
+  status ${dialect.longTextType},
+  PRIMARY KEY (id))`);
+await sql.unsafe(`INSERT INTO orders (id, status)
+  VALUES ('ORD-1', 'paid')`);
+
+const found: { id: string }[] = await sql.unsafe(
+  "SELECT id FROM orders WHERE id = ?",
+  ["ord-1"],
+);
+console.log(`Asked for ord-1, found: ${found[0]?.id}`);
+await sql.close();
+```
+
+```sh title="Terminal" needs="a MySQL or MariaDB server"
+export DATABASE_URL="mysql://user:password@127.0.0.1:3307/shop?allowPublicKeyRetrieval=true"
+bun setup.ts
+```
+
+```text title="You should see" needs="a MySQL or MariaDB server"
+Asked for ord-1, found: ORD-1
+```
+
+## Find the columns, and warn once
+
+Create `check.ts`. It reads the columns as an app would on each connection, three times here, and warns only the first time:
+
+```ts title="check.ts" from="examples/docs/sql/how-to/fix-mysql-collation/check.ts"
+import {
+  collationDrift,
+  collationDriftWarning,
+  createCollationGuard,
+  readColumns,
+} from "@bunnery/sql/sync";
+import { backend, dialect, schema, sql } from "./db";
+
+// Warn once per process for each set of tables, however
+// many times this runs (on every connection, say).
+const guard = createCollationGuard("my-app/collation");
+
+const names = schema.tables.map((table) => table.name);
+for (let connect = 0; connect < 3; connect++) {
+  const columns = await readColumns(backend, dialect, names);
+  const drift = collationDrift(dialect, schema.tables, columns);
+  if (drift.length > 0 && guard.claim(names.join(","))) {
+    for (const entry of drift) {
+      console.log(`${entry.table}.${entry.column}: ${entry.found}`);
+    }
+    console.log(collationDriftWarning(drift, "orders table").message);
+  }
+}
+await sql.close();
+```
+
+```sh title="Terminal" needs="a MySQL or MariaDB server"
+bun check.ts
+```
+
+```text title="You should see" needs="a MySQL or MariaDB server"
+orders.id: utf8mb4_general_ci
+1 identifier column of the orders table compares in a collation other than the one this driver declares, so keys differing only in case or accents are treated as one and prefix listings can come back empty or out of order: orders: id (utf8mb4_general_ci, expected utf8mb4_0900_bin). Repair with driver.syncSchema({ alterColumns: true }), or the syncSchema option of the same shape; it rewrites each affected table under a lock that blocks every reader and writer until it finishes, so run it in a maintenance window. driver.syncSchema({ dryRun: true }) lists the statements.
+```
+
+- **`readColumns`** reads each column's type and collation from the database.
+- **`collationDrift`** lists the identifier columns whose collation is not the one the schema declares: `utf8mb4_0900_bin` on MySQL, `utf8mb4_nopad_bin` on MariaDB.
+- **`collationDriftWarning`** words the warning. It names `syncSchema`, as @bunnery/jobs and @bunnery/cache call their sync; with @bunnery/sql itself, that is `syncSqlSchema` with `alterColumns: true`, as below.
+- **`createCollationGuard(name)`** remembers what it has warned about. `claim(key)` is true the first time for each key, so a check that runs on every connection warns once per process. Two copies of your code that use the same name share what it remembers.
+
+## Repair them
+
+Create `repair.ts`:
+
+```ts title="repair.ts" from="examples/docs/sql/how-to/fix-mysql-collation/repair.ts"
+import { resolveSyncOptions, syncSqlSchema } from "@bunnery/sql/sync";
+import { backend, dialect, schema, sql } from "./db";
+
+// This rewrites the table and locks it while it runs:
+// do it when the app is quiet.
+const changes = await syncSqlSchema(
+  backend,
+  dialect,
+  schema,
+  resolveSyncOptions({ alterColumns: true }),
+);
+for (const change of changes) {
+  console.log(`${change.kind} ${change.target}: ${change.applied}`);
+}
+
+const found: { id: string }[] = await sql.unsafe(
+  "SELECT id FROM orders WHERE id = ?",
+  ["ord-1"],
+);
+console.log(`Asked for ord-1, found: ${found.length} rows`);
+await sql.close();
+```
+
+```sh title="Terminal" needs="a MySQL or MariaDB server"
+bun repair.ts
+bun check.ts
+```
+
+```text title="You should see" needs="a MySQL or MariaDB server"
+alter-column id: true
+Asked for ord-1, found: 0 rows
+```
+
+The column now compares letter for letter, so `ord-1` no longer finds `ORD-1`, and a second check prints nothing. Changing a collation rewrites the whole table and locks out every reader and writer until it finishes, so a sync without `alterColumns: true` only lists it, with `blocking: true` and `applied: false`. Run the repair when the app is quiet. Before it, check that your code asks for each id in the case it was stored in: once the column is exact, a lookup in another case finds nothing, as `ord-1` did above.
+
+Postgres and SQLite compare identifier columns exactly already, and report no drift.
+
+## Next
+
+[Change a column's type on a live database](/sql/how-to/change-a-column-type/) is the same kind of change for a column's type: listed first, and made in a planned window.

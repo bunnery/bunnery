@@ -1,0 +1,140 @@
+---
+title: Run Bun job workers in AWS Lambda
+navTitle: AWS Lambda
+description: Work a @bunnery/jobs queue inside one Lambda invocation. Build the worker in the handler, stop before the deadline, and leave nothing running into the freeze.
+related:
+  - /jobs/how-to/shut-down-workers-gracefully/
+  - /jobs/how-to/run-jobs-on-a-serverless-function/
+  - /jobs/storage/
+---
+
+A Lambda function runs only while it answers an invocation. When the invocation returns, AWS freezes the function, and a worker left running wakes up minutes later in the middle of a job, with its lock long gone. This page builds a handler that works the queue inside one invocation, stops claiming before the invocation's deadline, and returns once the queue is empty.
+
+**You will need** an AWS account, a Lambda runtime that runs Bun (Lambda has none of its own, so it is a custom runtime), and a Redis or Postgres server your function can reach. Every part below runs on your own computer first, with SQLite in place of the server.
+
+## The handler
+
+In a folder with @bunnery/jobs installed:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `handler.ts`:
+
+```ts title="handler.ts" from="examples/docs/jobs/how-to/run-workers-on-aws-lambda/handler.ts"
+import process from "node:process";
+import { BunJobs, runSummoned } from "@bunnery/jobs";
+
+// CloudWatch stamps each line with its time itself.
+function logLine(event: { level: string; message: string }) {
+  console.log(`${event.level} ${event.message}`);
+}
+
+// Built once per Lambda instance, and reused by every
+// invocation it serves. The store must outlive it.
+const url = process.env.JOBS_URL ?? "redis://localhost:6379";
+export const jobs = new BunJobs({
+  namespace: "my-app",
+  logger: logLine,
+  driver: url.startsWith("redis")
+    ? { type: "redis", url }
+    : { type: "sql", url },
+});
+
+async function sendEmail(job: { data: { to: string } }) {
+  await Bun.sleep(100); // pretend to call the mail API
+  return `sent to ${job.data.to}`;
+}
+
+/** What Lambda passes about the invocation. */
+interface LambdaContext {
+  getRemainingTimeInMillis: () => number;
+}
+
+export async function handler(_event: object, context: LambdaContext) {
+  // The worker lives inside this one invocation.
+  const worker = jobs.worker("emails", sendEmail);
+  return await runSummoned(worker, {
+    mode: "in-invocation",
+    deadline: () => Date.now() + context.getRemainingTimeInMillis(),
+    idleFor: 1_000, // stop one second after the queue empties
+    idleCheckInterval: 250,
+  });
+}
+```
+
+## Try it on your computer
+
+Create `try.ts`. It adds three jobs, as your app would, and then calls the handler the way Lambda does, with a `context` that counts down to a deadline.
+
+```ts title="try.ts" from="examples/docs/jobs/how-to/run-workers-on-aws-lambda/try.ts"
+import process from "node:process";
+import { handler, jobs } from "./handler";
+
+// Add three jobs, as your app would.
+const emails = jobs.queue<{ to: string }>("emails");
+for (const to of ["ada@example.com", "lin@example.com"]) {
+  await emails.add("welcome", { to });
+}
+await emails.add("welcome", { to: "sam@example.com" });
+
+// Call the handler as Lambda would, with the seconds
+// left given on the command line: 60 by default.
+const seconds = Number(process.argv[2] ?? 60);
+const ends = Date.now() + seconds * 1000;
+const context = { getRemainingTimeInMillis: () => ends - Date.now() };
+const result = await handler({}, context);
+console.log(`Stopped: ${result.reason}`);
+console.log(`Completed ${result.completed}, exit code ${result.code}`);
+await jobs.close();
+```
+
+Run it with SQLite as the store:
+
+```sh title="Terminal"
+JOBS_URL=sqlite://jobs.db bun try.ts
+```
+
+```text title="You should see"
+info Summoned worker closing gracefully
+info Summoned worker stopped
+Stopped: idle
+Completed 3, exit code 0
+```
+
+The worker ran the three jobs, waited one second to be sure nothing else came, and returned. Now give it five seconds instead of sixty:
+
+```sh title="Terminal"
+JOBS_URL=sqlite://jobs.db bun try.ts 5
+```
+
+```text title="You should see"
+info Summoned worker closing gracefully
+info Summoned worker stopped
+Stopped: deadline
+Completed 1, exit code 0
+```
+
+The worker stops claiming seven seconds before the deadline, so with five seconds left it finished the one job it had already taken and claimed no more. The other two wait in the store for the next invocation.
+
+## What the important lines do
+
+- **`jobs.worker(...)` inside the handler** makes a new worker for each invocation. A worker built at the top of the file would outlive the invocation and run on into the freeze. The `BunJobs` object and its connection stay at the top, so warm invocations reuse them.
+- **`mode: "in-invocation"`** makes `runSummoned` return its result instead of ending the process, and installs no signal handlers. Lambda gives a function no stop signal it can use.
+- **`deadline`** is when the invocation ends, read again at every check. `runSummoned` stops claiming `shutdownBuffer` before it, seven seconds by default, so the jobs in progress can finish.
+- **`idleFor: 1_000`** returns one second after the queue empties. Lambda bills by the millisecond, so wait no longer than you must.
+- **`logLine`** writes each log line without a time, because CloudWatch adds its own.
+
+When `runSummoned` returns, nothing is left behind: no timer, no lease and no signal handler.
+
+## Go live
+
+- **Point `JOBS_URL` at a store the function reaches**, such as `redis://…` for Redis or `postgres://…` for Postgres. A SQLite file in a Lambda's `/tmp` belongs to one instance only.
+- **Set the function's timeout** longer than your longest job plus seven seconds, or lower `shutdownBuffer` to match short jobs.
+- **Wire the runtime to `handler`.** How a Bun runtime for Lambda calls your code differs between runtimes. Call `handler(event, context)` with the invocation's context, so the deadline is right.
+- **Invoke it when there is work**: on a schedule, such as EventBridge Scheduler every minute, or from your app when it adds jobs. [Scaling](/jobs/scaling/) covers starting workers when work arrives.
+
+## Next
+
+[Run Bun queue jobs on a serverless function](/jobs/how-to/run-jobs-on-a-serverless-function/) keeps the worker in your app and sends only each attempt to the function.

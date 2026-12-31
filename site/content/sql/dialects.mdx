@@ -1,0 +1,147 @@
+---
+title: Write SQL for Postgres, MySQL and SQLite at once
+navTitle: Dialects
+description: "A @bunnery/sql dialect answers what the four engines disagree on: placeholders, column types, upserts, JSON and transactions, so one driver runs on all."
+related:
+  - /sql/quick-start/
+  - /sql/how-to/upsert-a-row/
+  - /sql/how-to/store-json/
+  - /sql/connections/
+---
+
+Postgres, MySQL, MariaDB and SQLite all speak SQL, but not quite the same SQL. A parameter is `$1` on one and `?` on the others; "insert unless it is there" is written three ways; a JSON column is `JSON` on one and `TEXT` on another. Code that has to run on all four ends up asking the same questions everywhere. A @bunnery/sql **dialect** answers them for one database, so your code asks once and runs on each.
+
+## Like a phrasebook
+
+A phrasebook does not teach you the language. It gives you the one sentence you need, already in the local words, so "where is the station?" works in every city you visit. A dialect is that for SQL: you ask for "an insert that skips a row already there", and it hands you the sentence for the database you are on. You still write your own queries, as you would still choose where to go.
+
+## When you need it
+
+- **Your code keeps tables and must run on more than one database**: a library, a plugin, or an app your users host on the database they have.
+- **You want one place that knows each database's habits**, rather than an `if (postgres)` in every query.
+
+You do not need it for an app that only ever runs on one database: write that database's SQL. You do not need it to use @bunnery/jobs or @bunnery/cache either, which use it already.
+
+## The same question, three answers
+
+```sh title="Terminal"
+bun add @bunnery/sql
+```
+
+Create `compare.ts`:
+
+```ts title="compare.ts" from="examples/docs/sql/dialects/compare.ts"
+import { dialectFor } from "@bunnery/sql/dialect";
+
+// The same three questions, answered by each database.
+for (const adapter of ["postgres", "mysql", "sqlite"] as const) {
+  const dialect = dialectFor(adapter);
+  console.log(`${adapter}:`);
+  console.log(`  placeholder: ${dialect.placeholder(1)}`);
+  console.log(`  JSON column: ${dialect.jsonType}`);
+  const ignore = dialect.insertIgnore("tags", ["name"]);
+  console.log(`  insert, skip if there: ${ignore}`);
+}
+```
+
+```sh title="Terminal"
+bun compare.ts
+```
+
+```text title="You should see"
+postgres:
+  placeholder: $1
+  JSON column: JSON
+  insert, skip if there: INSERT INTO tags (name) VALUES ($1) ON CONFLICT DO NOTHING
+mysql:
+  placeholder: ?
+  JSON column: JSON
+  insert, skip if there: INSERT IGNORE INTO tags (name) VALUES (?)
+sqlite:
+  placeholder: ?
+  JSON column: TEXT
+  insert, skip if there: INSERT OR IGNORE INTO tags (name) VALUES (?)
+```
+
+`dialectFor(adapter)` gives one database's dialect: `"postgres"`, `"mysql"`, `"mariadb"` or `"sqlite"`. Each dialect has the same members, so the loop above needs no `if`.
+
+## One program, any database
+
+Create `orders.ts`. It picks the dialect from the database's address, and uses it for a table, a transaction, a refusal and a JSON value:
+
+```ts title="orders.ts" from="examples/docs/sql/dialects/orders.ts"
+import process from "node:process";
+import { openSqlClient } from "@bunnery/sql/connection";
+import { detectAdapter, dialectFor } from "@bunnery/sql/dialect";
+
+const url = process.env.DATABASE_URL ?? ":memory:";
+const adapter = detectAdapter(url);
+const dialect = dialectFor(adapter);
+const sql = openSqlClient(adapter, { url }, "The shop database");
+
+await sql.unsafe(`CREATE TABLE IF NOT EXISTS orders (
+  id ${dialect.idType} NOT NULL PRIMARY KEY,
+  items ${dialect.jsonType}
+)`);
+const insert = `INSERT INTO orders (id, items) VALUES (
+  ${dialect.placeholder(1)}, ${dialect.placeholder(2)})`;
+
+// Committed: the function returned.
+await dialect.transaction(sql, async (tx) => {
+  await tx.unsafe(insert, ["o1", dialect.jsonIn(["bread"])]);
+});
+
+// Rolled back: the function threw after its insert.
+try {
+  await dialect.transaction(sql, async (tx) => {
+    await tx.unsafe(insert, ["o2", dialect.jsonIn(["milk"])]);
+    throw new Error("the card was declined");
+  });
+} catch (error) {
+  if (!(error instanceof Error)) throw error;
+  console.log(`o2: ${error.message}`);
+}
+
+// The same id again: each database words the refusal its own way.
+try {
+  await sql.unsafe(insert, ["o1", dialect.jsonIn([])]);
+} catch (error) {
+  console.log(`o1 again: unique? ${dialect.isUniqueViolation(error)}`);
+}
+
+// items comes back as JSON text, or parsed on Postgres.
+const rows: { id: string; items: string | string[] }[] = await sql.unsafe(
+  "SELECT id, items FROM orders",
+);
+for (const row of rows) {
+  const items = dialect.jsonOut<string[]>(row.items, []);
+  console.log(`${row.id}: ${JSON.stringify(items)}`);
+}
+await sql.close();
+```
+
+```sh title="Terminal"
+bun orders.ts
+```
+
+```text title="You should see"
+o2: the card was declined
+o1 again: unique? true
+o1: ["bread"]
+```
+
+With no `DATABASE_URL` it runs on a SQLite database in memory. Set `DATABASE_URL` to the address of an empty Postgres or MySQL database and it prints the same three lines, with no change to the code.
+
+- **`dialectFor(detectAdapter(url))`** reads the database from its address, `postgres://…`, `mysql://…`, a file path or `:memory:`.
+- **`idType` and `jsonType`** are column types for an identifier and a JSON document on that database. An `idType` compares exactly, letter for letter, on all four.
+- **`dialect.transaction(sql, fn)`** commits what `fn` did when it returns, and undoes all of it when it throws. Order `o2` was never saved.
+- **`isUniqueViolation(error)`** recognises "that key is taken" from each database's own error.
+- **`jsonIn` and `jsonOut`** encode a value once on the way in and decode it once on the way out, whichever form the database hands back.
+
+## What a dialect holds
+
+Beyond the members above, a dialect has the other column types (`timeType`, `serialType`, `longTextType`, `documentType` for a JSON column the database can search, `JSONB` on Postgres), more statements (`upsert`, `insertMany`, `insertIgnoreMany`), the pieces of a schema change (`addColumn`, `dropIndex`), and the quoting of a name (`quote`). The whole list is in the [dialects reference](/sql/reference/dialects/).
+
+## Next
+
+[Upsert a row on Postgres, MySQL and SQLite](/sql/how-to/upsert-a-row/) uses the dialect's `upsert`, the statement the four databases disagree on most.

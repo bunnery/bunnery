@@ -1,0 +1,82 @@
+---
+title: Run Bun job workers on Fly.io
+navTitle: Fly.io
+description: Run @bunnery/jobs workers on Fly.io as a process group beside your app, and raise Fly's 5-second stop so the jobs in progress can finish on every deploy.
+related:
+  - /jobs/how-to/shut-down-workers-gracefully/
+  - /jobs/how-to/run-workers-in-docker/
+  - /jobs/how-to/use-redis/
+---
+
+On Fly.io, one app can run several kinds of machine from the same image, called process groups: one for the web server, one for the workers. When Fly stops a machine, on a deploy or a scale down, it sends SIGINT and kills it 5 seconds later. A job longer than that is cut off, and runs again elsewhere. This page puts the workers in their own group and gives them a minute instead.
+
+**You will need** a Fly.io account and its `fly` command, an app with a Dockerfile as in [Run Bun job workers in Docker](/jobs/how-to/run-workers-in-docker/), and a Redis or Postgres that every machine can reach.
+
+## The worker
+
+Create `worker.ts`:
+
+```ts title="worker.ts" from="examples/docs/jobs/how-to/run-workers-on-fly-io/worker.ts"
+import process from "node:process";
+import { BunJobs, runSummoned } from "@bunnery/jobs";
+
+// Read once at start, from fly.toml and fly secrets.
+const url = process.env.JOBS_URL ?? "redis://127.0.0.1:6379";
+const grace = Number(process.env.STOP_GRACE_MS ?? 30_000);
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: url.startsWith("redis")
+    ? { type: "redis", url }
+    : { type: "sql", url },
+});
+
+const worker = jobs.worker<{ to: string }>("emails", async (job) => {
+  await Bun.sleep(200); // pretend to send it
+  console.log(`Sent to ${job.data.to}`);
+});
+
+console.log("Worker started");
+await runSummoned(worker, {
+  mode: "until-stopped", // Fly would start it again
+  grace, // fly.toml's kill_timeout, in ms
+});
+```
+
+On SIGTERM or SIGINT, `runSummoned` stops taking jobs, gives the jobs in progress what is left of `grace`, and exits with code 0. Fly restarts a machine whose program exits, so `mode: "until-stopped"` keeps the worker running while the queue is empty.
+
+## fly.toml
+
+Add the worker's process group and the stop settings to `fly.toml`:
+
+```toml title="fly.toml" from="examples/docs/jobs/how-to/run-workers-on-fly-io/fly.toml"
+app = "my-app"
+primary_region = "ams"
+
+# Fly sends SIGINT and waits 5 seconds unless told otherwise.
+kill_signal = "SIGTERM"
+kill_timeout = 60
+
+[env]
+STOP_GRACE_MS = "60000"
+
+[processes]
+app = "bun server.ts"
+worker = "bun worker.ts"
+```
+
+- **`kill_timeout`** is how long Fly waits after the signal before it kills the machine, in seconds, up to 300. Make it longer than your longest job, and give `STOP_GRACE_MS` the same time in milliseconds.
+- **`kill_signal = "SIGTERM"`** sends SIGTERM rather than Fly's SIGINT. The worker stops the same way on either.
+- **`[processes]`** runs `bun worker.ts` on the `worker` machines and your server on the `app` ones, from one image.
+
+Store the queue's address as a secret, deploy, and start two workers:
+
+```sh title="Terminal" needs="a Fly.io account"
+fly secrets set JOBS_URL=redis://user:password@my-redis.internal:6379
+fly deploy
+fly scale count worker=2
+```
+
+## Next
+
+[Shut down Bun job workers cleanly on SIGTERM](/jobs/how-to/shut-down-workers-gracefully/) shows what a worker does with the time Fly gives it.

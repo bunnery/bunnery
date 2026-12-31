@@ -1,0 +1,101 @@
+---
+title: Run Bun job workers as a systemd service
+navTitle: systemd
+description: Run a @bunnery/jobs worker on a Linux server as a systemd service, which starts it at boot, restarts it if it fails and gives its jobs time to finish on stop.
+related:
+  - /jobs/how-to/shut-down-workers-gracefully/
+  - /jobs/how-to/run-workers-in-docker/
+  - /jobs/storage/
+---
+
+On a Linux server of your own, systemd is what starts programs at boot and keeps them running. A worker run as a systemd service starts with the machine, comes back if it fails, and is stopped the same way on every deploy: `systemctl restart`. This page writes the unit file, and has the worker finish its jobs in the time systemd allows when it stops it.
+
+**You will need** a Linux server with systemd, Bun installed on it, and root (`sudo`) to add a service.
+
+## The worker
+
+Create `worker.ts` in your app's folder, here `/srv/my-app`:
+
+```ts title="worker.ts" from="examples/docs/jobs/how-to/run-workers-with-systemd/worker.ts"
+import process from "node:process";
+import { BunJobs, runSummoned } from "@bunnery/jobs";
+
+// Read once at start, from the unit's Environment= lines.
+const url = process.env.JOBS_URL ?? "sqlite:///var/lib/my-app/jobs.db";
+const grace = Number(process.env.STOP_GRACE_MS ?? 30_000);
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: url.startsWith("redis")
+    ? { type: "redis", url }
+    : { type: "sql", url },
+});
+
+const worker = jobs.worker<{ to: string }>("emails", async (job) => {
+  await Bun.sleep(200); // pretend to send it
+  console.log(`Sent to ${job.data.to}`);
+});
+
+console.log("Worker started");
+await runSummoned(worker, {
+  mode: "until-stopped", // systemd restarts it if it fails
+  grace, // the unit's TimeoutStopSec, in ms
+});
+```
+
+On SIGTERM, `runSummoned` stops taking jobs, gives the jobs in progress what is left of `grace`, and exits with code 0.
+
+## The unit file
+
+Create `jobs-worker.service`:
+
+```ini title="jobs-worker.service" from="examples/docs/jobs/how-to/run-workers-with-systemd/jobs-worker.service"
+[Unit]
+Description=my-app job worker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=my-app
+WorkingDirectory=/srv/my-app
+ExecStart=/usr/local/bin/bun worker.ts
+Environment=JOBS_URL=sqlite:///var/lib/my-app/jobs.db
+Environment=STOP_GRACE_MS=60000
+# SIGTERM to the worker alone; it decides what its jobs get.
+KillSignal=SIGTERM
+KillMode=mixed
+# Time from SIGTERM to SIGKILL: the same as STOP_GRACE_MS.
+TimeoutStopSec=60
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+```
+
+- **`TimeoutStopSec`** is how long systemd waits after SIGTERM before it kills the worker. Make it longer than your longest job, and give `STOP_GRACE_MS` the same time in milliseconds.
+- **`KillMode=mixed`** sends SIGTERM to the worker alone, not to the programs it started. A worker that runs each job in a program of its own then stops them itself, and systemd kills what is left only when the time is up.
+- **`Restart=on-failure`** starts it again after a crash. The worker exits with code 0 when it is stopped, so a stop is not taken for a failure.
+
+Install and start it:
+
+```sh title="Terminal" needs="a Linux server with systemd"
+sudo cp jobs-worker.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now jobs-worker
+journalctl -u jobs-worker -n 1 --output cat
+```
+
+```text title="You should see" needs="a Linux server with systemd"
+Worker started
+```
+
+On a deploy, `sudo systemctl restart jobs-worker` stops the worker, which finishes its jobs first, then starts the new code.
+
+## Limits for each job
+
+A worker that runs each job in a program of its own can give each one a memory and process limit, through a cgroup. That needs systemd to hand the worker a part of the cgroup tree: add `Delegate=yes` to `[Service]`. The `cgroup` option of a worker's target says what else it needs: [Where job attempts run: threads and processes](/jobs/reference/targets/).
+
+## Next
+
+[Shut down Bun job workers cleanly on SIGTERM](/jobs/how-to/shut-down-workers-gracefully/) shows what a worker does with the time systemd gives it.

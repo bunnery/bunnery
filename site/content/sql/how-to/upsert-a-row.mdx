@@ -1,0 +1,135 @@
+---
+title: Upsert a row on Postgres, MySQL and SQLite
+navTitle: Upsert a row
+description: Insert a row, or update it when its key exists, with one call to @bunnery/sql's dialect.upsert, which writes ON CONFLICT or ON DUPLICATE KEY as needed.
+related:
+  - /sql/quick-start/
+  - /sql/how-to/insert-many-rows/
+  - /sql/connections/
+---
+
+"Insert this row, or update it if it is already there" is one statement on every database, written differently on each. Postgres and SQLite say `ON CONFLICT … DO UPDATE`, MySQL and MariaDB `ON DUPLICATE KEY UPDATE`, and each names the new value its own way. This page saves a page's title with `dialect.upsert`, then counts its views with a merge that adds to the stored number, both on SQLite, and prints the same upsert for Postgres and MySQL.
+
+## The statements
+
+In a folder with @bunnery/sql installed:
+
+```sh title="Terminal"
+bun add @bunnery/sql
+```
+
+Create `statements.ts`:
+
+```ts title="statements.ts" from="examples/docs/sql/how-to/upsert-a-row/statements.ts"
+import type { SqlDialect } from "@bunnery/sql/dialect";
+
+// Both statements, written for whichever database you have.
+export function statements(dialect: SqlDialect) {
+  // Insert the row, or overwrite its title when the path exists.
+  const save = dialect.upsert("pages", ["path", "title"], ["path"], ["title"]);
+
+  // Insert with 1 view, or add 1 to the views already stored.
+  // Postgres and SQLite name the stored row; MySQL reads it bare.
+  const alias = dialect.upsertAlias;
+  const table = alias ? `pages AS ${alias}` : "pages";
+  const stored = alias ? `${alias}.views` : "views";
+  const added = dialect.upsertIncoming("views");
+  const onConflict = dialect.upsertOnConflict(["path"]);
+  const path = dialect.placeholder(1);
+  const count = `INSERT INTO ${table} (path, title, views)
+    VALUES (${path}, '', 1)
+    ${onConflict} views = ${stored} + ${added}`;
+
+  return { save, count };
+}
+```
+
+- **`dialect.upsert(table, columns, conflict, update)`** inserts `columns`, and when a row with the same `conflict` columns exists, overwrites the `update` columns with the new values.
+- **`upsertOnConflict(["path"])`** is the start of the update part, for a merge you write yourself: `ON CONFLICT (path) DO UPDATE SET` or `ON DUPLICATE KEY UPDATE`.
+- **`upsertIncoming("views")`** is the value being inserted: `excluded.views`, `EXCLUDED.views` or `VALUES(views)`.
+- **`upsertAlias`** is the name for the row already stored, where the database has one (`stored` on Postgres and SQLite). MySQL and MariaDB have none, and read the stored row's columns by their bare names.
+
+The `conflict` columns need a primary key or a unique index: that is how the database knows the row exists.
+
+## Run them on SQLite
+
+Create `upsert.ts`:
+
+```ts title="upsert.ts" from="examples/docs/sql/how-to/upsert-a-row/upsert.ts"
+import { openSqlClient } from "@bunnery/sql/connection";
+import { detectAdapter, dialectFor } from "@bunnery/sql/dialect";
+import { statements } from "./statements";
+
+const url = "./site.sqlite";
+const adapter = detectAdapter(url);
+const dialect = dialectFor(adapter);
+const sql = openSqlClient(adapter, { url }, "The site database");
+
+await sql.unsafe(`CREATE TABLE IF NOT EXISTS pages (
+  path ${dialect.idType} NOT NULL PRIMARY KEY,
+  title ${dialect.longTextType} NOT NULL,
+  views INTEGER NOT NULL DEFAULT 0
+)`);
+
+const { save, count } = statements(dialect);
+await sql.unsafe(save, ["/", "Home"]);
+await sql.unsafe(save, ["/", "Welcome"]); // the same key: updated
+for (let visit = 0; visit < 3; visit++) {
+  await sql.unsafe(count, ["/"]);
+}
+
+const rows: { path: string; title: string; views: number }[] = await sql.unsafe(
+  "SELECT path, title, views FROM pages",
+);
+for (const row of rows) {
+  console.log(`${row.path} ${row.title}: ${row.views} views`);
+}
+await sql.close();
+```
+
+Run it twice:
+
+```sh title="Terminal"
+bun upsert.ts
+bun upsert.ts
+```
+
+```text title="You should see"
+/ Welcome: 3 views
+/ Welcome: 6 views
+```
+
+The second save of `/` changed its title rather than adding a second row, and the second run added three more views to the stored three.
+
+## The same upsert elsewhere
+
+Create `show.ts`:
+
+```ts title="show.ts" from="examples/docs/sql/how-to/upsert-a-row/show.ts"
+import { dialectFor } from "@bunnery/sql/dialect";
+import { statements } from "./statements";
+
+for (const adapter of ["postgres", "mysql"] as const) {
+  const { save } = statements(dialectFor(adapter));
+  console.log(`${adapter}: ${save}`);
+}
+```
+
+```sh title="Terminal"
+bun show.ts
+```
+
+```text title="You should see"
+postgres: INSERT INTO pages (path, title) VALUES ($1, $2) ON CONFLICT (path) DO UPDATE SET title = EXCLUDED.title
+mysql: INSERT INTO pages (path, title) VALUES (?, ?) ON DUPLICATE KEY UPDATE title = VALUES(title)
+```
+
+Pick the dialect from the database's URL with `dialectFor(detectAdapter(url))`, and the same code runs on each.
+
+## One thing differs on MySQL
+
+MySQL and MariaDB run the assignments of an `ON DUPLICATE KEY UPDATE` left to right, each seeing the ones before it. A merge whose expression reads another column must come before the assignment that changes that column.
+
+## Next
+
+[Bulk insert rows on Postgres, MySQL and SQLite](/sql/how-to/insert-many-rows/) adds many rows in one statement.

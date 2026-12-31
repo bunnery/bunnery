@@ -1,0 +1,144 @@
+---
+title: Replace node-cron or croner with a Bun runner
+navTitle: From node-cron
+description: Swap node-cron, croner, node-schedule or toad-scheduler for @bunnery/jobs on Bun, with one run per schedule across servers, timeouts and a run history.
+related:
+  - /jobs/runner/
+  - /jobs/how-to/run-one-schedule-on-several-servers/
+  - /jobs/compare/
+---
+
+node-cron, croner, node-schedule and toad-scheduler keep their timetable in your program's memory, and run each task there. node-cron 4 can skip a run while the last one is still going (`noOverlap`), and pick one of several instances for each run (`distributed`, through a coordinator you choose), and its own README says it keeps no state in a database. A @bunnery/jobs runner keeps each run's claim and its result in the store your servers already share: each scheduled time runs once however many servers start it, and every run stays in a history you can read.
+
+## Before
+
+A node-cron task, as an app might have it:
+
+```ts title="node-cron.ts" from="examples/docs/move-from/jobs/how-to/move-from-node-cron/node-cron.ts"
+import cron from "node-cron";
+
+async function sendDigest(team: string) {
+  await Bun.sleep(50); // pretend to send the digest
+  return `digest sent to ${team}`;
+}
+
+// The app before the move: node-cron in the app's own process.
+const task = cron.schedule("0 3 * * *", () => sendDigest("ops"), {
+  name: "digest",
+  timezone: "Europe/London",
+  noOverlap: true, // skip a run while the last one is going
+  distributed: true, // one instance per fire, by its coordinator
+});
+
+task.on("execution:finished", (ctx) => {
+  console.log(ctx.execution?.result);
+});
+```
+
+## Side by side
+
+| Before                                                        | @bunnery/jobs                                          |
+| ------------------------------------------------------------- | ------------------------------------------------------ |
+| node-cron: `cron.schedule("0 3 * * *", task)`                 | `new BunRunner({ id, file, schedule: "0 3 * * *" })`   |
+| node-cron: `{ timezone: "Europe/London" }`                    | `schedule: { cron: "0 3 * * *", tz: "Europe/London" }` |
+| croner: `new Cron("0 3 * * *", task)`                         | `schedule: "0 3 * * *"`                                |
+| node-schedule: `scheduleJob("0 3 * * *", task)`               | `schedule: "0 3 * * *"`                                |
+| toad-scheduler: `new SimpleIntervalJob({ minutes: 5 }, task)` | `schedule: 300_000`, in milliseconds                   |
+| `task.stop()`                                                 | `runner.stop()`, or `runner.pause()` for every server  |
+| node-cron: `noOverlap: true`                                  | always: a run holds a lock until it ends               |
+| node-cron: `distributed: true`                                | always: each time is claimed in the store              |
+| node-cron: `task.lastRun()`                                   | `runner.history()`: every run, not only the last       |
+| node-cron: a file path in place of a function                 | `file`, run in a child process by default              |
+| a callback                                                    | a handler file, its default export                     |
+
+Cron with seconds first, `"*/10 * * * * *"`, works as it does in node-cron and croner.
+
+## The runner
+
+In a folder with @bunnery/jobs installed:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+The body of your old callback moves into a file of its own. Create `digest.ts`:
+
+```ts title="digest.ts" from="examples/docs/move-from/jobs/how-to/move-from-node-cron/digest.ts"
+import { defineHandler } from "@bunnery/jobs";
+
+// The body of your old cron callback, as a handler.
+export default defineHandler<{ team: string }, string>(async (ctx) => {
+  await Bun.sleep(50); // pretend to send the digest
+  return `digest sent to ${ctx.args.team}`;
+});
+```
+
+Create `runner.ts`. It runs the digest every second, so you can watch it, and stops after three runs:
+
+```ts title="runner.ts" from="examples/docs/move-from/jobs/how-to/move-from-node-cron/runner.ts"
+import { BunRunner, createDriver } from "@bunnery/jobs";
+
+// Every server sharing this store runs each time once.
+const driver = createDriver({
+  type: "sql",
+  url: "sqlite://jobs.db",
+});
+
+// node-cron: cron.schedule("* * * * * *", sendDigest)
+const runner = new BunRunner<{ team: string }, string>({
+  id: "digest",
+  namespace: "my-app",
+  file: new URL("./digest.ts", import.meta.url),
+  schedule: "* * * * * *", // every second, for this demo
+  executionMode: "in-process", // as node-cron ran it
+  args: { team: "ops" },
+  timeout: 30_000, // a stuck run is stopped
+  driver,
+});
+
+let runs = 0;
+runner.on("finished", (_run, result) => {
+  console.log(`Run ${++runs}: ${result}`);
+  if (runs === 3) void stop();
+});
+
+async function stop() {
+  await runner.stop();
+  const history = await runner.history();
+  console.log(`History: ${history.length} runs`);
+  await driver.close();
+}
+
+await runner.start();
+```
+
+```sh title="Terminal"
+bun runner.ts
+```
+
+```text title="You should see"
+Run 1: digest sent to ops
+Run 2: digest sent to ops
+Run 3: digest sent to ops
+History: 3 runs
+```
+
+The history is in `jobs.db`, so a second `bun runner.ts` reports six runs.
+
+## What the important lines do
+
+- **`file`** is the script to run. A runner runs a file rather than a function, so it can run it in another process too.
+- **`executionMode: "in-process"`** runs the handler inside your program, as node-cron ran its callback. Leave it out to run each time in a fresh child process instead, so a crash in the task cannot stop your app.
+- **`driver`** is the store the servers share. Each scheduled time is claimed there, so with three servers it runs once. A run is also held under a lock, so two runs of one task never overlap, as with node-cron's `noOverlap`.
+- **`timeout`** stops a run that takes longer.
+- **`runner.history()`** reads back every run, with its result or its error, from any program that shares the store.
+
+## Go live
+
+- **Use a store every server reaches**, such as Postgres or Redis, in place of `sqlite://jobs.db`: [Store job queues in Redis, Postgres or SQLite](/jobs/storage/).
+- **Set your real timetable**, such as `"0 3 * * *"`, and remove the `stop()` after three runs.
+- **Many small tasks**, such as one email per user, belong in a queue rather than a runner: [Schedule cron jobs in Bun](/jobs/schedules/).
+
+## Next
+
+[Run a schedule once across several Bun servers](/jobs/how-to/run-one-schedule-on-several-servers/) starts three copies of a runner and counts the runs.

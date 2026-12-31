@@ -137,6 +137,8 @@ To try a failed flow again, retry the dead parent and the failed child, in eithe
 - `debounce` and `throttle` are not allowed in a flow.
 - On a SQL database whose tables were made by an older @bunnery/jobs, run `syncSchema()` once before adding a flow. The error says so. [Storage](/jobs/storage/) explains schema sync.
 
+A flow can be several levels deep, each step on its own queue: [Run a multi-step job pipeline across queues](/jobs/how-to/run-a-pipeline-across-queues/).
+
 ## Next
 
 [Runner](/jobs/runner/) runs a whole script file on a timetable, without a queue.

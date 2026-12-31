@@ -1,0 +1,73 @@
+---
+title: Fix MySQL public key retrieval errors in Bun
+navTitle: Public key retrieval
+description: Why Bun refuses a MySQL 8 login that asks for the server's public key, even when the URL allows it, and how @bunnery/sql passes the setting for you.
+related:
+  - /sql/connections/
+  - /sql/mistakes/
+  - /sql/how-to/retry-deadlocks/
+---
+
+You connect to MySQL 8 from Bun, and the first query fails with `ERR_MYSQL_PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED`, even with `?allowPublicKeyRetrieval=true` in the URL. Bun reads that setting only as an option of its client, never from the URL, so the URL's version is ignored. @bunnery/sql's `openSqlClient` takes it out of the URL and passes it as the option. This page shows why the error appears, and the connection that fixes it.
+
+**You will need** a MySQL 8 server whose user signs in with MySQL's default method, `caching_sha2_password`, over a connection without TLS.
+
+## Why it happens
+
+With `caching_sha2_password`, a client that has not signed in recently must send the password encrypted with the server's RSA key. Without TLS, it must first ask the server for that key. Bun's client asks only when told it may, because nothing checks that the key really is the server's: someone on the network could hand it theirs. Once the server has a recent sign-in in its cache, it lets the next one through without the key, so the error comes and goes: after a server restart, or for a new user.
+
+## Connect
+
+In a folder with @bunnery/sql installed:
+
+```sh title="Terminal"
+bun add @bunnery/sql
+```
+
+Create `connect.ts`:
+
+```ts title="connect.ts" from="examples/docs/sql/how-to/fix-mysql-public-key-retrieval/connect.ts"
+import process from "node:process";
+import {
+  isPublicKeyRetrievalRefusal,
+  openSqlClient,
+} from "@bunnery/sql/connection";
+
+// For a server on your own machine, with no TLS:
+// mysql://user:password@127.0.0.1:3306/app?allowPublicKeyRetrieval=true
+const url = process.env.DATABASE_URL ?? "";
+
+// openSqlClient moves allowPublicKeyRetrieval out of the URL
+// and hands it to Bun's client as the option Bun reads.
+const sql = openSqlClient("mysql", { url }, "The app database");
+try {
+  const rows: { ok: number }[] = await sql.unsafe("SELECT 1 AS ok");
+  console.log(`Connected: ${rows[0]?.ok}`);
+} catch (error) {
+  if (!isPublicKeyRetrievalRefusal(error)) throw error;
+  console.log("Refused: add ?allowPublicKeyRetrieval=true, or use TLS");
+} finally {
+  await sql.close();
+}
+```
+
+```sh title="Terminal" needs="MySQL 8"
+DATABASE_URL="mysql://user:password@127.0.0.1:3306/app?allowPublicKeyRetrieval=true" bun connect.ts
+```
+
+```text title="You should see" needs="MySQL 8"
+Connected: 1
+```
+
+- **`openSqlClient("mysql", { url }, name)`** opens Bun's client with `allowPublicKeyRetrieval` as an option, taken out of the URL. Every other parameter stays in the URL.
+- **`sqlClientOptions`** does the same and returns the options, for code that opens `new SQL(options)` itself.
+- **`isPublicKeyRetrievalRefusal(error)`** recognises this refusal, through the error's `cause`, so you can say how to fix it.
+- **The same option works as a field**: `{ connection: { host, user, password, database, allowPublicKeyRetrieval: true } }`.
+
+## In production, use TLS instead
+
+The key fetched this way is not checked, so allow it only where nobody else is on the network: your own machine, or a private network you trust. Elsewhere connect with TLS. The password then travels inside the encrypted connection, no key is fetched, and the error cannot happen.
+
+## Next
+
+[Connect to SQLite, Postgres, MySQL or MariaDB](/sql/connections/) covers the other forms of a connection.

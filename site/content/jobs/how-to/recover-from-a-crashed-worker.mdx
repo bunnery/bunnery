@@ -1,0 +1,123 @@
+---
+title: Recover jobs when a Bun worker crashes
+navTitle: Recover from a crash
+description: When a worker is killed mid-job, @bunnery/jobs hands its jobs to another worker. See it happen, and choose how fast with lockDuration and stalledInterval.
+related:
+  - /jobs/workers/
+  - /jobs/how-to/shut-down-workers-gracefully/
+  - /jobs/how-to/health-check-job-workers/
+  - /jobs/mistakes/
+---
+
+A worker can die in the middle of a job: the server runs out of memory, a container is killed, a machine loses power. Its job was claimed, so no other worker will take it while the claim stands. @bunnery/jobs keeps that from becoming a lost job. A worker holds each claim with a **lock** that it renews while the job runs. When the worker dies, the renewals stop, the lock lapses, and another worker's next **stalled sweep** puts the job back in the queue, where it runs again from the start.
+
+## Try it
+
+In a folder with @bunnery/jobs installed:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+The queue is kept in a SQLite file, `jobs.db`, so that two worker processes can share it. Create `worker.ts`. Its lock and sweep are much shorter than the defaults, so the demonstration takes seconds:
+
+```ts title="worker.ts" from="examples/docs/jobs/how-to/recover-from-a-crashed-worker/worker.ts"
+import process from "node:process";
+import { BunQueueWorker } from "@bunnery/jobs";
+
+const worker = new BunQueueWorker<{ file: string }>(
+  "imports",
+  async (job) => {
+    console.log(`Started ${job.id}, stalledCount ${job.stalledCount}`);
+    await Bun.sleep(1_000); // pretend to import the file
+    console.log(`Finished ${job.id}`);
+  },
+  {
+    namespace: "my-app",
+    driver: { type: "sql", url: "sqlite://jobs.db" },
+    lockDuration: 2_000, // a claim lapses 2 s after its last renewal
+    stalledInterval: 500, // look for lapsed claims twice a second
+  },
+);
+worker.on("stalled", (ids) => console.log(`Recovered ${ids.join(", ")}`));
+
+process.on("SIGTERM", () => void worker.close());
+await worker.run();
+```
+
+Then `crash.ts`. It adds one import job, starts `worker.ts`, kills it with `SIGKILL` as soon as it starts the job, as an out-of-memory kill would, and starts a second worker:
+
+```ts title="crash.ts" from="examples/docs/jobs/how-to/recover-from-a-crashed-worker/crash.ts"
+import { BunQueue } from "@bunnery/jobs";
+
+const imports = new BunQueue<{ file: string }>("imports", {
+  namespace: "my-app",
+  driver: { type: "sql", url: "sqlite://jobs.db" },
+});
+await imports.add("import", { file: "orders.csv" }, { jobId: "import-1" });
+
+// Starts worker.ts, prints what it prints, and resolves once
+// it prints a line starting with `line`.
+async function start(name: string, line: string) {
+  const child = Bun.spawn(["bun", "worker.ts"], { stdout: "pipe" });
+  const decoder = new TextDecoder();
+  let buffered = "";
+  for await (const chunk of child.stdout) {
+    buffered += decoder.decode(chunk, { stream: true });
+    const lines = buffered.split("\n");
+    buffered = lines.pop() ?? "";
+    for (const text of lines) console.log(`${name}: ${text}`);
+    if (lines.some((text) => text.startsWith(line))) break;
+  }
+  return child;
+}
+
+const first = await start("worker 1", "Started");
+first.kill("SIGKILL"); // as an out-of-memory kill would
+await first.exited;
+console.log("worker 1 was killed mid-job");
+
+const second = await start("worker 2", "Finished");
+second.kill("SIGTERM");
+await second.exited;
+
+const job = await imports.getJob("import-1");
+console.log(`import-1 is ${job?.state}`);
+await imports.close();
+```
+
+```sh title="Terminal"
+bun crash.ts
+```
+
+```text title="You should see"
+worker 1: Started import-1, stalledCount 0
+worker 1 was killed mid-job
+worker 2: Recovered import-1
+worker 2: Started import-1, stalledCount 1
+worker 2: Finished import-1
+import-1 is completed
+```
+
+The second worker found the first one's lapsed lock, put the job back, and ran it. The job's `stalledCount` says it was recovered once.
+
+## How fast it happens
+
+- **`lockDuration`**, 30 seconds by default, is how long a claim lasts without being renewed. A live worker renews it every third of that, `heartbeatInterval`, while the job runs, however long that takes, so this is not a limit on the job. It is how long a dead worker's job waits before it may be taken.
+- **`stalledInterval`**, 30 seconds by default, is how often a worker sweeps for lapsed claims. One worker per queue holds the sweep at a time, the one with the shortest interval.
+- **So a dead worker's job is back in the queue** within about `lockDuration` plus one `stalledInterval`: a minute at the defaults.
+- **If the dead worker was the one sweeping**, another worker takes the sweep over after two of its intervals, so the wait can be up to three intervals instead of one.
+
+Shorter is not free. A short `lockDuration` means more renewals, and a worker on a busy machine that is late to renew loses a job it is still running, which then runs twice. Go below a few seconds only with a reason.
+
+## Jobs that keep crashing their worker
+
+`maxStalledCount`, 1 by default, is how many times a job may be recovered. A job recovered more often than that goes to `dead` instead of back to the queue. That stops a job that kills every worker it reaches, such as a file too large to fit in memory, from taking the workers down one after the other.
+
+## Make running twice safe
+
+A recovered job runs again **from the start**, and the first worker may have done part of the work before it died. So write handlers that can run twice: check whether the import was already done, use the job's id as an idempotency key with the services you call, and record what is finished as you go. A worker that stops on purpose does not need this: [Shut down Bun job workers cleanly on SIGTERM](/jobs/how-to/shut-down-workers-gracefully/) lets its jobs finish first.
+
+## Next
+
+[Add a health check for Bun job workers](/jobs/how-to/health-check-job-workers/) notices when no worker is left to recover anything.

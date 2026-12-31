@@ -1,0 +1,161 @@
+---
+title: Job queue metrics and throughput in Bun
+navTitle: Metrics and throughput
+description: Count completed jobs, failed attempts, run times and worker busyness per second and per minute with @bunnery/jobs, and read them back as series for a chart.
+related:
+  - /jobs/management/
+  - /jobs/events/
+  - /jobs/how-to/watch-live-events/
+  - /jobs/scaling/
+---
+
+How many jobs did the queue finish in the last five minutes, and how many attempts failed? Is a worker busy all the time, or mostly waiting? To answer, @bunnery/jobs counts as it goes: every job that completes and every attempt that fails, each runner's runs and how long they took, and how busy each worker is. It keeps the counts in buckets a second wide and a minute wide, and the management API reads them back as series you can draw.
+
+Think of a shop's till roll. Each sale is not written on its own page; the till adds it to the total for that minute, and at the end of the day you can see which hour was busy.
+
+## Try it
+
+In a folder with @bunnery/jobs and @bunnery/common installed:
+
+```sh title="Terminal"
+bun add @bunnery/jobs @bunnery/common zod
+```
+
+Create `server.ts`. It sends thirty emails, of which every third fails once and succeeds on its retry, then serves the management API:
+
+```ts title="server.ts" from="examples/docs/jobs/analytics/server.ts"
+import type { BunRequest } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/common";
+import { BunJobs, createJobsApi } from "@bunnery/jobs";
+
+// Counting is on by default: nothing to switch on.
+const jobs = new BunJobs({ namespace: "my-app", publishEvents: true });
+
+// Every third email fails its first attempt, then succeeds.
+jobs.define<{ n: number }>(
+  "email",
+  async (job) => {
+    await Bun.sleep(10); // pretend to send it
+    // attemptsMade counts this attempt too: 1 on the first.
+    if (job.data.n % 3 === 0 && job.attemptsMade === 1) {
+      throw new Error("the mail server said: try later");
+    }
+  },
+  { attempts: 2, backoff: { type: "fixed", delay: 100 } },
+);
+await jobs.start();
+
+for (let n = 1; n <= 30; n++) {
+  await jobs.now("email", { n });
+}
+
+// Wait for the emails, and for the counts: they are
+// written once a second.
+const queue = jobs.queue("jobs");
+while ((await queue.count("completed")) < 30) {
+  await Bun.sleep(100);
+}
+await Bun.sleep(1500);
+
+// The analytics are read through the management API.
+const authorize = (req: BunRequest) =>
+  req.getHeader("authorization") === "Bearer let-me-in";
+const api = createJobsApi({ jobs, basePath: "/admin/jobs", authorize });
+
+const app = new BunHttpAdapter();
+app.use(api.basePath, api.router);
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/admin/jobs");
+```
+
+Start it, and leave it running:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/admin/jobs
+```
+
+In a second terminal, create `read.ts`, which asks for the last minute of the queue:
+
+```ts title="read.ts" from="examples/docs/jobs/analytics/read.ts"
+import { z } from "zod";
+
+// What the analytics route answers, the parts read here.
+const Series = z.object({
+  buckets: z.array(z.object({ completed: z.number() })),
+  totals: z.object({ completed: z.number(), failed: z.number() }),
+});
+
+// The last minute of the "jobs" queue, one bucket per second.
+const now = Date.now();
+const query = new URLSearchParams({
+  from: String(now - 60_000),
+  to: String(now),
+  resolution: "1",
+});
+const url = `http://localhost:3000/admin/jobs/queues/jobs/analytics/jobs?${query}`;
+const answer = await fetch(url, {
+  headers: { authorization: "Bearer let-me-in" },
+});
+const series = Series.parse(await answer.json());
+
+console.log(`Completed: ${series.totals.completed}`);
+console.log(`Failed attempts: ${series.totals.failed}`);
+
+// Each bucket is one second: draw these as a chart.
+const busy = series.buckets.filter((b) => b.completed > 0);
+console.log(`Seconds with work done: ${busy.length > 0}`);
+```
+
+```sh title="Terminal"
+bun read.ts
+```
+
+```text title="You should see"
+Completed: 30
+Failed attempts: 10
+Seconds with work done: true
+```
+
+Thirty jobs completed. Ten attempts failed, though no job did: each of those ten was retried and then completed.
+
+## Failed attempts are not failed jobs
+
+A series' `failed` counts **attempts** that failed, retries included, at the moment each one failed. That is not the number of jobs that ended badly. The queue's own counts of jobs in each state answer that: `failed` there is a job waiting for its retry, and `dead` one that gave up. Label the series "failed attempts", so the two numbers are never read as one.
+
+## What is counted
+
+| Series          | Counts                                                   | For each  |
+| --------------- | -------------------------------------------------------- | --------- |
+| jobs            | jobs completed, attempts failed                          | queue     |
+| runs            | started, succeeded, failed, timed out, killed, skipped   | runner    |
+| run times       | count, shortest, longest, mean, 50th and 95th percentile | runner    |
+| worker jobs     | jobs completed, attempts failed                          | worker    |
+| worker busyness | jobs in flight against its `concurrency`                 | worker    |
+| everything      | the sums of all the above                                | namespace |
+
+A worker is counted under its stable key, so a worker restarted by a deploy continues its series rather than starting a new one.
+
+## How long counts are kept
+
+- **Seconds** for five minutes by default, up to fifteen with `metrics: { secondRetentionMs: 15 * 60_000 }`.
+- **Minutes** for a day.
+
+Asking for a range older than the seconds kept is answered in minutes, with `clamped: true` and the reason. Asking for a range older than a day is refused with `RANGE_NOT_RETAINED`, rather than answered with zeros that would read as "nothing happened".
+
+## What it costs
+
+Counts are gathered in memory and written once a second, as one write per series, so a second with one job costs the same as a second with five thousand. The cost grows with how many queues, workers and runners there are, not with how many jobs. For a large fleet, turn off the per-worker series first, with `metrics: { workers: false }`.
+
+## The routes
+
+The jobs series of one queue is `GET /queues/:queue/analytics/jobs`, and of the whole namespace `GET /analytics/jobs`. Runners have `GET /analytics/runners` and `GET /runners/:runner/analytics`, and workers `GET /analytics/workers` and `GET /queues/:queue/analytics/workers/:key`. Each takes `from`, `to` and `resolution` (`1` or `60` seconds), and needs the `metrics.read` permission. The jobs UI draws them too, as a throughput line for each queue on its overview and a busyness chart for each worker. To mount the API and the UI: [Add an admin API for background jobs in Bun](/jobs/management/).
+
+## Next
+
+[Watch a Bun job queue's live events from a script](/jobs/how-to/watch-live-events/) shows each job as it happens, rather than counted.
+
+For every option and route, read [Job events, analytics, errors and logging](/jobs/reference/events/) and [Job management API routes and live events](/jobs/reference/management-routes/).

@@ -1,0 +1,130 @@
+---
+title: Add a health check for Bun job workers
+navTitle: Health check workers
+description: Answer a load balancer or Kubernetes probe with whether a @bunnery/jobs queue has work and no worker, so a stuck or missing worker is noticed and restarted.
+related:
+  - /jobs/how-to/export-queue-metrics-to-prometheus/
+  - /jobs/how-to/run-workers-on-kubernetes/
+  - /jobs/scaling/
+  - /common/quick-start/
+---
+
+A worker that crashed on start, or that was never deployed, does not fail loudly. The jobs simply wait, and nothing tells you until someone asks where their email went. A health check can tell you. It answers `503` when a queue has work a worker could take and no worker to take it, or when a job's worker died holding it, so the platform that calls it can raise an alarm or restart the workers.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir health
+cd health
+bun init -y
+bun add @bunnery/common @bunnery/jobs
+```
+
+The queue is in a SQLite file here, so two programs can share it. In production it is your app's store, such as Postgres or Redis.
+
+## The health route
+
+Create `health.ts`. It serves one route for the `emails` queue:
+
+```ts title="health.ts" from="examples/docs/jobs/how-to/health-check-job-workers/health.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+import { BunQueue } from "@bunnery/jobs";
+
+const emails = new BunQueue("emails", {
+  namespace: "my-app",
+  driver: { type: "sql", url: "sqlite://jobs.db" },
+});
+
+const app = new BunHttpAdapter();
+app.get("/healthz/emails", async (_req, res) => {
+  const { demand, stalled, workers, paused } = await emails.getDemand();
+  // Work a worker could take now, and nobody to take it.
+  const noWorker = !paused && demand > 0 && workers === 0;
+  const healthy = !noWorker && stalled === 0;
+  res.status(healthy ? 200 : 503).json({ demand, stalled, workers });
+});
+
+await app.listen(3000, "127.0.0.1");
+console.log("Listening on http://127.0.0.1:3000");
+```
+
+```sh title="Terminal"
+bun health.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Leave it running.
+
+## Try it
+
+Create `try.ts` in a second terminal. It adds three emails with no worker running, asks the route, then starts a worker and asks again:
+
+```ts title="try.ts" from="examples/docs/jobs/how-to/health-check-job-workers/try.ts"
+import { BunQueue, BunQueueWorker } from "@bunnery/jobs";
+
+const options = {
+  namespace: "my-app",
+  driver: { type: "sql" as const, url: "sqlite://jobs.db" },
+};
+const url = "http://127.0.0.1:3000/healthz/emails";
+
+async function probe(when: string) {
+  const answer = await fetch(url);
+  console.log(`${when}: ${answer.status} ${await answer.text()}`);
+}
+
+// Three emails, and no worker running yet.
+const emails = new BunQueue<{ to: string }>("emails", options);
+for (const name of ["ada", "lin", "sam"]) {
+  await emails.add("welcome", { to: `${name}@example.com` });
+}
+await probe("No worker");
+
+// A worker starts and sends them.
+const worker = new BunQueueWorker("emails", async () => {}, options);
+const sent = Promise.withResolvers<void>();
+let done = 0;
+worker.on("completed", () => {
+  if (++done === 3) sent.resolve();
+});
+void worker.run();
+await sent.promise;
+// Its first heartbeat is written just after it starts.
+while ((await emails.listWorkers()).length === 0) await Bun.sleep(50);
+await probe("Worker running");
+
+await worker.close();
+await emails.close();
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+No worker: 503 {"demand":3,"stalled":0,"workers":0}
+Worker running: 200 {"demand":0,"stalled":0,"workers":1}
+```
+
+## What the code does
+
+- **`getDemand()`** reads how much work there is for a worker right now, from the store, so it sees every worker in every process. It counts and changes nothing, and each figure is counted up to 10,000, so it stays cheap on a large backlog.
+- **`demand`** is what a worker could take now: waiting jobs, delayed jobs and retries whose time has come, and stalled jobs.
+- **`workers`** counts the workers on the queue, from the record each writes when it starts and then every 10 seconds. One that dies drops out within 30 seconds; one that closes leaves at once.
+- **`stalled`** counts running jobs whose worker stopped renewing its hold on them: it died, or is stuck. Another worker takes them over at its next sweep.
+- **`paused`** is left out of the rule: a queue paused on purpose has work and no worker taking it, and that is not a fault. `demand` reads 0 while it is paused.
+
+## Who calls it
+
+Point the check at your app, not at a worker: the question is whether any worker is taking the work, which no single worker can answer. Call it from what watches your services, such as an uptime monitor, a load balancer's health check that raises an alarm, or a Kubernetes probe on a small watchdog. Don't use it as the app's own liveness probe: that would restart the app because the workers are missing, which fixes nothing.
+
+Give the platform some patience: a worker that has just started is listed only once its first record is written, a moment after it starts. Two failed checks in a row, 30 seconds apart, is a fair rule.
+
+With NestJS, @bunnery/nest's `./jobs/terminus` entry gives `@nestjs/terminus` a health indicator, `BunJobsHealthIndicator`, that checks the same figures.
+
+## Next
+
+[Export job queue metrics to Prometheus](/jobs/how-to/export-queue-metrics-to-prometheus/) keeps the same figures over time, for charts and alert rules.

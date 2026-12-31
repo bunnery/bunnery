@@ -1,0 +1,122 @@
+---
+title: Type-safe background jobs in TypeScript and Bun
+navTitle: Typed jobs
+description: Declare your job names and payloads once as a TypeScript map, so @bunnery/jobs refuses a wrong name or a missing field when you compile, not when the job runs.
+related:
+  - /jobs/registry/
+  - /jobs/how-to/validate-job-data/
+  - /nest/jobs/
+  - /common/typed-routes/
+---
+
+A job added as `sendWelcom` instead of `sendWelcome`, or with the order number as text, compiles, is stored, and fails in a worker later. Give the job registry a map of every job the app has, with its data and its result, and the compiler checks each name and each payload where the job is added, and each handler where it is defined.
+
+A typed job is a checked promise between two parts of the app: the code that adds a job and the code that runs it agree on what it carries. This page builds on [Define named background jobs with BunJobs](/jobs/registry/).
+
+## Declare the jobs
+
+In a folder with @bunnery/jobs installed:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `jobs.ts`. The map `Jobs` is the one place each job's data and result are written down:
+
+```ts title="jobs.ts" from="examples/docs/jobs/typed-jobs/jobs.ts"
+import { BunJobs } from "@bunnery/jobs";
+
+// Every job the app has, its data and what it returns.
+export interface Jobs {
+  sendWelcome: { data: { to: string }; result: string };
+  makeInvoice: { data: { order: number }; result: { pdf: string } };
+  cleanUp: { data: void };
+}
+
+export const jobs = new BunJobs<Jobs>({
+  namespace: "my-app",
+  driver: { type: "memory" },
+});
+
+// job.data is { to: string }; the handler must return a string.
+jobs.define("sendWelcome", (job) => `sent to ${job.data.to}`);
+
+jobs.define("makeInvoice", (job) => ({
+  pdf: `invoice-${job.data.order}.pdf`,
+}));
+
+jobs.define("cleanUp", () => undefined);
+```
+
+Create `add.ts`, which adds one of each:
+
+```ts title="add.ts" from="examples/docs/jobs/typed-jobs/add.ts"
+import { jobs } from "./jobs";
+
+const worker = await jobs.start();
+let finished = 0;
+const ran = Promise.withResolvers<void>();
+worker.on("completed", (job, result) => {
+  console.log(`${job.name}: ${JSON.stringify(result ?? null)}`);
+  if (++finished === 3) ran.resolve();
+});
+
+await jobs.now("sendWelcome", { to: "ada@example.com" });
+await jobs.now("makeInvoice", { order: 1001 });
+await jobs.now("cleanUp"); // no data declared, none needed
+
+await ran.promise;
+await jobs.close();
+```
+
+```sh title="Terminal"
+bun add.ts
+```
+
+```text title="You should see"
+sendWelcome: "sent to ada@example.com"
+makeInvoice: {"pdf":"invoice-1001.pdf"}
+cleanUp: null
+```
+
+## What the compiler refuses
+
+Create `mistakes.ts`. Each call in it is a mistake the map catches. The `@ts-expect-error` comment above each one says an error is expected on the next line, so a type check passes only while every one of them is refused:
+
+```ts title="mistakes.ts" from="examples/docs/jobs/typed-jobs/mistakes.ts"
+import { jobs } from "./jobs";
+
+// Each call below is refused when the code is checked.
+// The comment above each one says an error is expected
+// there, so the check passes only while it is refused.
+export async function mistakes() {
+  // @ts-expect-error: not a job the app has
+  await jobs.now("sendWelcom", { to: "ada@example.com" });
+  // @ts-expect-error: order is a number, not text
+  await jobs.now("makeInvoice", { order: "1001" });
+  // @ts-expect-error: the data is required
+  await jobs.now("sendWelcome");
+  // @ts-expect-error: a welcome must return a string
+  jobs.define("sendWelcome", () => 42);
+}
+```
+
+Take one of the comments out, and your editor, `bun check` or `tsc` shows that line's error, and the check fails. Nothing here needs running: the refusals happen when the code is checked.
+
+## What the important lines do
+
+- **`interface Jobs`** maps each name to `{ data; result? }`. `data` is always given; a job that carries nothing says `data: void`. `result` may be left out, and then it is `unknown`.
+- **`new BunJobs<Jobs>(...)`** types the registry. `define`, `now`, `run`, `schedule`, `create` and the registry queue's `add` all check the name and the data against the map.
+- **The handler** is typed by its name: `job.data` is that name's data, and what it returns must match that name's result.
+- **The data is required** on `now()` unless the map says the job carries none. The builders, `run(...)` and `schedule(...)`, let you give it later with `withData()`.
+- **What `now()` returns** is a job typed by its name, so `job.data` and `job.returnValue` are typed when you read it back.
+
+## Types or a schema
+
+The map checks your own code when it compiles. It cannot check data that arrives from outside, such as a request body or another service. For that, give the job a schema too, which checks the data when it is added and before it runs: [Validate job data with Zod in a Bun job queue](/jobs/how-to/validate-job-data/). `JobMapFromSchemas<typeof schemas>` builds the map from a record of schemas, so the types and the checks never disagree.
+
+## Next
+
+[Add jobs to a queue in Bun](/jobs/queues/) covers the options each job can carry.
+
+For every rule of the map, read [BunJobs registry, typed jobs and builder](/jobs/reference/registry/).

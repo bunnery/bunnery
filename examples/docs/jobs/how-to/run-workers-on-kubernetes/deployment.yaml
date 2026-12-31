@@ -1,0 +1,38 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: emails-worker
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: emails-worker
+  template:
+    metadata:
+      labels:
+        app: emails-worker
+    spec:
+      # Time between SIGTERM and SIGKILL. Longer than your
+      # longest job, and the same as STOP_GRACE_MS below.
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: worker
+          image: registry.example.com/my-app/worker:1.0.0
+          command: ["bun", "worker.ts"]
+          env:
+            - name: WORKER_MODE
+              value: until-stopped
+            - name: STOP_GRACE_MS
+              value: "60000"
+            - name: REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: jobs-redis
+                  key: url
+          ports:
+            - containerPort: 3000
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 3000
+            periodSeconds: 10

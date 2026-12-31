@@ -1,0 +1,16 @@
+# Part of prometheus.yml: scrape the queue figures every 15 s.
+scrape_configs:
+  - job_name: background-jobs
+    scrape_interval: 15s
+    metrics_path: /metrics/demand
+    params:
+      format: [prometheus]
+    authorization:
+      type: Bearer
+      # The METRICS_TOKEN the app checks, in a file of its own.
+      credentials_file: /etc/prometheus/jobs-token
+    static_configs:
+      - targets: ["app.example.com:3000"]
+
+rule_files:
+  - jobs-alerts.yml

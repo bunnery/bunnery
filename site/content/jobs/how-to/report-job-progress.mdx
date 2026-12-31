@@ -1,0 +1,119 @@
+---
+title: Show progress of a long-running job in Bun
+navTitle: Report progress
+description: Record how far a @bunnery/jobs job has got, and what it has done so far, from inside the job, then read both back from another program by the job's id.
+related:
+  - /jobs/how-to/accept-work-over-http/
+  - /jobs/events/
+  - /jobs/how-to/watch-live-events/
+---
+
+A job that takes minutes, such as converting a video, leaves people asking whether anything is happening. This page has the job record two things as it goes: its progress, which is a number or a small object, and a log line for each step. Another program then reads both back by the job's id, the way a status page would.
+
+## The worker
+
+In a folder with @bunnery/jobs installed:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Both programs share one store. Create `queue.ts`:
+
+```ts title="queue.ts" from="examples/docs/jobs/how-to/report-job-progress/queue.ts"
+import { BunQueue } from "@bunnery/jobs";
+
+export const options = {
+  namespace: "my-app",
+  driver: { type: "sql", url: "sqlite://jobs.db" },
+} as const;
+
+export const videos = new BunQueue<{ file: string }>("videos", options);
+```
+
+Create `worker.ts`. It adds one job, with an id you choose, and works through four steps:
+
+```ts title="worker.ts" from="examples/docs/jobs/how-to/report-job-progress/worker.ts"
+import { BunQueueWorker } from "@bunnery/jobs";
+import { options, videos } from "./queue";
+
+await videos.add("convert", { file: "holiday.mov" }, { jobId: "video-1" });
+
+const steps = ["read", "convert", "upload", "clean up"];
+const worker = new BunQueueWorker<{ file: string }>(
+  "videos",
+  async (job, ctx) => {
+    for (const [index, step] of steps.entries()) {
+      await Bun.sleep(100); // pretend to do the step
+      await ctx.log(`${step}: done`);
+      const percent = ((index + 1) / steps.length) * 100;
+      await job.updateProgress({ percent, step });
+    }
+  },
+  options,
+);
+
+worker.on("progress", (job, value) => {
+  console.log(`${job.id}: ${JSON.stringify(value)}`);
+});
+worker.on("completed", () => void worker.close());
+
+await worker.run();
+await videos.close();
+```
+
+```sh title="Terminal"
+bun worker.ts
+```
+
+```text title="You should see"
+video-1: {"percent":25,"step":"read"}
+video-1: {"percent":50,"step":"convert"}
+video-1: {"percent":75,"step":"upload"}
+video-1: {"percent":100,"step":"clean up"}
+```
+
+## Read it from another program
+
+Create `watch.ts`:
+
+```ts title="watch.ts" from="examples/docs/jobs/how-to/report-job-progress/watch.ts"
+import { videos } from "./queue";
+
+// Any program that shares the store can read these.
+const job = await videos.getJob("video-1");
+console.log(`State: ${job?.state}`);
+console.log(`Progress: ${JSON.stringify(job?.progress)}`);
+
+const { logs } = await videos.getJobLogs("video-1");
+console.log(`Log:\n${logs.join("\n")}`);
+await videos.close();
+```
+
+```sh title="Terminal"
+bun watch.ts
+```
+
+```text title="You should see"
+State: completed
+Progress: {"percent":100,"step":"clean up"}
+Log:
+read: done
+convert: done
+upload: done
+clean up: done
+```
+
+Run `bun watch.ts` while the worker runs, and it shows the progress so far.
+
+## What the important lines do
+
+- **`job.updateProgress(value)`** stores the job's progress: a number such as `50`, or an object such as `{ percent, step }`. Each call replaces the last one.
+- **`ctx.log(text)`** adds a line to the job's own log. Lines are kept, newest last, up to 1,000 a job by default (`keepLogs`).
+- **`worker.on("progress")`** hears each update in the worker's own program. To hear them in another program, use the notifier: [Listen for job events in Bun](/jobs/events/).
+- **`videos.getJob(id)`** and **`videos.getJobLogs(id)`** read the stored progress and log from any program that shares the store.
+- **`await`** each `updateProgress`. An awaited update is in the store before the worker records that the job ended.
+
+## Next
+
+[Return 202 Accepted and do the work in a job](/jobs/how-to/accept-work-over-http/) serves this progress to a caller over HTTP.

@@ -1,4 +1,3 @@
-import type { DeadLetter } from "@bunnery/jobs";
 import {
   BunQueue, // holds the jobs
   BunQueueWorker, // runs them
@@ -8,7 +7,6 @@ import {
 
 const driver = new MemoryDriver();
 const options = { namespace: "my-app", driver };
-const deadQueue = "payments-dead";
 
 const payments = new BunQueue("payments", options);
 const card = { card: "expired" };
@@ -20,19 +18,14 @@ const worker = new BunQueueWorker(
     // Trying again cannot help, so give up now.
     throw new UnrecoverableJobError("the card has expired");
   },
-  { ...options, deadLetterQueue: deadQueue },
+  options,
 );
 
-worker.on("dead", (job) => {
-  console.log(`Gave up after ${job.attemptsMade} try`);
+worker.on("dead", (job, error) => {
+  const tries = job.attemptsMade;
+  console.log(`Gave up after ${tries} try: ${error.message}`);
   void worker.close();
 });
 
 await worker.run();
-
-const letters = new BunQueue<DeadLetter>(deadQueue, options);
-const [letter] = await letters.list("waiting");
-const reason = letter?.data.failedReason.message;
-console.log(`Dead letter: ${letter?.name}, ${reason}`);
-await letters.close();
 await payments.close();

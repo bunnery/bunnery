@@ -1,0 +1,117 @@
+---
+title: Run a job at 9am in each user's time zone
+navTitle: Schedule per time zone
+description: Give each user a @bunnery/jobs schedule in their own time zone, move it when they move, and remove it when they leave, with one repeat series per user.
+related:
+  - /jobs/schedules/
+  - /jobs/how-to/schedule-in-plain-english/
+  - /jobs/how-to/run-a-task-every-night/
+  - /jobs/how-to/stop-duplicate-jobs/
+---
+
+A morning digest should arrive at 9am for the person reading it: 9am in London for Ada, 9am in New York for Grace. One schedule for everybody cannot do that. Give each user a series of their own instead, with a cron expression and the user's time zone, under a key named after the user. The key is how you find the series again when the user moves or leaves.
+
+## Try it
+
+In a folder with @bunnery/jobs installed:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `users.ts`:
+
+```ts title="users.ts" from="examples/docs/jobs/how-to/schedule-per-time-zone/users.ts"
+import { BunQueue, MemoryDriver } from "@bunnery/jobs";
+
+const driver = new MemoryDriver();
+const digests = new BunQueue<{ user: string }>("digests", {
+  namespace: "my-app",
+  driver,
+});
+
+// One series per user, at 9am where that user is.
+async function scheduleDigest(user: string, timeZone: string) {
+  await digests.add(
+    "morning-digest",
+    { user },
+    { repeat: { cron: "0 9 * * *", tz: timeZone, key: `digest:${user}` } },
+  );
+}
+
+// When a user leaves, their series goes with them, and so
+// does the digest already scheduled.
+async function stopDigest(user: string) {
+  await digests.removeRepeatable(`digest:${user}`);
+}
+
+// When a user moves: remove, then add in the new zone.
+async function moveUser(user: string, timeZone: string) {
+  await stopDigest(user);
+  await scheduleDigest(user, timeZone);
+}
+
+// Print each user's next digest, on their own clock.
+async function show(label: string) {
+  console.log(label);
+  for (const series of await digests.listRepeatables()) {
+    const at = new Intl.DateTimeFormat("en-GB", {
+      timeZone: series.tz ?? "UTC",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(series.nextRunAt ?? 0);
+    console.log(`  ${series.key}: ${at} in ${series.tz}`);
+  }
+  const waiting = await digests.list("delayed");
+  console.log(`  Digests scheduled: ${waiting.length}`);
+}
+
+await scheduleDigest("ada", "Europe/London");
+await scheduleDigest("grace", "America/New_York");
+await scheduleDigest("alan", "Asia/Tokyo");
+await show("Three users:");
+
+await moveUser("grace", "Europe/Berlin");
+await stopDigest("alan");
+await show("Grace moved, Alan left:");
+
+await digests.close();
+await driver.close();
+```
+
+```sh title="Terminal"
+bun users.ts
+```
+
+```text title="You should see"
+Three users:
+  digest:ada: 09:00 in Europe/London
+  digest:grace: 09:00 in America/New_York
+  digest:alan: 09:00 in Asia/Tokyo
+  Digests scheduled: 3
+Grace moved, Alan left:
+  digest:ada: 09:00 in Europe/London
+  digest:grace: 09:00 in Europe/Berlin
+  Digests scheduled: 2
+```
+
+Each user's digest is due at 09:00 on their own clock, three different moments of the day. Grace's now follows Berlin, and Alan has none.
+
+## What the code does
+
+- **`repeat: { cron: "0 9 * * *", tz }`** runs at 9:00 every day, read in that time zone. A cron expression with `tz` stays at 9:00 on the wall clock when the clocks change for summer time. The zone must be one `Intl` knows, such as `Europe/London`; an unknown one is refused with a `ConfigError` before anything is stored.
+- **`key`** names the series: `digest:` and the user's name. Adding with the same key again replaces the series rather than adding a second one, so a user who saves the same setting twice still gets one digest.
+- **`removeRepeatable(key)`** removes the series and the digest it had already scheduled.
+- **`listRepeatables()`** lists every series, with its `tz` and `nextRunAt`, so a settings page can show "next digest at 09:00".
+
+## Move a user by removing first
+
+Adding under the same key with a new time zone changes the series from the next digest after the one already scheduled. That one was scheduled for 9am in New York, and it stays, so Grace would get two digests: the new one at 9am in Berlin, and the old one at 3pm Berlin time. Removing the series first takes the scheduled digest with it, which is why `moveUser()` calls `stopDigest()` before it adds.
+
+To change only what the digest carries, such as the user's chosen topics, keep the series and its next run: `digests.updateRepeatable("digest:grace", { data })`.
+
+## Next
+
+[Schedule jobs in plain English in Bun](/jobs/how-to/schedule-in-plain-english/) writes the same schedules as words, such as `"every weekday at 9am"`.
+
+For every repeat option, read [Repeatable jobs, debounce and throttle options](/jobs/reference/schedules/).

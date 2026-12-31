@@ -1,0 +1,109 @@
+---
+title: Time out and kill a stuck script in Bun
+navTitle: Stop a stuck script
+description: Give a @bunnery/jobs runner script a time limit, stop it from your app with kill(), and know it has really ended before the next run starts.
+related:
+  - /jobs/runner/
+  - /jobs/how-to/run-a-script-on-demand/
+  - /jobs/how-to/cancel-a-running-job/
+  - /jobs/reference/runner/
+---
+
+A nightly import that waits on a server that never answers does not fail: it just never ends. In one-at-a-time mode it also holds the runner's lock, so tomorrow night's run is skipped as busy, and the night after. A @bunnery/jobs runner can give each run a time limit, lets your app stop a run on request, and in both cases waits until the script has really stopped before the next run may start.
+
+## Try it
+
+In a folder with @bunnery/jobs installed:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+First a script that hangs, in `slow.ts`. It waits for an answer that never comes, and never looks at the signal that asks it to stop, which is the worst case:
+
+```ts title="slow.ts" from="examples/docs/jobs/how-to/stop-a-stuck-script/slow.ts"
+import { defineHandler } from "@bunnery/jobs";
+
+// A script that hangs: it waits on something that never
+// answers, and never looks at its signal.
+export default defineHandler(async () => {
+  await new Promise(() => {});
+});
+```
+
+Then `runner.ts`. It stops one run by hand with `kill()`, as an admin's "Stop" button would, and lets the next run reach its time limit:
+
+```ts title="runner.ts" from="examples/docs/jobs/how-to/stop-a-stuck-script/runner.ts"
+import { BunRunner } from "@bunnery/jobs";
+
+const runner = new BunRunner({
+  id: "import-orders",
+  namespace: "my-app",
+  file: new URL("./slow.ts", import.meta.url),
+  timeout: 2_000, // a run may take two seconds
+  closeTimeout: 1_000, // then has a second to stop
+  killTimeout: 1_000, // then a second after SIGTERM
+});
+
+runner.on("killed", (_run, reason) => {
+  console.log(`Killed: ${reason}`);
+});
+runner.on("timeout", () => console.log("Timed out"));
+
+await runner.start();
+
+// 1. Stopped by hand, as an operator's button would.
+const first = await runner.trigger();
+if (first.outcome !== "started") throw new Error("busy");
+await Bun.sleep(300);
+// Resolves once the script has really ended.
+await runner.kill(first.runId, { reason: "stopped by ada" });
+
+// 2. Stopped by its time limit.
+const timedOut = new Promise<void>((resolve) => {
+  runner.once("timeout", () => resolve());
+});
+await runner.trigger();
+await timedOut;
+
+const runs = await runner.history(2);
+console.log(`History: ${runs.map((r) => r.status).join(", ")}`);
+await runner.stop();
+```
+
+```sh title="Terminal"
+bun runner.ts
+```
+
+```text title="You should see"
+Killed: stopped by ada
+Timed out
+History: timeout, killed
+```
+
+It takes about four seconds: a third of a second before the kill, then the second run's two-second limit, and each time the moment the script takes to stop. The history lists the newest run first.
+
+## How a run is stopped
+
+Stopping a run is a ladder of three steps. A script that cooperates leaves at the first; one that is stuck is ended by the last:
+
+1. **The signal.** The run's `ctx.signal` is aborted. A handler that checks it, or passes it on to `fetch(url, { signal: ctx.signal })`, returns there and then.
+2. **`SIGTERM`**, once `closeTimeout` has passed, 5 seconds by default. A script run in its own process also stops itself half a second before that, so a stuck one usually ends here, with exit code `143`.
+3. **`SIGKILL`**, once `killTimeout` more has passed, 2 seconds by default. Nothing survives it.
+
+`kill(runId, { force: true })` skips to the last step at once. Leave `runId` out to stop every run in flight.
+
+## What the code does
+
+- **`timeout`** is the most a run may take, in milliseconds. It is off by default. A run that passes it is stopped with the ladder above, and is recorded as `timeout`.
+- **`kill(runId, { reason })`** stops one run, and its promise resolves once the script has ended. The `reason` is handed to the `killed` event, so your log can say who stopped it.
+- **The `killed` and `timeout` events** fire once the script has ended, not when the stop was asked for. Until then the run is still running: it stays in `runner.activeRuns`, its record says `running`, and it keeps the lock. So a run that starts after one of these events never overlaps the one that was stopped.
+- **`runner.history(n)`** reads the newest `n` run records: `status` is `success`, `failed`, `timeout` or `killed`, with the exit code and the signal that ended the process.
+
+## Let the script stop itself
+
+The ladder is a backstop. A script that stops when asked loses nothing half-written: check `ctx.signal.aborted` between steps, pass `ctx.signal` to what accepts one, and return. A run in `executionMode: "in-process"` can only be stopped that way, through its signal, since there is no process to end. A script that ignores it there can be reported as `detached` while it goes on running inside your program, so give in-process scripts a signal check, or run them in their own process, the default.
+
+## Next
+
+[Run a script on demand from your Bun app](/jobs/how-to/run-a-script-on-demand/) triggers the run that this page stops.

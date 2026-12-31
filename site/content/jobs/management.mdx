@@ -133,11 +133,13 @@ A **mutation** is a request that changes something: retry, pause, delete. `readO
 | `GET /runners`                       | Every runner and its last runs          |
 | `GET /openapi.json`                  | A description of every route, for tools |
 
-The [full list of routes](https://github.com/bunnery/bunnery/blob/develop/packages/jobs/README.md#routes) is in the package's README.
+The [full list of routes](https://github.com/bunnery/bunnery/blob/develop/packages/jobs/README.md#routes) is in the package's README. Among them are the counts of jobs per second and per minute: [Job queue metrics and throughput in Bun](/jobs/analytics/).
 
 ## A page to go with it
 
 [@bunnery/ui](https://github.com/bunnery/bunnery/blob/develop/packages/ui/guides/jobs.md) has a ready-made dashboard for this API: queues, jobs, workers, runners and charts, with the live events. You mount it beside the API, at a path of its own, and give it an `authorize` check too.
+
+To read the same figures in your own code, or hand them to Prometheus: [Show job counts, workers and throughput in Bun](/jobs/how-to/build-a-queue-dashboard/) and [Export job queue metrics to Prometheus](/jobs/how-to/export-queue-metrics-to-prometheus/).
 
 ## Next
 

@@ -80,6 +80,7 @@ The 300 px job ran first because of its priority. The other two ran in the order
 - **`ctx`** is the context of this attempt: `ctx.attempt` counts the tries from 1, `ctx.log()` writes a line to the job's own log, which any program can read later, and `ctx.signal` tells your code to stop early (below).
 - **`concurrency`** is how many jobs this worker runs at once. The default is `1`. A worker that mostly waits on the network, such as one that sends email, can run 10 or 50.
 - **`run()`** starts the worker. It keeps your program running, and returns only once the worker is closed.
+- **The function runs on the worker's own thread.** For work that would hold it, run each attempt in a thread or a process of its own: [Run jobs in a worker thread or child process](/jobs/where-jobs-run/).
 - **`on("completed")`** is one of the worker's events. Others are `active`, `failed`, `dead` and `drained`. [Events](/jobs/events/) lists them.
 
 ## Keep jobs in the same store
@@ -118,7 +119,9 @@ export const worker = new BunQueueWorker<{ ids: number[] }>(
 
 ## If a worker dies
 
-A worker holds a lock on each job it runs, and renews it every ten seconds. If the program crashes, the lock runs out within 30 seconds, and a check that runs every 30 seconds gives the job to another worker: under a minute in all. Nothing is needed from you, but it does mean a job can start twice. Write jobs so that running one twice does no harm, for example by checking whether the email was already sent.
+A worker holds a lock on each job it runs, and renews it every ten seconds. If the program crashes, the lock runs out within 30 seconds, and a check that runs every 30 seconds gives the job to another worker: under a minute in all. Nothing is needed from you, but it does mean a job can start twice. Write jobs so that running one twice does no harm, for example by checking whether the email was already sent. [Recover jobs when a Bun worker crashes](/jobs/how-to/recover-from-a-crashed-worker/) kills a worker mid-job to show it.
+
+To stop one job while it runs, see [Cancel a running background job in Bun](/jobs/how-to/cancel-a-running-job/). To cap one kind of job across every worker, see [Limit how many jobs of one kind run at once](/jobs/how-to/limit-jobs-of-one-kind/).
 
 ## Next
 

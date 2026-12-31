@@ -1,0 +1,168 @@
+---
+title: Split a nightly script into many queue jobs
+navTitle: Split a nightly script
+description: Let a @bunnery/jobs runner script read the day's work and add one queue job per item, so many workers share it and each item is retried on its own.
+related:
+  - /jobs/runner/
+  - /jobs/queues/
+  - /jobs/how-to/add-many-jobs-at-once/
+  - /jobs/how-to/run-a-task-every-night/
+---
+
+A nightly script that sends every customer's invoice in one loop has two problems. One server does all of it, however many you have. And when the 400th invoice fails, the whole script fails: run it again and the first 399 customers get a second invoice. Split it in two. A @bunnery/jobs **runner** script decides what needs doing each night and adds one queue job per customer. The queue's **workers** do the work, on any number of servers, and each invoice is retried on its own.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir invoices
+cd invoices
+bun init -y
+bun add @bunnery/jobs
+```
+
+Both programs keep the queue in one SQLite file, `jobs.db`, so they can share it. On several servers, use a database server instead, such as Postgres or Redis.
+
+## The script
+
+Create `nightly.ts`. The runner calls its default export each night, in a process of its own:
+
+```ts title="nightly.ts" from="examples/docs/jobs/how-to/split-a-nightly-script-into-jobs/nightly.ts"
+import { defineHandler, jobsFromContext } from "@bunnery/jobs";
+
+interface Args {
+  customers: string[];
+}
+
+// Runs in its own process. It decides what needs doing and
+// adds one job per customer; the workers do the work.
+export default defineHandler<Args, number>(async (ctx) => {
+  const jobs = jobsFromContext(ctx);
+  try {
+    const invoices = jobs.queue<{ to: string }>("invoices");
+    const day = new Date(ctx.startedAt).toISOString();
+    const added = await invoices.addBulk(
+      ctx.args.customers.map((to) => ({
+        name: "send-invoice",
+        data: { to },
+        // One job per customer per night, however often
+        // this script runs that night.
+        opts: { jobId: `${day.slice(0, 10)}:${to}`, attempts: 3 },
+      })),
+    );
+    return added.filter((job) => job.wasAdded).length;
+  } finally {
+    await jobs.close();
+  }
+});
+```
+
+## The worker
+
+Create `worker.ts`. It sends the invoices, two at a time:
+
+```ts title="worker.ts" from="examples/docs/jobs/how-to/split-a-nightly-script-into-jobs/worker.ts"
+import { BunJobs } from "@bunnery/jobs";
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "sql", url: "sqlite://jobs.db" },
+});
+
+const worker = jobs.worker<{ to: string }>(
+  "invoices",
+  async (job) => {
+    await Bun.sleep(100); // pretend to send the invoice
+    console.log(`Invoice sent to ${job.data.to}`);
+  },
+  { concurrency: 2 },
+);
+void worker.run();
+console.log("Waiting for invoices");
+```
+
+```sh title="Terminal"
+bun worker.ts
+```
+
+```text title="You should see"
+Waiting for invoices
+```
+
+Leave it running.
+
+## The runner
+
+Create `runner.ts` in a second terminal. It sets the script to run at 2:00 every night, then runs it twice now, as two triggers on the same night would:
+
+```ts title="runner.ts" from="examples/docs/jobs/how-to/split-a-nightly-script-into-jobs/runner.ts"
+import { BunJobs } from "@bunnery/jobs";
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "sql", url: "sqlite://jobs.db" },
+});
+
+const nightly = jobs.runner<{ customers: string[] }, number>({
+  id: "nightly-invoices",
+  file: new URL("./nightly.ts", import.meta.url),
+  schedule: { cron: "0 2 * * *", tz: "Europe/London" },
+  args: {
+    customers: ["ada@example.com", "grace@example.com"],
+  },
+});
+
+// Resolves with the next run's result.
+function nextResult() {
+  return new Promise<number>((resolve) => {
+    nightly.once("finished", (_run, added) => resolve(added));
+  });
+}
+
+await nightly.start();
+
+// Run it now rather than wait for 2:00.
+let result = nextResult();
+await nightly.trigger();
+console.log(`Jobs added: ${await result}`);
+
+// Again, as a second trigger the same night would.
+result = nextResult();
+await nightly.trigger();
+console.log(`Jobs added the second time: ${await result}`);
+
+// Wait for the worker to send both.
+const invoices = jobs.queue("invoices");
+while ((await invoices.count("completed")) < 2) {
+  await Bun.sleep(100);
+}
+console.log("Both invoices sent");
+await jobs.close();
+```
+
+```sh title="Terminal"
+bun runner.ts
+```
+
+```text title="You should see"
+Jobs added: 2
+Jobs added the second time: 0
+Both invoices sent
+```
+
+The worker's terminal shows each invoice as it goes. The second run added nothing, because each job's id was already there.
+
+## What the code does
+
+- **`jobs.runner({ ... })`** makes the runner on the same namespace and store as `jobs`. That matters because the script runs in a **child process**, a second Bun program, which cannot be handed the parent's open database connection. The runner hands it a description of the store instead.
+- **`jobsFromContext(ctx)`** builds a `BunJobs` from that description, inside the script. Close it in `finally`, as here, so the child process can exit.
+- **`addBulk()`** adds every job in one call to the store, rather than one call per customer. [Add many jobs at once with addBulk in Bun](/jobs/how-to/add-many-jobs-at-once/) shows the limits.
+- **`jobId`** makes each job one per customer per night. A job whose id the queue still holds, finished or not, is not added again, and `wasAdded` says which were new, so a script run twice the same night sends no invoice twice.
+- **`attempts: 3`** tries each invoice up to three times, on its own. A failed one does not stop the others.
+
+## On several servers
+
+Start `runner.ts`'s runner in every server of your app, and the 2:00 run still happens once: the first server to reach that time claims it in the shared store, and the others skip it. Start as many workers as the night's work needs. [Run a script on a schedule in Bun](/jobs/runner/) explains the claim and the lock.
+
+## Next
+
+[Retry failed jobs with backoff in Bun](/jobs/retries/) chooses how long a failed invoice waits before its next try.

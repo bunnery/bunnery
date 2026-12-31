@@ -1,0 +1,100 @@
+---
+title: Retry deadlocks and SQLITE_BUSY in Bun
+navTitle: Retry deadlocks
+description: "Run a statement again when the database says only the timing was wrong, with @bunnery/sql's withLockRetry: deadlocks, lock waits and busy SQLite files."
+related:
+  - /sql/connections/
+  - /sql/how-to/upsert-a-row/
+  - /sql/mistakes/
+---
+
+Some errors mean "not now" rather than "no". Two transactions that each wait for the other are a deadlock, and the database cancels one of them. A SQLite file another program is writing to answers `SQLITE_BUSY`. Run the same statement again a moment later and it works. `withLockRetry` does that for those errors alone, and passes every other error straight on. This page makes SQLite busy with two connections, and shows the statement failing without the retry and working with it.
+
+## The two writers
+
+In a folder with @bunnery/sql installed:
+
+```sh title="Terminal"
+bun add @bunnery/sql
+```
+
+Create `retry.ts`. One connection holds the write lock for 300 ms while the other tries to write:
+
+```ts title="retry.ts" from="examples/docs/sql/how-to/retry-deadlocks/retry.ts"
+import { openSqlClient, withLockRetry } from "@bunnery/sql/connection";
+import { dialectFor } from "@bunnery/sql/dialect";
+
+const url = "./counter.sqlite";
+const dialect = dialectFor("sqlite");
+
+// Two connections to one file, as two programs would have.
+function connect(name: string) {
+  return openSqlClient("sqlite", { url }, name);
+}
+const slow = connect("The slow writer");
+const quick = connect("The quick writer");
+for (const sql of [slow, quick]) {
+  for (const pragma of dialect.pragmas) await sql.unsafe(pragma);
+}
+await slow.unsafe("CREATE TABLE IF NOT EXISTS counter (n INTEGER NOT NULL)");
+await slow.unsafe("DELETE FROM counter");
+await slow.unsafe("INSERT INTO counter (n) VALUES (0)");
+
+// The slow writer holds the write lock for 300 ms.
+await slow.unsafe("BEGIN IMMEDIATE");
+await slow.unsafe("UPDATE counter SET n = n + 1");
+async function commit() {
+  await slow.unsafe("COMMIT"); // a query runs once awaited
+}
+setTimeout(() => void commit(), 300);
+
+const add = () => quick.unsafe("UPDATE counter SET n = n + 1");
+try {
+  await add();
+} catch (error) {
+  if (!(error instanceof Error)) throw error;
+  console.log(`Without a retry: ${error.message}`);
+}
+await withLockRetry(add);
+console.log("With withLockRetry: written");
+
+const rows: { n: number }[] = await quick.unsafe("SELECT n FROM counter");
+console.log(`n is ${rows[0]?.n}`);
+await Promise.all([slow.close(), quick.close()]);
+```
+
+```sh title="Terminal"
+bun retry.ts
+```
+
+```text title="You should see"
+Without a retry: database is locked
+With withLockRetry: written
+n is 2
+```
+
+## What it retries
+
+`withLockRetry(work)` calls `work` again, up to 12 times in all, after a short random wait that grows each time, while the error is one of these:
+
+| Database       | Error                                           |
+| -------------- | ----------------------------------------------- |
+| SQLite         | `SQLITE_BUSY`, "database is locked"             |
+| Postgres       | deadlock `40P01`, serialization failure `40001` |
+| MySQL, MariaDB | deadlock 1213, lock wait timeout 1205, 1020     |
+
+Any other error is thrown at once, the first time. `isTransientLockError(error)` answers the same question, for code that retries its own way.
+
+## Retry whole transactions
+
+The work you pass is run again from the start, so it must be safe to repeat. A single `UPDATE … SET n = n + 1` is: a failed one changed nothing. A transaction is too, if the whole transaction is inside `work`, because a failed one is rolled back. A function that sends an email and then writes a row is not: the email goes again each time.
+
+`dialect.transaction` already retries lock errors on MySQL and MariaDB, and on SQLite keeps other statements on the same client out of an open transaction.
+
+## The busy timeout
+
+`dialect.pragmas` for SQLite includes `PRAGMA busy_timeout=50`: each try waits up to 50 ms for the lock before it fails. Run the pragmas once on each new connection, as `retry.ts` does.
+
+## Next
+
+[Connect to SQLite, Postgres, MySQL or MariaDB](/sql/connections/) covers the rest of opening a connection.

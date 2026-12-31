@@ -1,0 +1,28 @@
+# CREMA asks Managed Service for Prometheus every 30 s and
+# sets the pool to one instance per 200 unfinished jobs.
+apiVersion: crema/v1
+kind: CremaConfig
+spec:
+  pollingInterval: 30
+  triggerAuthentications:
+    - metadata:
+        name: crema-identity
+      spec:
+        podIdentity:
+          provider: gcp
+  scaledObjects:
+    - spec:
+        scaleTargetRef:
+          name: projects/my-project/locations/us-central1/workerpools/emails-worker
+        minReplicaCount: 0
+        maxReplicaCount: 5
+        triggers:
+          - type: prometheus
+            name: emails-outstanding
+            metadata:
+              serverAddress: https://monitoring.googleapis.com/v1/projects/my-project/location/global/prometheus
+              query: max(bunjobs_queue_outstanding{ns="my-app",queue="emails"})
+              threshold: "200"
+              ignoreNullValues: "false"
+            authenticationRef:
+              name: crema-identity

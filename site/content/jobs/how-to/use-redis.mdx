@@ -1,0 +1,144 @@
+---
+title: Use Redis as a Bun job queue store
+navTitle: Use Redis
+description: Keep @bunnery/jobs queues in Redis, so workers on any number of servers share them, hear of a new job in about a millisecond and get events pushed to them.
+related:
+  - /jobs/storage/
+  - /jobs/how-to/use-postgres/
+  - /jobs/scaling/
+---
+
+Redis is the quickest store for @bunnery/jobs. Every other store has an idle worker look for new jobs every so often. On Redis, a worker waits on Redis itself and hears of a new job in about a millisecond, and events such as "completed" are pushed to whoever listens. This page points a queue and a worker at one Redis, and shows what it keeps there.
+
+**You will need** a Redis server that every program can reach. On your own computer, `docker run -p 6379:6379 redis:7` starts one.
+
+## Point a queue at Redis
+
+In a folder with @bunnery/jobs installed (Bun's own Redis client does the talking, so there is nothing else to add):
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Every program that shares the queues uses the same settings. Create `queue.ts`:
+
+```ts title="queue.ts" from="examples/docs/jobs/how-to/use-redis/queue.ts"
+import process from "node:process";
+import type { DriverConfig } from "@bunnery/jobs";
+import { BunQueue } from "@bunnery/jobs";
+
+// One Redis for every program that shares these queues.
+const url = process.env.REDIS_URL ?? "redis://127.0.0.1:6379/0";
+
+export const options = {
+  namespace: "my-app",
+  driver: { type: "redis", url, keyPrefix: "jobs" },
+} satisfies { namespace: string; driver: DriverConfig };
+
+export const emails = new BunQueue<{ to: string }>("emails", options);
+```
+
+Create `add.ts`:
+
+```ts title="add.ts" from="examples/docs/jobs/how-to/use-redis/add.ts"
+import { emails } from "./queue";
+
+for (const name of ["ada", "lin"]) {
+  const to = `${name}@example.com`;
+  // An id you choose: adding the same one twice adds once.
+  await emails.add("welcome", { to }, { jobId: `welcome-${name}` });
+}
+console.log(`Waiting: ${await emails.count("waiting")}`);
+await emails.close();
+```
+
+Run it twice:
+
+```sh title="Terminal" needs="Redis"
+bun add.ts
+bun add.ts
+```
+
+```text title="You should see" needs="Redis"
+Waiting: 2
+Waiting: 2
+```
+
+The second run added nothing: both ids were in Redis already.
+
+## Run a worker
+
+Create `worker.ts`:
+
+```ts title="worker.ts" from="examples/docs/jobs/how-to/use-redis/worker.ts"
+import process from "node:process";
+import { BunQueueWorker } from "@bunnery/jobs";
+import { options } from "./queue";
+
+const worker = new BunQueueWorker<{ to: string }>(
+  "emails",
+  (job) => console.log(`Sent a ${job.name} email to ${job.data.to}`),
+  options,
+);
+
+console.log("Waiting for jobs. Press Ctrl+C to stop.");
+process.on("SIGINT", () => void worker.close());
+await worker.run();
+```
+
+```sh title="Terminal" needs="Redis"
+bun worker.ts
+```
+
+```text title="You should see" needs="Redis"
+Waiting for jobs. Press Ctrl+C to stop.
+Sent a welcome email to ada@example.com
+Sent a welcome email to lin@example.com
+```
+
+Leave it running and run `bun add.ts` in a second terminal with new names: the worker sends them at once. Start a second worker on another computer, with the same `REDIS_URL`, and the two share the jobs.
+
+## What it keeps in Redis
+
+Every key starts with the `keyPrefix`, then the namespace, then the queue. Create `keys.ts`:
+
+```ts title="keys.ts" from="examples/docs/jobs/how-to/use-redis/keys.ts"
+import { RedisClient } from "bun";
+import process from "node:process";
+
+const url = process.env.REDIS_URL ?? "redis://127.0.0.1:6379/0";
+const redis = new RedisClient(url);
+
+// Every key starts with the prefix, then the namespace.
+const keys = await redis.keys("jobs:my-app:q:emails:job:*");
+console.log(keys.sort().join("\n"));
+redis.close();
+```
+
+```sh title="Terminal" needs="Redis"
+bun keys.ts
+```
+
+```text title="You should see" needs="Redis"
+jobs:my-app:q:emails:job:welcome-ada
+jobs:my-app:q:emails:job:welcome-lin
+```
+
+So one Redis can hold several apps' queues: give each its own `keyPrefix` or namespace. Leave the keys themselves to the driver.
+
+## Settings worth knowing
+
+- **`url`** is `redis://host:port/db`, or `rediss://` for TLS. `connection: { host, port, password, tls }` is the same as fields.
+- **`keyPrefix`** is `bun-jobs` unless you set one.
+- **`cluster: true`** for Redis Cluster: it keeps each queue's keys in one slot.
+- **A Redis that is not there** is reported in about five seconds (`firstConnectTimeout`), with an error naming the server. Once connected, a dropped connection is retried for about 31 seconds before an operation fails, and the next one tries again.
+
+## Redis that fails over
+
+Redis Sentinel is not supported: Bun's Redis client does not speak it. Use a managed Redis whose one address follows the primary across a failover, such as ElastiCache, Memorystore, Azure Cache for Redis or Upstash.
+
+Redis copies to its replicas a moment after it answers. A failover can lose the last jobs added, or run a job a second time. Where a lost job matters, keep the queue in Postgres: [Use Postgres as a Bun job queue store](/jobs/how-to/use-postgres/).
+
+## Next
+
+[Scale background job workers in Bun](/jobs/scaling/) runs more workers on the same Redis as the work grows.

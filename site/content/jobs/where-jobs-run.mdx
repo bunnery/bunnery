@@ -1,0 +1,140 @@
+---
+title: Run jobs in a worker thread or child process
+navTitle: Where jobs run
+description: "Keep slow or risky @bunnery/jobs handlers off your Bun app's main thread: run each attempt in a Worker or a child process, and stop one that runs too long."
+related:
+  - /jobs/workers/
+  - /jobs/how-to/cancel-a-running-job/
+  - /jobs/how-to/run-each-job-in-a-container/
+  - /jobs/runner/
+---
+
+A worker runs each job's function on its own thread by default. That is the fastest place, and right for most jobs. But a job that resizes images can hold that thread for seconds, and a job with a bug that loops forever holds it for good: the worker can no longer renew its locks or take the next job, and if the worker shares a program with your web server, the server stops answering too.
+
+The `target` option moves each attempt somewhere else, while the worker keeps the bookkeeping: it takes the job, holds its lock and records how it ended. Think of a chef who hands each dish to a cook at another stove. If one cook's pan catches fire, the chef takes the pan away and goes on with the orders.
+
+## Where an attempt can run
+
+| `target`                       | Where                                        | Use it for                                           |
+| ------------------------------ | -------------------------------------------- | ---------------------------------------------------- |
+| `"in-process"`                 | the worker's own thread, the default         | quick jobs, and anything that awaits the network     |
+| `"worker-thread"`              | a fresh `Worker` thread, in the same process | work that would hold the thread, from code you trust |
+| `"child-process"`              | a fresh process for each attempt             | work that may hang or crash, and code you trust less |
+| `{ kind: "container", image }` | a fresh container                            | code you do not trust at all                         |
+
+A thread or a process cannot be handed a function, so those targets take a **processor file**: a module whose default export is the processor.
+
+## Try it
+
+In a folder with @bunnery/jobs installed:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `resize.ts`, the processor for images:
+
+```ts title="resize.ts" from="examples/docs/jobs/where-jobs-run/resize.ts"
+import process from "node:process";
+import { defineProcessor } from "@bunnery/jobs";
+
+// Runs in a process of its own, one per attempt.
+export default defineProcessor<{ file: string }, string>(async (job) => {
+  await Bun.sleep(50); // pretend to resize the image
+  const mode = process.env.BUN_JOBS_MODE;
+  return `${job.data.file} resized in a ${mode}`;
+});
+```
+
+Create `runaway.ts`, a processor with a bug: it never stops, and never looks at its signal:
+
+```ts title="runaway.ts" from="examples/docs/jobs/where-jobs-run/runaway.ts"
+import { defineProcessor } from "@bunnery/jobs";
+
+// A bug: a loop that never ends and never checks its signal.
+export default defineProcessor(() => {
+  for (;;) {
+    // spins forever
+  }
+});
+```
+
+Create `worker.ts`. It runs both in child processes, with a time limit on the runaway:
+
+```ts title="worker.ts" from="examples/docs/jobs/where-jobs-run/worker.ts"
+import { BunQueue, BunQueueWorker, MemoryDriver } from "@bunnery/jobs";
+
+const driver = new MemoryDriver();
+const options = { namespace: "my-app", driver };
+
+// Each attempt in a child process of its own.
+const images = new BunQueue<{ file: string }>("images", options);
+const resizer = new BunQueueWorker<{ file: string }, string>(
+  "images",
+  new URL("./resize.ts", import.meta.url),
+  { ...options, target: "child-process" },
+);
+resizer.on("completed", (_job, result) => console.log(result));
+
+// The same, for a processor with a bug, which is killed.
+const loops = new BunQueue("loops", options);
+const looper = new BunQueueWorker(
+  "loops",
+  new URL("./runaway.ts", import.meta.url),
+  { ...options, target: { kind: "child-process", closeTimeout: 500 } },
+);
+const stopped = Promise.withResolvers<void>();
+looper.on("dead", () => stopped.resolve());
+
+// This program's own thread stays free meanwhile.
+let ticks = 0;
+const timer = setInterval(() => ticks++, 100);
+
+await images.add("resize", { file: "cat.jpg" });
+const spin = await loops.add("spin", {}, { timeout: 300 });
+void resizer.run();
+void looper.run();
+
+await stopped.promise;
+clearInterval(timer);
+const dead = await spin.refresh();
+console.log(`Runaway stopped: ${dead?.failedReason?.name}`);
+console.log(`Main thread kept running: ${ticks > 2}`);
+
+await Promise.all([resizer.close(), looper.close()]);
+await Promise.all([images.close(), loops.close()]);
+await driver.close();
+```
+
+```sh title="Terminal"
+bun worker.ts
+```
+
+```text title="You should see"
+cat.jpg resized in a child-process
+Runaway stopped: JobTimeoutError
+Main thread kept running: true
+```
+
+The image was resized in a process of its own. The runaway job overran its 300 milliseconds, ignored its signal, and was killed with its process half a second later. Meanwhile the main program's timer kept firing. In-process, the same loop would have frozen the program for good.
+
+## What the code does
+
+- **`new URL("./resize.ts", import.meta.url)`** in place of a function makes the worker load the processor from that file, in whichever place `target` names.
+- **`defineProcessor(fn)`** in the file gives the processor its types. It gets the same `job` and `ctx` as a function processor: `job.updateProgress()`, `ctx.log()`, `ctx.signal`.
+- **`target: "child-process"`** starts a process for each attempt. **`{ kind: "child-process", closeTimeout }`** sets how long an attempt has to stop once asked, before it is killed: 5 seconds by default.
+- **`timeout`** on the job is what asked it to stop. A child process that ignores its signal is still killed, which a thread is not certain to be.
+- **`BUN_JOBS_MODE`** tells the processor where it is running: `worker-thread`, `child-process` or `container`, and unset in-process.
+
+## What a child process gets
+
+- **Not your environment.** A child gets a short list of variables, such as `PATH`, `HOME` and `TZ`, and none of your secrets. Name the ones it needs with `spawn: { passEnv: ["DATABASE_URL"] }`. A worker thread shares the whole `process.env`.
+- **Not your `.env` file.** It is started with `--no-env-file`.
+
+A worker thread is not a security boundary: it shares the process's memory, files and environment. For code you do not trust, use a child process and harden it, or a container: [Run each job in its own container from Bun](/jobs/how-to/run-each-job-in-a-container/).
+
+## Next
+
+[Run Bun queue jobs on another server over HTTP](/jobs/remote-workers/) moves each attempt off the machine.
+
+For every option, read [Where job attempts run: threads and processes](/jobs/reference/targets/).

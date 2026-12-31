@@ -1,0 +1,21 @@
+[Unit]
+Description=my-app job worker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=my-app
+WorkingDirectory=/srv/my-app
+ExecStart=/usr/local/bin/bun worker.ts
+Environment=JOBS_URL=sqlite:///var/lib/my-app/jobs.db
+Environment=STOP_GRACE_MS=60000
+# SIGTERM to the worker alone; it decides what its jobs get.
+KillSignal=SIGTERM
+KillMode=mixed
+# Time from SIGTERM to SIGKILL: the same as STOP_GRACE_MS.
+TimeoutStopSec=60
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,40 @@
+# The scaler API: one replica, so the metric is one series.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: jobs-scaler-api
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: jobs-scaler-api
+  template:
+    metadata:
+      labels:
+        app: jobs-scaler-api
+    spec:
+      containers:
+        - name: api
+          image: registry.example.com/my-app/scaler-api:1.0.0
+          command: ["bun", "scaler-api.ts"]
+          ports:
+            - name: http
+              containerPort: 3000
+          env:
+            - name: SCALER_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: jobs-scaler
+                  key: token
+            - name: JOBS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: jobs-store
+                  key: url
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: jobs-scaler
+stringData:
+  token: replace-me-with-32-random-characters

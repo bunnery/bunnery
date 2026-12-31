@@ -2,6 +2,9 @@
 title: Add a column to a live database with @bunnery/sql
 navTitle: Schema sync
 description: Change a table that already holds data. @bunnery/sql compares your schema with the database, lists what differs, and makes only changes that never stall an app.
+related:
+  - /sql/migrations-or-sync/
+  - /sql/how-to/change-a-column-type/
 ---
 
 `CREATE TABLE IF NOT EXISTS` does nothing when the table is already there. So when you add a column to your schema, a new install gets it and every existing database does not. @bunnery/sql's schema sync closes that gap. It reads what the database has, compares it with your schema, and makes the difference. It can also stop short and only tell you what it would do.
@@ -224,6 +227,8 @@ Your two notes are still there, each with `done` set to `0`.
 - **It rebuilds an invalid index.** On Postgres a concurrent build that fails, such as a unique index over rows that are not unique yet, leaves the index behind marked invalid, where it is never used and refuses nothing. The next sync drops it and builds it again, and a dry run shows both changes. Remove the duplicates first, or that build fails the same way.
 - **It does not change a column's type unless you ask.** Changing a type rewrites the whole table and blocks every read and write while it does. The sync lists that change with `blocking: true` and `applied: false`. Pass `alterColumns: true` to `resolveSyncOptions` to make it, at a quiet time. SQLite cannot change a column's type at all, so there the sync leaves it.
 - **It does not create tables.** Run `createSchema` first, as `notes.ts` does, and the sync after it.
+
+More with the sync: [Sync the database schema when a Bun app starts](/sql/how-to/sync-on-start/), [Add a unique index with schema sync](/sql/how-to/add-a-unique-index/), and [Quote camelCase and reserved SQL column names](/sql/how-to/quote-column-names/).
 
 ## Next
 

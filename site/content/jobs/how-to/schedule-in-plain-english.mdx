@@ -1,0 +1,107 @@
+---
+title: Schedule jobs in plain English in Bun
+navTitle: Schedule in plain English
+description: Write @bunnery/jobs schedules as "tomorrow at 9am" or "every 2 weeks starting in 3 days", install the date reader they need, and see what each phrase becomes.
+related:
+  - /jobs/schedules/
+  - /jobs/registry/
+  - /jobs/how-to/run-a-task-every-night/
+  - /jobs/how-to/delay-a-job/
+---
+
+Cron is exact but hard to read: `30 8 * * 1-5` takes a moment to see as "weekdays at 8:30". @bunnery/jobs also reads schedules written in words, so a settings page, a chat command or your own code can say `"every weekday at 8:30"` or `"in 2 days at noon"`. Each phrase is turned into a date, an interval or a cron expression when the job is added, and stored that way.
+
+## Install the date reader
+
+Durations such as `"5 minutes"` or `"2 weeks"`, and cron, are read by @bunnery/jobs itself. Dates in words, such as `"tomorrow"` or `"next monday at noon"`, need the `chrono-node` package beside it:
+
+```sh title="Terminal"
+bun add @bunnery/jobs chrono-node
+```
+
+It is loaded the first time a phrase needs it. Without it, a phrase with a date in it is refused with an error that says to install it.
+
+## Try it
+
+Create `words.ts`:
+
+```ts title="words.ts" from="examples/docs/jobs/how-to/schedule-in-plain-english/words.ts"
+import { BunJobs } from "@bunnery/jobs";
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "memory" },
+});
+jobs.define("sendDigest", () => "sent");
+
+// Once, at a date in words. chrono-node reads it.
+const once = await jobs.run("sendDigest").on("in 2 days at noon").start();
+console.log(`Once: ${once.state}`);
+
+// Series, in words. Each phrase is also the series' key.
+const phrases = [
+  "every 2 weeks starting in 3 days",
+  "every day at 9am",
+  "every weekday at 8:30",
+];
+for (const phrase of phrases) {
+  await jobs.schedule("sendDigest").every(phrase).unique(phrase).start();
+}
+
+// What each phrase was read as.
+const series = await jobs.queue("jobs").listRepeatables();
+for (const phrase of phrases) {
+  const one = series.find((s) => s.key === phrase);
+  const days = (one?.every ?? 0) / 86_400_000;
+  const interval = `every ${days} day${days === 1 ? "" : "s"}`;
+  console.log(`${phrase}: ${one?.cron ?? interval}`);
+}
+
+// When the first fortnightly digest is due, from now.
+const fortnightly = series.find((s) => s.key === phrases[0]);
+const wait = (fortnightly?.nextRunAt ?? 0) - Date.now();
+console.log(`First fortnightly in: ${Math.round(wait / 86_400_000)} days`);
+await jobs.close();
+```
+
+```sh title="Terminal"
+bun words.ts
+```
+
+```text title="You should see"
+Once: delayed
+every 2 weeks starting in 3 days: every 14 days
+every day at 9am: every 1 day
+every weekday at 8:30: 30 8 * * 1-5
+First fortnightly in: 3 days
+```
+
+The one-off job waits for noon in two days. The fortnightly series starts in three days. The daily one became an interval, and the weekday one a cron expression.
+
+## What the code does
+
+- **`.on("in 2 days at noon")`** adds a job that runs once, at that date. `.in("90 minutes")` takes a duration from now instead.
+- **`.every(phrase)`** adds a series. A phrase may name a start, as `"starting in 3 days"` does, or a start and an end: `"every 2 days from tomorrow to 1st march"`.
+- **`.unique(phrase)`** gives the series a key, here the phrase itself. Adding the same key again updates the series rather than creating a second one, so an app that starts twice, or on two servers, keeps one series.
+- **`listRepeatables()`** lists each series as it was stored: its `cron` or its `every` in milliseconds, and its `nextRunAt`.
+
+## How phrases are read
+
+| Phrase                                                       | Becomes                                 |
+| ------------------------------------------------------------ | --------------------------------------- |
+| `"every 2 days"`, `"daily"`, `"every other week"`            | an interval, from now                   |
+| `"every day at 9am"`                                         | an interval of a day, from the next 9am |
+| `"every monday at 9am"`                                      | an interval of a week, from that moment |
+| `"every monday"`                                             | the same, from the next Monday at noon  |
+| `"every weekday at 8:30"`, `"every mon, wed and fri at 7pm"` | a cron expression                       |
+
+## Two things to know
+
+- **An interval keeps its hour only until the clocks change.** `"every day at 9am"` is 24 hours from one run to the next, so after a change to or from summer time it runs at 8am or 10am. For a time that stays on the wall clock, use a set of days, which is cron, with the time zone: `.every("every weekday at 9am")` and `repeat.tz`, or `cron` itself. [Run a job at 9am in each user's time zone](/jobs/how-to/schedule-per-time-zone/) shows it.
+- **Phrases are read when the job is added.** `"starting tomorrow"` means tomorrow from that moment, not from when the program was written.
+
+A set of days needs a time: `"every weekday"` alone is refused, with an error that names the cron expression to use instead.
+
+## Next
+
+[Schedule cron jobs in Bun](/jobs/schedules/) covers the other ways to say when a series runs, and what happens to a run missed while nothing was running.

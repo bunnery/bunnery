@@ -1,0 +1,131 @@
+---
+title: Keep MongoDB indexes in step with your code
+navTitle: MongoDB indexes
+description: List a collection's indexes in code with @bunnery/sql's syncMongoIndexes, create the missing ones, and drop only those you retire by name, never one by hand.
+related:
+  - /sql/schema-sync/
+  - /sql/how-to/sync-on-start/
+  - /jobs/how-to/use-mongodb/
+---
+
+An app's MongoDB indexes change with its code: a new query needs a new index, and an old one stops being used. @bunnery/sql's `syncMongoIndexes` keeps them in step. You list the indexes your code needs, and it creates the missing ones. It drops an index only when you name it as retired, so an index an operator added by hand is never touched.
+
+**You will need** a MongoDB server, such as `docker run -d -p 27017:27017 mongo:7`. The runnable example in the repository, `examples/sql/05-mongo/indexes.ts`, runs the same steps against one.
+
+## A collection with old indexes
+
+```sh title="Terminal"
+bun add @bunnery/sql mongodb
+```
+
+`mongodb` is MongoDB's own driver, which you open the database with. Create `setup.ts`, which adds an order with two indexes: one an older version of your app made, one an operator added:
+
+```ts title="setup.ts" from="examples/docs/sql/how-to/sync-mongodb-indexes/setup.ts"
+import process from "node:process";
+import { MongoClient } from "mongodb";
+
+const url = process.env.MONGODB_URL ?? "mongodb://127.0.0.1:27017";
+const client = new MongoClient(url);
+const orders = client.db("shop").collection("orders");
+
+await orders.insertOne({ customer: "ada", placedAt: new Date() });
+// What an older version of the app made:
+await orders.createIndex({ placedAt: 1 });
+// And one an operator added by hand, for a report:
+await orders.createIndex({ status: 1 });
+
+const names = (await orders.indexes()).map((index) => index.name);
+console.log(names.join(", "));
+await client.close();
+```
+
+```sh title="Terminal" needs="a MongoDB server"
+bun setup.ts
+```
+
+```text title="You should see" needs="a MongoDB server"
+_id_, placedAt_1, status_1
+```
+
+## List what your code needs
+
+Create `indexes.ts`:
+
+```ts title="indexes.ts" from="examples/docs/sql/how-to/sync-mongodb-indexes/indexes.ts"
+import process from "node:process";
+import { syncMongoIndexes } from "@bunnery/sql/mongo";
+import type { MongoIndexSchema } from "@bunnery/sql/mongo";
+import { MongoClient } from "mongodb";
+
+const url = process.env.MONGODB_URL ?? "mongodb://127.0.0.1:27017";
+const client = new MongoClient(url);
+const db = client.db("shop");
+
+// The indexes your code needs, and the ones it no longer does.
+const schema: MongoIndexSchema = {
+  indexes: [
+    { collection: "orders", key: { customer: 1, placedAt: -1 } },
+    // A TTL index: MongoDB deletes each order at expiresAt.
+    {
+      collection: "orders",
+      key: { expiresAt: 1 },
+      expireAfterSeconds: 0,
+    },
+  ],
+  // An index an older version made, dropped by its name.
+  retired: [{ collection: "orders", name: "placedAt_1" }],
+};
+
+// --dry-run lists the changes and makes none.
+const dryRun = process.argv.includes("--dry-run");
+const changes = await syncMongoIndexes(db, schema, { dryRun });
+if (changes.length === 0) console.log("Nothing to change.");
+for (const change of changes) {
+  const state = change.applied ? "done" : "planned";
+  console.log(`${state}: ${change.kind} ${change.target}`);
+}
+await client.close();
+```
+
+See the plan first:
+
+```sh title="Terminal" needs="a MongoDB server"
+bun indexes.ts --dry-run
+```
+
+```text title="You should see" needs="a MongoDB server"
+planned: create-index customer_1_placedAt_-1
+planned: create-index expiresAt_1
+planned: drop-index placedAt_1
+```
+
+Then make the changes, and run it again:
+
+```sh title="Terminal" needs="a MongoDB server"
+bun indexes.ts
+bun indexes.ts
+```
+
+```text title="You should see" needs="a MongoDB server"
+done: create-index customer_1_placedAt_-1
+done: create-index expiresAt_1
+done: drop-index placedAt_1
+Nothing to change.
+```
+
+The collection now has `_id_`, `status_1`, `customer_1_placedAt_-1` and `expiresAt_1`. The operator's `status_1` is still there.
+
+## Why an index is dropped only by name
+
+MongoDB names an index after its fields: `placedAt_1` for `{ placedAt: 1 }`, `customer_1_placedAt_-1` for `{ customer: 1, placedAt: -1 }`. An index your code stopped listing looks exactly like one somebody added by hand. So the sync never guesses. It drops an index only when the `retired` list names it, with its collection.
+
+- **`key`** is the index's fields, `1` for ascending and `-1` for descending, as in MongoDB's own `createIndex`.
+- **`expireAfterSeconds: 0`** makes a TTL index: MongoDB deletes each document once the time in its `expiresAt` field has passed.
+- **`dryRun: true`** returns every change with `applied: false` and makes none.
+- **A second sync** finds nothing to do, so it is safe to run on every start.
+
+Keep a retired name on the list after the index is gone: a database restored from an old backup still has it, and the next sync drops it there too.
+
+## Next
+
+[Sync the database schema when a Bun app starts](/sql/how-to/sync-on-start/) runs a sync like this one each time your app starts, for SQL tables.

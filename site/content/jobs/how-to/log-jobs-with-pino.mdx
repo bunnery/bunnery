@@ -1,0 +1,89 @@
+---
+title: Log background jobs with pino or winston in Bun
+navTitle: Log with pino or winston
+description: Send @bunnery/jobs logs to pino, winston, consola or your own function, with each line carrying the queue, the job id and the name of the job it came from.
+related:
+  - /jobs/events/
+  - /jobs/workers/
+  - /common/logging/
+---
+
+A log line that says "rendering" is no help at three in the morning. A line that also says which queue, which job and which attempt is. @bunnery/jobs logs through whatever logger your app already uses, and binds each line to where it came from: the queue and worker, and inside a job, the job's id and name. A search for one job id then finds everything that job did, on every worker.
+
+## Try it
+
+In a folder with @bunnery/jobs installed:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `logging.ts`. Its logger is a plain function, so the output is easy to read here; pino and the others go in the same place:
+
+```ts title="logging.ts" from="examples/docs/jobs/how-to/log-jobs-with-pino/logging.ts"
+import type { LogEvent } from "@bunnery/common";
+import { BunJobs } from "@bunnery/jobs";
+
+// Your own sink: one JSON line per record. It leaves out the
+// time and the worker's id, which change on every run.
+function sink(event: LogEvent) {
+  const { workerId: _workerId, ...bound } = event.bindings ?? {};
+  const { level, message, fields } = event;
+  const line = { level, message, ...bound, ...fields };
+  console.log(JSON.stringify(line));
+}
+
+// pino, winston, consola and others are accepted as they are.
+const jobs = new BunJobs({ namespace: "my-app", logger: sink });
+
+jobs.define<{ to: string }>(
+  "invoice",
+  async (job, ctx) => {
+    // Bound to this job: its queue, id and name come along.
+    ctx.logger.info("rendering", { attempt: ctx.attempt });
+    if (ctx.attempt === 1) throw new Error("the printer is busy");
+    ctx.logger.info("sent", { to: job.data.to });
+  },
+  { attempts: 2 },
+);
+
+const worker = await jobs.start();
+const done = new Promise<void>((resolve) => {
+  worker.once("completed", () => resolve());
+});
+const to = "ada@example.com";
+await jobs.now("invoice", { to }, { jobId: "inv-1001" });
+await done;
+await jobs.close();
+```
+
+```sh title="Terminal"
+bun logging.ts
+```
+
+```text title="You should see"
+{"level":"info","message":"rendering","namespace":"my-app","queue":"jobs","workerKey":"jobs","jobId":"inv-1001","jobName":"invoice","attempt":1}
+{"level":"info","message":"rendering","namespace":"my-app","queue":"jobs","workerKey":"jobs","jobId":"inv-1001","jobName":"invoice","attempt":2}
+{"level":"info","message":"sent","namespace":"my-app","queue":"jobs","workerKey":"jobs","jobId":"inv-1001","jobName":"invoice","to":"ada@example.com"}
+```
+
+The first attempt failed and the second sent the invoice. Every line carries the job's id, though the handler never wrote it.
+
+## What the code does
+
+- **`logger`** on `BunJobs` is passed to every queue, worker and runner it creates. Each binds its own identity: the namespace, the queue, the worker's id and key.
+- **`ctx.logger`** inside a handler is bound to the job as well: its `jobId` and `jobName`. Use it rather than `console.log`, which knows none of that.
+- **The second argument**, `{ attempt: ctx.attempt }`, is the line's own fields. Put values there, never in the message, so a log search can filter on them.
+- **A sink** is any function that takes one record: its `level`, `message`, `bindings`, `fields`, `time` and, for a logged error, `error`.
+
+## pino, winston and the rest
+
+Pass the logger you already have, in place of `sink`: `logger: pino()` with pino, or `logger: winston.createLogger({ ... })` with winston. pino, bunyan, winston, consola, log4js, tslog, a NestJS logger and anything shaped like `console` are recognised and wrapped. The bound fields go in each library's own place for them, such as pino's object argument or winston's metadata, and the library keeps its own level: @bunnery/jobs hands it every record and lets it decide.
+
+## Without a logger
+
+With no `logger`, records go to the console at `info` and above, pretty-printed. That is on purpose: some of what @bunnery/jobs logs is a warning about your own setup. To see only warnings and errors, pass `createLogger({ level: "warn" })` from @bunnery/common; to silence it, pass `() => {}`.
+
+## Next
+
+[Listen for job events in Bun](/jobs/events/) reacts to each job's start, finish and failure in code, beside the logs.

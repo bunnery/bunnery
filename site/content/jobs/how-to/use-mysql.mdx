@@ -1,0 +1,113 @@
+---
+title: Run a job queue on MySQL or MariaDB in Bun
+navTitle: Use MySQL or MariaDB
+description: "Keep @bunnery/jobs queues in MySQL or MariaDB with Bun.sql: connect by URL or fields, the server versions it needs, and the id and name length limits to know."
+related:
+  - /jobs/storage/
+  - /jobs/how-to/use-postgres/
+  - /sql/how-to/fix-mysql-public-key-retrieval/
+  - /sql/connections/
+---
+
+If your app's data is already in MySQL or MariaDB, its job queues can live there too, with nothing new to run. Bun has the database client built in, so @bunnery/jobs needs no other package, and workers on every server share the queues. This page connects a queue both ways, by URL and by separate fields, and covers the three things that differ from the other stores: the server versions, the login that asks for a public key, and the length limits.
+
+**You will need** a MySQL 8.0 or MariaDB 10.2 database, or later, that every program can reach, and a user that may create tables in it. To try it on your own machine, start one with Docker: `docker run -d -p 3306:3306 -e MYSQL_RANDOM_ROOT_PASSWORD=yes -e MYSQL_USER=user -e MYSQL_PASSWORD=password -e MYSQL_DATABASE=app mysql:8.4`, which makes the user `user` with the password `password`, able to create tables in `app`.
+
+## Run a queue on MySQL
+
+In a folder with @bunnery/jobs installed:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `mysql.ts`. It adds two jobs and runs them, in one program:
+
+```ts title="mysql.ts" from="examples/docs/jobs/how-to/use-mysql/mysql.ts"
+import process from "node:process";
+import { BunJobs } from "@bunnery/jobs";
+
+// mysql://… for MySQL, mariadb://… for MariaDB.
+const url =
+  process.env.DATABASE_URL ?? "mysql://user:password@127.0.0.1:3306/app";
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "sql", url, tablePrefix: "jobs_" },
+});
+
+// Resolves once both invoices are sent.
+const bothSent = Promise.withResolvers<void>();
+let sent = 0;
+jobs.define<{ order: number }>("send-invoice", async (job) => {
+  console.log(`Invoice sent for order ${job.data.order}`);
+  if (++sent === 2) bothSent.resolve();
+});
+
+await jobs.start();
+await jobs.now("send-invoice", { order: 1001 });
+await jobs.now("send-invoice", { order: 1002 });
+await bothSent.promise;
+await jobs.close();
+```
+
+Run it with your database's URL:
+
+```sh title="Terminal" needs="MySQL or MariaDB"
+DATABASE_URL=mysql://user:password@127.0.0.1:3306/app bun mysql.ts
+```
+
+```text title="You should see" needs="MySQL or MariaDB"
+Invoice sent for order 1001
+Invoice sent for order 1002
+```
+
+The first run makes the queue's tables, `jobs_jobs`, `jobs_locks` and the rest, in the database the URL names. MariaDB works the same with a `mariadb://` URL. The examples kept with the package run the same driver on MySQL and on MariaDB: [`08-drivers/postgres-and-mysql.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/08-drivers/postgres-and-mysql.ts).
+
+## Connect with fields instead
+
+A platform or a secrets manager often hands you the host, user and password separately. Pass them as `connection`, with `adapter` naming the engine:
+
+```ts title="fields.ts" from="examples/docs/jobs/how-to/use-mysql/fields.ts"
+import process from "node:process";
+import type { DriverConfig } from "@bunnery/jobs";
+
+// The same database as separate fields, as a secrets
+// manager or a platform's settings hand them over.
+export const driver: DriverConfig = {
+  type: "sql",
+  adapter: "mysql", // or "mariadb"
+  connection: {
+    host: process.env.DB_HOST ?? "127.0.0.1",
+    port: 3306,
+    user: process.env.DB_USER ?? "user",
+    password: process.env.DB_PASSWORD ?? "password",
+    database: "app",
+    tls: true,
+  },
+  tablePrefix: "jobs_",
+};
+```
+
+- **`adapter`** is `"mysql"` or `"mariadb"`. With a URL it is read from the scheme instead.
+- **`tls: true`** connects over TLS, which is what to use between machines.
+- **A URL wins** when both are given.
+
+## When the login asks for a public key
+
+MySQL 8 logs in with `caching_sha2_password`. Without TLS, the client has to fetch the server's public key to send the password, and Bun refuses to unless asked, with `ERR_MYSQL_PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED`. @bunnery/jobs tells you which two ways out there are: connect over TLS, or allow the key with `?allowPublicKeyRetrieval=true` on the URL or `allowPublicKeyRetrieval: true` in `connection`. Allow it only on a network you trust, since the key is not checked. [Fix MySQL public key retrieval errors in Bun](/sql/how-to/fix-mysql-public-key-retrieval/) explains the error.
+
+## The limits to know
+
+- **Server versions.** MySQL 8.0 and MariaDB 10.2 are the oldest that work: the worker figures behind the admin API's analytics use a window function those versions brought.
+- **Job ids** are at most 191 characters, on every store. MySQL is the reason: its id column is as wide as an index on it may be. A longer `jobId` is refused with a `ConfigError` before anything is written, so it never cuts two ids down to one.
+- **Namespaces and queue names** are at most 191 characters on MySQL and MariaDB, for the same reason, though the other stores allow 200. A longer one is a `ConfigError` too.
+- **Many workers at once.** Each worker holds its own connections. Raise `max_connections` in the server's configuration file if you run many, since one set with `SET GLOBAL` is lost when the server restarts.
+
+## Upgrades and failover
+
+A table made by an older version keeps its shape. Pass `syncSchema: true` in the driver config to bring the tables up to date when the driver connects: [@bunnery/jobs drivers, schema sync and failover](/jobs/reference/drivers/). For a server that must survive losing its primary, use single-primary group replication behind MySQL Router, or Galera with one node written to: the reference page says which settings keep every job.
+
+## Next
+
+[Store job queues in Redis, Postgres or SQLite](/jobs/storage/) compares MySQL with the other stores.

@@ -1,0 +1,163 @@
+---
+title: Migrate from node-resque to @bunnery/jobs
+navTitle: From node-resque
+description: Move node-resque queues, workers and delayed jobs to @bunnery/jobs on Bun, keeping Redis, with plugins such as Retry and QueueLock mapped to job options.
+related:
+  - /jobs/how-to/use-redis/
+  - /jobs/compare/
+  - /jobs/how-to/stop-duplicate-jobs/
+---
+
+node-resque keeps Resque's shape: jobs are functions called with a list of arguments, a worker reads named queues, a scheduler process moves delayed jobs when they are due, and plugins add retries and locks. @bunnery/jobs needs no scheduler, takes one data object instead of arguments, and turns the plugins into options of each job. It can keep its jobs in Redis, as node-resque does, or in a store you already run. This page lists each node-resque call beside the one that replaces it, shows a queue and a worker after the move, and names the places where the two behave differently.
+
+## Before
+
+A node-resque queue with the Retry and QueueLock plugins, a delayed job, a scheduler and a worker:
+
+```ts title="node-resque.ts" from="examples/docs/move-from/jobs/how-to/move-from-node-resque/node-resque.ts"
+import { Plugins, Queue, Scheduler, Worker } from "node-resque";
+
+// The app before the move: node-resque on Redis.
+const connection = { pkg: "ioredis", host: "127.0.0.1", port: 6379 };
+
+const jobs = {
+  sendInvoice: {
+    plugins: [Plugins.Retry, Plugins.QueueLock],
+    pluginOptions: {
+      Retry: { retryLimit: 3, retryDelay: 1000 },
+    },
+    perform: async (order: number) => `Invoiced order ${order}`,
+  },
+};
+
+const queue = new Queue({ connection }, jobs);
+await queue.connect();
+await queue.enqueue("invoices", "sendInvoice", [1001]);
+await queue.enqueueIn(60_000, "invoices", "sendInvoice", [1002]);
+
+// Moves delayed jobs to their queue when they are due.
+const scheduler = new Scheduler({ connection });
+await scheduler.connect();
+await scheduler.start();
+
+const worker = new Worker({ connection, queues: ["invoices"] }, jobs);
+await worker.connect();
+await worker.start();
+worker.on("success", (_queue, _job, result) => console.log(result));
+worker.on("failure", (_queue, _job, error) => console.log(error));
+```
+
+## Side by side
+
+| node-resque                                        | @bunnery/jobs                                                              |
+| -------------------------------------------------- | -------------------------------------------------------------------------- |
+| `new Queue({ connection }, jobs)`, `connect()`     | `new BunQueue(name, { namespace, driver })`                                |
+| `queue.enqueue(queue, name, [args])`               | `queue.add(name, data, options)`, with one data object                     |
+| `queue.enqueueIn(ms, ...)`, `enqueueAt(time, ...)` | `delay: ms`, `runAt: time`                                                 |
+| `new Scheduler(...)`, to move delayed jobs         | nothing: every worker runs jobs when they are due                          |
+| `new Worker({ queues }, jobs)`, `start()`          | `new BunQueueWorker(name, handler, options)`, `run()`: one per queue       |
+| `MultiWorker`                                      | the worker's `concurrency`                                                 |
+| `Retry`: `retryLimit: 3`, `retryDelay: 1000`       | `attempts: 4`: the first try counts; `backoff: 1000`                       |
+| `Retry`'s `backoffStrategy: [1000, 5000]`          | a backoff of your own, `defineBackoff(name, fn)`                           |
+| `QueueLock`, once while queued                     | `jobId`, with `removeOnComplete: true` to free it once done                |
+| `DelayQueueLock`                                   | `jobId` on the delayed job                                                 |
+| `JobLock`, one run at a time                       | `queue.setLimits({ names: { name: { concurrency: 1 } } })`                 |
+| the `failed` queue                                 | the `dead` state, and `queue.retry(id)` or `queue.retryAll("dead")`        |
+| `success`, `failure` events                        | `completed`, `dead` on the worker; `failed` for an attempt to be retried   |
+| a cron package with `scheduler.leader`             | `repeat: { cron, tz, key }`: one job per time, however many servers add it |
+
+## After the move
+
+In a folder with @bunnery/jobs installed:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `jobs.ts`. This page keeps the jobs in a SQLite file so it runs with no server. The comment shows the line for Redis, which node-resque used.
+
+```ts title="jobs.ts" from="examples/docs/move-from/jobs/how-to/move-from-node-resque/jobs.ts"
+import { BunQueue, BunQueueWorker } from "@bunnery/jobs";
+
+interface Invoice {
+  order: number;
+}
+
+// node-resque's connection becomes a store and a namespace.
+// With Redis, as node-resque used:
+// driver: { type: "redis", url: process.env.REDIS_URL }
+const options = {
+  namespace: "shop",
+  driver: { type: "sql", url: "sqlite://jobs.db" },
+} as const;
+
+// node-resque: the Retry plugin, now the queue's defaults.
+const invoices = new BunQueue<Invoice>("invoices", {
+  ...options,
+  defaultJobOptions: {
+    attempts: 4, // retryLimit: 3, plus the first try
+    backoff: 1000, // retryDelay: 1000
+  },
+});
+
+// node-resque: enqueue("invoices", "sendInvoice", [1001]),
+// once only, as the QueueLock plugin did.
+const added: boolean[] = [];
+for (let i = 0; i < 2; i++) {
+  const job = await invoices.add(
+    "sendInvoice",
+    { order: 1001 },
+    { jobId: "sendInvoice:1001", removeOnComplete: true },
+  );
+  added.push(job.wasAdded);
+}
+console.log(`Added: ${added.join(", ")}`);
+
+// node-resque: enqueueIn(60_000, ...). No scheduler needed.
+await invoices.add("sendInvoice", { order: 1002 }, { delay: 60_000 });
+
+// node-resque: new Worker({ queues: ["invoices"] }, jobs)
+const worker = new BunQueueWorker<Invoice, string>(
+  "invoices",
+  async (job) => `Invoiced order ${job.data.order}`,
+  options,
+);
+worker.on("completed", (_job, result) => console.log(result));
+worker.on("dead", (_job, error) => console.log(error.message));
+worker.on("drained", () => void worker.close());
+await worker.run();
+console.log(`Delayed: ${await invoices.count("delayed")}`);
+await invoices.close();
+```
+
+```sh title="Terminal"
+bun jobs.ts
+```
+
+```text title="You should see"
+Added: true, false
+Invoiced order 1001
+Delayed: 1
+```
+
+The second add found the job already queued under its id and added nothing. Order 1002 waits a minute, and a worker running then picks it up.
+
+## What behaves differently
+
+- **One data object, not a list of arguments.** node-resque calls `perform(a, b)` with the arguments in order. Here the handler gets `job.data`, so `[1001]` becomes `{ order: 1001 }`, which can be typed and checked.
+- **A lock is an id you choose.** node-resque's locks key on the job's name, queue and arguments together. Here `jobId` is the key, so build it from what makes two jobs the same, as `sendInvoice:1001` does. The id stays taken while the finished job is kept, a day by default: `removeOnComplete: true` frees it once the job is done, as `QueueLock` does.
+- **A per-name limit counts every job of that name**, whatever its data. `JobLock` let two jobs with different arguments run at once; `setLimits` with `concurrency: 1` does not.
+- **A failed job waits before its retry by default.** With no `backoff`, a job with tries left waits 1 s, then 2 s, 4 s, up to 5 minutes. node-resque's jobs have no retries without the `Retry` plugin; here they get one try unless you set `attempts`.
+- **Workers recover a dead worker's jobs by themselves**, within a minute at the defaults. node-resque needs `forceCleanWorker` or `cleanOldWorkers` to free them.
+
+## Keep your Redis
+
+@bunnery/jobs keeps its keys under `bun-jobs:`, and node-resque under `resque:`, so both can share one Redis while you move. [Use Redis as a Bun job queue store](/jobs/how-to/use-redis/) sets it up.
+
+## Move the jobs in flight
+
+node-resque's jobs stay in its own keys, where @bunnery/jobs does not read them. Point your producers at @bunnery/jobs and start its workers beside the node-resque ones. Once node-resque's queues, delayed jobs and failed list are empty, stop its workers and its scheduler.
+
+## Next
+
+[Stop duplicate jobs in a Bun job queue](/jobs/how-to/stop-duplicate-jobs/) shows `jobId` in more detail, with debounce and throttle beside it.

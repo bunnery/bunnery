@@ -1,0 +1,126 @@
+---
+title: Run Bun job workers on Kubernetes
+navTitle: Kubernetes
+description: Deploy @bunnery/jobs workers to Kubernetes as a Deployment, with a grace period that lets jobs finish on SIGTERM and a liveness probe that asks the worker.
+related:
+  - /jobs/how-to/shut-down-workers-gracefully/
+  - /jobs/how-to/autoscale-workers-with-keda/
+  - /jobs/how-to/run-workers-in-docker/
+---
+
+On Kubernetes, workers run as pods of a Deployment, which keeps the number of them you ask for and replaces one that stops. When a pod is moved or the app is updated, Kubernetes sends it SIGTERM, then kills it once its grace period is over: 30 seconds unless you say otherwise. This page sets that grace period, has the worker finish its jobs inside it, and gives Kubernetes a way to ask whether the worker is still working.
+
+**You will need** a Kubernetes cluster and `kubectl` set up for it, an image of your app built as in [Run Bun job workers in Docker](/jobs/how-to/run-workers-in-docker/), and a Redis or Postgres that every pod can reach.
+
+## The worker
+
+Create `worker.ts`:
+
+```ts title="worker.ts" from="examples/docs/jobs/how-to/run-workers-on-kubernetes/worker.ts"
+import process from "node:process";
+import { BunJobs, runSummoned } from "@bunnery/jobs";
+
+// Read once at start, from the Deployment's env.
+const url = process.env.REDIS_URL ?? "redis://127.0.0.1:6379";
+const grace = Number(process.env.STOP_GRACE_MS ?? 30_000);
+// A Deployment restarts what exits; a Job started per burst ends.
+const keepRunning = process.env.WORKER_MODE === "until-stopped";
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: url.startsWith("redis")
+    ? { type: "redis", url }
+    : { type: "sql", url },
+});
+
+const worker = jobs.worker<{ to: string }>("emails", async (job) => {
+  await Bun.sleep(200); // pretend to send it
+  console.log(`Sent to ${job.data.to}`);
+});
+
+// What the liveness probe asks: is the worker still claiming?
+Bun.serve({
+  port: Number(process.env.PORT ?? 3000),
+  fetch: () =>
+    worker.isRunning
+      ? new Response("ok")
+      : new Response("stopping", { status: 503 }),
+});
+
+console.log("Worker started");
+await runSummoned(worker, {
+  mode: keepRunning ? "until-stopped" : "exit-on-idle",
+  grace, // the pod's terminationGracePeriodSeconds, in ms
+});
+```
+
+- **`runSummoned(worker, { grace })`** starts the worker, and on SIGTERM stops it within `grace`: it stops taking jobs, gives the jobs in progress what time is left, and exits with code 0.
+- **`mode: "until-stopped"`** keeps the worker running when the queue is empty, because a Deployment would only start it again. Without `WORKER_MODE`, the worker exits once it has had nothing to do for 30 seconds, for a Kubernetes Job started per burst.
+- **The small server** answers the liveness probe: `200` while the worker is taking jobs, `503` once it has stopped.
+
+## The Deployment
+
+Create `deployment.yaml`. Set `terminationGracePeriodSeconds` longer than your longest job, and give `STOP_GRACE_MS` the same time in milliseconds:
+
+```yaml title="deployment.yaml" from="examples/docs/jobs/how-to/run-workers-on-kubernetes/deployment.yaml"
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: emails-worker
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: emails-worker
+  template:
+    metadata:
+      labels:
+        app: emails-worker
+    spec:
+      # Time between SIGTERM and SIGKILL. Longer than your
+      # longest job, and the same as STOP_GRACE_MS below.
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: worker
+          image: registry.example.com/my-app/worker:1.0.0
+          command: ["bun", "worker.ts"]
+          env:
+            - name: WORKER_MODE
+              value: until-stopped
+            - name: STOP_GRACE_MS
+              value: "60000"
+            - name: REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: jobs-redis
+                  key: url
+          ports:
+            - containerPort: 3000
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 3000
+            periodSeconds: 10
+```
+
+Store the Redis URL as a secret, then apply it:
+
+```sh title="Terminal" needs="Kubernetes"
+kubectl create secret generic jobs-redis --from-literal=url=redis://redis.default.svc:6379
+kubectl apply -f deployment.yaml
+kubectl rollout status deployment/emails-worker
+```
+
+```text title="You should see" needs="Kubernetes"
+deployment "emails-worker" successfully rolled out
+```
+
+`kubectl rollout restart deployment/emails-worker` replaces the pods one at a time. Each one stops taking jobs, finishes the ones in progress, then exits, and its replacement picks up the rest.
+
+## What happens to a job longer than the grace period
+
+Kubernetes kills the pod when the grace period ends, job or no job. The job's lock then runs out, and another worker runs it from the start, so a job can run twice. Give such work a longer `terminationGracePeriodSeconds`, or split it into shorter jobs. And write a job so that a second run does no harm: before it sends or charges anything, it checks whether that was done already.
+
+## Next
+
+[Autoscale Bun job workers with KEDA](/jobs/how-to/autoscale-workers-with-keda/) adds pods as the queue grows, and removes them all when it is empty. On GKE, a Horizontal Pod Autoscaler can do the same from Google's Managed Prometheus: [Autoscale Bun job workers on GKE with an HPA](/jobs/how-to/autoscale-workers-on-gke/).

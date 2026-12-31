@@ -1,0 +1,197 @@
+---
+title: Scale Bun job workers on Azure Container Apps
+navTitle: Azure Container Apps
+description: Run @bunnery/jobs workers as Azure Container Apps event jobs that start when a queue has work, using the depth endpoint and a token the scaler sends.
+related:
+  - /jobs/how-to/autoscale-workers-with-keda/
+  - /jobs/scaling/
+  - /jobs/how-to/run-workers-in-docker/
+---
+
+Azure Container Apps can run a container as an **event job**: it asks a figure how much work is waiting, starts replicas of the job when there is some, and lets each one run until it exits. That fits job workers well. Your app serves how many @bunnery/jobs jobs are waiting, through a read-only API that answers only with a token, and each replica works the queue until it is empty, then exits.
+
+**You will need** an Azure Container Apps environment, the Azure CLI with its `containerapp` extension, and your worker's image in a registry the environment can pull from, as in [Run Bun job workers in Docker](/jobs/how-to/run-workers-in-docker/). The store must be one both your app and the replicas reach, such as Redis or Postgres.
+
+## A worker that exits when the queue is empty
+
+```sh title="Terminal"
+bun add @bunnery/jobs @bunnery/common
+```
+
+Create `worker.ts`. `runSummoned` runs the worker, exits once the queue has been empty for `idleFor`, and stops cleanly inside the grace the platform gives after its stop signal:
+
+```ts title="worker.ts" from="examples/docs/jobs/how-to/scale-on-azure-container-apps/worker.ts"
+import process from "node:process";
+import { BunJobs, runSummoned } from "@bunnery/jobs";
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: {
+    type: "sql",
+    url: process.env.JOBS_URL ?? "sqlite://jobs.db",
+  },
+});
+
+const worker = jobs.worker<{ to: string }>("emails", async (job) => {
+  await Bun.sleep(100); // pretend to send it
+  console.log(`Sent to ${job.data.to}`);
+});
+
+// An event job's replica: work until the queue has been
+// empty for idleFor, then exit 0, which ACA reads as done.
+const idleFor = Number(process.env.IDLE_FOR_MS ?? 30_000);
+await runSummoned(worker, {
+  idleFor,
+  idleCheckInterval: Math.min(5_000, idleFor),
+  grace: Number(process.env.STOP_GRACE_MS ?? 10_000),
+  // Quiet here; in production leave it out, and each
+  // decision (idle, a signal, the deadline) is logged.
+  logger: () => {},
+  beforeExit: (exit) => {
+    console.log(`Exiting: ${exit.reason}, ${exit.completed} sent`);
+  },
+});
+```
+
+Try it with a SQLite file as the store. Create `add.ts`, which adds three jobs:
+
+```ts title="add.ts" from="examples/docs/jobs/how-to/scale-on-azure-container-apps/add.ts"
+import { BunQueue } from "@bunnery/jobs";
+
+const emails = new BunQueue<{ to: string }>("emails", {
+  namespace: "my-app",
+  driver: { type: "sql", url: "sqlite://jobs.db" },
+});
+for (const name of ["ada", "lin", "sam"]) {
+  await emails.add("welcome", { to: `${name}@example.com` });
+}
+console.log(`Waiting: ${await emails.count("waiting")}`);
+await emails.close();
+```
+
+```sh title="Terminal"
+bun add.ts
+IDLE_FOR_MS=1000 bun worker.ts
+```
+
+```text title="You should see"
+Waiting: 3
+Sent to ada@example.com
+Sent to lin@example.com
+Sent to sam@example.com
+Exiting: idle, 3 sent
+```
+
+The worker exits with code 0, which ACA records as a finished execution. In ACA, leave `IDLE_FOR_MS` unset: 30 seconds of an empty queue before it exits.
+
+## Serve the figure ACA asks for
+
+Create `scaler-api.ts` in your app, not in the worker: something has to answer while no replica runs. It answers only with the token, and only with figures, never a job or its data:
+
+```ts title="scaler-api.ts" from="examples/docs/jobs/how-to/scale-on-azure-container-apps/scaler-api.ts"
+import { Buffer } from "node:buffer";
+import { timingSafeEqual } from "node:crypto";
+import process from "node:process";
+import { BunHttpAdapter } from "@bunnery/common";
+import { BunJobs, createJobsApi } from "@bunnery/jobs";
+
+const token = process.env.SCALER_TOKEN;
+if (!token) {
+  // Else "Bearer undefined" would be let in.
+  throw new Error("SCALER_TOKEN is not set");
+}
+const expected = Buffer.from(`Bearer ${token}`);
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: {
+    type: "sql",
+    url: process.env.JOBS_URL ?? "sqlite://jobs.db",
+  },
+});
+
+// Read-only, figures only: no job, payload or worker.
+const scalerApi = createJobsApi({
+  jobs,
+  basePath: "/scaler",
+  readOnly: true,
+  actions: ["queues.read"],
+  authorize: (req) => {
+    const sent = Buffer.from(req.getHeader("authorization") ?? "");
+    return sent.length === expected.length && timingSafeEqual(sent, expected);
+  },
+});
+
+const app = new BunHttpAdapter();
+app.use(scalerApi.basePath, scalerApi.router);
+await app.listen(3000, "127.0.0.1");
+console.log("Listening on http://127.0.0.1:3000");
+```
+
+```sh title="Terminal"
+SCALER_TOKEN=replace-me-with-32-random-characters bun scaler-api.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+In a second terminal, add three jobs again and ask as ACA will:
+
+```sh title="Terminal"
+bun add.ts
+curl -s -H "authorization: Bearer replace-me-with-32-random-characters" http://127.0.0.1:3000/scaler/queues/emails/demand | grep -o '"demand":[0-9]*'
+```
+
+```text title="You should see"
+Waiting: 3
+"demand":3
+```
+
+**`demand`** is the work a replica could take now: waiting jobs, and jobs that are due or whose worker died. Without the token, the API answers `403`.
+
+## Create the event job
+
+`create-job.sh` creates the job with a `metrics-api` scale rule that reads `demand` from your app's address, with the token as a secret:
+
+```sh title="create-job.sh" from="examples/docs/jobs/how-to/scale-on-azure-container-apps/create-job.sh"
+# An event job: ACA asks the scaler API every 30 seconds and
+# starts a replica per 500 jobs waiting, up to five at once.
+az containerapp job create \
+  --name emails-worker \
+  --resource-group my-app \
+  --environment my-app-env \
+  --trigger-type Event \
+  --replica-timeout 3600 \
+  --replica-retry-limit 1 \
+  --image registry.example.com/my-app/worker:1.0.0 \
+  --cpu 0.5 --memory 1Gi \
+  --min-executions 0 --max-executions 5 \
+  --polling-interval 30 \
+  --scale-rule-name demand \
+  --scale-rule-type metrics-api \
+  --scale-rule-metadata \
+    "url=https://api.example.com/scaler/queues/emails/demand" \
+    "valueLocation=demand" "targetValue=500" "authMode=bearer" \
+  --scale-rule-auth "token=scaler-token" \
+  --secrets "scaler-token=replace-me-with-32-random-characters"
+```
+
+- **`targetValue=500`** is how many waiting jobs one replica should take: at each poll ACA starts enough replicas for `demand / 500`, less those still running, up to `--max-executions`.
+- **`--scale-rule-auth "token=scaler-token"`** hands the secret to the scale rule as its `token`, which `authMode=bearer` sends as `Authorization: Bearer …`.
+- **`--replica-retry-limit 1`** runs a replica again if it is interrupted: Microsoft says platform maintenance may stop a long-running replica.
+- **`--replica-timeout 3600`** stops a replica after an hour, whatever it is doing. A job still running then is handed to another worker, so keep it longer than your longest job.
+
+The replica also needs your store's URL, as `JOBS_URL`, from a secret: add it with `--env-vars` and `--secrets` the same way.
+
+## An app that scales instead
+
+For workers that stay up and are scaled up and down, create a Container App rather than a job, with the same scale rule on `valueLocation=outstanding`, and run the worker with `mode: "until-stopped"`, so it never exits on its own. Scale an app on `outstanding`, not `demand`: `demand` is already 0 while the last jobs run, and ACA would stop a replica mid-job.
+
+## What has been checked
+
+The worker and the scaler API were run, as above. The `az` command was written from Microsoft's documentation of Container Apps jobs and has not been run. Not confirmed: which KEDA version ACA runs, and so whether its `metrics-api` scaler accepts `authMode=bearer`; whether the environment can reach your app's address; and how long a replica gets after its stop signal, so the worker keeps `runSummoned`'s default of 10 seconds. Check them against Microsoft's current documentation before you rely on them.
+
+## Next
+
+[Autoscale Bun job workers with KEDA](/jobs/how-to/autoscale-workers-with-keda/) is the same scale rule on your own Kubernetes cluster, where it has been checked against KEDA's documentation.

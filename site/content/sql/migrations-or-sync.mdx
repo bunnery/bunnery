@@ -1,0 +1,127 @@
+---
+title: Database migrations or schema sync in Bun
+navTitle: Migrations or sync
+description: When @bunnery/sql's schema sync can stand in for hand-written migrations, what it never does by itself, and how a deploy keeps a live database in step.
+related:
+  - /sql/schema-sync/
+  - /sql/how-to/change-a-column-type/
+  - /sql/how-to/check-the-schema-in-ci/
+---
+
+There are two ways to change a database's tables as an app grows. **Migrations** are numbered scripts you write, each saying exactly what to change: "add this column", "copy that one into it". A **schema sync** compares the tables you describe with the tables the database has, and adds what is missing. @bunnery/sql has a sync. This page shows what it decides by itself, and the changes that still need a script of yours.
+
+## What a sync can decide
+
+Some changes have only one meaning. A column that is in your schema and missing from the database must be added. An index that is in your schema must be built. A sync makes these, every time, on every database, whether it has never been upgraded or was upgraded yesterday. You never write them, number them or keep track of which have run.
+
+## What it cannot decide
+
+Some changes can mean two things. Rename `name` to `full_name` in your schema, and the sync sees one column it does not know and one it is missing. Was the column renamed, so its data should move? Or is `name` no longer used, and `full_name` new? A sync cannot tell, so it does the one thing that loses nothing: it adds `full_name` and leaves `name` alone.
+
+Try it. In a folder with @bunnery/sql installed:
+
+```sh title="Terminal"
+bun add @bunnery/sql
+```
+
+Create `schema.ts`, with two versions of a table:
+
+```ts title="schema.ts" from="examples/docs/sql/migrations-or-sync/schema.ts"
+import type { SqlDialect } from "@bunnery/sql/dialect";
+import type { SchemaDefinition } from "@bunnery/sql/schema";
+
+// Version 2 of the table: `name` became `full_name`,
+// and `email` is new.
+export function usersSchema(
+  dialect: SqlDialect,
+  version: 1 | 2,
+): SchemaDefinition {
+  const name = version === 1 ? "name" : "full_name";
+  const columns = [
+    { name: "id", type: dialect.idType, suffix: "NOT NULL" },
+    { name, type: dialect.longTextType },
+  ];
+  if (version === 2) {
+    columns.push({ name: "email", type: dialect.longTextType });
+  }
+  return {
+    tables: [{ name: "users", primaryKey: ["id"], columns }],
+    indexes: [],
+  };
+}
+```
+
+Create `sync.ts`. It makes version 1 with one user in it, then syncs to version 2:
+
+```ts title="sync.ts" from="examples/docs/sql/migrations-or-sync/sync.ts"
+import { openSqlClient } from "@bunnery/sql/connection";
+import { detectAdapter, dialectFor } from "@bunnery/sql/dialect";
+import { createSchema } from "@bunnery/sql/schema";
+import { resolveSyncOptions, syncSqlSchema } from "@bunnery/sql/sync";
+import { usersSchema } from "./schema";
+
+const url = ":memory:";
+const adapter = detectAdapter(url);
+const dialect = dialectFor(adapter);
+const sql = openSqlClient(adapter, { url }, "The users database");
+const backend = {
+  all: <T>(text: string, params: unknown[]): Promise<T[]> =>
+    sql.unsafe(text, params),
+  run: (text: string) => sql.unsafe(text),
+};
+
+// Version 1, with one user in it.
+for (const statement of createSchema(usersSchema(dialect, 1), dialect)) {
+  await sql.unsafe(statement);
+}
+await sql.unsafe("INSERT INTO users (id, name) VALUES ('u1', 'Ada')");
+
+// Deploy version 2 by syncing.
+const changes = await syncSqlSchema(
+  backend,
+  dialect,
+  usersSchema(dialect, 2),
+  resolveSyncOptions({}),
+);
+for (const change of changes) {
+  console.log(`${change.kind} ${change.target}`);
+}
+
+const rows: object[] = await sql.unsafe("SELECT * FROM users");
+console.log(JSON.stringify(rows[0]));
+await sql.close();
+```
+
+```sh title="Terminal"
+bun sync.ts
+```
+
+```text title="You should see"
+add-column full_name
+add-column email
+{"id":"u1","name":"Ada","full_name":null,"email":null}
+```
+
+Ada's name is still in `name`. Moving it is a script of yours.
+
+## What it never does by itself
+
+- **Drop a column or a table.** One that left your schema stays in the database, with its data.
+- **Move data.** A rename, a split or a merge of columns is an `UPDATE` you write.
+- **Change a column's type.** That rewrites the table and blocks it while it runs, so the sync lists it and makes it only with `alterColumns: true`: [Change a column's type on a live database](/sql/how-to/change-a-column-type/).
+- **Drop an index someone added by hand**, or any unique index. It drops only the `ix_` indexes your schema stopped naming.
+
+## Use both
+
+Let the sync make the additions, and write a script only for what it cannot decide. A deploy then runs in this order:
+
+1. **Sync** the new schema: the new columns and indexes appear, and the old ones stay.
+2. **Run your script**, if this release has one: `UPDATE users SET full_name = name WHERE full_name IS NULL`. Write it so a second run changes nothing.
+3. **Deploy the code** that reads `full_name`.
+4. **Later**, once no running version reads `name`, drop it in a script of its own.
+
+A dry run of the sync in your build shows each change before it reaches a database: [Check a database schema before you deploy](/sql/how-to/check-the-schema-in-ci/).
+
+## Next
+
+[Add a column to a live database with @bunnery/sql](/sql/schema-sync/) walks through a sync on a database that holds data.

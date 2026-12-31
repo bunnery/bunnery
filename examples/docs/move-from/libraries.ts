@@ -10,3 +10,13 @@ export type { LRUCache } from "lru-cache";
 export type { CorsOptions } from "cors";
 // express and @types/express resolve from the repository root.
 export type { Express } from "express";
+export type { MongoBackend } from "@agendajs/mongo-backend";
+export type { Agenda } from "agenda";
+export type { default as BeeQueue } from "bee-queue";
+export type { default as Bree } from "bree";
+export type { Queue } from "bullmq";
+export type { Cron } from "croner";
+export type { Runner } from "graphile-worker";
+export type { ScheduledTask } from "node-cron";
+export type { Worker } from "node-resque";
+export type { PgBoss } from "pg-boss";

@@ -1,0 +1,99 @@
+---
+title: Run a MongoDB job queue in Bun
+navTitle: Use MongoDB
+description: "Keep @bunnery/jobs queues in MongoDB: install the driver, connect to a replica set with majority writes, sync the indexes, and raise the open-file limit."
+related:
+  - /jobs/storage/
+  - /jobs/how-to/use-postgres/
+  - /jobs/how-to/run-workers-in-docker/
+  - /jobs/reference/drivers/
+---
+
+If your app keeps its data in MongoDB, its job queues can live there too. Workers on every server then share the queues, and each job is claimed by exactly one of them with a single conditional update. This page connects a queue to a replica set, the setup that keeps an acknowledged job through a failover, and covers the two settings that matter on Bun: a time limit on every operation, and the server's open-file limit.
+
+**You will need** MongoDB 4.2 or later, as a replica set that every program can reach. To try it on your own machine, start a one-member replica set with Docker, with the open-file limit raised:
+
+```sh title="Terminal" needs="Docker"
+docker run -d --name mongo -p 27017:27017 \
+  --ulimit nofile=65536:65536 mongo:7 --replSet rs0
+docker exec mongo mongosh --quiet --eval \
+  'rs.initiate({ _id: "rs0", members: [{ _id: 0, host: "127.0.0.1:27017" }] })'
+```
+
+## Run a queue on MongoDB
+
+@bunnery/jobs talks to MongoDB through the official `mongodb` package, which it loads only when a MongoDB driver connects. Install both:
+
+```sh title="Terminal"
+bun add @bunnery/jobs mongodb
+```
+
+Create `mongo.ts`. It adds two jobs and runs them, in one program:
+
+```ts title="mongo.ts" from="examples/docs/jobs/how-to/use-mongodb/mongo.ts"
+import process from "node:process";
+import { BunJobs } from "@bunnery/jobs";
+
+// A replica set, majority writes, and a time limit on every
+// operation, so one caught by a failover cannot wait forever.
+const url =
+  process.env.MONGODB_URL ??
+  "mongodb://127.0.0.1:27017/app?replicaSet=rs0&w=majority&timeoutMS=10000";
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  // syncSchema creates or updates the indexes on connect.
+  driver: { type: "mongodb", url, syncSchema: true },
+});
+
+// Resolves once both invoices are sent.
+const bothSent = Promise.withResolvers<void>();
+let sent = 0;
+jobs.define<{ order: number }>("send-invoice", async (job) => {
+  console.log(`Invoice sent for order ${job.data.order}`);
+  if (++sent === 2) bothSent.resolve();
+});
+
+await jobs.start();
+await jobs.now("send-invoice", { order: 1001 });
+await jobs.now("send-invoice", { order: 1002 });
+await bothSent.promise;
+await jobs.close();
+```
+
+```sh title="Terminal" needs="MongoDB"
+bun mongo.ts
+```
+
+```text title="You should see" needs="MongoDB"
+Invoice sent for order 1001
+Invoice sent for order 1002
+```
+
+The queue's collections, `bun_jobs_jobs`, `bun_jobs_kv` and the rest, are in the `app` database the URL names. The example kept with the package runs two competing workers on MongoDB: [`08-drivers/mongodb.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/08-drivers/mongodb.ts).
+
+## What the URL says
+
+- **`replicaSet=rs0`** connects to the replica set, so the client follows the primary when another member takes over. A single server, with no replica set, works too, but has nothing to fail over to.
+- **`w=majority`** acknowledges a write only once most members have it, so a job you were told was added survives the primary's loss. It is the default for most replica sets since MongoDB 5.0; say it in the URL to be sure. @bunnery/jobs reads from the primary whatever the client's `readPreference` says, so no decision is made on a member that is behind.
+- **`timeoutMS=10000`** puts a ten-second limit on each operation. **Set it on Bun.** Under Bun, an operation in flight when the server closes its connection, as in a failover, can wait for good, and the worker stops. With the limit, the operation fails after ten seconds and the driver recovers. The same client recovers without it under Node.
+
+## Indexes
+
+MongoDB has no tables to create, but the queue needs its indexes. `syncSchema: true` creates the missing ones when the driver connects and drops ones an older version made and this one no longer uses. It changes no data and never blocks a collection. Leave it on, or run `driver.syncSchema({ dryRun: true })` to see the plan first.
+
+The collection names start with `bun_jobs_`. Change that with `collectionPrefix`, choose the database with `database`, or name collections that already exist with `collections`.
+
+## Raise the open-file limit
+
+MongoDB keeps every collection and every index in a file of its own, and a few queues mean well over a thousand files. Docker gives a container a limit of 1,024 open files, and at that MongoDB can fail with "Too many open files" and stop. MongoDB asks for at least 64,000.
+
+- **Docker**: `--ulimit nofile=65536:65536`, as above. Docker applies it only when it creates a container, so an existing one has to be made again.
+- **Docker Compose**: under the service, `ulimits: { nofile: { soft: 65536, hard: 65536 } }`.
+- **systemd**, for MongoDB installed from a package: `LimitNOFILE=64000` in a drop-in, made with `systemctl edit mongod`.
+
+To see what a running server got, read `grep "open files" /proc/<pid>/limits` with the `mongod` process id.
+
+## Next
+
+[Store job queues in Redis, Postgres or SQLite](/jobs/storage/) compares MongoDB with the other stores.

@@ -1,0 +1,228 @@
+---
+title: Migrate from BullMQ to @bunnery/jobs
+navTitle: From BullMQ
+description: Move a BullMQ queue to @bunnery/jobs on Bun. Queue, Worker, FlowProducer, repeat options and events side by side, and what to change in each one.
+related:
+  - /jobs/quick-start/
+  - /jobs/queues/
+  - /jobs/compare/
+---
+
+BullMQ and @bunnery/jobs share most of their shape: a queue you add named jobs to, a worker that runs a function for each, retries with backoff, flows and repeat options. Most of a move is renaming. This page lists each BullMQ call beside the one that replaces it, then shows a queue and a worker after the move, and names the four places where the two behave differently.
+
+## Before
+
+A BullMQ queue and worker, as an app might have them on Redis:
+
+```ts title="bullmq.ts" from="examples/docs/move-from/jobs/how-to/move-from-bullmq/bullmq.ts"
+import { Queue, UnrecoverableError, Worker } from "bullmq";
+
+interface Email {
+  to: string;
+}
+
+// The app before the move: BullMQ on Redis.
+const connection = { host: "127.0.0.1", port: 6379 };
+const emails = new Queue<Email>("emails", { connection });
+
+await emails.add(
+  "welcome",
+  { to: "ada@example.com" },
+  {
+    jobId: "welcome:ada",
+    attempts: 3,
+    backoff: { type: "exponential", delay: 1000 },
+    removeOnComplete: { count: 1000 },
+  },
+);
+
+await emails.upsertJobScheduler(
+  "daily-digest",
+  { pattern: "0 8 * * *", tz: "Europe/London" },
+  { name: "digest", data: { to: "team@example.com" } },
+);
+
+const worker = new Worker<Email, string>(
+  "emails",
+  async (job) => {
+    if (!job.data.to.includes("@")) {
+      throw new UnrecoverableError("not an address");
+    }
+    await job.log(`sending to ${job.data.to}`);
+    return `${job.name} sent to ${job.data.to}`;
+  },
+  {
+    connection,
+    concurrency: 5,
+    limiter: { max: 10, duration: 1000 },
+  },
+);
+
+worker.on("completed", (_job, result) => console.log(result));
+worker.on("failed", (job) => console.log(`Gave up: ${job?.id}`));
+```
+
+The rest of this page moves each of its parts.
+
+## Side by side
+
+| BullMQ                                          | @bunnery/jobs                                                                  |
+| ----------------------------------------------- | ------------------------------------------------------------------------------ |
+| `new Queue("emails", { connection })`           | `new BunQueue("emails", { namespace, driver })`                                |
+| `queue.add(name, data, opts)`                   | `queue.add(name, data, opts)`                                                  |
+| `queue.addBulk(jobs)`                           | `queue.addBulk(jobs)`                                                          |
+| `new Worker("emails", fn, { concurrency })`     | `new BunQueueWorker("emails", fn, { concurrency })`, then `await worker.run()` |
+| `job.log(text)` in the processor                | `ctx.log(text)`, the processor's second argument                               |
+| `job.updateProgress(n)`                         | `job.updateProgress(n)`                                                        |
+| `UnrecoverableError`                            | `UnrecoverableJobError`                                                        |
+| `jobId`, `delay`, `attempts`, `backoff`         | the same names                                                                 |
+| `removeOnComplete`, `removeOnFail`              | the same names                                                                 |
+| `repeat: { pattern, tz }`, `upsertJobScheduler` | `repeat: { cron, tz, key }`                                                    |
+| `repeat: { every }`                             | `repeat: { every }`                                                            |
+| `limiter: { max, duration }` on a `Worker`      | `queue.setLimits({ rate: { max, duration } })`                                 |
+| `new FlowProducer().add({ ..., children })`     | `queue.addFlow({ ..., children })`, with `queue` in place of `queueName`       |
+| `job.getChildrenValues()`                       | `job.getChildrenValues()`                                                      |
+| `QueueEvents`                                   | `worker.on(...)`, and `JobsNotifier` in another program                        |
+| `queue.pause()`, `queue.resume()`               | `queue.pause()`, `queue.resume()`                                              |
+
+## After the move
+
+In a folder with @bunnery/jobs installed:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+`queue.ts` holds what BullMQ's `connection` held. This page keeps the jobs in a folder so it runs with no server. The comment shows the line for Redis, which BullMQ used.
+
+```ts title="queue.ts" from="examples/docs/move-from/jobs/how-to/move-from-bullmq/queue.ts"
+import { BunQueue } from "@bunnery/jobs";
+
+export interface Email {
+  to: string;
+}
+
+// BullMQ's `connection` and `prefix` become one store
+// and a namespace. With Redis, as BullMQ used:
+// driver: { type: "redis", url: process.env.REDIS_URL }
+export const options = {
+  namespace: "my-app",
+  driver: { type: "file", root: "./jobs-data" },
+} as const;
+
+export const emails = new BunQueue<Email>("emails", options);
+```
+
+`add.ts` is the producer: a limit, a job with retries and an id, and a daily series.
+
+```ts title="add.ts" from="examples/docs/move-from/jobs/how-to/move-from-bullmq/add.ts"
+import { emails } from "./queue";
+
+// BullMQ: new Worker(..., { limiter: { max, duration } })
+await emails.setLimits({
+  rate: { max: 10, duration: "1 second" },
+});
+
+// BullMQ: queue.add(name, data, opts), the same shape.
+const welcome = {
+  jobId: "welcome:ada",
+  attempts: 3,
+  backoff: { type: "exponential", delay: 1000 },
+  removeOnComplete: { count: 1000 },
+} as const;
+const ada = { to: "ada@example.com" };
+await emails.add("welcome", ada, welcome);
+// The same jobId again: nothing new is added.
+const again = await emails.add("welcome", ada, welcome);
+console.log(`Second add was added: ${again.wasAdded}`);
+
+// BullMQ: repeat: { pattern: "0 8 * * *", tz }
+await emails.add(
+  "digest",
+  { to: "team@example.com" },
+  {
+    repeat: {
+      cron: "0 8 * * *",
+      tz: "Europe/London",
+      key: "daily-digest",
+    },
+  },
+);
+
+const waiting = await emails.count("waiting");
+const series = await emails.listRepeatables();
+console.log(`Waiting: ${waiting}, series: ${series.length}`);
+await emails.close();
+```
+
+```sh title="Terminal"
+bun add.ts
+```
+
+```text title="You should see"
+Second add was added: false
+Waiting: 1, series: 1
+```
+
+`worker.ts` is the worker:
+
+```ts title="worker.ts" from="examples/docs/move-from/jobs/how-to/move-from-bullmq/worker.ts"
+import process from "node:process";
+import { BunQueueWorker, UnrecoverableJobError } from "@bunnery/jobs";
+import type { Email } from "./queue";
+import { emails, options } from "./queue";
+
+// BullMQ: new Worker("emails", processor, { concurrency })
+const worker = new BunQueueWorker<Email, string>(
+  "emails",
+  async (job, ctx) => {
+    if (!job.data.to.includes("@")) {
+      // BullMQ: throw new UnrecoverableError(...)
+      throw new UnrecoverableJobError("not an address");
+    }
+    await ctx.log(`sending to ${job.data.to}`); // job.log()
+    return `${job.name} sent to ${job.data.to}`;
+  },
+  { ...options, concurrency: 5 },
+);
+
+worker.on("completed", (_job, result) => console.log(result));
+// BullMQ's final "failed" is "dead" here; "failed"
+// means another try is due.
+worker.on("dead", (job) => console.log(`Gave up: ${job.id}`));
+worker.on("drained", () => void worker.close());
+process.on("SIGTERM", () => void worker.close());
+
+await worker.run();
+await emails.close();
+```
+
+```sh title="Terminal"
+bun worker.ts
+```
+
+```text title="You should see"
+welcome sent to ada@example.com
+```
+
+The daily digest waits for 8:00 London time. A worker started then sends it.
+
+## What behaves differently
+
+- **`failed` is not the end.** In BullMQ, `failed` is a job that will not run again. Here, `failed` means another try is due, and a job with no tries left is `dead`. Move your BullMQ `failed` listeners and counts to `dead`.
+- **Retries wait by default.** BullMQ retries at once unless you give `backoff`. Here a retry with no `backoff` waits 1 s, then 2 s, 4 s and so on, up to 5 minutes. [Retry failed jobs with backoff in Bun](/jobs/retries/) lists the kinds.
+- **Completed jobs are kept for one day** unless you set `removeOnComplete`. BullMQ keeps them until you remove them. Dead jobs are kept, as in BullMQ.
+- **The limit lives on the queue**, not on each worker. `setLimits` is stored, so every worker in every program keeps it, including workers started later.
+
+The store is your choice, too. A BullMQ app moves with its Redis: give the driver `{ type: "redis", url }`, and the jobs live under the namespace's own keys, apart from BullMQ's. Postgres, MySQL, SQLite and MongoDB work the same way: [Store job queues in Redis, Postgres or SQLite](/jobs/storage/).
+
+## Move the jobs in flight
+
+The two packages store jobs differently, so a job waiting in BullMQ is not read by @bunnery/jobs. Move in two steps:
+
+1. Point your producers at @bunnery/jobs, and start its workers beside the BullMQ ones.
+2. Once BullMQ's queues are empty, stop its workers.
+
+## Next
+
+[Process jobs with a worker in Bun](/jobs/workers/) explains the worker's options, its events and how it stops.

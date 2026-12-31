@@ -1,0 +1,23 @@
+# One worker per 200 jobs not yet finished, from one to five.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: emails-worker
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: emails-worker
+  minReplicas: 1
+  maxReplicas: 5
+  metrics:
+    - type: External
+      external:
+        metric:
+          name: prometheus.googleapis.com|bunjobs_queue_outstanding|gauge
+          selector:
+            matchLabels:
+              metric.labels.queue: emails
+        target:
+          type: AverageValue
+          averageValue: "200"

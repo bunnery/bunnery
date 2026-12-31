@@ -1,0 +1,103 @@
+---
+title: Run a job later, at a set time, in Bun
+navTitle: Delay a job
+description: Send a reminder 24 hours from now or at 9:00 next Monday with @bunnery/jobs, then move it, run it at once or cancel it when the visitor acts first.
+related:
+  - /jobs/queues/
+  - /jobs/schedules/
+  - /jobs/how-to/stop-duplicate-jobs/
+---
+
+A reminder to finish a sign-up, a trial that ends in 14 days, a follow-up on Monday morning: each is a job that should run later, once. This page adds two delayed reminders, one in 24 hours and one at 9:00 next Monday. Then it moves one sooner, sends the other at once, and cancels the first when its visitor no longer needs it.
+
+## The reminders
+
+In a folder with @bunnery/jobs installed:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `reminder.ts`:
+
+```ts title="reminder.ts" from="examples/docs/jobs/how-to/delay-a-job/reminder.ts"
+import { BunQueue, BunQueueWorker, MemoryDriver } from "@bunnery/jobs";
+
+const driver = new MemoryDriver();
+const options = { namespace: "my-app", driver };
+const reminders = new BunQueue<{ to: string }>("reminders", options);
+
+// 24 hours from now, in milliseconds.
+const day = 24 * 60 * 60 * 1000;
+const later = { delay: day };
+const ada = await reminders.add("remind", { to: "ada" }, later);
+
+// At 9:00 next Monday, on this computer's clock.
+const monday = new Date();
+const daysToMonday = (8 - monday.getDay()) % 7 || 7;
+monday.setDate(monday.getDate() + daysToMonday);
+monday.setHours(9, 0, 0, 0);
+const at = { runAt: monday };
+const lin = await reminders.add("remind", { to: "lin" }, at);
+
+console.log(`ada: ${ada.state}, lin: ${lin.state}`);
+
+// Ada asks for the reminder sooner.
+const moved = await ada.reschedule("in 30 minutes");
+const runAt = moved?.runAt ?? 0;
+const minutes = Math.round((runAt - Date.now()) / 60_000);
+console.log(`ada now runs in ${minutes} minutes`);
+
+const worker = new BunQueueWorker<{ to: string }>(
+  "reminders",
+  (job) => console.log(`Reminded ${job.data.to}`),
+  options,
+);
+// Stop once one reminder is sent: this is a demo.
+worker.on("completed", () => void worker.close());
+const running = worker.run();
+
+// Lin acts first: send hers now. Ada cancels hers.
+await lin.promote();
+await ada.remove();
+
+await running;
+const delayed = await reminders.count("delayed");
+console.log(`Still delayed: ${delayed}`);
+await reminders.close();
+```
+
+```sh title="Terminal"
+bun reminder.ts
+```
+
+```text title="You should see"
+ada: delayed, lin: delayed
+ada now runs in 30 minutes
+Reminded lin
+Still delayed: 0
+```
+
+Both reminders started `delayed`: stored, and invisible to workers until their time. Lin's ran as soon as it was promoted, and Ada's was removed before it ran.
+
+## What the important lines do
+
+- **`delay`** is how long from now, in milliseconds. **`runAt`** is a moment, a `Date` or a number of milliseconds since 1970. When you give both, `runAt` wins.
+- **`job.reschedule("in 30 minutes")`** moves a job that has not run yet. It takes a `Date`, milliseconds, or words, and returns the job as it is now stored.
+- **`job.promote()`** makes a delayed job ready at once, for the next free worker.
+- **`job.remove()`** deletes it. Do this when the visitor did what the reminder was for.
+- **The worker** needs no setting for delayed jobs. It takes each one when its time comes, so a reminder due while no worker runs goes out as soon as one starts.
+
+## Find the job later
+
+The page that cancels the reminder usually runs long after the one that added it. Keep the job's id with the visitor's record, or choose the id yourself so you can find it again. Add the job with `{ delay: day, jobId: "finish-sign-up:ada" }`, and later read it back with `reminders.getJob("finish-sign-up:ada")` and call `remove()` on what it returns.
+
+A job id is also a guard: adding a second job with the same id does nothing while the first exists. [Stop duplicate jobs in a Bun job queue](/jobs/how-to/stop-duplicate-jobs/) covers that.
+
+## Dates in words
+
+`reschedule` and `run().in()` read durations such as `"30 minutes"` and `"2 hours"` on their own. Dates such as `"next monday at 9am"` need `chrono-node` installed beside @bunnery/jobs: `bun add chrono-node`.
+
+## Next
+
+[Schedules](/jobs/schedules/) runs a job again and again, every night or every five minutes, rather than once.

@@ -1,0 +1,79 @@
+---
+title: Validate a cron expression and get its next run
+navTitle: Check a cron expression
+description: Check a cron expression before saving it and list its next run times in any time zone with @bunnery/jobs' cron helpers, seconds field and summer time included.
+related:
+  - /jobs/schedules/
+  - /jobs/how-to/schedule-per-time-zone/
+  - /jobs/how-to/schedule-in-plain-english/
+---
+
+When users type their own schedule into a form, `0 25 * * *` will arrive sooner or later: there is no 25 o'clock. Check the expression when the form is sent, so the user sees the mistake beside the field, and show them when it would run next, so they can see it means what they meant. @bunnery/jobs exports the cron reader its schedules use, so the check and the schedule can never disagree.
+
+## Try it
+
+In a folder with @bunnery/jobs installed:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `cron.ts`:
+
+```ts title="cron.ts" from="examples/docs/jobs/how-to/check-a-cron-expression/cron.ts"
+import { ConfigError, nextCronDate, parseCron } from "@bunnery/jobs";
+
+// What a user typed into a settings form.
+const inputs = ["30 8 * * 1-5", "0 25 * * *", "*/15 * * * * *"];
+
+for (const input of inputs) {
+  try {
+    parseCron(input);
+    console.log(`"${input}": valid`);
+  } catch (error) {
+    if (!(error instanceof ConfigError)) throw error;
+    console.log(`"${input}": ${error.message}`);
+  }
+}
+
+// The next three runs of 8:30 on weekdays, in London, from a
+// fixed moment, so this prints the same each time.
+const from = new Date("2026-03-26T12:00:00Z"); // a Thursday
+let at: Date | null = from;
+for (let n = 0; n < 3 && at; n++) {
+  at = nextCronDate("30 8 * * 1-5", at, { tz: "Europe/London" });
+  console.log(at?.toISOString());
+}
+```
+
+```sh title="Terminal"
+bun cron.ts
+```
+
+```text title="You should see"
+"30 8 * * 1-5": valid
+"0 25 * * *": Invalid cron expression "0 25 * * *": Invalid cron expression: value out of range for field
+"*/15 * * * * *": valid
+2026-03-27T08:30:00.000Z
+2026-03-30T07:30:00.000Z
+2026-03-31T07:30:00.000Z
+```
+
+The three runs are all 8:30 in London. The clocks went forward on 29 March, so from Monday 8:30 in London is 7:30 in UTC.
+
+## What the code does
+
+- **`parseCron(expression)`** reads the expression and throws a `ConfigError` when it is wrong, with a message you can show the user. `validateCron(expression)` answers only `true` or `false`.
+- **Five fields** are minute, hour, day of the month, month and day of the week. **Six fields** put seconds first, as `*/15 * * * * *` does: every 15 seconds.
+- **`nextCronDate(expression, from, { tz })`** is the first run after `from`, read in that time zone. Call it again from the answer for the run after that. It answers `null` for an expression that never runs again.
+- **`tz`** is an IANA zone name, such as `Europe/London`. The run stays at the same time on the local clock when summer time starts or ends.
+
+## Check it where the form is answered
+
+Run the same check on the server, where the schedule is saved, not only in the browser: a request can skip the form. On a @bunnery/common route, wrap it in a validator's refinement; with Zod, for example, `z.string().refine((s) => validateCron(s), "not a valid cron expression")`.
+
+A schedule added with an invalid expression is refused anyway, with the same `ConfigError`, before anything is stored. The check in the form only says so sooner, and beside the field.
+
+## Next
+
+[Schedule cron jobs in Bun](/jobs/schedules/) adds the series once the expression is good.

@@ -2,6 +2,10 @@
 title: Stop duplicate jobs in a Bun job queue
 navTitle: Stop duplicate jobs
 description: Make sure a double click, a retried request or a burst of saves adds one @bunnery/jobs job, not several, with a job id, debounce or throttle.
+related:
+  - /jobs/how-to/debounce-jobs/
+  - /jobs/how-to/throttle-jobs/
+  - /jobs/queues/
 ---
 
 A visitor clicks "Pay" twice, or a webhook is sent again, and your app adds two jobs: two receipts, two charges. Give the job an id of your own, and @bunnery/jobs adds it once.
@@ -53,49 +57,13 @@ The second `add` found a job with the id `receipt-1001` and returned it instead 
 
 Make the id from what makes the work unique, such as the order number. It lasts as long as the job is kept: a finished job is kept for a day by default (`removeOnComplete`), so an id used again after that adds a new job.
 
-## The latest of many: debounce
+## The latest of many, or one in a while
 
-Some work only needs doing once things have settled: re-indexing a document someone keeps saving. **Debounce** keeps one waiting job per id, replaces its data with each new add, and waits until the adds stop. Create `debounce.ts`:
+Two other options stop repeats when there is no single id to give:
 
-```ts title="debounce.ts" from="examples/docs/jobs/how-to/stop-duplicate-jobs/debounce.ts"
-import { BunQueue } from "@bunnery/jobs";
-
-const search = new BunQueue<{ text: string }>("search", {
-  namespace: "my-app",
-  driver: { type: "memory" },
-});
-
-// Someone saves a document three times in a row.
-for (const text of ["Hel", "Hello", "Hello, world"]) {
-  await search.add(
-    "reindex",
-    { text },
-    { debounce: { id: "doc-7", ttl: "5 seconds" } },
-  );
-}
-
-const [job] = await search.list("delayed");
-const delayed = await search.count("delayed");
-console.log(`Jobs: ${delayed}`);
-console.log(`It will index: ${job?.data.text}`);
-await search.close();
-```
-
-```sh title="Terminal"
-bun debounce.ts
-```
-
-```text title="You should see"
-Jobs: 1
-It will index: Hello, world
-```
-
-Three saves made one job, with the last text. It runs five seconds after the last save.
-
-## At most one in a while: throttle
-
-**Throttle** adds the first job and ignores the rest for a while: `{ throttle: { id: "digest-42", ttl: "1 hour" } }` sends user 42 at most one digest an hour. An add inside the hour returns the job that is already there.
+- **Debounce** keeps one waiting job per key, gives it the data of each new add, and runs it once the adds stop: a search index rebuilt after someone stops typing. [Debounce jobs in a Bun job queue](/jobs/how-to/debounce-jobs/).
+- **Throttle** adds the first job and ignores the rest for a while: one digest per user per hour. [Throttle jobs to one per user per hour in Bun](/jobs/how-to/throttle-jobs/).
 
 ## Next
 
-[Queues](/jobs/queues/) lists the other options a job can carry.
+[Add jobs to a queue in Bun](/jobs/queues/) lists the other options a job can carry.
