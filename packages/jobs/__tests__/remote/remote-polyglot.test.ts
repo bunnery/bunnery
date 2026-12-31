@@ -351,6 +351,51 @@ for (const target of targets) {
       );
     }
 
+    it("tcp.drain-any-thread, negative control: a host pid that is not the executor's fails the check instead of skipping it", async () => {
+      if (process.platform !== "linux") {
+        console.log(
+          `SKIP ${target.label}: a thread is signalled on Linux only`,
+        );
+        return;
+      }
+      const check = TCP_CHECKS.find(
+        (entry) => entry.id === "tcp.drain-any-thread",
+      );
+      if (check === undefined) throw new Error("no tcp.drain-any-thread check");
+      // Where the check itself would skip because no mapping exists, so does
+      // this: it is about a wrong mapping, not a missing one.
+      const found = await ctx.hostPid(await ctx.spawn());
+      if (found === undefined) {
+        console.log(
+          `SKIP ${target.label}: its process could not be found on the host (docker inspect or /proc could not say)`,
+        );
+        return;
+      }
+      // The executor's own pid kept, and a host pid that is not its process:
+      // in a container the `docker` client's (no mapping); on the host a
+      // `sleep`'s, one thread, so a check that only skipped would pass this,
+      // and one that signalled would hit the `sleep` alone.
+      const other = Bun.spawn(["sleep", "30"]);
+      try {
+        const wrong: TcpCheckContext = {
+          ...ctx,
+          hostPid: async (spawned) => {
+            const pids = await ctx.hostPid(spawned);
+            if (pids === undefined) return undefined;
+            return {
+              host: ctx.inContainer ? spawned.pid : other.pid,
+              own: pids.own,
+            };
+          },
+        };
+        await expect(check.run(wrong)).rejects.toThrow(
+          "the host pid is the executor's own",
+        );
+      } finally {
+        other.kill();
+      }
+    }, 30_000);
+
     /** Runs `ids` through a proxy in front of the executor; each must fail. */
     async function failsThrough(
       proxyUrl: string,

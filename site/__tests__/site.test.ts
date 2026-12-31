@@ -37,21 +37,29 @@ import { defaultRoot, REPO } from "../src/pages";
 import { SITE, sections } from "../src/sections";
 import { answer } from "../src/serve";
 
-// Most tests here audit the whole site, which takes longer with every page:
-// at about 255 pages, several passed bun:test's 5 s in a parallel run on a
-// busy machine (7 to 10 s), while the same file alone took about 1 s a test.
+// Most tests here audit the whole site with a file or two changed. The
+// audit reads again only what changed since its last three runs, so after
+// the first one, below, each takes about 1 s on a quiet 16-core machine at
+// 914 pages (measured), against 5 to 6 s for a whole one; the first one
+// costs a whole audit. Under the gate's load an audit took 3 to 5 times as
+// long, so 30 s leaves room for two of them in a test.
 setDefaultTimeout(30_000);
 
 let built: Files;
-// Building the site takes about 20 s with four test files building it at
-// once on a quiet 16-core machine (measured), and more than 60 s at a load
-// of 58 to 63, where the old 60 s cap failed. 180 s leaves room for a busy one.
+/** What the first audit of the build found: shared, since every test's audit reads what it read. */
+let clean: string[];
+// Four test files build the site at once. At 914 pages each build took 58 s
+// on this 16-core machine at a load of 20 to 44 (measured 2026-12-30); at a
+// load of 64, beside another build, all four ran past 180 s. Its first
+// audit, which reads every page, takes 5 to 6 s more, and 20 s at a load of
+// 40: 360 s.
 beforeAll(async () => {
   built = await buildSite({
     production: true,
     redirects: { "/security/throttling/": "/security/rate-limits/" },
   });
-}, 180_000);
+  clean = await audit(built, { production: true });
+}, 360_000);
 afterAll(() => closeSearch());
 
 const GUIDE = "security/rate-limits/index.html";
@@ -59,8 +67,8 @@ const GUIDE = "security/rate-limits/index.html";
 const UNRESOLVABLE = "https://bunnery-docs-check.invalid";
 
 describe("audit", () => {
-  test("finds nothing wrong with the site", async () => {
-    expect(await audit(built, { production: true })).toEqual([]);
+  test("finds nothing wrong with the site", () => {
+    expect(clean).toEqual([]);
   });
 
   /** What to break: the file, the text to find in it, what to put there, and the problem it must report. */
@@ -384,18 +392,21 @@ describe("audit", () => {
     });
     expect(problems).toContain("/security/quick-start/: no link leads to it");
     expect(problems.join("\n")).toContain("/security/old/: it was live once");
-  });
+    // Every page links to the quick start from its menu, so this audit reads
+    // every page again: 4.4 s on a quiet machine, 20 s at a load of 40.
+  }, 90_000);
 
   // It builds the whole site again and audits it twice, which grows with
   // every page: past 5 s under a parallel run once the site passed 250 pages,
   // and at 900 pages about 37 s on a quiet 16-core machine (a 27 s build and
-  // two 5 s audits), so it has the build's own allowance, as beforeAll does.
+  // two 5 s audits; 20.5 s idle on 2026-12-30, the audit of the build
+  // remembered), so it has a build's allowance, as the build hooks do.
   test("a test copy keeps search engines out", async () => {
     expect((await audit(built)).join("\n")).toContain(
       "search engines may list it",
     );
     expect(await audit(await buildSite())).toEqual([]);
-  }, 180_000);
+  }, 300_000);
 });
 
 describe("the files for AI assistants", () => {

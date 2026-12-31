@@ -52,6 +52,53 @@ export const decode = (text: string) =>
 const words = (text: string) =>
   ` ${text.replace(/[^\p{L}\p{N}]+/gu, " ").trim()}`;
 
+/**
+ * Remembers what `compute` said about each text, for the audit running now
+ * and the two before it. An audit of a whole site spends most of its time
+ * reading each page, and the next audit of the same build with a file or two
+ * changed (as each of the tests does) reads only what changed. Two earlier
+ * audits, not one, so that an audit of a copy with every page changed does
+ * not make the next audit of the build itself read everything again. It
+ * holds no more than three audits' worth: {@link nextAudit} lets go of what
+ * none of the last two audits read.
+ */
+class RecentAudits<T> {
+  /** What each audit read, the running one first. */
+  #audits: Map<string, T>[] = [new Map<string, T>()];
+
+  /**
+   * @param compute What the text says; called once per text no recent audit
+   * read, and its answer is shared, so the caller must not change it.
+   */
+  constructor(private readonly compute: (text: string) => T) {}
+
+  /** What `text` says, read again only if no recent audit read it. */
+  of(text: string): T {
+    const now = this.#audits[0];
+    let value = now.get(text);
+    if (value === undefined) {
+      for (const earlier of this.#audits) {
+        value = earlier.get(text);
+        if (value !== undefined) break;
+      }
+      value ??= this.compute(text);
+      now.set(text, value);
+    }
+    return value;
+  }
+
+  /** Starts an audit: what none of the last two read is let go. */
+  nextAudit(): void {
+    if (this.#audits[0].size === 0) return;
+    this.#audits = [new Map<string, T>(), ...this.#audits.slice(0, 2)];
+  }
+}
+
+/** Each HTML file's facts, for this audit and the two before it. */
+const facts = new RecentAudits(read);
+/** Each Markdown copy's and assistant file's plan citations, likewise. */
+const citations = new RecentAudits((text: string) => planCitations(text));
+
 function read(html: string): Facts {
   const facts: Facts = {
     title: "",
@@ -165,6 +212,8 @@ export async function audit(
   options: AuditOptions = {},
 ): Promise<string[]> {
   const problems: string[] = [];
+  facts.nextAudit();
+  citations.nextAudit();
   const text = (name: string) => {
     const content = files.get(name);
     return typeof content === "string" ? content : "";
@@ -174,11 +223,11 @@ export async function audit(
   for (const name of files.keys()) {
     if (!name.endsWith("index.html")) continue;
     const url = `/${name.slice(0, -"index.html".length)}`;
-    const facts = read(text(name));
-    if (facts.movedTo === undefined) pages.set(url, facts);
-    else moved.set(url, facts.movedTo);
+    const page = facts.of(text(name));
+    if (page.movedTo === undefined) pages.set(url, page);
+    else moved.set(url, page.movedTo);
   }
-  const missing = read(text("404.html"));
+  const missing = facts.of(text("404.html"));
 
   /** What is wrong with a link, if anything. */
   const broken = (href: string, from: Facts): string | undefined => {
@@ -221,7 +270,7 @@ export async function audit(
     if (page.levels.filter((level) => level === 1).length !== 1)
       say("it needs exactly one h1");
     const own = text(live ? `${url.slice(1)}index.html` : "404.html");
-    const inside = read(
+    const inside = facts.of(
       own.slice(own.indexOf("<main"), own.indexOf("</main>")),
     ).levels;
     if (inside.some((level, index) => level > (inside[index - 1] ?? 0) + 1))
@@ -394,7 +443,7 @@ export async function audit(
   // README text included.
   for (const name of files.keys())
     if (name.endsWith(".md"))
-      for (const line of planCitations(text(name)))
+      for (const line of citations.of(text(name)))
         problems.push(`${name}: it cites a plan, line ${line}`);
   problems.push(...llmsProblems(files));
   for (const name of files.keys())
@@ -460,7 +509,7 @@ export function llmsProblems(files: Files): string[] {
   }
   for (const name of files.keys())
     if (/(?:^|\/)llms(?:-full)?\.txt$/.test(name))
-      for (const line of planCitations(text(name) ?? ""))
+      for (const line of citations.of(text(name) ?? ""))
         problems.push(`${name}: it cites a plan, line ${line}`);
   return problems;
 }

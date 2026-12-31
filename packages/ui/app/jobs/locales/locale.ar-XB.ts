@@ -443,6 +443,7 @@ const messages: Readonly<Record<string, string>> = {
     "‮The whole range is older than this API keeps — its oldest figure is from ‬<time>{from}</time>‮. That is not the same as nothing happening: whatever was counted then is no longer kept. Pick a more recent range.‬",
   "jobs.analytics.notRetainedTitle": "‮No numbers are kept for this range‬",
   "jobs.analytics.shownIn": "‮Shown in ‬{resolution}‮.‬",
+  "jobs.api.requestFailed": "‮Request failed (‬{status}‮)‬",
   "jobs.applyDefaults.apply":
     "‮Apply to ‬{count, plural, zero {#‮ pending jobs‬} one {#‮ pending job‬} two {#‮ pending jobs‬} few {#‮ pending jobs‬} many {#‮ pending jobs‬} other {#‮ pending jobs‬}}",
   "jobs.applyDefaults.cancel": "‮Cancel‬",

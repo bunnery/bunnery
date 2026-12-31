@@ -11,9 +11,9 @@ import { AREAS, SITE, sections } from "../src/sections";
 let built: Files;
 /** Every page's address and its HTML, moved pages left out. */
 let pages: [url: string, html: string][];
-// Building the site takes about 20 s with four test files building it at
-// once on a quiet 16-core machine (measured), and more than 60 s at a load
-// of 58, where the old 60 s cap failed. 180 s leaves room for a busy one.
+// Four test files build the site at once. At 914 pages each build took 58 s
+// on this 16-core machine at a load of 20 to 44 (measured 2026-12-30); at a
+// load of 64, beside another build, all four ran past 180 s. 300 s.
 beforeAll(async () => {
   built = await buildSite();
   pages = [...built]
@@ -27,7 +27,7 @@ beforeAll(async () => {
       `/${name.replace(/index\.html$/, "")}`,
       body as string,
     ]);
-}, 180_000);
+}, 300_000);
 afterAll(() => closeSearch());
 
 /** The menu's own HTML. */
@@ -115,7 +115,8 @@ describe("the site's menu", () => {
     );
     expect(wrong).toEqual([]);
     expect(problems("/404.html", built.get("404.html") as string)).toEqual([]);
-  });
+    // It reads every page: 1.9 s on a quiet 16-core machine at 914 pages.
+  }, 30_000);
 
   test("a page whose menu lost its marker, a link or its menu is caught", () => {
     const [url, html] = pages.find(([one]) => one === "/security/bans/")!;

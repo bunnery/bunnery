@@ -468,6 +468,7 @@ const messages: Readonly<Record<string, string>> = {
   "jobs.analytics.notRetainedTitle":
     "⟦Ñö ñûɱƀéŕš áŕé ķéƥţ ƒöŕ ţĥîš ŕáñĝé ··············⟧",
   "jobs.analytics.shownIn": "⟦Šĥöŵñ îñ {resolution}. ····⟧",
+  "jobs.api.requestFailed": "⟦Ŕéʠûéšţ ƒáîļéď ({status}) ·······⟧",
   "jobs.applyDefaults.apply":
     "⟦Áƥƥļý ţö {count, plural, one {# ƥéñďîñĝ ĵöƀ} other {# ƥéñďîñĝ ĵöƀš}} ··············⟧",
   "jobs.applyDefaults.cancel": "⟦Ċáñċéļ ···⟧",

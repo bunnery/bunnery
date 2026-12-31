@@ -63,6 +63,7 @@
   "jobs.analytics.notRetainedDetailFrom": "The whole range is older than this API keeps — its oldest figure is from <time>{from}</time>. That is not the same as nothing happening: whatever was counted then is no longer kept. Pick a more recent range.",
   "jobs.analytics.notRetainedTitle": "No numbers are kept for this range",
   "jobs.analytics.shownIn": "Shown in {resolution}.",
+  "jobs.api.requestFailed": "Request failed ({status})",
   "jobs.applyDefaults.apply": "Apply to {count, plural, one {# pending job} other {# pending jobs}}",
   "jobs.applyDefaults.cancel": "Cancel",
   "jobs.applyDefaults.cancelled": "Stopped after {batches, plural, one {# batch} other {# batches}}. The jobs not reached yet keep their values; apply again to continue.",

@@ -11,6 +11,18 @@ import { describe, expect, it } from "bun:test";
 import { buildAssets } from "../../../lib/kit/assets";
 import { DEFAULT_ENTRY } from "../../../lib/security/assets";
 
+/**
+ * Why the control for a value import of @bunnery/auth cannot run on this
+ * Bun, or `undefined`: below 1.5.0 a browser build refuses
+ * `import process from "node:process"` even with `node:process` external
+ * (oven-sh/bun#51904), so the build never reaches the markers the control
+ * is about.
+ */
+const AUTH_CONTROL_SKIP =
+  Bun.semver.order(Bun.version, "1.5.0") < 0
+    ? `Bun ${Bun.version} refuses the build even with node:process external (oven-sh/bun#51904); 1.5.0 builds it`
+    : undefined;
+
 /** Text only server code contains. */
 const SERVER_MARKERS: readonly RegExp[] = [
   /["'`](?:node|bun):[\w/]+["'`]/,
@@ -72,25 +84,31 @@ describe("the security app's bundle", () => {
     expect(serverMarkersIn(code).length).toBeGreaterThan(0);
   }, 60_000);
 
-  it("negative control: a value import of bun-auth is caught", async () => {
-    const result = await Bun.build({
-      entrypoints: [join(import.meta.dir, "fixtures", "pkg", "auth-import.ts")],
-      target: "browser",
-      throw: false,
-      // @bunnery/common's server code, which this import reaches, has
-      // `import process from "node:process"`, which Bun's browser build
-      // refuses (oven-sh/bun#51904); left external, the build goes on and
-      // the markers are what is tested.
-      external: ["node:process"],
-    });
-    // It builds: the markers, not a failed build, are what catch it.
-    expect(result.success).toBe(true);
-    const code = (
-      await Promise.all(result.outputs.map((output) => output.text()))
-    ).join("\n");
-    expect(
-      serverMarkersIn(code).filter((marker) => /auth/i.test(marker)),
-    ).not.toEqual([]);
-    expect(serverMarkersIn(code)).toContain("@bunnery\\/auth\\/");
-  }, 60_000);
+  it.skipIf(AUTH_CONTROL_SKIP !== undefined)(
+    `negative control: a value import of bun-auth is caught${AUTH_CONTROL_SKIP === undefined ? "" : ` — SKIPPED: ${AUTH_CONTROL_SKIP}`}`,
+    async () => {
+      const result = await Bun.build({
+        entrypoints: [
+          join(import.meta.dir, "fixtures", "pkg", "auth-import.ts"),
+        ],
+        target: "browser",
+        throw: false,
+        // @bunnery/common's server code, which this import reaches, has
+        // `import process from "node:process"`, which Bun's browser build
+        // refuses (oven-sh/bun#51904); left external, the build goes on and
+        // the markers are what is tested.
+        external: ["node:process"],
+      });
+      // It builds: the markers, not a failed build, are what catch it.
+      expect(result.success).toBe(true);
+      const code = (
+        await Promise.all(result.outputs.map((output) => output.text()))
+      ).join("\n");
+      expect(
+        serverMarkersIn(code).filter((marker) => /auth/i.test(marker)),
+      ).not.toEqual([]);
+      expect(serverMarkersIn(code)).toContain("@bunnery\\/auth\\/");
+    },
+    60_000,
+  );
 });

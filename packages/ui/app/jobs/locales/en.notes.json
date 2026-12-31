@@ -63,6 +63,7 @@
   "jobs.analytics.notRetainedDetailFrom": "The note's text when the whole range is older than the API keeps; `from` is the date and time of the oldest figure kept, inside the `time` tag.",
   "jobs.analytics.notRetainedTitle": "The note's heading when the whole range is older than the API keeps.",
   "jobs.analytics.shownIn": "The caption under a section that shows exactly the range asked for; `resolution` is the bucket size it is drawn at, e.g. \"1-minute buckets\".",
+  "jobs.api.requestFailed": "The title of an error answer with no status text (an HTTP/2 answer has none); `status` is its HTTP status. Shown in English only: another language words the error by its code.",
   "jobs.applyDefaults.apply": "The apply button; `count` is the jobs pending in the chosen states.",
   "jobs.applyDefaults.cancel": "The cancel button.",
   "jobs.applyDefaults.cancelled": "A walk cancelled after `batches`.",

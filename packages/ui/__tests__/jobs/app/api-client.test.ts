@@ -181,8 +181,21 @@ describe("createApiClient: responses", () => {
     expect(error.kind).toBe("http");
     expect(error.status).toBe(502);
     expect(error.code).toBe("HTTP_502");
+    expect(error.title).toBe("Bad Gateway");
     expect(error.detail).toBe("<h1>Bad gateway</h1>");
     expect(error.issues).toEqual([]);
+  });
+
+  it("titles an error answer with no status text (an HTTP/2 answer has none) from its status", async () => {
+    const { client } = clientWith(
+      new Response("upstream down", {
+        status: 502,
+        headers: { "content-type": "text/plain" },
+      }),
+    );
+    const error = await rejection(client.request("GET", "/x"));
+    expect(error.code).toBe("HTTP_502");
+    expect(error.title).toBe("Request failed (502)");
   });
 
   it("does not trust a JSON error body that is not a problem", async () => {

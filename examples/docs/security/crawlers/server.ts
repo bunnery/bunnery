@@ -5,7 +5,7 @@ import { withSecurity } from "@bunnery/security/serve";
 
 const policy: SecurityPolicy = {
   limits: [{ id: "visits", limit: 2, window: "1m" }],
-  crawlers: { allow: ["google"] },
+  crawlers: { allow: ["google"], verify: "ranges" },
 };
 
 // Download Google's list of its crawlers' addresses.
