@@ -26,7 +26,7 @@
     },
     "packages/auth": {
       "name": "@bunnery/auth",
-      "version": "4.3.0",
+      "version": "4.4.0",
       "dependencies": {
         "@bunnery/common": "workspace:^",
         "@bunnery/contract": "workspace:^",
@@ -73,7 +73,7 @@
     },
     "packages/cache": {
       "name": "@bunnery/cache",
-      "version": "4.3.0",
+      "version": "4.4.0",
       "dependencies": {
         "@bunnery/common": "workspace:^",
         "@bunnery/contract": "workspace:^",
@@ -101,7 +101,7 @@
     },
     "packages/client": {
       "name": "@bunnery/client",
-      "version": "4.3.0",
+      "version": "4.4.0",
       "bin": {
         "bun-client": "./lib/codegen/cli.ts",
       },
@@ -154,7 +154,7 @@
     },
     "packages/common": {
       "name": "@bunnery/common",
-      "version": "4.3.0",
+      "version": "4.4.0",
       "bin": {
         "bunnery-tls": "./lib/mtls/cli.ts",
       },
@@ -208,7 +208,7 @@
     },
     "packages/contract": {
       "name": "@bunnery/contract",
-      "version": "4.3.0",
+      "version": "4.4.0",
       "devDependencies": {
         "@types/bun": "catalog:",
         "arktype": "catalog:",
@@ -231,7 +231,7 @@
     },
     "packages/create": {
       "name": "@bunnery/create",
-      "version": "4.3.0",
+      "version": "4.4.0",
       "bin": {
         "bunnery-create": "./lib/cli.ts",
       },
@@ -256,7 +256,7 @@
     },
     "packages/create-bunnery": {
       "name": "create-bunnery",
-      "version": "4.3.0",
+      "version": "4.4.0",
       "bin": {
         "create-bunnery": "./lib/cli.ts",
       },
@@ -270,7 +270,7 @@
     },
     "packages/encryption": {
       "name": "@bunnery/encryption",
-      "version": "4.3.0",
+      "version": "4.4.0",
       "bin": {
         "bunnery-encryption": "./lib/server/cli.ts",
       },
@@ -305,7 +305,7 @@
     },
     "packages/i18n": {
       "name": "@bunnery/i18n",
-      "version": "4.3.0",
+      "version": "4.4.0",
       "bin": {
         "bunnery-i18n": "./lib/cli/main.ts",
       },
@@ -341,7 +341,7 @@
     },
     "packages/jobs": {
       "name": "@bunnery/jobs",
-      "version": "4.3.0",
+      "version": "4.4.0",
       "bin": {
         "bunnery-jobs": "./lib/cli/main.ts",
       },
@@ -378,7 +378,7 @@
     },
     "packages/nest": {
       "name": "@bunnery/nest",
-      "version": "4.3.0",
+      "version": "4.4.0",
       "dependencies": {
         "@bunnery/common": "workspace:^",
       },
@@ -452,7 +452,7 @@
     },
     "packages/security": {
       "name": "@bunnery/security",
-      "version": "4.3.0",
+      "version": "4.4.0",
       "dependencies": {
         "@bunnery/common": "workspace:^",
         "@bunnery/contract": "workspace:^",
@@ -484,7 +484,7 @@
     },
     "packages/signatures": {
       "name": "@bunnery/signatures",
-      "version": "4.3.0",
+      "version": "4.4.0",
       "devDependencies": {
         "@bunnery/cache": "workspace:^",
         "@bunnery/client": "workspace:^",
@@ -506,7 +506,7 @@
     },
     "packages/sql": {
       "name": "@bunnery/sql",
-      "version": "4.3.0",
+      "version": "4.4.0",
       "dependencies": {
         "@bunnery/common": "workspace:^",
       },
@@ -530,7 +530,7 @@
     },
     "packages/ui": {
       "name": "@bunnery/ui",
-      "version": "4.3.0",
+      "version": "4.4.0",
       "dependencies": {
         "@bunnery/common": "workspace:^",
         "@bunnery/contract": "workspace:^",
