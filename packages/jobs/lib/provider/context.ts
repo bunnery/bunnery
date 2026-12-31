@@ -57,6 +57,34 @@ export const PROVIDER_FETCH_PROBE: unique symbol = Symbol.for(
 );
 
 /**
+ * Internal: `options` with the conformance kit's `fetch` set under
+ * {@link PROVIDER_FETCH_PROBE}, typed as they were, so a kit builds a
+ * controller's options as its type says and adds the probe after.
+ */
+export function withFetchProbe<TOptions extends object>(
+  options: TOptions,
+  probe: typeof fetch,
+): TOptions {
+  Reflect.set(options, PROVIDER_FETCH_PROBE, probe);
+  return options;
+}
+
+/** Whether a value can be called as `fetch`: a function. */
+function isFetch(value: unknown): value is typeof fetch {
+  return typeof value === "function";
+}
+
+/** A value as `fetch`, when it is a function. */
+function readFetch(value: unknown): typeof fetch | undefined {
+  return isFetch(value) ? value : undefined;
+}
+
+/** Internal: the conformance kit's `fetch` that `options` carry under {@link PROVIDER_FETCH_PROBE}, or `undefined`. */
+export function readFetchProbe(options: object): typeof fetch | undefined {
+  return readFetch(Reflect.get(options, PROVIDER_FETCH_PROBE));
+}
+
+/**
  * Internal: a call context. The one place one is built, so every facet call
  * (the controller's, and `ConfiguredProvider.validate`) gets the same shape.
  */

@@ -9,5 +9,5 @@
       "lib/*": ["./lib/*"]
     }
   },
-  "include": ["./lib/**/*", "./__tests__/**/*", "./scripts/**/*"]
+  "include": ["./lib/**/*", "./__tests__/**/*", "./scripts/**/*", "./e2e/*.ts"]
 }

@@ -195,7 +195,7 @@ function checkFacet(identity: ProviderIdentity, facet: unknown): SummonFacet {
   if (!["launch", "scale", "wake"].includes(capabilities.style as string)) {
     throw malformed(identity, 'needs a style of "launch", "scale" or "wake"');
   }
-  if (!["argv", "none", "lookup"].includes(capabilities.passes as string)) {
+  if (!["argv", "none", "lookup"].includes(capabilities.passes ?? "")) {
     throw malformed(identity, 'needs passes of "argv", "none" or "lookup"');
   }
   if (
@@ -797,12 +797,12 @@ export function providerSecrets(configured: {
  * @throws what the provider's facet factory throws, or a `ConfigError` for a
  *   malformed facet.
  */
-export function summonFacetAt(
+export function summonFacetAt<TConfig>(
   configured: {
     /** The provider's identity. */
     readonly provider: ProviderIdentity;
     /** Its config. */
-    readonly config?: unknown;
+    readonly config?: TConfig;
   },
   api: ProviderApiVersions,
 ): SummonFacet | undefined {

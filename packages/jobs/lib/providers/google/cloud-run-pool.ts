@@ -23,6 +23,14 @@ import {
   ProviderError,
 } from "../../provider/index";
 import {
+  readAny,
+  readField,
+  readList,
+  readObject,
+  readPath,
+  readText,
+} from "./read";
+import {
   accessFact,
   credentialsOption,
   endpointOption,
@@ -142,7 +150,7 @@ function validate(
       issues: [{ message: "options are required", path: ["project"] }],
     };
   }
-  const given = input as Record<string, unknown>;
+  const given: object = input;
   const issues: Issue[] = [];
   const project = requiredString(
     given,
@@ -165,16 +173,18 @@ function validate(
     RESOURCE_NAME,
     "a worker pool name: lower-case letters, digits and hyphens",
   );
-  const maxInstances = given.maxInstances;
-  if (
-    typeof maxInstances !== "number" ||
-    !Number.isSafeInteger(maxInstances) ||
-    maxInstances < 1 ||
-    maxInstances > MAX_INSTANCES
-  ) {
+  const givenMax = readField(given, "maxInstances", readAny);
+  const maxInstances =
+    typeof givenMax === "number" &&
+    Number.isSafeInteger(givenMax) &&
+    givenMax >= 1 &&
+    givenMax <= MAX_INSTANCES
+      ? givenMax
+      : undefined;
+  if (maxInstances === undefined) {
     issues.push({
       message:
-        maxInstances === undefined
+        givenMax === undefined
           ? "maxInstances is required: the most instances the pool may run"
           : `maxInstances must be a whole number from 1 to ${MAX_INSTANCES}`,
       path: ["maxInstances"],
@@ -190,13 +200,13 @@ function validate(
     86_400_000,
     issues,
   );
-  if (issues.length > 0) return { issues };
+  if (issues.length > 0 || maxInstances === undefined) return { issues };
   return {
     value: {
       project,
       region,
       workerPool,
-      maxInstances: maxInstances as number,
+      maxInstances,
       credentials,
       endpoint,
       bootBudgetMs,
@@ -221,27 +231,6 @@ function poolName(config: CloudRunWorkerPoolConfig): string {
 /** The worker pool's URL under the API's `v2`. */
 function poolUrl(config: CloudRunWorkerPoolConfig): string {
   return `${config.endpoint}/v2/${poolName(config)}`;
-}
-
-/** What `workerPools.get` answers, as far as the provider reads it. */
-interface PoolAnswer {
-  /** The resource's fingerprint, sent back on a change. */
-  etag?: unknown;
-  /** The pool's scaling. */
-  scaling?: {
-    /** The instances it runs in manual scaling. */
-    manualInstanceCount?: unknown;
-  };
-  /** The revision template. */
-  template?: {
-    /** Its containers. */
-    containers?: {
-      /** The container's name. */
-      name?: unknown;
-      /** Its arguments, after the image's entry point. */
-      args?: unknown;
-    }[];
-  };
 }
 
 /** What a read of the pool gives the provider. */
@@ -274,16 +263,23 @@ async function readPool(
   if (!answer.response.ok) {
     throw googleError(LABEL, answer.response, answer.body);
   }
-  return poolFacts(answer.body ?? {});
+  return poolFacts(answer.body);
 }
 
-/** The facts of a pool answer. */
-function poolFacts(body: PoolAnswer): PoolRead {
-  const count = body.scaling?.manualInstanceCount;
-  const looking = (body.template?.containers ?? []).flatMap((container) => {
-    const args = Array.isArray(container.args)
-      ? container.args.filter((one): one is string => typeof one === "string")
-      : [];
+/**
+ * The facts of what `workerPools.get` answers: its `etag` (the resource's
+ * fingerprint, sent back on a change), `scaling.manualInstanceCount` (the
+ * instances it runs in manual scaling), and its revision template's
+ * containers with their `args` (after the image's entry point).
+ */
+function poolFacts(body: object | undefined): PoolRead {
+  const count = readPath(body, ["scaling", "manualInstanceCount"], readAny);
+  const containers = readList(
+    readPath(body, ["template", "containers"], readAny),
+    readObject,
+  );
+  const looking = containers.flatMap((container) => {
+    const args = readList(readField(container, "args", readAny), readText);
     return hasLookupFlag(args) ? [args] : [];
   });
   return {
@@ -291,7 +287,7 @@ function poolFacts(body: PoolAnswer): PoolRead {
       typeof count === "number" && Number.isSafeInteger(count) && count > 0
         ? count
         : 0,
-    etag: typeof body.etag === "string" ? body.etag : undefined,
+    etag: readField(body, "etag", readText),
     statics:
       looking.length === 0
         ? undefined
@@ -405,14 +401,6 @@ function guardRelease(
   }
 }
 
-/** What a change of the pool answers: a long-running operation. */
-interface OperationAnswer {
-  /** Whether it already finished. */
-  done?: unknown;
-  /** Its error, when it already failed. */
-  error?: unknown;
-}
-
 /**
  * Sets the pool's instance count, sending the etag the read gave, so a
  * change made since (another replica's, a hand edit) is refused rather than
@@ -440,8 +428,7 @@ async function setCount(
     ctx,
   );
   if (!answer.response.ok) {
-    const status = (answer.body as { error?: { status?: unknown } } | undefined)
-      ?.error?.status;
+    const status = readPath(answer.body, ["error", "status"], readAny);
     if (answer.response.status === 409 || status === "ABORTED") {
       throw new ProviderError(
         `worker pool ${config.workerPool} changed while it was being scaled: the next check reads it again`,
@@ -451,9 +438,13 @@ async function setCount(
     }
     throw googleError(LABEL, answer.response, answer.body);
   }
-  const body = answer.body as OperationAnswer | undefined;
-  if (body?.done === true && body.error !== undefined) {
-    const code = operationCode(body.error);
+  // A long-running operation: `done`, and its `error` when it already failed.
+  const failed = readField(answer.body, "error", readAny);
+  if (
+    readField(answer.body, "done", readAny) === true &&
+    failed !== undefined
+  ) {
+    const code = operationCode(readObject(failed));
     if (code === "RESOURCE_EXHAUSTED" || code === "UNAVAILABLE") return code;
     throw operationError(LABEL, code);
   }
@@ -600,13 +591,9 @@ async function cloudRunWorkerPoolValidate(
     });
     return checks;
   }
-  const answered = (granted.body as { permissions?: unknown } | undefined)
-    ?.permissions;
   // Held as strings, so the lookup below compares one type.
   const held = new Set(
-    Array.isArray(answered)
-      ? answered.filter((one): one is string => typeof one === "string")
-      : [],
+    readList(readField(granted.body, "permissions", readAny), readText),
   );
   const missing = PERMISSIONS.filter((one) => !held.has(one));
   checks.push(

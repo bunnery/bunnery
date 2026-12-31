@@ -10,6 +10,7 @@ import type {
   UnitStatus,
 } from "../../provider/index";
 import type { AzureTokenSource } from "../../provider/auth/index";
+import type { JsonBody, JsonObject } from "./read";
 import type { Issue } from "./shared";
 import { toStandardSchema } from "@bunnery/common";
 import {
@@ -17,6 +18,15 @@ import {
   defineComputeProvider,
   ProviderError,
 } from "../../provider/index";
+import {
+  readAny,
+  readField,
+  readJson,
+  readJsonObject,
+  readList,
+  readPath,
+  readText,
+} from "./read";
 import {
   accessFact,
   armCall,
@@ -94,7 +104,7 @@ function validate(
       issues: [{ message: "options are required", path: ["subscription"] }],
     };
   }
-  const given = input as Record<string, unknown>;
+  const given: object = input;
   const issues: Issue[] = [];
   const subscription = requiredString(
     given,
@@ -168,56 +178,12 @@ function versioned(url: string): string {
   return `${url}?api-version=${API_VERSION}`;
 }
 
-/** One environment variable of a container: a value, or a secret's name. */
-interface EnvVar {
-  /** Its name. */
-  name?: unknown;
-  /** Its value. */
-  value?: unknown;
-  /** The name of the job's secret it reads. */
-  secretRef?: unknown;
-}
-
-/** One container as the job holds it, as far as an execution template takes it. */
-interface JobContainer {
-  /** The image. */
-  image?: unknown;
-  /** The container's name. */
-  name?: unknown;
-  /** Its command (the image's entry point when absent). */
-  command?: unknown;
-  /** Its arguments (the image's `CMD` when absent). */
-  args?: unknown;
-  /** Its environment. */
-  env?: unknown;
-  /** Its CPU and memory. */
-  resources?: unknown;
-}
-
-/** What `jobs.get` answers, as far as this provider reads it. */
-interface JobAnswer {
-  /** The job's properties. */
-  properties?: {
-    /** How it is triggered. */
-    configuration?: {
-      /** `"Manual"`, `"Schedule"` or `"Event"`. */
-      triggerType?: unknown;
-      /** How long a replica may run, in seconds. */
-      replicaTimeout?: unknown;
-    };
-    /** The job's template. */
-    template?: {
-      /** Its containers. */
-      containers?: JobContainer[];
-      /** Its init containers. */
-      initContainers?: JobContainer[];
-    };
-  };
-}
-
-/** A container as an execution template carries it: only the fields the template takes. */
-function templateContainer(container: JobContainer): Record<string, unknown> {
-  const copy: Record<string, unknown> = {};
+/**
+ * A container as an execution template carries it: only the fields the
+ * template takes (its image, name, command, args, env, and CPU and memory).
+ */
+function templateContainer(container: JsonObject): JsonObject {
+  const copy: Record<string, JsonBody> = {};
   for (const key of [
     "image",
     "name",
@@ -231,12 +197,23 @@ function templateContainer(container: JobContainer): Record<string, unknown> {
   return copy;
 }
 
+/** A job template's containers, or its init containers, from what `jobs.get` answered. */
+function containersOf(
+  answer: object | undefined,
+  key: "containers" | "initContainers",
+): JsonObject[] {
+  return readList(
+    readPath(answer, ["properties", "template", key], readAny),
+    readJsonObject,
+  );
+}
+
 /** The job's containers, and the worker's among them, or why there is none. */
 function workerOf(
   config: AcaJobConfig,
-  answer: JobAnswer | undefined,
-): { containers: JobContainer[]; index: number } | string {
-  const containers = answer?.properties?.template?.containers ?? [];
+  answer: object | undefined,
+): { containers: JsonObject[]; index: number } | string {
+  const containers = containersOf(answer, "containers");
   if (config.container !== undefined) {
     const index = containers.findIndex((one) => one.name === config.container);
     return index === -1
@@ -256,19 +233,20 @@ function workerOf(
  * the job holds it, secret references by name.
  */
 function startTemplate(
-  answer: JobAnswer | undefined,
-  worker: { containers: JobContainer[]; index: number },
+  answer: object | undefined,
+  worker: { containers: JsonObject[]; index: number },
   request: Pick<SummonRequest, "argv" | "env">,
-): unknown {
+): JsonBody {
   const containers = worker.containers.map((one, index) => {
     const copy = templateContainer(one);
     if (index !== worker.index) return copy;
-    const args = Array.isArray(one.args) ? (one.args as unknown[]) : [];
-    const env = (Array.isArray(one.env) ? (one.env as EnvVar[]) : []).filter(
-      (entry) =>
-        typeof entry.name !== "string" ||
-        !Object.hasOwn(request.env, entry.name),
-    );
+    const args = readList(one.args, readJson);
+    // Each entry a value or a secret's name (`secretRef`), kept as the job
+    // holds it unless the policy sets the same name.
+    const env = readList(one.env, readJsonObject).filter((entry) => {
+      const name = readField(entry, "name", readText);
+      return name === undefined || !Object.hasOwn(request.env, name);
+    });
     return {
       ...copy,
       args: [...args, ...request.argv],
@@ -281,23 +259,10 @@ function startTemplate(
       ],
     };
   });
-  const init = answer?.properties?.template?.initContainers;
+  const init = containersOf(answer, "initContainers");
   return {
     containers,
-    ...(Array.isArray(init) && init.length > 0
-      ? { initContainers: init.map(templateContainer) }
-      : {}),
-  };
-}
-
-/** What an execution's `get` answers. */
-interface ExecutionAnswer {
-  /** The execution's name. */
-  name?: unknown;
-  /** Its properties. */
-  properties?: {
-    /** `"Running"`, `"Processing"`, `"Stopped"`, `"Degraded"`, `"Failed"`, `"Succeeded"` or `"Unknown"`. */
-    status?: unknown;
+    ...(init.length > 0 ? { initContainers: init.map(templateContainer) } : {}),
   };
 }
 
@@ -350,16 +315,17 @@ function acaJobFacet(config: AcaJobConfig): SummonFacet {
     if (answer.response.status === 404) return { handle, state: "unknown" };
     if (!answer.response.ok)
       throw armError(LABEL, answer.response, answer.body);
-    const status = (answer.body as ExecutionAnswer | undefined)?.properties
-      ?.status;
+    // `"Running"`, `"Processing"`, `"Stopped"`, `"Degraded"`, `"Failed"`,
+    // `"Succeeded"` or `"Unknown"`.
+    const status = readPath(answer.body, ["properties", "status"], readText);
     const state =
-      typeof status === "string" && Object.hasOwn(STATES, status)
+      status !== undefined && Object.hasOwn(STATES, status)
         ? STATES[status]
         : "unknown";
     return {
       handle,
       state,
-      ...(typeof status === "string" && /^[a-z]{1,32}$/i.test(status)
+      ...(status !== undefined && /^[a-z]{1,32}$/i.test(status)
         ? { detail: status }
         : {}),
     };
@@ -378,7 +344,7 @@ function acaJobFacet(config: AcaJobConfig): SummonFacet {
         ctx,
       );
       if (!job.response.ok) throw armError(LABEL, job.response, job.body);
-      const answer = job.body as JobAnswer | undefined;
+      const answer = job.body;
       const worker = workerOf(config, answer);
       if (typeof worker === "string") {
         throw new ProviderError(worker, "misconfigured");
@@ -418,8 +384,8 @@ function acaJobFacet(config: AcaJobConfig): SummonFacet {
           handles: [`${location.pathname}${location.search}`],
         };
       }
-      const name = (started.body as ExecutionAnswer | undefined)?.name;
-      if (typeof name !== "string" || name === "") {
+      const name = readField(started.body, "name", readText) ?? "";
+      if (name === "") {
         throw new ProviderError(
           "Container Apps accepted the start but named no execution",
           "transient",
@@ -455,9 +421,9 @@ function acaJobFacet(config: AcaJobConfig): SummonFacet {
         }
         if (!operation.response.ok)
           throw armError(LABEL, operation.response, operation.body);
-        const name = (operation.body as ExecutionAnswer | undefined)?.name;
+        const name = readField(operation.body, "name", readText) ?? "";
         states.push(
-          typeof name === "string" && name !== ""
+          name !== ""
             ? await execution(handle, name, ctx)
             : { handle, state: "failed" },
         );
@@ -525,12 +491,17 @@ async function acaJobValidate(
       },
     ];
   }
-  const answer = job.body as JobAnswer | undefined;
+  const answer = job.body;
   const checks: ProviderCheck[] = [
     { id: "credentials", status: "pass" },
     { id: "job", status: "pass", detail: config.job },
   ];
-  const trigger = answer?.properties?.configuration?.triggerType;
+  // `"Manual"`, `"Schedule"` or `"Event"`.
+  const trigger = readPath(
+    answer,
+    ["properties", "configuration", "triggerType"],
+    readAny,
+  );
   checks.push(
     trigger === "Manual"
       ? { id: "trigger", status: "pass" }
@@ -546,7 +517,12 @@ async function acaJobValidate(
       ? { id: "container", status: "fail", detail: worker }
       : { id: "container", status: "pass" },
   );
-  const timeout = answer?.properties?.configuration?.replicaTimeout;
+  // How long a replica may run, in seconds.
+  const timeout = readPath(
+    answer,
+    ["properties", "configuration", "replicaTimeout"],
+    readAny,
+  );
   if (typeof timeout === "number") {
     checks.push({
       id: "replica-timeout",

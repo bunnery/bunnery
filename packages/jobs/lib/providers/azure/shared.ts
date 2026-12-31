@@ -8,7 +8,9 @@ import type {
 } from "../../provider/index";
 import type { AzureTokenSource } from "../../provider/auth/index";
 import { ProviderError } from "../../provider/index";
+import type { JsonBody } from "./read";
 import { resolveAzureToken } from "../../provider/auth/index";
+import { readAny, readField, readObject, readPath, readText } from "./read";
 
 /** A subscription id: a GUID. */
 export const SUBSCRIPTION =
@@ -66,10 +68,9 @@ function byStatus(status: number): ProviderErrorKind {
 const CODE = /^[a-z][a-z0-9]{0,63}$/i;
 
 /** An ARM error body's code (`{ error: { code } }`), when it is shaped like one. */
-export function armErrorCode(body: unknown): string | undefined {
-  const code = (body as { error?: { code?: unknown } } | undefined)?.error
-    ?.code;
-  return typeof code === "string" && CODE.test(code) ? code : undefined;
+export function armErrorCode(body: object | undefined): string | undefined {
+  const code = readPath(body, ["error", "code"], readText);
+  return code !== undefined && CODE.test(code) ? code : undefined;
 }
 
 /** RFC 9110 delay-seconds. */
@@ -82,7 +83,7 @@ const DELAY_SECONDS = /^\d+$/;
 export function armError(
   label: string,
   response: Response,
-  body: unknown,
+  body: object | undefined,
 ): ProviderError {
   const platformCode = armErrorCode(body);
   const kind =
@@ -117,15 +118,15 @@ export interface ArmCall {
   /** The method. Defaults to `GET`. */
   readonly method?: string;
   /** The JSON body, when there is one. */
-  readonly body?: unknown;
+  readonly body?: JsonBody;
 }
 
 /** What a call answered: the response and its body read as JSON (or `undefined`). */
 export interface ArmAnswer {
   /** The response, its body read. */
   readonly response: Response;
-  /** Its body as JSON, or `undefined` when empty or not JSON. */
-  readonly body: unknown;
+  /** Its body as a JSON object, or `undefined` when empty, not JSON or not an object. */
+  readonly body: object | undefined;
 }
 
 /**
@@ -159,9 +160,9 @@ export async function armCall(
     });
   }
   const text = await response.text();
-  let body: unknown;
+  let body: object | undefined;
   try {
-    body = text === "" ? undefined : JSON.parse(text);
+    body = text === "" ? undefined : readObject(JSON.parse(text));
   } catch {
     body = undefined;
   }
@@ -178,13 +179,13 @@ export interface Issue {
 
 /** Checks a required non-empty string option, recording an issue when it is not one. */
 export function requiredString(
-  given: Record<string, unknown>,
+  given: object,
   name: string,
   issues: Issue[],
   pattern?: RegExp,
   shape?: string,
 ): string {
-  const value = given[name];
+  const value = readField(given, name, readAny);
   if (typeof value !== "string" || value.length === 0) {
     issues.push({ message: `${name} is required`, path: [name] });
     return "";
@@ -200,13 +201,13 @@ export function requiredString(
 
 /** Checks an optional string option against a pattern; `undefined` when absent. */
 export function optionalString(
-  given: Record<string, unknown>,
+  given: object,
   name: string,
   issues: Issue[],
   pattern: RegExp,
   shape: string,
 ): string | undefined {
-  const value = given[name];
+  const value = readField(given, name, readAny);
   if (value === undefined) return undefined;
   if (typeof value !== "string" || !pattern.test(value)) {
     issues.push({ message: `${name} must be ${shape}`, path: [name] });
@@ -217,14 +218,14 @@ export function optionalString(
 
 /** Checks an optional duration in ms within `[min, max]`. */
 export function optionalMs(
-  given: Record<string, unknown>,
+  given: object,
   name: string,
   fallback: number,
   min: number,
   max: number,
   issues: Issue[],
 ): number {
-  const value = given[name];
+  const value = readField(given, name, readAny);
   if (value === undefined) return fallback;
   if (
     typeof value !== "number" ||
@@ -243,11 +244,11 @@ export function optionalMs(
 
 /** Checks the optional `endpoint`: an absolute http(s) URL, without its trailing slash. */
 export function endpointOption(
-  given: Record<string, unknown>,
+  given: object,
   fallback: string,
   issues: Issue[],
 ): string {
-  const value = given.endpoint;
+  const value = readField(given, "endpoint", readAny);
   if (value === undefined) return fallback;
   const url = typeof value === "string" ? URL.parse(value) : null;
   if (url === null || (url.protocol !== "https:" && url.protocol !== "http:")) {
@@ -260,39 +261,42 @@ export function endpointOption(
   return url.href.replace(/\/+$/, "");
 }
 
+/** A field of a value as a non-empty string, or `undefined`. */
+function readFilled(value: unknown, key: string): string | undefined {
+  const text = readField(value, key, readText);
+  return text === "" ? undefined : text;
+}
+
+/**
+ * Whether a value is a token source: a function, `{ managedIdentity: true }`
+ * or `{ managedIdentity: { clientId } }`, or a tenant and client with a
+ * secret or a federated token file, each a non-empty string.
+ */
+function isTokenSource(value: unknown): value is AzureTokenSource {
+  if (typeof value === "function") return true;
+  const identity = readField(value, "managedIdentity", readAny);
+  if (
+    identity === true ||
+    readField(identity, "clientId", readText) !== undefined
+  ) {
+    return true;
+  }
+  return (
+    readFilled(value, "tenantId") !== undefined &&
+    readFilled(value, "clientId") !== undefined &&
+    (readFilled(value, "clientSecret") !== undefined ||
+      readFilled(value, "federatedTokenFile") !== undefined)
+  );
+}
+
 /** Checks the `credentials` option's shape: a client secret, a federated token file, a managed identity, or a function. */
 export function credentialsOption(
-  given: Record<string, unknown>,
+  given: object,
   issues: Issue[],
 ): AzureTokenSource | undefined {
-  const value = given.credentials;
-  if (value === undefined || typeof value === "function") {
-    return value as AzureTokenSource | undefined;
-  }
-  if (typeof value === "object" && value !== null) {
-    const fields = value as Record<string, unknown>;
-    const identity = fields.managedIdentity;
-    if (
-      identity === true ||
-      (typeof identity === "object" &&
-        identity !== null &&
-        typeof (identity as Record<string, unknown>).clientId === "string")
-    ) {
-      return value as AzureTokenSource;
-    }
-    if (
-      typeof fields.tenantId === "string" &&
-      fields.tenantId !== "" &&
-      typeof fields.clientId === "string" &&
-      fields.clientId !== "" &&
-      ((typeof fields.clientSecret === "string" &&
-        fields.clientSecret !== "") ||
-        (typeof fields.federatedTokenFile === "string" &&
-          fields.federatedTokenFile !== ""))
-    ) {
-      return value as AzureTokenSource;
-    }
-  }
+  const value = readField(given, "credentials", readAny);
+  if (value === undefined) return undefined;
+  if (isTokenSource(value)) return value;
   issues.push({
     message:
       "credentials must be { tenantId, clientId, clientSecret }, { tenantId, clientId, federatedTokenFile }, { managedIdentity }, or a function returning a token",

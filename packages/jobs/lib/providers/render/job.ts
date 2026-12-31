@@ -17,6 +17,7 @@ import {
   defineComputeProvider,
   ProviderError,
 } from "../../provider/index";
+import { readAny, readField, readText } from "./read";
 import {
   endpointOption,
   optionalMs,
@@ -104,7 +105,7 @@ function validate(
   if (typeof input !== "object" || input === null) {
     return { issues: [{ message: "options are required", path: ["service"] }] };
   }
-  const given = input as Record<string, unknown>;
+  const given: object = input;
   const issues: Issue[] = [];
   const service = requiredString(
     given,
@@ -114,23 +115,25 @@ function validate(
     "a service id: srv-… or crn-…",
   );
   let command = "";
-  if (typeof given.command !== "string" || given.command.trim() === "") {
+  const givenCommand = readField(given, "command", readText);
+  if (givenCommand === undefined || givenCommand.trim() === "") {
     issues.push({ message: "command is required", path: ["command"] });
-  } else if (NOT_ONE_LINE.test(given.command)) {
+  } else if (NOT_ONE_LINE.test(givenCommand)) {
     issues.push({
       message:
         "command must be one line: the start command the summon arguments follow",
       path: ["command"],
     });
   } else {
-    command = given.command.trim();
+    command = givenCommand.trim();
   }
 
   let apiKey = "";
   let apiKeyFrom: RenderJobConfig["apiKeyFrom"] = "option";
-  if (given.apiKey !== undefined) {
-    if (typeof given.apiKey === "string" && given.apiKey !== "") {
-      apiKey = given.apiKey;
+  const givenKey = readField(given, "apiKey", readAny);
+  if (givenKey !== undefined) {
+    if (typeof givenKey === "string" && givenKey !== "") {
+      apiKey = givenKey;
     } else {
       issues.push({
         message: "apiKey must be a non-empty string",
@@ -201,14 +204,6 @@ function refuseEnv(request: Pick<SummonRequest, "env">): void {
   }
 }
 
-/** What a job's create, retrieve and cancel answer, as far as this provider reads it. */
-interface JobAnswer {
-  /** The job's id. */
-  id?: unknown;
-  /** `pending`, `running`, `succeeded`, `failed` or `canceled`. */
-  status?: unknown;
-}
-
 /** Render's job states, as the controller's. */
 const STATES: Readonly<Record<string, UnitStatus["state"]>> = {
   pending: "pending",
@@ -271,8 +266,8 @@ function renderJobFacet(config: RenderJobConfig): SummonFacet {
         }
         throw renderError(created.response, created.body, ctx.now());
       }
-      const id = (created.body as JobAnswer | undefined)?.id;
-      if (typeof id !== "string" || !JOB.test(id)) {
+      const id = readField(created.body, "id", readText);
+      if (id === undefined || !JOB.test(id)) {
         throw new ProviderError(
           "Render accepted the job but named none",
           "transient",
@@ -299,9 +294,9 @@ function renderJobFacet(config: RenderJobConfig): SummonFacet {
         if (!answer.response.ok) {
           throw renderError(answer.response, answer.body, ctx.now());
         }
-        const status = (answer.body as JobAnswer | undefined)?.status;
-        const known =
-          typeof status === "string" && Object.hasOwn(STATES, status);
+        // `pending`, `running`, `succeeded`, `failed` or `canceled`.
+        const status = readField(answer.body, "status", readText);
+        const known = status !== undefined && Object.hasOwn(STATES, status);
         states.push({
           handle,
           state: known ? STATES[status] : "unknown",
@@ -328,14 +323,6 @@ function renderJobFacet(config: RenderJobConfig): SummonFacet {
       }
     },
   };
-}
-
-/** What retrieving a service answers, as far as `validate()` reads it. */
-interface ServiceAnswer {
-  /** `static_site`, `web_service`, `private_service`, `background_worker` or `cron_job`. */
-  type?: unknown;
-  /** `suspended` or `not_suspended`. */
-  suspended?: unknown;
 }
 
 /** The preflight: the key and the service, starting nothing. */
@@ -367,10 +354,13 @@ async function renderJobValidate(
       },
     ];
   }
-  const service = answer.body as ServiceAnswer | undefined;
+  // Its `type` (`static_site`, `web_service`, `private_service`,
+  // `background_worker` or `cron_job`) and `suspended` (`suspended` or
+  // `not_suspended`).
+  const service = answer.body;
   const checks: ProviderCheck[] = [{ id: "apiKey", status: "pass" }];
   checks.push(
-    service?.type === "static_site"
+    readField(service, "type", readAny) === "static_site"
       ? {
           id: "service",
           status: "fail",
@@ -378,7 +368,7 @@ async function renderJobValidate(
         }
       : { id: "service", status: "pass", detail: config.service },
   );
-  if (service?.suspended === "suspended") {
+  if (readField(service, "suspended", readAny) === "suspended") {
     checks.push({
       id: "suspended",
       status: "warn",

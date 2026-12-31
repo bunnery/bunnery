@@ -180,8 +180,11 @@ const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
     // 306.9 to 309.3 KiB (57.9 KiB gzipped), measured 2026-12-26 on Bun
     // 1.5.0+9749a871a: raised to 310 KiB, gzip kept at 58, the maintainer's
     // decision, 2026-12-26.
-    localeChunkBytes: 310 * 1024,
-    localeChunkGzipBytes: 58 * 1024,
+    // 2026-12-29: +1,320 B / +236 B gzipped for the summon at-capacity
+    // messages (maintainer's decision). en-XA measured 310.6 KiB (58.2 KiB
+    // gzipped) on Bun 1.5.0+9749a871a: raised to 312 / 59 KiB.
+    localeChunkBytes: 312 * 1024,
+    localeChunkGzipBytes: 59 * 1024,
   },
   security: {
     // The entry with every screen on messages, CAPTCHA, Partners, operator

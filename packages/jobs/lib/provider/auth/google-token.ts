@@ -8,6 +8,13 @@ import type { AccessToken } from "./token-cache";
 import process from "node:process";
 import { ProviderError } from "../errors";
 import { importRsaPrivateKey, signJwtRs256 } from "./jwt";
+import {
+  readField,
+  readFinite,
+  readMessage,
+  readObject,
+  readText,
+} from "./read";
 import { TokenCache } from "./token-cache";
 
 /** The scope every token asks for: the Cloud Run Admin API needs it. */
@@ -51,6 +58,20 @@ interface TokenAnswer {
   error_description?: string;
 }
 
+/** A token endpoint's answer, read field by field: a field of another type reads as missing. */
+function readTokenAnswer(value: unknown): TokenAnswer {
+  const token = readField(value, "access_token", readText);
+  const expires = readField(value, "expires_in", readFinite);
+  const error = readField(value, "error", readText);
+  const description = readField(value, "error_description", readText);
+  return {
+    ...(token === undefined ? {} : { access_token: token }),
+    ...(expires === undefined ? {} : { expires_in: expires }),
+    ...(error === undefined ? {} : { error }),
+    ...(description === undefined ? {} : { error_description: description }),
+  };
+}
+
 /** An `auth` error naming what was tried, never a secret. */
 function authError(
   message: string,
@@ -71,7 +92,7 @@ async function readToken(
 ): Promise<AccessToken> {
   let body: TokenAnswer = {};
   try {
-    body = (await response.json()) as TokenAnswer;
+    body = readTokenAnswer(await response.json());
   } catch {
     // Read below as an answer without a token.
   }
@@ -102,10 +123,9 @@ async function readToken(
 
 /** Whether a value is a service-account key's fields. */
 function isKey(value: unknown): value is GoogleServiceAccountKey {
-  if (typeof value !== "object" || value === null) return false;
-  const key = value as Record<string, unknown>;
   return (
-    typeof key.client_email === "string" && typeof key.private_key === "string"
+    readField(value, "client_email", readText) !== undefined &&
+    readField(value, "private_key", readText) !== undefined
   );
 }
 
@@ -118,7 +138,7 @@ async function fromKey(
   const privateKey = await importRsaPrivateKey(key.private_key).catch(
     (error: unknown) => {
       throw authError(
-        `the service-account key for ${key.client_email} has an unreadable private_key: ${(error as Error).message}`,
+        `the service-account key for ${key.client_email} has an unreadable private_key: ${readMessage(error)}`,
       );
     },
   );
@@ -182,21 +202,22 @@ async function fromMetadata(
 async function defaultChain(world: CredentialWorld): Promise<AccessToken> {
   const path = world.env.GOOGLE_APPLICATION_CREDENTIALS;
   if (path) {
-    let parsed: unknown;
+    let file: object | undefined;
     try {
-      parsed = JSON.parse(await world.readFile(path));
+      file = readObject(JSON.parse(await world.readFile(path)));
     } catch {
       throw authError(
         "GOOGLE_APPLICATION_CREDENTIALS names a file that could not be read as JSON",
       );
     }
-    const type = (parsed as { type?: unknown } | null)?.type;
-    if (!isKey(parsed) || (type !== undefined && type !== "service_account")) {
+    const type = readField(file, "type", readText);
+    const typed = file !== undefined && Object.hasOwn(file, "type");
+    if (!isKey(file) || (typed && type !== "service_account")) {
       throw authError(
         `GOOGLE_APPLICATION_CREDENTIALS holds ${typeof type === "string" ? `${/^[aeiou]/i.test(type) ? "an" : "a"} "${type}" credential` : "no service-account key"}: only a service-account key is supported`,
       );
     }
-    return fromKey(parsed, world);
+    return fromKey(file, world);
   }
   const found = await fromMetadata(world, false);
   if (found === undefined) {
@@ -215,7 +236,9 @@ export function googleTokenResolver(
   const metadata = new TokenCache(async () => {
     const found = await fromMetadata(world, true);
     // `required` makes it throw rather than answer nothing.
-    return found as AccessToken;
+    if (found === undefined)
+      throw authError("Google's metadata server did not answer");
+    return found;
   });
   const keys = new WeakMap<GoogleServiceAccountKey, TokenCache>();
   return async (source?: GoogleTokenSource): Promise<string> => {

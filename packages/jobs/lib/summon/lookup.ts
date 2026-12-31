@@ -1,9 +1,8 @@
 import type { BunJobs } from "../BunJobs";
 import type { QueueRef } from "../drivers/index";
 import type { SummonedArgs } from "./args";
-import type { SummonClaim } from "./claim";
 import type { SummonController } from "./controller";
-import type { PendingSummon, SummonMarker, WatchedSummon } from "./types";
+import type { PendingSummon, WatchedSummon } from "./types";
 import process from "node:process";
 import { listWorkerRecords } from "../drivers/index";
 import { CHILD_ENV } from "../runner/protocol";
@@ -12,6 +11,7 @@ import { HOST } from "../shared/ids";
 import { hasLookupFlag, parseSummonArgs, SUMMON_ARGS } from "./args";
 import {
   claimSummonAttempt,
+  isClaim,
   markSummonClaimExit,
   START_TIME_SLACK,
   summonClaimName,
@@ -177,10 +177,10 @@ export async function lookupSummon(
   await driver.connect();
   const now = Date.now();
   const stored = await driver.getQueueState(home.ref, home.name);
-  const read =
-    group === undefined
-      ? readMarker(stored, now)
-      : readSharedMarker(stored, now);
+  // A group's entry is read as a shared marker, which holds its members.
+  const shared =
+    group === undefined ? undefined : readSharedMarker(stored, now);
+  const read = shared ?? readMarker(stored, now);
   if (read.newer !== undefined) {
     jobs.logger.warn(
       "the summon state was written by a newer version: running unsummoned",
@@ -188,12 +188,12 @@ export async function lookupSummon(
     );
     return undefined;
   }
-  const marker = read.marker as SummonMarker & { members?: string[] };
+  const marker = read.marker;
   const named = (id: string): SummonedArgs =>
     parseSummonArgs([...argv, `${SUMMON_ARGS.id}=${id}`], childMarker)!;
 
   if (group !== undefined) {
-    const members = marker.members;
+    const members = shared?.marker.members;
     if (members === undefined) {
       // Not this unit's: an entry from before members were written, or one
       // only per-queue controllers of the group write.
@@ -282,7 +282,8 @@ async function watchedWithGonePlace(
       q,
       summonClaimName(watched.id),
     );
-    const claim = entry?.value as Partial<SummonClaim> | undefined;
+    const claim =
+      entry !== null && isClaim(entry.value) ? entry.value : undefined;
     const gone = (claim?.holders ?? []).some(
       (holder) =>
         !live.has(holder.worker) &&

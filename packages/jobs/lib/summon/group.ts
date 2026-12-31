@@ -661,7 +661,7 @@ export function readSharedMarker(
 
 /** Whether the entry's circuit for `kind` is open at `now`. */
 export function groupCircuitOpen(
-  entry: SummonGroupEntry,
+  entry: Pick<SummonGroupEntry, "circuits">,
   kind: string,
   now: number,
 ): boolean {

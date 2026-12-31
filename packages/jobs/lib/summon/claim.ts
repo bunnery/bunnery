@@ -138,7 +138,7 @@ export function summonClaimName(id: string): string {
 }
 
 /** Whether a stored value is a claim entry. */
-function isClaim(value: unknown): value is SummonClaim {
+export function isClaim(value: unknown): value is SummonClaim {
   const claim = value as Partial<SummonClaim> | null;
   return (
     typeof claim === "object" &&
