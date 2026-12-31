@@ -141,6 +141,7 @@ describe("the default app", () => {
   it("has these files", () => {
     expect(paths(selection)).toEqual([
       ".env.example",
+      ".gitattributes",
       ".gitignore",
       "AGENTS.md",
       "README.md",

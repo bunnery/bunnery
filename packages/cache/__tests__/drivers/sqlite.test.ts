@@ -14,6 +14,7 @@ import { Database } from "bun:sqlite";
 import { mkdtemp, readdir, readlink, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import process from "node:process";
 import { afterAll, describe, expect, test } from "bun:test";
 import type { StoredEntry } from "../../lib/index";
@@ -31,8 +32,9 @@ afterAll(async () => {
 const kitPath = join(dir, "kit.db");
 
 /** The driver module, for the child processes. */
-const driverModule = new URL("../../lib/drivers/sqlite.ts", import.meta.url)
-  .pathname;
+const driverModule = fileURLToPath(
+  new URL("../../lib/drivers/sqlite.ts", import.meta.url),
+);
 
 await runCacheDriverConformance(
   "sqlite",
@@ -127,10 +129,9 @@ async function startWorker(job: Record<string, unknown>): Promise<{
   /** The worker's result line, parsed. */
   result: Promise<{ acquired?: number; winners?: string[] }>;
 }> {
-  const worker = new URL(
-    "../../lib/testing/crossprocess-worker.ts",
-    import.meta.url,
-  ).pathname;
+  const worker = fileURLToPath(
+    new URL("../../lib/testing/crossprocess-worker.ts", import.meta.url),
+  );
   const child = Bun.spawn({
     cmd: [process.execPath, worker, JSON.stringify(job)],
     stdin: "pipe",
@@ -583,7 +584,7 @@ describe("sqliteDriver maxEntries (§3.9)", () => {
       const child = Bun.spawn({
         cmd: [
           process.execPath,
-          new URL("./sqlite-cap-worker.ts", import.meta.url).pathname,
+          fileURLToPath(new URL("./sqlite-cap-worker.ts", import.meta.url)),
           path,
           "20",
           "c",

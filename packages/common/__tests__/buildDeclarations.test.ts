@@ -17,15 +17,18 @@ import type { Manifest } from "../scripts/build-declarations";
 import { existsSync } from "node:fs";
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, resolve, win32 } from "node:path";
 import process from "node:process";
 import { describe, expect, it } from "bun:test";
 import ts from "typescript";
 import {
   checkImports,
   emitter,
+  isPublishedBy,
+  mapSourcePath,
   moduleSpecifiers,
   rewrite,
+  slashed,
 } from "../scripts/build-declarations";
 
 const ROOT = resolve(import.meta.dir, "..");
@@ -393,5 +396,68 @@ describe("build-declarations copies", () => {
       )
       .sort();
     expect(shipping).toEqual([...PUBLISHED].sort());
+  });
+});
+
+describe("the published-path checks, on Windows' paths", () => {
+  const files = ["lib", "dts", "README.md"];
+  /** A path as Windows' `relative()` gives it, from the package root. */
+  const fromRoot = (path: string) =>
+    win32.relative("D:\\a\\pkg", win32.join("D:\\a\\pkg", path));
+
+  it("reads a map source, an exports target and the out dir with / between segments", () => {
+    expect(fromRoot("lib/index.ts")).toBe("lib\\index.ts");
+    expect(slashed(fromRoot("lib/index.ts"), "\\")).toBe("lib/index.ts");
+    expect(slashed(fromRoot("dts/utils/native.d.ts"), "\\")).toBe(
+      "dts/utils/native.d.ts",
+    );
+    expect(isPublishedBy(files, slashed(fromRoot("lib/index.ts"), "\\"))).toBe(
+      true,
+    );
+    expect(
+      isPublishedBy(files, slashed(fromRoot("dts/index.d.ts"), "\\")),
+    ).toBe(true);
+    expect(isPublishedBy(files, slashed(fromRoot("dts"), "\\"))).toBe(true);
+    expect(isPublishedBy(files, slashed(fromRoot("README.md"), "\\"))).toBe(
+      true,
+    );
+    expect(isPublishedBy(files, slashed(fromRoot("src/x.ts"), "\\"))).toBe(
+      false,
+    );
+  });
+
+  it("refused every one of them before they were put in / form", () => {
+    // The negative control: Windows' `relative()` as it comes.
+    expect(isPublishedBy(files, fromRoot("lib/index.ts"))).toBe(false);
+    expect(isPublishedBy(files, fromRoot("dts/index.d.ts"))).toBe(false);
+  });
+
+  it("leaves a POSIX path as it is", () => {
+    expect(slashed("lib/index.ts", "/")).toBe("lib/index.ts");
+    expect(slashed("lib/index.ts")).toBe("lib/index.ts");
+  });
+});
+
+describe("a declaration map's source", () => {
+  it("is read relative to the map's folder, or from a file: URL on Windows", () => {
+    expect(mapSourcePath("D:\\a\\pkg\\dts", "../lib/index.ts", win32)).toBe(
+      "D:\\a\\pkg\\lib\\index.ts",
+    );
+    expect(
+      mapSourcePath("C:\\Temp\\out", "file:///D:/a/pkg/lib/index.ts", win32),
+    ).toBe("D:\\a\\pkg\\lib\\index.ts");
+    // The negative control: resolved as a relative path, the URL is joined on.
+    expect(
+      win32.resolve("C:\\Temp\\out", "file:///D:/a/pkg/lib/index.ts"),
+    ).toBe("C:\\Temp\\out\\file:\\D:\\a\\pkg\\lib\\index.ts");
+  });
+
+  it("is read the same way on a POSIX system", () => {
+    expect(mapSourcePath("/p/pkg/dts", "../lib/index.ts")).toBe(
+      "/p/pkg/lib/index.ts",
+    );
+    expect(mapSourcePath("/t/out", "file:///p/pkg/lib/index.ts")).toBe(
+      "/p/pkg/lib/index.ts",
+    );
   });
 });

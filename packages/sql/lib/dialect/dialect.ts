@@ -1005,6 +1005,33 @@ function schemeOf(url: string): string | undefined {
 }
 
 /**
+ * A Windows drive path, `C:\data\app.sqlite` or `C:/data/app.sqlite`: one
+ * letter, a colon and a separator. A `/` after the colon must not be followed
+ * by another, so a URL with a one-letter scheme (`c://host/db`) stays a URL.
+ */
+const DRIVE_PATH = /^[a-z]:(?:\\|\/(?!\/))/i;
+
+/**
+ * Whether `url` is a SQLite file path rather than a URL, read the same on
+ * every system, since a path string means what it says wherever it is
+ * parsed: an absolute POSIX path (`/data/app.sqlite`), one relative to the
+ * working directory (`./app.sqlite`, and with Windows' separator
+ * `.\app.sqlite` and `..\app.sqlite`), a Windows drive path
+ * (`C:\data\app.sqlite`, `C:/data/app.sqlite`) or a UNC path
+ * (`\\server\share\app.sqlite`).
+ */
+function isSqlitePath(url: string): boolean {
+  return (
+    url.startsWith("/") ||
+    url.startsWith("./") ||
+    url.startsWith(".\\") ||
+    url.startsWith("..\\") ||
+    url.startsWith("\\\\") ||
+    DRIVE_PATH.test(url)
+  );
+}
+
+/**
  * Works out which engine a URL points at, so a caller need not repeat what
  * the connection string already says. A URL it does not recognise is
  * refused naming its scheme alone (`details.scheme`), never the URL, which
@@ -1036,7 +1063,7 @@ export function detectAdapter(
       return "sqlite";
     default: {
       // A bare path or ":memory:" is SQLite; anything else is unrecognised.
-      if (url === ":memory:" || url.startsWith("/") || url.startsWith("./")) {
+      if (url === ":memory:" || isSqlitePath(url)) {
         return "sqlite";
       }
       const named = schemeOf(url);

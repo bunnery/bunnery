@@ -11582,7 +11582,8 @@ The `sql` fields:
 
 - The engine is detected from the URL scheme: `postgres`/`postgresql`,
   `mysql`, `mariadb`, or `sqlite`/`file`. A path that starts with `/` or
-  `./`, or `:memory:`, is also SQLite; write a relative path as
+  `./`, a Windows path (`C:\data\jobs.sqlite`, `\\server\share\jobs.sqlite`,
+  `.\jobs.sqlite`), or `:memory:`, is also SQLite; write a relative path as
   `./data/jobs.sqlite`, since `data/jobs.sqlite` has no scheme and is
   refused. With `connection` fields, `adapter` is required.
 - `tablePrefix` defaults to `bun_jobs_`.

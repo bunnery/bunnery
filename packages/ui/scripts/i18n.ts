@@ -37,7 +37,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import process from "node:process";
 import type { ScannedMessage } from "@bunnery/i18n/lib/cli/scan";
 import {
@@ -337,6 +337,15 @@ function unformattedFiles(read: MessagesOf): Map<string, string> {
   return files;
 }
 
+/**
+ * The UI a catalogue file belongs to, from its path relative to the package
+ * (`app/jobs/screens/x.messages.ts` → `jobs`), with `/` or `\` between the
+ * segments, since the scan gives the system's own separator.
+ */
+export function catalogueUi(file: string): string {
+  return file.split(/[\\/]/)[1] ?? "";
+}
+
 /** The translators' English per catalogue directory: `app/<ui>/locales/en.json` and `app/kit/locales/en.json`, with their notes. */
 export function extractedFiles(
   read: MessagesOf = uiMessages,
@@ -346,7 +355,7 @@ export function extractedFiles(
     for (const message of read(ui).values()) {
       const dir = message.key.startsWith("kit.")
         ? join("app", "kit", "locales")
-        : join("app", message.file.split("/")[1]!, "locales");
+        : join("app", catalogueUi(message.file), "locales");
       let messages = byDir.get(dir);
       if (messages === undefined) {
         messages = new Map();
@@ -393,7 +402,7 @@ export function translationsProblems(read: MessagesOf = uiMessages): Problem[] {
   for (const dir of dirs) {
     const prefix = dir.endsWith(join("kit", "locales"))
       ? "kit."
-      : `${dir.split("/").at(-2)}.`;
+      : `${basename(dirname(dir))}.`;
     for (const [locale, messages] of translationsIn(dir)) {
       problems.push(
         ...localeProblems(locale, messages, english, (key) =>

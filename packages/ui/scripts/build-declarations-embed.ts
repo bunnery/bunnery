@@ -36,17 +36,27 @@
  */
 import { existsSync, readdirSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { dirname, join, relative, resolve } from "node:path";
+import type { PlatformPath } from "node:path";
+import path, { dirname, join, relative, resolve } from "node:path";
 import process from "node:process";
 import type { Manifest } from "./build-declarations";
-import { build, emitter, moduleSpecifiers, verify } from "./build-declarations";
+import {
+  build,
+  emitter,
+  mapSourcePath,
+  moduleSpecifiers,
+  slashed,
+  verify,
+} from "./build-declarations";
 
 /** The package root; this script lives in `<root>/scripts`. */
 const PACKAGE_ROOT = resolve(import.meta.dir, "..");
 
 /** The declarations directory, `tsconfig.build.json`'s `outDir`. */
 const OUT_DIR = join(PACKAGE_ROOT, "dts");
+
+/** The prefix of the folder in the package the embed's declarations are emitted into first (`.gitignore` lists it). */
+export const EMBED_WORK_PREFIX = "embed-dts-";
 
 /** The `exports` keys whose declarations are generated here. */
 export const EMBED_KEY = /^\.\/docs\/embed(?:\/|$)/;
@@ -88,10 +98,79 @@ function target(fromDir: string, specifier: string): string | null {
   return null;
 }
 
-/** A relative `.js` specifier from `fromFile`'s directory to the declaration `to`. */
-function specifierTo(fromFile: string, to: string): string {
-  const path = relative(dirname(fromFile), to).replace(/\.d\.ts$/, ".js");
-  return path.startsWith(".") ? path : `./${path}`;
+/** The path functions the two below use: the system's, or a test's `win32`. */
+type PathOf = Pick<
+  PlatformPath,
+  "dirname" | "isAbsolute" | "join" | "relative" | "resolve" | "sep"
+>;
+
+/**
+ * A relative `.js` specifier from `fromFile`'s directory to the declaration
+ * `to`, with `/` between its segments on every system, as an import
+ * specifier must be.
+ */
+export function specifierTo(
+  fromFile: string,
+  to: string,
+  on: PathOf = path,
+): string {
+  const spec = slashed(on.relative(on.dirname(fromFile), to), on.sep).replace(
+    /\.d\.ts$/,
+    ".js",
+  );
+  return spec.startsWith(".") ? spec : `./${spec}`;
+}
+
+/**
+ * A declaration map's source, re-aimed from the emitted `file` to where it
+ * is written, `dest`: relative, with `/` between its segments, as a source
+ * map's `sources` are. The source may be relative to `file`'s folder or a
+ * `file:` URL, which TypeScript writes when no relative path reaches it
+ * ({@link mapSourcePath}).
+ */
+export function mapSourceFor(
+  dest: string,
+  file: string,
+  source: string,
+  on: PathOf = path,
+): string {
+  return slashed(
+    on.relative(on.dirname(dest), mapSourcePath(on.dirname(file), source, on)),
+    on.sep,
+  );
+}
+
+/**
+ * Whether `file` is inside the directory `dir`, both the system's paths: a
+ * test of `${dir}/` would miss every Windows path, whose separator is `\`.
+ */
+export function isInside(
+  dir: string,
+  file: string,
+  on: PathOf = path,
+): boolean {
+  const rel = on.relative(dir, file);
+  return rel !== "" && !rel.startsWith("..") && !on.isAbsolute(rel);
+}
+
+/**
+ * Where the declaration `file`, emitted under `emitted`, is written in
+ * `outDir`: `<emitted>/app/x.d.ts` at `<outDir>/app/x.d.ts`, and
+ * `<emitted>/lib/x.d.ts` at `<outDir>/x.d.ts`, the declarations of `lib/`
+ * being `outDir`'s own; `null` for anything else.
+ */
+export function destinationOf(
+  emitted: string,
+  outDir: string,
+  file: string,
+  on: PathOf = path,
+): string | null {
+  const app = on.join(emitted, "app");
+  const lib = on.join(emitted, "lib");
+  if (isInside(app, file, on))
+    return on.join(outDir, "app", on.relative(app, file));
+  if (isInside(lib, file, on)) return on.join(outDir, on.relative(lib, file));
+  return null;
 }
 
 /** What {@link emitEmbedDeclarations} wrote. */
@@ -114,7 +193,11 @@ export async function emitEmbedDeclarations(
   { maps = true }: { maps?: boolean } = {},
 ): Promise<EmbedEmit> {
   const sources = [...(await embedEntries()).values()];
-  const work = await mkdtemp(join(tmpdir(), "ui-embed-dts-"));
+  // In the package, not the system's temporary folder: on Windows that is
+  // often another drive, which no relative path reaches, so every map's
+  // source would come back from tsc as a `file:` URL. Gitignored, and
+  // removed below.
+  const work = await mkdtemp(join(PACKAGE_ROOT, EMBED_WORK_PREFIX));
   const emitted = join(work, "out");
   try {
     const config = {
@@ -153,16 +236,10 @@ export async function emitEmbedDeclarations(
       );
     }
 
-    const emittedApp = join(emitted, "app");
     const emittedLib = join(emitted, "lib");
     /** Emitted declaration -> where it is written. */
-    const destination = (file: string): string | null => {
-      if (file.startsWith(`${emittedApp}/`))
-        return join(outDir, "app", relative(emittedApp, file));
-      if (file.startsWith(`${emittedLib}/`))
-        return join(outDir, relative(emittedLib, file));
-      return null;
-    };
+    const destination = (file: string): string | null =>
+      destinationOf(emitted, outDir, file);
 
     const files: string[] = [];
     const lib = new Set<string>();
@@ -176,7 +253,7 @@ export async function emitEmbedDeclarations(
       seen.add(file);
       const dest = destination(file);
       if (dest === null) throw new Error(`${file} is outside app/ and lib/`);
-      if (file.startsWith(`${emittedLib}/`)) {
+      if (isInside(emittedLib, file)) {
         // `lib/` is declared once, by `tsconfig.build.json`, in `dts/`.
         if (!existsSync(dest))
           throw new Error(
@@ -211,7 +288,7 @@ export async function emitEmbedDeclarations(
         sources: string[];
       };
       map.sources = map.sources.map((source) =>
-        relative(dirname(dest), resolve(dirname(file), source)),
+        mapSourceFor(dest, file, source),
       );
       await writeFile(`${dest}.map`, JSON.stringify(map));
     }

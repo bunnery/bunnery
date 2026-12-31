@@ -52,6 +52,7 @@ describe("the nest base", () => {
   it("has these files: one role per file, and no file of the common base's", () => {
     expect(paths(nest)).toEqual([
       ".env.example",
+      ".gitattributes",
       ".gitignore",
       "AGENTS.md",
       "README.md",

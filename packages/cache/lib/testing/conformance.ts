@@ -24,6 +24,7 @@ import { isArray, parseJson } from "@bunnery/common";
 import { afterAll, describe, expect, test } from "bun:test";
 import { Buffer } from "node:buffer";
 import process from "node:process";
+import { fileURLToPath } from "node:url";
 import { createCache } from "../core/cache";
 import { UnsupportedOperationError } from "../core/errors";
 import { STALE_STAMP_PREFIX } from "../core/keys";
@@ -98,7 +99,11 @@ export interface ConformanceOptions<TGap = void> {
 
 /** How the kit's two-process pass builds the driver's twin in a child process. */
 export interface ConformanceCrossProcess {
-  /** The absolute path of the module the child imports for the factory. */
+  /**
+   * The absolute path of the module the child imports for the factory: a file
+   * path, such as `fileURLToPath(new URL("./driver.ts", import.meta.url))`,
+   * not a URL's `pathname`, which keeps a space as `%20`.
+   */
   module: string;
   /** The export the factory lives under; defaults to `"default"`. */
   export?: string;
@@ -276,8 +281,11 @@ async function startWorker(job: {
   /** The owner prefix (lock), or the element prefix (pfAdd). */
   ownerPrefix?: string;
 }): Promise<WorkerHandle> {
-  const workerPath = new URL("./crossprocess-worker.ts", import.meta.url)
-    .pathname;
+  // A file path, not the URL's pathname, which keeps a space as "%20" (and
+  // is "/C:/…" on Windows), so the worker would not be found.
+  const workerPath = fileURLToPath(
+    new URL("./crossprocess-worker.ts", import.meta.url),
+  );
   const child = Bun.spawn({
     cmd: [
       process.execPath,

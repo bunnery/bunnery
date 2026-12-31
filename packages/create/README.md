@@ -100,7 +100,10 @@ when a question is cancelled.
 - `README.md`, `AGENTS.md` (instructions for coding agents; leave it out
   with `--no-agent-rules`), `bunfig.toml` with the same lint rules as the
   bunnery packages and two more, no `any` and no type assertions (`x as T`;
-  `as const` still passes), `tsconfig.json` and `.gitignore`. The app's
+  `as const` still passes), `tsconfig.json`, `.gitignore`, and
+  `.gitattributes`, which checks the app out with LF line endings on every
+  system (Git for Windows converts to CRLF by default, and `format:check`
+  and `check:client` refuse CRLF). The app's
   code and tests read JSON and database rows through a zod schema, and type
   their helpers with type parameters, rather than assert a type or write
   `unknown`.

@@ -98,9 +98,11 @@ export const CLIENT_MAPS = "client-maps";
 /**
  * Template files stored under another name, because a tarball would lose
  * them under their own: npm drops `.gitignore`, and `bun pm pack` leaves out
- * every `bunfig.toml` (measured on Bun 1.5.0).
+ * every `bunfig.toml` (measured on Bun 1.5.0). `.gitattributes` is stored
+ * the same way, so no packer's rule can drop it.
  */
 const RENAMED: Readonly<Record<string, string>> = {
+  gitattributes: ".gitattributes",
   gitignore: ".gitignore",
   bunfig: "bunfig.toml",
 };

@@ -40,7 +40,6 @@ import type {
 } from "./types/routeTyping";
 import type { PathSyntaxError, RoutePathPlan } from "./utils/expressPath";
 import { Buffer } from "node:buffer";
-import { join } from "node:path";
 import { BunRequest as BunRequestClass } from "./BunRequest";
 import {
   BunResponse as BunResponseClass,
@@ -91,6 +90,7 @@ import {
 import { isDeferredBodyReader } from "./utils/deferredBody";
 import { mountHookOf } from "./utils/wsUpgrade";
 import { copyParams, markWildcards, NO_PARAMS } from "./utils/params";
+import { joinMountPath } from "./utils/mountPath";
 import { loadNet } from "./utils/lazyDeps";
 import { FifoCache } from "./utils/routeIndex";
 import type { RouteTreeMatches } from "./utils/routeTree";
@@ -323,19 +323,6 @@ const NO_SUBDOMAINS: Readonly<Record<string, string>> = Object.freeze({});
  */
 function hasGroupPlan(group: string | null | undefined): group is string {
   return group != null && group !== "" && group !== "/";
-}
-
-/**
- * Joins a mount path and a sub-router's path, as Express matches a mounted
- * router (against what the mount leaves): a path starting with `{` is
- * appended as it is (`/api` + `{/*rest}` is `/api{/*rest}`, where
- * `path.join` would insert a `/` and make the group's slash mandatory).
- */
-function joinMountPath(mount: string, sub: string): string {
-  if (sub.startsWith("{")) {
-    return mount.replace(/\/+$/, "") + sub;
-  }
-  return join(mount, sub);
 }
 
 /**

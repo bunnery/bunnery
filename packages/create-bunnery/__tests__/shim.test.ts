@@ -124,7 +124,7 @@ describe("create-bunnery", () => {
     const files = Bun.spawnSync(["tar", "-tzf", tarball])
       .stdout.toString()
       .trim()
-      .split("\n")
+      .split(/\r?\n/)
       .sort();
     expect(files).toEqual([
       "package/LICENSE",

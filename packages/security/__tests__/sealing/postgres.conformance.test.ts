@@ -3,6 +3,7 @@
  * sealing every field of every body (storage.md §8, §9), each case on
  * tables of its own, with the two-process race.
  */
+import { fileURLToPath } from "node:url";
 import { setDefaultTimeout } from "bun:test";
 import { runSecurityStoreConformance } from "../../lib/testing/index";
 import {
@@ -33,7 +34,9 @@ if (await postgresAvailable()) {
     },
     {
       crossProcess: {
-        module: new URL("./fixtures/sealedStores.ts", import.meta.url).pathname,
+        module: fileURLToPath(
+          new URL("./fixtures/sealedStores.ts", import.meta.url),
+        ),
         export: "sealedPostgresStore",
         options: () => ({ url: POSTGRES_URL!, prefix: current, max: 2 }),
       },

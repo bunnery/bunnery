@@ -6,6 +6,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { sqliteStore } from "../../lib/store/index";
 import { runSecurityStoreConformance } from "../../lib/testing/index";
 
@@ -32,7 +33,9 @@ await runSecurityStoreConformance(
   },
   {
     crossProcess: {
-      module: new URL("../../lib/store/sqlite.ts", import.meta.url).pathname,
+      module: fileURLToPath(
+        new URL("../../lib/store/sqlite.ts", import.meta.url),
+      ),
       export: "sqliteStore",
       // The default prefix: an undefined member is left out on the way to the child.
       options: () => ({ path: current, prefix: undefined }),
