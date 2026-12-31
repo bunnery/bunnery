@@ -1,15 +1,30 @@
 /*
- * bunnery's look. One set of colours, each written light-dark(light, dark):
- * `color-scheme` picks one, and `data-theme` on <html> forces it.
- * The accent is citron: the family yellow pulled toward green, the colour of a
- * check that passed. It is a surface (the hero, the footer, the "You should see"
- * mark), never the colour of a link. Dark is its own palette, a deep indigo.
+ * bunnery's look, shared with kingsleyweb.org: paper and ink, an indigo band
+ * for the hero and the footer, and signal cyan for what to press. One set of
+ * colours, each written light-dark(light, dark): `color-scheme` picks one, and
+ * `data-theme` on <html> forces it. Indigo and cyan are the same in both.
  */
 @font-face {
-  font-family: Atkinson;
-  src: url("/fonts/atkinson.woff2") format("woff2");
-  font-weight: 200 800;
+  font-family: "Bricolage Grotesque Variable";
+  font-style: normal;
   font-display: swap;
+  font-weight: 200 800;
+  src: url("/fonts/bricolage-grotesque-latin-ext.woff2") format("woff2");
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
+    U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB,
+    U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Bricolage Grotesque Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  src: url("/fonts/bricolage-grotesque-latin.woff2") format("woff2");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212,
+    U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
   font-family: "Atkinson Mono";
@@ -18,16 +33,16 @@
   font-display: swap;
 }
 /*
- * Fallbacks matched to Atkinson, so nothing moves when it arrives. size-adjust is
- * Atkinson's width over the fallback's, measured in Chrome on a paragraph; the
- * overrides are Atkinson's ascent (984) and descent (316) per 1000, over size-adjust.
+ * Fallbacks matched to the fonts, so nothing moves when they arrive.
+ * size-adjust is the font's width over the fallback's, measured in Chrome on
+ * a paragraph; the overrides are the font's ascent and descent over size-adjust.
  */
 @font-face {
-  font-family: "Atkinson fallback";
+  font-family: "Bricolage fallback";
   src: local("Arial"), local("Liberation Sans"), local("Helvetica");
-  size-adjust: 99%;
-  ascent-override: 99.4%;
-  descent-override: 31.9%;
+  size-adjust: 105.8%;
+  ascent-override: 87.9%;
+  descent-override: 25.5%;
   line-gap-override: 0%;
 }
 @font-face {
@@ -41,39 +56,61 @@
 :root {
   color-scheme: light dark;
   interpolate-size: allow-keywords;
-  --citron: #d4f04c;
-  --paper: light-dark(#ffffff, #14133b);
-  --ink: light-dark(#16162e, #eeedff);
-  --muted: light-dark(#55566f, #b3b2dd);
-  --line: light-dark(#e2e2ec, #33326c);
-  --soft: light-dark(#f3f3f8, #1d1c4c);
-  --note: light-dark(#f5fadc, #1d1c4c);
-  --band: light-dark(#d4f04c, #201f58);
-  --band-ink: light-dark(#16162e, #d4f04c);
-  --mark: light-dark(#5b7800, #d4f04c);
-  --button: light-dark(#16162e, #d4f04c);
-  --button-ink: light-dark(#ffffff, #16162e);
-  --button-hover: light-dark(#33337a, #e8fb8f);
-  --code-bg: light-dark(#1a1c33, #0c0e1f);
-  --code-ink: #ececff;
-  --code-dim: #aeb0d6;
+  --paper: light-dark(#f6f7fc, #0d1030);
+  --surface: light-dark(#ffffff, #141842);
+  --tint: light-dark(#eceefa, #11153b);
+  --ink: light-dark(#141638, #eef0ff);
+  --soft: light-dark(#4d5378, #b0b5da);
+  --line: light-dark(#d9dcef, #2a2f63);
+  --link: light-dark(#086f87, #63d6f0);
+  --focus: light-dark(#0a7f99, #63d6f0);
+  /* A rule, a bar or a number that marks the reader's place: 3 to 1 on the paper. */
+  --accent: light-dark(#0a7f99, #2ec5e8);
+  --note: light-dark(#e4f4fa, #0f2547);
+  --indigo: #1b1e63;
+  --indigo-deep: #12144a;
+  --on-indigo: #f2f3ff;
+  --on-indigo-soft: #c3c7f0;
+  --signal: #2ec5e8;
+  --signal-hover: #6fd6ef;
+  --code-bg: light-dark(#12144a, #080a24);
+  --code-ink: #eef0ff;
+  --code-dim: #b0b5da;
   --code-line: #ffffff24;
+  /* The tick on "You should see": a check that passed. */
+  --code-pass: #39d98a;
   --code-foreground: var(--code-ink);
   --code-background: transparent;
-  --code-token-keyword: #cdb0ff;
-  --code-token-string: #d4f04c;
-  --code-token-string-expression: #d4f04c;
-  --code-token-function: #8fd6ff;
+  --code-token-keyword: #c9b8ff;
+  --code-token-string: #7ee6b0;
+  --code-token-string-expression: #7ee6b0;
+  --code-token-function: #63d6f0;
   --code-token-constant: #ffc78f;
-  --code-token-comment: #a2a5cf;
-  --code-token-punctuation: #aeb0d6;
-  --code-token-parameter: #ececff;
-  --code-token-link: #8fd6ff;
+  --code-token-comment: #a3a8d4;
+  --code-token-punctuation: #b0b5da;
+  --code-token-parameter: #eef0ff;
+  --code-token-link: #63d6f0;
+  --font: "Bricolage Grotesque Variable", "Bricolage fallback", sans-serif;
+  --mono: "Atkinson Mono", "Atkinson Mono fallback", monospace;
+  /* kingsleyweb.org's fluid type steps. */
+  --step--1: clamp(0.84rem, 0.82rem + 0.1vw, 0.9rem);
+  --step-0: clamp(1rem, 0.97rem + 0.15vw, 1.075rem);
+  --step-1: clamp(1.2rem, 1.13rem + 0.35vw, 1.4rem);
+  --step-2: clamp(1.5rem, 1.35rem + 0.7vw, 1.95rem);
+  --step-3: clamp(1.95rem, 1.6rem + 1.6vw, 3rem);
+  --step-4: clamp(2.6rem, 1.8rem + 4vw, 5.4rem);
+  --space-s: 1rem;
+  --space-m: 1.5rem;
+  --space-l: clamp(2rem, 1.5rem + 2vw, 3rem);
+  --space-xl: clamp(3.5rem, 2.5rem + 4vw, 6.5rem);
+  --radius-s: 6px;
+  --radius-m: 12px;
+  /* A docs page is wider than kingsleyweb.org's 72rem: the menu, the text and its contents. */
   --gutter: max(1.25rem, calc((100vw - 80rem) / 2));
   --inset: clamp(1.25rem, 5vw, 4.5rem);
-  --section: clamp(3rem, 7vw, 6rem);
-  --bar: 4rem;
-  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --section: var(--space-xl);
+  --bar: 4.25rem;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   --quick: 0.18s var(--ease);
 }
 :root[data-theme="light"] {
@@ -91,45 +128,53 @@ html {
   scroll-behavior: smooth;
   scroll-padding-top: calc(var(--bar) + 1.5rem);
   -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 body {
   margin: 0;
+  overflow-x: clip;
   background: var(--paper);
   color: var(--ink);
-  font:
-    400 1.125rem/1.6 Atkinson,
-    "Atkinson fallback",
-    sans-serif;
+  font-family: var(--font);
+  font-size: clamp(1.0625rem, 1rem + 0.2vw, 1.125rem);
+  font-optical-sizing: auto;
+  line-height: 1.6;
 }
 a {
-  color: inherit;
+  color: var(--link);
   text-decoration-line: underline;
-  text-decoration-thickness: 2px;
-  text-underline-offset: 0.22em;
-  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
-  transition: text-decoration-color var(--quick);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+  transition: text-decoration-thickness var(--quick);
 }
 a:hover {
-  text-decoration-color: currentColor;
+  text-decoration-thickness: 2px;
 }
 :focus-visible {
-  outline: 3px solid currentColor;
+  outline: 3px solid var(--focus);
   outline-offset: 3px;
+  border-radius: 4px;
 }
 ::selection {
-  background: var(--citron);
-  color: #16162e;
+  background: var(--signal);
+  color: var(--indigo-deep);
 }
 h1,
 h2,
 h3 {
-  font-weight: 800;
+  font-weight: 750;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
   text-wrap: balance;
+}
+p {
+  text-wrap: pretty;
 }
 h1 {
   margin: 0.75rem 0 1.75rem -0.04em;
-  font-size: clamp(2.25rem, 1.4rem + 3vw, 3.75rem);
-  line-height: 0.98;
+  font-size: clamp(2.25rem, 1.5rem + 2.6vw, 3.6rem);
+  font-weight: 800;
+  line-height: 1;
   letter-spacing: -0.045em;
 }
 button {
@@ -146,7 +191,7 @@ ul {
 kbd,
 code,
 pre {
-  font-family: "Atkinson Mono", "Atkinson Mono fallback", monospace;
+  font-family: var(--mono);
 }
 [hidden],
 html:not(.js) :is([data-copy], [data-theme-button], .tablist, .find kbd) {
@@ -168,9 +213,9 @@ html:not(.js) :is([data-copy], [data-theme-button], .tablist, .find kbd) {
   top: 0.6rem;
   left: 0.6rem;
   padding: 0.6rem 1.2rem;
-  border-radius: 999px;
-  background: var(--button);
-  color: var(--button-ink);
+  border-radius: var(--radius-s);
+  background: var(--surface);
+  color: var(--ink);
   transform: translateY(-5rem);
 }
 .skip:focus {
@@ -179,17 +224,27 @@ html:not(.js) :is([data-copy], [data-theme-button], .tablist, .find kbd) {
 .button {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
   min-height: 3rem;
-  padding: 0 1.6rem;
+  padding: 0.7rem 1.3rem;
+  border: 2px solid transparent;
   border-radius: 999px;
-  background: var(--button);
-  color: var(--button-ink);
-  font-weight: 700;
+  background: var(--signal);
+  color: var(--indigo-deep);
+  font-weight: 680;
+  line-height: 1.2;
   text-decoration: none;
-  transition: background-color var(--quick);
+  transition:
+    background-color var(--quick),
+    border-color var(--quick),
+    transform var(--quick);
 }
 .button:hover {
-  background: var(--button-hover);
+  background: var(--signal-hover);
+}
+.button:active {
+  transform: translateY(1px);
 }
 
 .find-link span {
@@ -201,19 +256,22 @@ html:not(.js) :is([data-copy], [data-theme-button], .tablist, .find kbd) {
   white-space: nowrap;
 }
 
-/* The mark: a prompt waiting for a command. */
+/* The mark: a lowercase b on an indigo tile, in the set of kingsleyweb.org's K and obinnaokafor.net's O. */
 .mark {
-  width: 2rem;
-  height: 2rem;
+  width: 2.1rem;
+  height: 2.1rem;
   flex: none;
 }
-.mark rect {
-  fill: var(--citron);
+.mark-tile {
+  fill: var(--indigo);
 }
-.mark path {
+.mark-stem {
+  fill: #fff;
+}
+.mark-bowl {
   fill: none;
-  stroke: #16162e;
-  stroke-width: 4.5;
+  stroke: var(--signal);
+  stroke-width: 8;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
@@ -221,10 +279,11 @@ html:not(.js) :is([data-copy], [data-theme-button], .tablist, .find kbd) {
   display: flex;
   align-items: center;
   gap: 0.6rem;
+  min-height: 2.75rem;
   color: var(--ink);
-  font-weight: 800;
-  font-size: 1.25rem;
-  letter-spacing: -0.03em;
+  font-weight: 760;
+  font-size: 1.3rem;
+  letter-spacing: -0.035em;
   text-decoration: none;
 }
 
@@ -235,13 +294,13 @@ html:not(.js) :is([data-copy], [data-theme-button], .tablist, .find kbd) {
   gap: 0.5rem;
   height: var(--bar);
   padding: 0 var(--gutter);
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid color-mix(in srgb, var(--line), transparent 40%);
   /* It stays in view at every width, so the menu's toggle is always in reach. */
   position: sticky;
   top: 0;
   z-index: 3;
-  background: color-mix(in srgb, var(--paper) 88%, transparent);
-  backdrop-filter: blur(14px);
+  background: color-mix(in srgb, var(--paper), transparent 12%);
+  backdrop-filter: blur(14px) saturate(1.4);
   view-transition-name: top;
 }
 .top .brand {
@@ -262,13 +321,13 @@ html:not(.js) :is([data-copy], [data-theme-button], .tablist, .find kbd) {
   transition: background-color var(--quick);
 }
 .tool:hover {
-  background: var(--soft);
+  background: var(--tint);
 }
 kbd {
   padding: 0.1rem 0.45rem;
   border: 1px solid var(--line);
-  border-radius: 0.375rem;
-  color: var(--muted);
+  border-radius: var(--radius-s);
+  color: var(--soft);
   font-size: 0.85rem;
   line-height: 1.3;
 }
@@ -282,23 +341,23 @@ kbd {
   width: min(24rem, 36vw);
   height: 2.75rem;
   padding: 0 0.6rem 0 1.1rem;
-  border: 1px solid var(--line);
+  border: 1.5px solid var(--line);
   border-radius: 999px;
-  background: var(--paper);
+  background: var(--surface);
   transition: border-color var(--quick);
 }
 .find:hover {
-  border-color: var(--muted);
+  border-color: color-mix(in srgb, var(--ink), transparent 55%);
 }
 .find:focus-within {
-  border-color: var(--ink);
+  border-color: var(--focus);
 }
 .find:has(input:focus-visible) {
-  outline: 3px solid var(--ink);
+  outline: 3px solid var(--focus);
   outline-offset: 3px;
 }
 .find label {
-  font-weight: 700;
+  font-weight: 650;
 }
 .find input {
   flex: 1;
@@ -312,8 +371,15 @@ kbd {
   font: inherit;
   font-size: 1rem;
 }
+/* The header's examples type out, then fade before the next (page.ts). */
+.find input::placeholder {
+  transition: opacity 0.2s var(--ease);
+}
+.find input[data-fade]::placeholder {
+  opacity: 0;
+}
 ::placeholder {
-  color: var(--muted);
+  color: var(--soft);
   opacity: 1;
 }
 ::-webkit-search-cancel-button {
@@ -334,7 +400,7 @@ kbd {
   overflow-y: auto;
   overscroll-behavior: contain;
   border: 1px solid var(--line);
-  border-radius: 1rem;
+  border-radius: var(--radius-m);
   background: var(--paper);
   transition:
     opacity var(--quick),
@@ -354,7 +420,7 @@ kbd {
 }
 .found p {
   margin: 0 0.75rem 0.5rem;
-  color: var(--muted);
+  color: var(--soft);
   font-size: 1rem;
 }
 .found ul {
@@ -364,19 +430,19 @@ kbd {
   display: grid;
   gap: 0.1rem;
   padding: 0.75rem;
-  border-radius: 0.75rem;
+  border-radius: var(--radius-m);
   text-decoration: none;
   transition: background-color var(--quick);
 }
 .found li a:is(:hover, :focus-visible) {
-  background: var(--soft);
+  background: var(--tint);
 }
 .found strong {
   font-weight: 750;
 }
 .found small,
 .found span {
-  color: var(--muted);
+  color: var(--soft);
   font-size: 1rem;
 }
 .found button {
@@ -384,25 +450,26 @@ kbd {
   margin: 0 0.75rem;
   padding: 0 1.4rem;
   border-radius: 999px;
-  background: var(--button);
-  color: var(--button-ink);
+  background: var(--signal);
+  color: var(--indigo-deep);
   font-weight: 700;
   transition: background-color var(--quick);
 }
 .found button:hover {
-  background: var(--button-hover);
+  background: var(--signal-hover);
 }
 mark {
   padding: 0 0.1em;
   border-radius: 0.2em;
-  background: var(--band);
-  color: var(--band-ink);
+  background: var(--note);
+  color: var(--ink);
+  font-weight: 700;
 }
 .waiting {
   height: 4.4rem;
   margin: 0.3rem 0;
-  border-radius: 0.75rem;
-  background: var(--soft);
+  border-radius: var(--radius-m);
+  background: var(--tint);
   animation: wait 1s ease-in-out infinite alternate;
 }
 @keyframes wait {
@@ -414,9 +481,14 @@ mark {
 /* ── Code: always dark, so a command never looks like a file ─────────── */
 .code {
   margin: 1.75rem 0;
-  border-radius: 1rem;
+  border: 1px solid light-dark(transparent, var(--line));
+  border-radius: var(--radius-m);
   background: var(--code-bg);
   color: var(--code-ink);
+}
+/* On the indigo and the code's own dark, the focus ring is the signal cyan. */
+:is(.code, .hero, .foot, .site-menu-head) :focus-visible {
+  outline-color: var(--signal);
 }
 .code figcaption {
   display: flex;
@@ -462,7 +534,7 @@ mark {
 /* The prompt is drawn, not written: copying a command gives only the command. */
 .terminal .line::before {
   content: "$ ";
-  color: var(--citron);
+  color: var(--signal);
   user-select: none;
 }
 .terminal .line:empty::before {
@@ -476,7 +548,7 @@ mark {
 .result figcaption {
   justify-content: start;
   gap: 0.5rem;
-  color: var(--citron);
+  color: var(--code-pass);
 }
 .result figcaption::before {
   content: "";
@@ -514,7 +586,7 @@ mark {
   max-width: min(34rem, 90vw);
   padding: 0.6rem 0.85rem;
   border: 1px solid var(--line);
-  border-radius: 0.75rem;
+  border-radius: var(--radius-m);
   background: var(--paper);
   color: var(--ink);
   font-size: 0.9rem;
@@ -549,29 +621,64 @@ mark {
 }
 
 /* ── The home page ────────────────────────────────────────────────────── */
+/*
+ * The hero is kingsleyweb.org's: indigo, the words in its pale ink, the mark's
+ * bowl drawn large and faint behind them. Beside the menu it is a panel, not a
+ * band across the page.
+ */
 .hero {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
   display: grid;
-  gap: 2rem 4rem;
+  gap: var(--space-l) var(--space-xl);
   margin: 1rem 0 0;
-  padding: var(--section) var(--inset);
-  border-radius: 2rem;
-  background: var(--band);
-  color: var(--band-ink);
+  padding: clamp(3rem, 2rem + 4vw, 5.5rem) var(--inset);
+  border-radius: var(--radius-m);
+  background: var(--indigo);
+  color: var(--on-indigo);
+}
+.hero-art {
+  position: absolute;
+  z-index: -1;
+  top: 50%;
+  right: -16rem;
+  width: 46rem;
+  aspect-ratio: 1;
+  translate: 0 -50%;
+  /* Turned, so its curve faces the words, as kingsleyweb.org's bracket points at them. */
+  scale: -1 1;
+  opacity: 0.12;
+  fill: none;
+  stroke: var(--signal);
+  stroke-width: 8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
 }
 .hero h1 {
-  max-width: 14ch;
-  margin: 0 0 0 -0.06em;
-  font-size: clamp(3rem, 11vw, 6rem);
-  line-height: 0.9;
+  max-width: 13ch;
+  margin: 0 0 0 -0.04em;
+  font-size: var(--step-4);
+  font-weight: 800;
+  line-height: 0.98;
+  letter-spacing: -0.035em;
 }
 .hero-lede {
-  max-width: 34rem;
+  max-width: 40rem;
+}
+.hero-lede .actions {
+  margin: 0;
+  font-size: var(--step-0);
 }
 .hero-lede p {
-  margin: 0 0 2rem;
-  font-size: clamp(1.2rem, 1.05rem + 0.6vw, 1.45rem);
-  font-weight: 500;
-  line-height: 1.45;
+  margin: 0 0 var(--space-l);
+  color: var(--on-indigo-soft);
+  font-size: var(--step-1);
+  line-height: 1.5;
+}
+.hero a:not(.button) {
+  color: var(--signal);
 }
 .hero-code {
   align-self: end;
@@ -579,18 +686,23 @@ mark {
 }
 .hero-code .code {
   margin: 0;
+  border-color: color-mix(in srgb, var(--on-indigo), transparent 82%);
+  background: var(--indigo-deep);
+}
+.hero-code .code + .result {
+  border-top-color: color-mix(in srgb, var(--on-indigo), transparent 82%);
 }
 .hero-code p {
-  margin: 0.9rem 0 0;
-  font-size: 1rem;
-  font-weight: 600;
+  margin: 1rem 0 0;
+  color: var(--on-indigo-soft);
+  font-size: var(--step-0);
 }
 .hero-code pre {
   font-size: clamp(0.85rem, 0.8rem + 0.2vw, 0.95rem);
 }
 .hero-code .terminal pre {
   font-weight: 700;
-  font-size: clamp(1.15rem, 1rem + 0.6vw, 1.45rem);
+  font-size: clamp(1rem, 0.9rem + 0.4vw, 1.2rem);
 }
 .missing {
   min-height: 60dvh;
@@ -602,112 +714,180 @@ mark {
   gap: 0.75rem;
   margin: 0;
 }
-/* The second way in: the same shape, drawn in outline so the first leads. */
+/* The second way in: the same shape, in outline, so the first leads. */
 .button.quiet {
+  border-color: color-mix(in srgb, var(--on-indigo), transparent 60%);
   background: transparent;
-  color: inherit;
-  box-shadow: inset 0 0 0 2px currentColor;
+  color: var(--on-indigo);
 }
 .button.quiet:hover {
-  background: color-mix(in srgb, currentColor 12%, transparent);
+  border-color: var(--on-indigo);
+  background: color-mix(in srgb, var(--on-indigo), transparent 88%);
+}
+/*
+ * The page opens with one movement: the words rise in turn and the bowl is
+ * drawn, in at most 0.62 s, once. With less motion asked for, nothing moves.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .hero > :is(h1, .hero-lede, .hero-code) {
+    animation: rise 0.62s var(--ease) backwards;
+  }
+  .hero > .hero-lede {
+    animation-delay: 80ms;
+  }
+  .hero > .hero-code {
+    animation-delay: 160ms;
+  }
+  .hero-art path {
+    stroke-dasharray: 1 2;
+    animation: draw 0.6s var(--ease) 0.12s backwards;
+  }
+  /* The rest of the page rises as it first comes into view (page.ts). */
+  .reveal.later {
+    transition:
+      opacity 0.25s var(--ease),
+      translate 0.25s var(--ease);
+  }
+  .reveal.later:not(.seen) {
+    opacity: 0;
+    translate: 0 1rem;
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+/* Every part's heading is kingsleyweb.org's section heading. */
+.jobs h2,
+.part h2,
+.speed h2 {
+  margin: 0 0 var(--space-s);
+  font-size: var(--step-3);
+  line-height: 1.05;
+  letter-spacing: -0.03em;
 }
 .jobs {
   padding: var(--section) 0 0;
 }
-.jobs h2,
-.part h2,
-.speed h2 {
-  margin: 0 0 1.5rem;
-  font-size: clamp(2rem, 1.4rem + 2.2vw, 3.25rem);
-  line-height: 1;
-  letter-spacing: -0.035em;
-}
-/* Beside its words, a part's heading is a label, not a poster. */
-.part h2,
-.speed h2 {
-  font-size: clamp(1.85rem, 1.4rem + 1.3vw, 2.6rem);
-  line-height: 1.05;
-}
 .jobs-lede {
   max-width: 38rem;
-  margin: -0.5rem 0 2.5rem;
-  color: var(--muted);
-  font-size: clamp(1.1rem, 1.05rem + 0.3vw, 1.25rem);
+  margin: 0 0 var(--space-l);
+  color: var(--soft);
+  font-size: var(--step-1);
+  line-height: 1.5;
 }
 .areas {
   display: grid;
-  gap: 2.75rem;
+  gap: var(--space-l);
 }
-/* An area's name sits on a short accent rule: it labels the rows under it. */
+/* An area's name sits on a short accent rule: it labels the cards under it. */
 .area h3 {
   display: flex;
   align-items: center;
   gap: 0.6rem;
-  margin: 0 0 0.5rem;
-  font-size: 1.05rem;
+  margin: 0 0 var(--space-s);
+  font-size: var(--step-0);
   letter-spacing: 0;
 }
 .area h3::before {
   content: "";
   inline-size: 1.4rem;
   block-size: 0.3rem;
-  border-radius: 1rem;
-  background: var(--mark);
+  border-radius: var(--radius-s);
+  background: var(--accent);
 }
+/* The packages are cards: the whole card is its link, and it lifts under the pointer. */
 .area > ul {
   display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16.5rem), 1fr));
+  gap: var(--space-s);
   margin: 0;
 }
-.area > ul > li {
-  padding-bottom: 1.1rem;
-  border-top: 1px solid var(--line);
+.card {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 0.75rem;
+  padding: 1.25rem 1.35rem 1.4rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  transition:
+    transform 0.2s var(--ease),
+    box-shadow 0.2s var(--ease),
+    border-color 0.2s var(--ease);
+}
+.card:hover {
+  border-color: color-mix(in srgb, var(--accent), transparent 40%);
+  box-shadow: 0 18px 40px -26px
+    color-mix(in srgb, var(--indigo), transparent 30%);
+  transform: translateY(-3px);
+}
+.card:has(a:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
 }
 .jobs a {
   display: grid;
-  gap: 0.1rem;
-  padding: 1.05rem 0 0.4rem;
+  gap: 0.2rem;
+  color: var(--ink);
   text-decoration: none;
 }
-.jobs strong {
-  font-size: 1.3rem;
-  font-weight: 750;
-  line-height: 1.3;
-  letter-spacing: -0.015em;
-  text-decoration: underline 2px transparent;
-  text-underline-offset: 0.2em;
-  transition: text-decoration-color var(--quick);
+.jobs a:focus-visible {
+  outline: 0;
 }
-.jobs a:hover strong {
-  text-decoration-color: currentColor;
+/* The link covers the card, so the card is one target. */
+.jobs a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.jobs strong {
+  font-size: var(--step-1);
+  font-weight: 720;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
 }
 .jobs a span {
-  color: var(--muted);
+  color: var(--link);
+  font-size: var(--step--1);
+  font-weight: 650;
 }
 .gives {
   display: grid;
-  gap: 0.2rem;
+  gap: 0.3rem;
   margin: 0;
-  font-size: 1rem;
+  color: var(--soft);
+  font-size: var(--step--1);
   line-height: 1.45;
 }
 .gives li {
-  display: flex;
-  gap: 0.6rem;
+  position: relative;
+  padding-left: 1.1rem;
 }
 .gives li::before {
   content: "";
-  flex: none;
-  inline-size: 0.35rem;
-  block-size: 0.35rem;
-  margin-top: 0.55em;
-  border-radius: 50%;
-  background: var(--muted);
+  position: absolute;
+  top: 0.65em;
+  left: 0;
+  inline-size: 0.45rem;
+  block-size: 2px;
+  background: var(--signal);
 }
-/* The home page's text: each part's heading beside its words on a wide screen. */
+/* The home page's text: each part under a hairline, its words a column. */
 .part,
 .speed {
   margin: var(--section) 0 0;
-  padding-top: 2.5rem;
+  padding-top: var(--space-l);
   border-top: 1px solid var(--line);
 }
 .part .prose,
@@ -717,6 +897,75 @@ mark {
 .part .prose > :first-child,
 .speed .prose > :first-child {
   margin-top: 0;
+}
+.part-head + .prose > p:first-child {
+  color: var(--soft);
+  font-size: var(--step-1);
+  line-height: 1.5;
+}
+/* The code part takes the whole width: its tabs show one package's file at a time. */
+.showcase .prose {
+  max-width: none;
+}
+/* Its tabs sit in one pill, which wraps to two rows on a phone rather than hide one. */
+.showcase .tablist {
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  width: fit-content;
+  max-width: 100%;
+  margin: var(--space-m) 0 0;
+  padding: 4px;
+  overflow: visible;
+  border: 1px solid var(--line);
+  border-radius: 1.6rem;
+  background: var(--tint);
+}
+.showcase [role="tab"] {
+  margin: 0;
+  padding: 0 1.1rem;
+  border: 0;
+  border-radius: 999px;
+  transition:
+    background-color var(--quick),
+    color var(--quick);
+}
+.showcase [role="tab"][aria-selected="true"] {
+  background: var(--surface);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--indigo), transparent 80%);
+}
+.showcase .tab {
+  max-width: 48rem;
+}
+.showcase .tab > p {
+  margin: var(--space-m) 0 0;
+}
+/* The way in: three steps in order, each with its number. */
+.part.path .prose > ol {
+  counter-reset: step;
+  display: grid;
+  gap: var(--space-m);
+  margin: var(--space-m) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.part.path .prose > ol > li {
+  counter-increment: step;
+  margin: 0;
+  padding-top: var(--space-s);
+  border-top: 2px solid var(--line);
+}
+.part.path .prose > ol > li::before {
+  content: counter(step);
+  display: block;
+  margin-bottom: 0.6rem;
+  color: var(--link);
+  font-size: var(--step-3);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.04em;
+}
+.path .prose {
+  max-width: none;
 }
 /* The speed section: one bar for each framework, bunnery's in the accent. */
 .bars {
@@ -751,11 +1000,11 @@ mark {
   display: block;
   block-size: 1.4rem;
   min-inline-size: 0.25rem;
-  border-radius: 0 0.4rem 0.4rem 0;
-  background: var(--muted);
+  border-radius: 0 var(--radius-s) var(--radius-s) 0;
+  background: var(--soft);
 }
 .ours .bar {
-  background: var(--mark);
+  background: var(--accent);
 }
 .ours dt {
   font-weight: 800;
@@ -765,7 +1014,7 @@ mark {
   text-align: end;
 }
 .method {
-  color: var(--muted);
+  color: var(--soft);
   font-size: 1rem;
 }
 /* A command in the speed section stays on one line: it is copied whole. */
@@ -840,7 +1089,7 @@ summary::after {
   margin-left: -1px;
   padding: 0.3rem 0 0.3rem 1rem;
   border-left: 4px solid transparent;
-  color: var(--muted);
+  color: var(--soft);
   line-height: 1.35;
   text-decoration: none;
   transition:
@@ -852,7 +1101,7 @@ summary::after {
   border-left-color: var(--line);
 }
 .toc a:target-current {
-  border-left-color: var(--mark);
+  border-left-color: var(--accent);
   color: var(--ink);
   font-weight: 800;
 }
@@ -877,8 +1126,8 @@ summary::after {
   flex: none;
   height: var(--bar);
   padding: 0 1.25rem 0 calc(var(--gutter) - 0.6rem);
-  background: var(--band);
-  color: var(--band-ink);
+  background: var(--indigo);
+  color: var(--on-indigo);
   font-weight: 800;
   font-size: 1.25rem;
   letter-spacing: -0.03em;
@@ -909,14 +1158,14 @@ summary::after {
   min-height: 2.75rem;
   padding: 0.35rem 0.75rem;
   border-left: 4px solid transparent;
-  border-radius: 0 0.6rem 0.6rem 0;
+  border-radius: 0 var(--radius-s) var(--radius-s) 0;
   color: var(--ink);
   text-decoration: none;
   transition: background-color var(--quick);
 }
 .site-menu a:hover,
 .site-menu summary:hover {
-  background: var(--soft);
+  background: var(--tint);
 }
 .site-menu summary {
   gap: 0.75rem;
@@ -930,7 +1179,7 @@ summary::after {
   gap: 0.1rem;
 }
 .site-menu small {
-  color: var(--muted);
+  color: var(--soft);
   font-size: 0.875rem;
   font-weight: 400;
 }
@@ -942,7 +1191,7 @@ summary::after {
 .site-menu details a,
 .site-menu details details summary {
   margin-left: -1px;
-  color: var(--muted);
+  color: var(--soft);
 }
 .site-menu details details summary {
   font-weight: 600;
@@ -953,7 +1202,7 @@ summary::after {
 }
 /* The page itself, and the branches that hold it. */
 .site-menu [aria-current="page"] {
-  border-left-color: var(--mark);
+  border-left-color: var(--accent);
   color: var(--ink);
   font-weight: 800;
 }
@@ -964,7 +1213,7 @@ summary::after {
 .site-menu .caption {
   display: block;
   margin: 1.5rem 0.75rem 0.35rem 1rem;
-  color: var(--muted);
+  color: var(--soft);
   font-weight: 700;
 }
 .menu-toggle,
@@ -1042,7 +1291,7 @@ summary::after {
 .toc {
   margin: 0 0 2rem;
   border: 1px solid var(--line);
-  border-radius: 1rem;
+  border-radius: var(--radius-m);
 }
 .toc nav {
   padding: 0 1.25rem 1.25rem;
@@ -1060,7 +1309,7 @@ summary::after {
   margin: 0;
   padding: 0;
   list-style: none;
-  color: var(--muted);
+  color: var(--soft);
   font-size: 1rem;
 }
 .crumbs li + li::before {
@@ -1081,7 +1330,7 @@ summary::after {
   display: inline-flex;
   align-items: center;
   min-height: 2.75rem;
-  color: var(--muted);
+  color: var(--soft);
 }
 .page-tools button {
   display: inline-flex;
@@ -1115,19 +1364,19 @@ summary::after {
   }
 }
 .page-tools button:hover {
-  border-color: var(--muted);
-  background: var(--soft);
+  border-color: var(--soft);
+  background: var(--tint);
 }
 .page-tools [data-state="working"] {
   cursor: progress;
 }
 .page-tools [data-state="done"] {
-  border-color: var(--mark);
+  border-color: var(--accent);
 }
 .page-tools [data-state="done"]::before {
   /* A tick. */
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='m2.5 8.5 3.5 3.5 7.5-8'/%3E%3C/svg%3E");
-  color: var(--mark);
+  color: var(--accent);
 }
 .page-tools [data-state="failed"] {
   border-style: dashed;
@@ -1178,26 +1427,26 @@ html:not(.js) .page-tools button {
   height: auto;
   margin: 1.5rem 0;
   border: 1px solid var(--line);
-  border-radius: 0.5rem;
+  border-radius: var(--radius-s);
 }
 .prose > :is(ol, ul:not(.contents)) {
   padding-left: 1.4rem;
   list-style: revert;
 }
 .prose li::marker {
-  color: var(--muted);
+  color: var(--soft);
 }
 :not(pre) > code {
   padding: 0.1em 0.35em;
-  border-radius: 0.375rem;
-  background: var(--soft);
+  border-radius: var(--radius-s);
+  background: var(--tint);
   font-size: 0.9em;
   overflow-wrap: break-word;
 }
-/* A step's number is part of a sequence, so it is set apart in the accent. */
+/* A step's number is part of a sequence, so it is set apart in the link's teal, dark enough to read. */
 .step span {
   margin-right: 0.4em;
-  color: var(--mark);
+  color: var(--link);
 }
 .step i {
   font-size: 0;
@@ -1212,7 +1461,7 @@ html:not(.js) .page-tools button {
 }
 .contents p {
   margin: 0.2rem 0 0;
-  color: var(--muted);
+  color: var(--soft);
 }
 .page .find {
   display: grid;
@@ -1229,7 +1478,7 @@ html:not(.js) .page-tools button {
 .page .find input {
   height: 3.5rem;
   padding: 0 1.4rem;
-  border: 1px solid var(--muted);
+  border: 1px solid var(--soft);
   border-radius: 999px;
   font-size: 1.2rem;
   transition: border-color var(--quick);
@@ -1277,7 +1526,7 @@ html:not(.js) .page-tools button {
   margin-bottom: -1px;
   padding: 0;
   border-bottom: 4px solid transparent;
-  color: var(--muted);
+  color: var(--soft);
   font-weight: 600;
   white-space: nowrap;
   transition:
@@ -1288,7 +1537,7 @@ html:not(.js) .page-tools button {
   color: var(--ink);
 }
 [role="tab"][aria-selected="true"] {
-  border-bottom-color: var(--mark);
+  border-bottom-color: var(--accent);
   color: var(--ink);
   font-weight: 800;
 }
@@ -1310,19 +1559,20 @@ html:not(.js) .page-tools button {
 .note {
   margin: 1.75rem 0;
   padding: 0.25rem 1.5rem;
-  border-radius: 0.75rem;
+  border-left: 4px solid var(--accent);
+  border-radius: var(--radius-s);
   background: var(--note);
 }
 .diagram {
   margin: 1.75rem 0;
-  --pele-font: Atkinson, sans-serif;
+  --pele-font: var(--font);
   --pele-bg: var(--paper);
   --pele-fg: var(--ink);
-  --pele-muted: var(--muted);
-  --pele-line: var(--muted);
-  --pele-surface: var(--soft);
+  --pele-muted: var(--soft);
+  --pele-line: var(--soft);
+  --pele-surface: var(--tint);
   --pele-border: var(--line);
-  --pele-accent: var(--mark);
+  --pele-accent: var(--accent);
   --pele-radius: 12px;
 }
 .narrow {
@@ -1348,33 +1598,26 @@ td a {
   white-space: nowrap;
 }
 
-/* ── The footer: the second colour block ──────────────────────────────── */
+/* ── The footer: kingsleyweb.org's deep indigo, across the page ────────── */
 .foot {
   display: grid;
   gap: 1.25rem 3rem;
-  margin: var(--section) var(--gutter) 1rem;
-  padding: clamp(2.5rem, 5vw, 4rem) var(--inset);
-  border-radius: 2rem;
-  background: var(--band);
-  color: var(--band-ink);
+  margin: var(--section) 0 0;
+  padding: var(--space-l) var(--gutter) var(--space-m);
+  background: var(--indigo-deep);
+  color: var(--on-indigo-soft);
+}
+.foot a,
+.foot .brand {
+  color: var(--on-indigo);
 }
 .foot .brand {
   justify-self: start;
-  gap: 0.25em;
-  color: inherit;
-  font-size: clamp(2.25rem, 1.5rem + 3vw, 4rem);
-  letter-spacing: -0.045em;
-  line-height: 1;
+  font-size: var(--step-2);
 }
 .foot .mark {
-  width: 0.9em;
-  height: 0.9em;
-}
-.foot .mark rect {
-  fill: var(--band-ink);
-}
-.foot .mark path {
-  stroke: var(--band);
+  width: 1.15em;
+  height: 1.15em;
 }
 .foot p {
   margin: 0;
@@ -1403,9 +1646,8 @@ td a {
 
 /* ── Widths ───────────────────────────────────────────────────────────── */
 @media (min-width: 48rem) {
-  .areas {
-    grid-template-columns: 1fr 1fr;
-    column-gap: 3.5rem;
+  .part.path .prose > ol {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .foot {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -1559,8 +1801,8 @@ td a {
   tr {
     margin: 0 0 1rem;
     padding: 0.6rem 1.1rem;
-    border-radius: 0.75rem;
-    background: var(--soft);
+    border-radius: var(--radius-m);
+    background: var(--tint);
   }
   td {
     display: grid;
@@ -1571,7 +1813,7 @@ td a {
   }
   td::before {
     content: attr(data-label);
-    color: var(--muted);
+    color: var(--soft);
   }
   td > div {
     min-width: 0;
@@ -1588,6 +1830,10 @@ td a {
   }
   .hero-code {
     margin-inline: -0.75rem;
+  }
+  /* Its words stay in line with the lede's. */
+  .hero-code > p {
+    padding-inline: 0.75rem;
   }
   .hero-code pre {
     padding-inline: 1rem;
@@ -1611,9 +1857,14 @@ td a {
   ::before,
   ::after,
   ::backdrop,
-  ::details-content {
+  ::details-content,
+  ::placeholder {
     transition: none !important;
     animation: none !important;
+  }
+  /* A card under the pointer shows its border and shadow, and stays where it is. */
+  .card:hover {
+    transform: none;
   }
   @view-transition {
     navigation: none;

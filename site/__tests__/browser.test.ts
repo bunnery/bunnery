@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { chromePath, openChrome } from "../scripts/chrome";
 import type { Files } from "../src/build";
 import { buildSite, closeSearch } from "../src/build";
+import { SEARCH_HINTS } from "../src/layout";
 import { answer } from "../src/serve";
 
 const PAGES = [
@@ -616,6 +617,84 @@ describe.skipIf(!chromePath)("in Chrome", () => {
     });
   });
 
+  /** The page each of the header's examples is there to find. */
+  const HINT_FINDS: Record<string, string> = {
+    "Limit login attempts": "/security/quick-start/",
+    "Retry a failed job with backoff": "/jobs/retries/",
+    "Call your API with a typed client": "/client/quick-start/",
+    "Build a NestJS API on Bun": "/nest/quick-start/",
+    "Ban an IP after failed logins": "/security/bans/",
+    "Schedule a job every night": "/jobs/how-to/run-a-task-every-night/",
+    "Encrypt whole requests": "/encryption/reference/requests/",
+    "Validate a body with zod": "/common/validation/",
+  };
+  test("each example in the search field finds its guide", async () => {
+    expect(Object.keys(HINT_FINDS).sort()).toEqual([...SEARCH_HINTS].sort());
+    for (const hint of SEARCH_HINTS)
+      await visit(
+        `/search/?q=${encodeURIComponent(hint)}`,
+        1440,
+        async (view) => {
+          // Which page ranks first follows the content: the guide is among the first eight.
+          const found = await run<string[]>(
+            view,
+            `await until(() => /^\\d+ pages?$/.test($(".found p")?.textContent ?? ""));
+           return [...document.querySelectorAll(".found li a")].map((a) => a.getAttribute("href"))`,
+          );
+          expect({ hint, found: found.includes(HINT_FINDS[hint]) }).toEqual({
+            hint,
+            found: true,
+          });
+        },
+      );
+  }, 60_000);
+
+  test("the search field's examples change while it is left alone, never to a screen reader, and hold still with less motion", async () => {
+    const watch = (motion: string) =>
+      visit(
+        "/",
+        1440,
+        (view) =>
+          run<{
+            first: string;
+            changed: boolean;
+            live: string | null;
+            held: boolean;
+          }>(
+            view,
+            `const field = $("#find");
+             const first = field.placeholder;
+             const changed = await new Promise((done) => {
+               const end = setTimeout(() => done(false), 5000);
+               const check = setInterval(() => {
+                 if (field.placeholder !== first) { clearTimeout(end); clearInterval(check); done(true); }
+               }, 50);
+             });
+             // With the focus in it, the example waits, whole.
+             field.focus();
+             await new Promise((next) => setTimeout(next, 500));
+             const now = field.placeholder;
+             await new Promise((next) => setTimeout(next, 1500));
+             const held = field.placeholder === now && field.placeholder.endsWith("…");
+             return { first, changed, live: field.getAttribute("aria-live") ?? field.closest("[aria-live]")?.getAttribute("aria-live") ?? null, held };`,
+          ),
+        { "prefers-reduced-motion": motion },
+      );
+    const first = `${SEARCH_HINTS[0]}…`;
+    expect(await watch("no-preference")).toEqual({
+      first,
+      changed: true,
+      live: null,
+      held: true,
+    });
+    expect(await watch("reduce")).toEqual({
+      first,
+      changed: false,
+      live: null,
+      held: true,
+    });
+  }, 20_000);
+
   test("with less motion asked for, nothing moves", async () => {
     const moving = async (motion: string) =>
       visit(
@@ -713,6 +792,10 @@ describe.skipIf(!chromePath)("in Chrome", () => {
         expect(
           await ask(`document.querySelector("#find").form.action`),
         ).toEndWith("/search/");
+        // Its example is the first, and stays.
+        expect(await ask(`document.querySelector("#find").placeholder`)).toBe(
+          `${SEARCH_HINTS[0]}…`,
+        );
         // The menu is a popover, which opens and closes with no script.
         const menu = `document.querySelector("#site-menu").checkVisibility()`;
         expect(await ask(menu)).toBe(false);

@@ -23,6 +23,7 @@ const search = async (field: HTMLInputElement) => {
       field,
     );
   } catch {
+    delete field.dataset.hints;
     field.placeholder = "Search did not load. Press Enter";
   }
 };
@@ -194,3 +195,62 @@ if (location.search) for (const field of all("#q")) field.focus();
 // A drawing wider than a phone opens on its middle, where the tree starts.
 for (const box of all(".diagram.narrow"))
   box.scrollLeft = (box.scrollWidth - box.clientWidth) / 2;
+
+/*
+ * The header's search shows what it can find: each example types out, waits,
+ * and fades for the next. It holds the whole example while the field has the
+ * focus or words, or the tab is hidden, and never moves when less motion is
+ * asked for: the placeholder written in the page then stays.
+ */
+const field = document.querySelector<HTMLInputElement>("#find[data-hints]");
+if (field && !matchMedia("(prefers-reduced-motion:reduce)").matches) {
+  const hints = field.dataset.hints!.split("|");
+  let hint = 0;
+  let typed = 99;
+  const step = () => {
+    if (!field.dataset.hints) return;
+    const words = hints[hint];
+    let wait = 45;
+    delete field.dataset.fade;
+    if (
+      document.hidden ||
+      field.value ||
+      document.activeElement === field ||
+      !field.checkVisibility()
+    ) {
+      field.placeholder = words;
+      typed = 99;
+      wait = 400;
+    } else if (typed < words.length)
+      field.placeholder = words.slice(0, ++typed);
+    else if (typed < 99) {
+      typed = 99;
+      wait = 2400;
+    } else {
+      field.dataset.fade = "";
+      hint = (hint + 1) % hints.length;
+      typed = 0;
+      wait = 250;
+    }
+    setTimeout(step, wait);
+  };
+  setTimeout(step, 2400);
+}
+
+/*
+ * A part of the home page below the window rises into view the first time it
+ * is scrolled to. One already in view is never hidden, and without this
+ * script none is.
+ */
+const seen = new IntersectionObserver((entries) => {
+  for (const { isIntersecting, target } of entries)
+    if (isIntersecting) {
+      seen.unobserve(target);
+      target.classList.add("seen");
+    }
+});
+for (const part of all(".reveal"))
+  if (part.getBoundingClientRect().top > innerHeight) {
+    part.classList.add("later");
+    seen.observe(part);
+  }
