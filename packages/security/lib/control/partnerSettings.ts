@@ -61,7 +61,10 @@ export async function checkCertificateSource(
     409,
     "partner_certificate_source_in_use",
     `the certificate source cannot be removed while ${using.length === 1 ? "a client relies" : `${using.length} clients rely`} on a client certificate (tls_client_auth or certificate binding): change ${using.length === 1 ? "it" : "them"} first`,
-    { clients: using.slice(0, NAMED_CLIENTS) },
+    {
+      clients: using.slice(0, NAMED_CLIENTS),
+      params: { count: using.length },
+    },
   );
 }
 
@@ -111,6 +114,9 @@ export async function savePartnerSettings(
       now.doc === undefined
         ? null
         : { ...now.settings, revision: now.doc.revision },
+      revision === null
+        ? { kind: "partnerSettings" }
+        : { kind: "partnerSettings", revision },
     );
   }
   return written.revision;

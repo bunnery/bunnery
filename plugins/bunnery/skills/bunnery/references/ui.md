@@ -152,7 +152,9 @@ The silent ones come first, then the loud ones.
    `x-bunnery-encryption` (`docsRouter()`'s document does, from the
    `encryptedRoute()` covering it); an API's own `openapi()` mounted behind
    an outer `encryptedRoute()` has no marks, so its try-its go plain and
-   get `415` until `markEncrypted()` marks it. That rule is the docs
+   get `415`, unless the API is made with `encrypted`
+   (`createJobsApi({ encrypted: true })`, `createSecurityApi({ encrypted:
+   { paths } })`) or `markEncrypted()` marks the document. That rule is the docs
    viewer's alone: the jobs console's API reference sends its try-its
    through the console's own client, encrypted like every call to its API,
    whatever the document marks. A thunk's `document.json` stays plain. For
@@ -399,6 +401,14 @@ The silent ones come first, then the loud ones.
     which a policy's `requireIsolation` reads as no isolation. The Providers
     screen shows the row only for a ready provider with a summon facet.
     (`app/jobs/screens/isolation.ts`)
+43. **A field's French written into `authFields()`' `messages`.** Name a key
+    there (`{ key: "app.fields.companyTooLong" }`) and give each language's
+    text in `authUi()`'s `messages` or the app's `i18n`, using the rule's
+    values the English names (`"{limit} caractères au plus."`). `authUi()`
+    reads the keys from the instance when it is called: a message for a key
+    no field names, or naming a value its English does not, is a
+    `ConfigError`, and a field may not take a key of the pages' own
+    (`auth.*`). (`lib/auth/fieldMessages.ts`, `lib/auth/browser/fieldKeys.ts`)
 
 ## Testing
 

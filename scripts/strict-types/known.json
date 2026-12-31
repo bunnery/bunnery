@@ -1,5 +1,5 @@
 {
-  "packages/common/lib/channel.ts": { "assertion": 13, "unknown": 21 },
+  "packages/common/lib/channel.ts": { "assertion": 12, "unknown": 21 },
   "packages/common/lib/classDto.ts": { "unknown": 1 },
   "packages/common/lib/contract/logger.ts": { "assertion": 1 },
   "packages/common/lib/cors.ts": { "assertion": 2, "unknown": 4 },
@@ -58,5 +58,5 @@
   "packages/common/lib/webrtc/relay.ts": { "assertion": 4, "unknown": 8 },
   "packages/common/lib/webrtc/signalling.ts": { "assertion": 4, "unknown": 6 },
   "packages/nest/lib/mtls/mtls.guard.ts": { "unknown": 2 },
-  "packages/nest/lib/security/security.service.ts": { "assertion": 2, "unknown": 1 }
+  "packages/nest/lib/security/security.service.ts": { "unknown": 1 }
 }

@@ -134,7 +134,13 @@ describe("a job handler run through ExternalContextCreator", () => {
     );
     expect(error).toBeInstanceOf(BadRequestException);
     expect((error as { issues: unknown }).issues).toEqual([
-      { target: "body", message: "Invalid email address", path: "to" },
+      {
+        target: "body",
+        message: "Invalid email address",
+        path: "to",
+        keyword: "format",
+        params: { format: "email" },
+      },
     ]);
   });
 

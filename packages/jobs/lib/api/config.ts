@@ -34,6 +34,7 @@ import type {
   SummonController,
 } from "../summon/controller";
 import type { JobsApiAction, JobsApiMode } from "./contract/constants";
+import type { EncryptedOption } from "./spec/encrypted";
 import type { JobsApiInfo } from "./contract/types";
 import type {
   EventDto,
@@ -44,6 +45,7 @@ import type {
 } from "./serialize";
 import { resolveLogger } from "@bunnery/common";
 import { ConfigError, readContextValue } from "../shared/errors";
+import { EncryptedOperations } from "./spec/encrypted";
 import { assertSegment } from "../shared/keys";
 import {
   JOBS_API_ACTIONS,
@@ -643,6 +645,30 @@ export interface JobsApiConfig {
   /** Registers no mutating route, and prunes them from the spec. Defaults to `false`. */
   readOnly?: boolean;
   /**
+   * Marks operations of the API's own OpenAPI document (`openapi()`, `GET
+   * /openapi.json`) as encrypted, with the `x-bunnery-encryption` extension
+   * `encryptedRoute()` from `@bunnery/encryption/http` writes on the routes
+   * it covers. Set it when that `encryptedRoute()` sits in front of the API
+   * at the app level (`app.use(api.basePath, encryptedRoute(…))` before
+   * `app.use(api.basePath, api.router)`), which the API's own document
+   * cannot see: a docs viewer reading `/openapi.json` (`docsUi()`,
+   * `docsRouter()`) then encrypts the try-it requests of the marked
+   * operations, and `bun-client generate` gives them `encrypted: true`.
+   *
+   * - `true`: every operation.
+   * - `{ paths }`: only those named, relative to `basePath` and as the
+   *   document writes them: `"/queues/{queue}/limits"` (every operation of
+   *   that path) or `"POST /queues/{queue}/pause"` (one operation, the
+   *   method in any case). An empty list, or a path or operation the document does
+   *   not have (a route `readOnly` or `actions` left out included), throws
+   *   `ConfigError`.
+   *
+   * It changes only the document: the decryption stays the app's
+   * `encryptedRoute()`. The live socket is encrypted by
+   * `websocket.encryption`, not by this. Default: no operation is marked.
+   */
+  encrypted?: EncryptedOption;
+  /**
    * Which reachable queues the queue-wide reads show a caller. Defaults to
    * `"all"`: every reachable queue (`queues`), whoever asks — `authorize` is
    * asked once per request, about `queues.list` (or `metrics.read`,
@@ -924,6 +950,8 @@ export interface ResolvedJobsApiConfig {
   basePath: string;
   /** Whether mutations are removed. */
   readOnly: boolean;
+  /** Which operations the document marks encrypted, or `undefined` for none. */
+  encrypted: EncryptedOperations | undefined;
   /**
    * Which queues the queue-wide reads show: every reachable one (`"all"`, the
    * default), or only those `authorize` allows `queues.read` on.
@@ -1614,6 +1642,12 @@ export function resolveConfig(config: JobsApiConfig): ResolvedJobsApiConfig {
   }
 
   const readOnly = config.readOnly ?? false;
+  const encrypted = EncryptedOperations.parse(
+    config.encrypted,
+    basePath,
+    "createJobsApi(): encrypted",
+    (message, details) => new ConfigError(message, details),
+  );
   const actions = resolveActions(config.actions);
   const enabledActions = new Set(
     [...actions].filter(
@@ -1696,6 +1730,7 @@ export function resolveConfig(config: JobsApiConfig): ResolvedJobsApiConfig {
     mode,
     basePath,
     readOnly,
+    encrypted,
     listQueues,
     authorize: config.authorize,
     allowUnauthenticated,

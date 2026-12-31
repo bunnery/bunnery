@@ -207,6 +207,7 @@ async function getOr404(
   if (doc === undefined)
     throw notFound(
       `${kind === "alertRule" ? "alert rule" : "channel"} "${id}"`,
+      { kind: kind === "alertRule" ? "alertRule" : "channel", id },
     );
   return doc;
 }
@@ -238,6 +239,13 @@ async function write<TDoc extends AlertChannelSpec | AlertRuleSpec>(
         : kind === "alertChannel"
           ? channelDto(put.conflict)
           : ruleDto(put.conflict),
+      revision === null
+        ? { kind: kind === "alertRule" ? "alertRule" : "channel", id }
+        : {
+            kind: kind === "alertRule" ? "alertRule" : "channel",
+            id,
+            revision,
+          },
     );
   }
   return { revision: put.revision, doc };
@@ -378,6 +386,7 @@ export function alertRoutes(alerting: Alerting): AnyRoute[] {
               400,
               "invalid_request",
               `the channel "${channel}" does not exist`,
+              { params: { channel } },
             );
           }
         }
@@ -390,6 +399,7 @@ export function alertRoutes(alerting: Alerting): AnyRoute[] {
               400,
               "invalid_request",
               `at most ${ALERT_API_LIMITS.maxRules} alert rules`,
+              { params: { limit: ALERT_API_LIMITS.maxRules } },
             );
           }
         }
@@ -452,6 +462,7 @@ export function alertRoutes(alerting: Alerting): AnyRoute[] {
               throw conflict(
                 `"${id}" changed since revision ${revision}`,
                 now === undefined ? null : ruleDto(now),
+                { kind: "alertRule", id, revision },
               );
             }
           },
@@ -489,7 +500,8 @@ export function alertRoutes(alerting: Alerting): AnyRoute[] {
         const { id } = params;
         const { reason } = body;
         const listed = alerting.open().find((alert) => alert.id === id);
-        if (listed === undefined) throw notFound(`alert "${id}"`);
+        if (listed === undefined)
+          throw notFound(`alert "${id}"`, { kind: "alert", id });
         await require("alerts:acknowledge", listed.scope);
         const acknowledged = await plane.audited(
           {
@@ -500,7 +512,8 @@ export function alertRoutes(alerting: Alerting): AnyRoute[] {
           },
           async () => {
             const done = alerting.acknowledge(id, operator.id);
-            if (done === undefined) throw notFound(`alert "${id}"`);
+            if (done === undefined)
+              throw notFound(`alert "${id}"`, { kind: "alert", id });
             return done;
           },
         );
@@ -581,6 +594,7 @@ export function alertRoutes(alerting: Alerting): AnyRoute[] {
               400,
               "invalid_request",
               `a ${input.type} channel takes url, not to`,
+              { params: { type: input.type } },
             );
           }
           const url = checkUrl(input.url);
@@ -613,6 +627,7 @@ export function alertRoutes(alerting: Alerting): AnyRoute[] {
             400,
             "invalid_request",
             `at most ${ALERT_API_LIMITS.maxChannels} channels`,
+            { params: { limit: ALERT_API_LIMITS.maxChannels } },
           );
         }
         const doc = await plane.audited(
@@ -660,6 +675,7 @@ export function alertRoutes(alerting: Alerting): AnyRoute[] {
             old.type === "email"
               ? "an email channel takes to, not url"
               : `a ${old.type} channel takes url, not to`,
+            { params: { type: old.type } },
           );
         }
         const receives =
@@ -777,6 +793,12 @@ export function alertRoutes(alerting: Alerting): AnyRoute[] {
             409,
             "conflict",
             `the rules ${users.map((doc) => `"${doc.id}"`).join(", ")} send to "${id}"`,
+            {
+              params: {
+                rules: users.map((doc) => doc.id).join(", "),
+                id,
+              },
+            },
           );
         }
         await plane.audited(
@@ -792,6 +814,7 @@ export function alertRoutes(alerting: Alerting): AnyRoute[] {
               throw conflict(
                 `"${id}" changed since revision ${revision}`,
                 now === undefined ? null : channelDto(now),
+                { kind: "channel", id, revision },
               );
             }
           },
@@ -879,7 +902,7 @@ export function alertRoutes(alerting: Alerting): AnyRoute[] {
         await require("alerts:write", "global");
         const { id } = params;
         if (!alerting.deadLetters().some((letter) => letter.id === id))
-          throw notFound(`dead letter "${id}"`);
+          throw notFound(`dead letter "${id}"`, { kind: "deadLetter", id });
         await plane.audited(
           {
             action: "alertDeadLetter.replay",
@@ -888,7 +911,7 @@ export function alertRoutes(alerting: Alerting): AnyRoute[] {
           },
           async () => {
             if (!(await alerting.replay(id)))
-              throw notFound(`dead letter "${id}"`);
+              throw notFound(`dead letter "${id}"`, { kind: "deadLetter", id });
           },
         );
         return { status: 202 };

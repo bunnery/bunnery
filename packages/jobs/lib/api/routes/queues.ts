@@ -1132,6 +1132,7 @@ export function queueRoutes(config: ResolvedJobsApiConfig): AnyRouteDef[] {
           if (asked.length > limits.maxQueues) {
             const message = `At most ${limits.maxQueues} distinct queues may be named (\`limits.maxQueues\`), got ${asked.length}`;
             throw new ApiError("VALIDATION", 400, message, {
+              context: { limit: limits.maxQueues, count: asked.length },
               issues: [{ target: "query", path: "queues", message }],
             });
           }

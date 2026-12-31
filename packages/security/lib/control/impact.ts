@@ -169,6 +169,7 @@ export async function estimateImpact(
       404,
       "not_found",
       `the "${plane.store.name}" store keeps no events`,
+      { params: { kind: "events", store: plane.store.name } },
     );
   }
   // The draft must exist (a 404 otherwise), unless a candidate replaces it.

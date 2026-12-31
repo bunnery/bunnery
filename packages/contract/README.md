@@ -93,6 +93,26 @@ an async refinement), since it then has no result to return. A side with
 no schema, or a guard under `"off"`, is the identity (`guard.checks` is
 `false`).
 
+Each issue is `{ target, path, message }`, with `key` and `mediaType` when
+the part is keyed, and the rule that failed when it is known: `keyword`, a
+JSON Schema validation keyword (`maxLength`, `minimum`, `format`,
+`required`, …), and `params`, that rule's values from the schema
+(`{ limit: 64 }`), never from the message. They are read from zod 4's,
+valibot 1's and arktype 2's own issues, or from an issue that names them
+itself, so a client can word an issue in its own language without parsing
+the English `message`:
+
+```ts
+const refused = await receive({ data: { to: "not an address", at: "2026-11-02" } });
+if (refused instanceof ContractError) console.log(refused.issues[0]);
+// { target: "data", path: "to", message: "Invalid email address",
+//   keyword: "format", params: { format: "email" } }
+```
+
+@bunnery/common's
+[Issues in another language](https://github.com/bunnery/bunnery/tree/develop/packages/common#issues-in-another-language-keyword-and-params)
+lists every keyword and its params.
+
 The full guide (policies, `onIssues`, keyed sides, `describeContract`,
 `mergeContracts`, carrying a contract on a middleware, channels) is
 @bunnery/common's

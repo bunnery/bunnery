@@ -1,0 +1,206 @@
+---
+title: Translate better-auth custom field errors
+navTitle: Translate field errors
+description: Name a translation key for each rule of a custom user field, and every refusal carries the key and its values, worded in the reader's language.
+related:
+  - /auth/how-to/validate-custom-user-fields/
+  - /ui/how-to/add-your-own-sign-up-fields/
+  - /auth/how-to/show-only-the-sign-in-methods-you-serve/
+---
+
+A custom user field's rules refuse a wrong value with an English sentence, such as "Use 40 characters or fewer.". An app in several languages needs the same refusal in French or Japanese. In this recipe each rule's message names a key of the app's translations, the server answers that key with the rule's values (`{ limit: 40 }`), and the sign-in pages and any other client word it in the reader's language.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir field-messages-app
+cd field-messages-app
+bun init -y
+bun add better-auth @bunnery/auth @bunnery/common @bunnery/ui
+bun add zod
+```
+
+## 2. Name a key for each message
+
+Create `fields.ts`:
+
+```ts title="fields.ts" from="examples/docs/auth/how-to/translate-field-messages/fields.ts"
+import { authFields } from "@bunnery/auth/fields";
+
+// Each rule's message names a key of the app's translations.
+export const profile = authFields({
+  company: {
+    type: "text",
+    placeholder: "Example Org",
+    required: true,
+    maxLength: 40,
+    messages: {
+      maxLength: { key: "app.fields.companyTooLong" },
+      required: {
+        key: "app.fields.companyNeeded",
+        message: "Name your company.",
+      },
+    },
+  },
+  seats: { type: "integer", placeholder: "5", min: 1, max: 500 },
+});
+```
+
+- **`{ key }`** names the message in the app's translations. A key is a namespace and a name, dot-separated, like `app.fields.companyTooLong`; any other shape stops the server at start-up with a `ConfigError`.
+- **`message`** is the English, shown where a language has no text for the key. Without it, the English is the rule's own message, here "Use 40 characters or fewer.".
+- **`seats`** names no key, and keeps its English messages.
+
+## 3. Set up better-auth
+
+Create `auth.ts`:
+
+```ts title="auth.ts" from="examples/docs/auth/how-to/translate-field-messages/auth.ts"
+import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
+import { betterAuth } from "better-auth";
+import { memoryAdapter } from "better-auth/adapters/memory";
+import { profile } from "./fields";
+
+export const auth = betterAuth({
+  baseURL: "http://localhost:3000",
+  database: memoryAdapter({
+    user: [],
+    session: [],
+    account: [],
+    verification: [],
+  }),
+  emailAndPassword: { enabled: true },
+  user: { additionalFields: profile.additionalFields },
+  plugins: [profile.plugin()],
+  onAPIError: { throw: true },
+  advanced: {
+    ipAddress: {
+      ipAddressHeaders: [DEFAULT_CLIENT_IP_HEADER],
+    },
+  },
+});
+```
+
+`plugin()` checks every field of a sign-up or a profile change at once, and names the rule each wrong field broke.
+
+## 4. Serve the pages with your translations
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/auth/how-to/translate-field-messages/server.ts"
+import { mountAuth } from "@bunnery/auth";
+import { BunHttpAdapter } from "@bunnery/common";
+import { authUi } from "@bunnery/ui/auth";
+import { auth } from "./auth";
+
+const app = new BunHttpAdapter();
+
+// The sign-in pages, with the app's French for its fields' keys.
+const ui = authUi({
+  auth,
+  basePath: "/auth",
+  messages: {
+    fr: {
+      "app.fields.companyTooLong": "{limit} caractères au plus.",
+      "app.fields.companyNeeded": "Nommez votre société.",
+    },
+  },
+});
+app.use(ui.basePath, ui.router);
+mountAuth(app, auth);
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/");
+```
+
+- **`messages`** holds each language's text for the keys, beside the pages' own words. `{limit}` is the rule's value: a translation may use the values its English names.
+- **A key no field names**, or a translation using a value its English does not (`{max}`), stops `authUi()` with a `ConfigError` that names it.
+
+Start it:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+Open `http://localhost:3000/auth/sign-up` in a browser whose first language is French, type a company name of 41 letters and press "Create account": the field reads "40 caractères au plus.". A key without French text, like `seats`' rules here, reads in English.
+
+## 5. Read the key in your own client
+
+Create `try.ts`. It signs up with two wrong values and words each refusal from its key, as a mobile app or any other client would:
+
+```ts title="try.ts" from="examples/docs/auth/how-to/translate-field-messages/try.ts"
+import { z } from "zod";
+
+const url = "http://localhost:3000/api/auth/sign-up/email";
+
+// One wrong field, as the answer names it.
+const Wrong = z.object({
+  name: z.string(),
+  message: z.string(),
+  keyword: z.string(),
+  key: z.string().optional(),
+  params: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
+});
+const Refused = z.object({ fields: z.array(Wrong) });
+
+// A client's own French, by key: the rule's values fill the arguments.
+const french: Record<string, string> = {
+  "app.fields.companyTooLong": "{limit} caractères au plus.",
+};
+
+function word(field: z.infer<typeof Wrong>): string {
+  const text = field.key === undefined ? undefined : french[field.key];
+  if (text === undefined) return field.message;
+  return text.replace(/\{(\w+)\}/g, (_, name: string) =>
+    String(field.params?.[name] ?? `{${name}}`),
+  );
+}
+
+const response = await fetch(url, {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({
+    name: "Ada",
+    email: "ada@example.com",
+    password: "correct horse battery staple",
+    company: "x".repeat(41),
+    seats: 900,
+  }),
+});
+const { fields } = Refused.parse(await response.json());
+console.log(`Refused: ${response.status}`);
+for (const field of fields) {
+  console.log(`  ${field.name} (${field.keyword}): ${field.message}`);
+  console.log(
+    `    key ${field.key ?? "none"}, ${JSON.stringify(field.params)}`,
+  );
+  console.log(`    in French: ${word(field)}`);
+}
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Refused: 400
+  company (maxLength): Use 40 characters or fewer.
+    key app.fields.companyTooLong, {"limit":40}
+    in French: 40 caractères au plus.
+  seats (max): Use 500 or less.
+    key none, {"limit":500}
+    in French: Use 500 or less.
+```
+
+- **Every wrong field** carries `keyword`, the rule it broke (`required`, `type`, `minLength`, `maxLength`, `pattern`, `min`, `max`, `step`, `unique`, `readOnly` or `schema`), and `params`, the rule's values: `{ limit }` for a length or a range, `{ step, base }` for a step.
+- **`key`** is there only when the app named one, and `message` is always the English, so a client that knows nothing of keys reads the answer as before.
+- **A client with its own catalogue** can word even the fields that name no key, from `keyword` and `params`.
+
+## Next
+
+[Validate better-auth's custom user fields](/auth/how-to/validate-custom-user-fields/) covers every type and rule a field can have.

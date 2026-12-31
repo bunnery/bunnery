@@ -9,7 +9,7 @@ import { assertJobId } from "../../queue/options";
 import { ConfigError } from "../../shared/errors";
 import { decide } from "../auth";
 import { isAddableName } from "../config";
-import { ApiError, mapCallSiteError } from "../errors";
+import { ApiError, mapCallSiteError, withIssueRule } from "../errors";
 import {
   AddFlowBodySchema,
   AddFlowResultSchema,
@@ -113,7 +113,13 @@ async function flowDataIssues(
     }
     const data = at(path, "data");
     return outcome.issues.map((found) =>
-      issue(found.path === "" ? data : `${data}.${found.path}`, found.message),
+      withIssueRule(
+        issue(
+          found.path === "" ? data : `${data}.${found.path}`,
+          found.message,
+        ),
+        found,
+      ),
     );
   });
   return perNode.flat();

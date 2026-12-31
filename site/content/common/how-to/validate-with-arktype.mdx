@@ -128,10 +128,10 @@ bun try.ts
 
 ```text title="You should see"
 201 {"id":1,"done":false,"title":"Buy bread","priority":2}
-400 {"error":"Validation failed","issues":[{"target":"body","message":"Priority is 1 to 5","path":"priority"},{"target":"body","message":"Give the to-do a title of up to 80 characters","path":"title"}]}
+400 {"error":"Validation failed","issues":[{"target":"body","message":"Priority is 1 to 5","path":"priority","keyword":"maximum","params":{"limit":5}},{"target":"body","message":"Give the to-do a title of up to 80 characters","path":"title","keyword":"minLength","params":{"limit":1}}]}
 200 [{"id":1,"done":false,"title":"Buy bread","priority":2}]
-400 {"error":"Validation failed","issues":[{"target":"query","message":"Send the limit as a whole number","path":"limit"}]}
-400 {"error":"Validation failed","issues":[{"target":"query","message":"The limit is 1 to 50","path":"limit"}]}
+400 {"error":"Validation failed","issues":[{"target":"query","message":"Send the limit as a whole number","path":"limit","keyword":"pattern","params":{"pattern":"^(?:(?!^-0$)-?(?:(?:0|[1-9]\\d*)))$"}}]}
+400 {"error":"Validation failed","issues":[{"target":"query","message":"The limit is 1 to 50","path":"limit","keyword":"maximum","params":{"limit":50}}]}
 400 {"error":"Validation failed","issues":[{"target":"query","message":"Send \"yes\" or \"no\"","path":"done"}]}
 ```
 

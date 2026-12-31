@@ -64,6 +64,7 @@ export function banSubjectOf(
       400,
       "invalid_request",
       `"${value}" is not an address or a CIDR range narrower than a whole family`,
+      { params: { value } },
     );
   }
   const kind = field === "apiKey" || field === "apiKeyHash" ? "apiKey" : "user";
@@ -83,6 +84,7 @@ export function banSubjectOf(
         400,
         "invalid_request",
         `${field} must be the 32 hex characters the API reports`,
+        { params: { field } },
       );
     }
     return { type: kind, value };

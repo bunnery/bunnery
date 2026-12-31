@@ -417,6 +417,7 @@ export async function checkAgentHeaders(
         429,
         "rate_limited",
         `at most ${options.rateLimit} requests a minute per agent`,
+        { params: { limit: options.rateLimit } },
       ),
       secrets[0],
       plane.now(),
@@ -470,6 +471,7 @@ export async function verifyAgentBody(
           413,
           "too_large",
           `a body is at most ${options.maxBodyBytes} bytes`,
+          { params: { limit: options.maxBodyBytes } },
         ),
       );
     if (!req.request.bodyUsed) {
@@ -535,6 +537,7 @@ export async function verifyAgentBody(
         401,
         "unauthenticated",
         `the request was signed for another route than ${route}`,
+        { params: { route } },
       ),
     );
   }
@@ -941,6 +944,7 @@ export function addAgentEventsRoute(
             415,
             "unsupported_encoding",
             `an event batch is gzip or identity, not ${encoding}`,
+            { params: { encoding } },
           ),
           undefined,
           plane.now(),
@@ -1083,6 +1087,7 @@ export function addAgentRoutes(
           404,
           "not_found",
           `no bundle is compiled for service "${request.service}" yet`,
+          { params: { kind: "bundle", service: request.service } },
         );
       }
       if (found === "not-modified") {
@@ -1165,12 +1170,15 @@ export function addAgentRoutes(
           ? undefined
           : await options.artefacts.get(sha256);
       if (bytes === undefined)
-        throw new ApiProblem(404, "not_found", `no artefact ${sha256}`);
+        throw new ApiProblem(404, "not_found", `no artefact ${sha256}`, {
+          params: { kind: "artefact", id: sha256 },
+        });
       if (bytes.byteLength > options.maxArtefactBytes) {
         throw new ApiProblem(
           413,
           "too_large",
           `the artefact is over ${options.maxArtefactBytes} bytes`,
+          { params: { limit: options.maxArtefactBytes } },
         );
       }
       await sendSigned(
@@ -1205,6 +1213,7 @@ export function addAgentRoutes(
           400,
           "invalid_request",
           `a malformed batch of ban reports (at most ${MAX_BAN_REPORTS})`,
+          { params: { limit: MAX_BAN_REPORTS } },
         );
       const answer = await plane.reportBans(request.service, batch.bans);
       await sendSigned(

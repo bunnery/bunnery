@@ -63,6 +63,8 @@ interface VendorCase {
   generic: string;
   /** The issue's default path. */
   path: string;
+  /** The rule the issue names, under every wording (neither option touches it); absent for a vendor that names none. */
+  rule?: Pick<ValidationIssue, "keyword" | "params">;
 }
 
 const VENDORS: VendorCase[] = [
@@ -74,6 +76,7 @@ const VENDORS: VendorCase[] = [
     message: "Invalid input: expected number, received string",
     generic: "Invalid value (invalid_type)",
     path: EMAIL,
+    rule: { keyword: "type", params: { type: "number" } },
   },
   {
     // yup quotes values in some messages; this one quotes none, so only
@@ -93,6 +96,7 @@ function expected(c: VendorCase, wording: Wording): ValidationIssue<"body"> {
     target: "body",
     message: wording.options.messages === "generic" ? c.generic : c.message,
     path: wording.options.redactPaths === true ? "" : c.path,
+    ...c.rule,
   };
 }
 

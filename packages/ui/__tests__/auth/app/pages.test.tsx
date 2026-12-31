@@ -16,6 +16,7 @@ import {
   appField,
   fixtureConfig,
   fixtureDescription,
+  fixtureI18n,
   writeShell,
 } from "./fixtures";
 
@@ -404,6 +405,88 @@ describe("sign up", () => {
     await press("Create account");
     await waitFor(() =>
       expect(page().getByText("That company is not allowed.")).toBeTruthy(),
+    );
+    expect(document.activeElement?.getAttribute("name")).toBe("company");
+  });
+
+  /** A page in French holding `messages`, over a company field whose messages name keys. */
+  const french = (messages: Record<string, string>) =>
+    fixtureConfig({
+      i18n: {
+        ...fixtureI18n({ fr: messages }),
+        option: "fr",
+        locale: "fr",
+        locales: ["en", "fr"],
+      },
+      description: fixtureDescription({
+        signUp: {
+          enabled: true,
+          verifyEmail: true,
+          fields: [
+            appField({
+              messages: {
+                ...appField().messages,
+                maxLength: "Use at most 40 characters.",
+                minLength: "Use at least 2 characters.",
+              },
+              messageKeys: {
+                maxLength: "app.fields.companyTooLong",
+                minLength: "app.fields.companyTooShort",
+              },
+            }),
+          ],
+        },
+      }),
+    });
+
+  it("words a field's keyed message in the language shown, with the rule's values, else in English", async () => {
+    await start(
+      "/auth/sign-up",
+      {},
+      french({ "app.fields.companyTooLong": "{limit} caractères au plus." }),
+    );
+    type("Company", "x".repeat(41));
+    await press("Create account");
+    await waitFor(() =>
+      expect(page().getByText("40 caractères au plus.")).toBeTruthy(),
+    );
+    // No French for this key: the English the description carries.
+    type("Company", "x");
+    await press("Create account");
+    await waitFor(() =>
+      expect(page().getByText("Use at least 2 characters.")).toBeTruthy(),
+    );
+  });
+
+  it("words the server's keyed answer in the language shown, and its English without the key's text", async () => {
+    const answer = (key: string) => () => ({
+      status: 400,
+      body: {
+        code: "VALIDATION_ERROR",
+        message: "Use at most 40 characters.",
+        fields: [
+          {
+            name: "company",
+            message: "Use at most 40 characters.",
+            keyword: "maxLength",
+            key,
+            params: { limit: 40 },
+          },
+        ],
+      },
+    });
+    await start(
+      "/auth/sign-up",
+      { "POST /sign-up/email": answer("app.fields.companyTooLong") },
+      french({ "app.fields.companyTooLong": "{limit} caractères au plus." }),
+    );
+    type("Name", "Jane Doe");
+    type("E-mail", "jane@example.com");
+    type("Password", "a-long-enough-password");
+    type("Company", "Example Ltd");
+    await press("Create account");
+    await waitFor(() =>
+      expect(page().getByText("40 caractères au plus.")).toBeTruthy(),
     );
     expect(document.activeElement?.getAttribute("name")).toBe("company");
   });

@@ -115,7 +115,7 @@ import { attachContract } from "./contract/transport";
 import { ConfigError } from "./errors";
 import { resolveLogger } from "./logging";
 import { secureSockets } from "./utils/secureSockets";
-import { WS_LIFECYCLE } from "./utils/wsUpgrade";
+import { WS_LIFECYCLE, WS_MOUNT, WsMountHook } from "./utils/wsUpgrade";
 import { validate } from "./BunValidate";
 
 export type {
@@ -282,11 +282,13 @@ export interface Channel<S extends ChannelSpec = ChannelSpec> {
    * `TCustom` types the handlers' `ws.data.custom` (the route's `onUpgrade`
    * hook's `custom`); default `unknown`. A channel declared `encrypted: true`
    * takes its `{ decryptor }` here; a `ConfigError` is thrown for one without
-   * it, and for a decryptor on a channel that is not encrypted.
+   * it, and for a decryptor on a channel that is not encrypted. `{ logger }`
+   * chooses where the channel's records go; without it they follow the
+   * logger of the router whose `ws()` registers the handler.
    */
   handler: <TCustom extends object | undefined = object | undefined>(
     handlers: ChannelHandlers<S["receives"], S, TCustom>,
-    options?: ChannelHandlerOptions,
+    options?: ChannelHandlerOptions | Pick<ChannelHandlerOptions, "logger">,
   ) => WebSocketHandler<never>;
   /**
    * Sends `type` with `data` to one socket, checked under the `out` policy:
@@ -397,7 +399,16 @@ export function defineChannel(
   const built = isChannelContract(input) ? input : channelContract(input);
   const { spec: declared, meta } = built;
   const contract = built.contract;
-  const logger: Logger = resolveLogger(undefined);
+  /** The logger `handler()` was given, resolved. */
+  let ownLogger: Logger | undefined;
+  /** The logger of the router whose `ws()` registered the handler. */
+  let mountLogger: (() => Logger) | undefined;
+  /** The console logger, for a channel neither names one for. */
+  let fallback: Logger | undefined;
+  const logger: Logger = forwardingLogger(
+    () =>
+      ownLogger ?? mountLogger?.() ?? (fallback ??= resolveLogger(undefined)),
+  );
   const inbound = createReceiver(contract, "inbound", {
     policy: declared.messageValidation?.in ?? "error",
     logger,
@@ -427,7 +438,7 @@ export function defineChannel(
     encryption: () => encryption!,
     subprotocol: () => meta.subprotocol,
     failed: (error) =>
-      resolveLogger(undefined).error(
+      logger.error(
         `channel "${declared.path}": a client's hello could not be opened`,
         { error: readError(error) },
       ),
@@ -727,21 +738,30 @@ export function defineChannel(
         },
       } as WebSocketRouteOptions<TCustom>;
     },
-    handler(handlers, options?: ChannelHandlerOptions) {
-      const decryptor = options?.decryptor as
-        Partial<ChannelDecryptor> | undefined;
+    handler(handlers, options) {
+      const encrypting =
+        options !== undefined && "decryptor" in options ? options : undefined;
+      const decryptor: Partial<ChannelDecryptor> | undefined =
+        encrypting?.decryptor;
       if (meta.encrypted === true) {
-        if (typeof decryptor?.["~channel"] !== "function")
+        if (
+          encrypting === undefined ||
+          typeof decryptor?.["~channel"] !== "function"
+        )
           throw new ConfigError(
             `defineChannel("${declared.path}"): the channel is encrypted, so handler() needs { decryptor }, what createDecryptor() of @bunnery/encryption/server returns`,
           );
-        encryption = options;
+        encryption = encrypting;
       } else if (decryptor !== undefined) {
         throw new ConfigError(
           `defineChannel("${declared.path}"): handler() got a decryptor, and the channel is not encrypted: declare it with encrypted: true`,
         );
       }
       routeHandlers = handlers as typeof routeHandlers;
+      ownLogger =
+        options?.logger === undefined
+          ? undefined
+          : resolveLogger(options.logger);
       const handler: WebSocketHandler<never> = {
         open(ws) {
           SOCKETS.set(ws, { chain: Promise.resolve() });
@@ -763,6 +783,12 @@ export function defineChannel(
         Object.assign(handler, {
           [WS_LIFECYCLE]: { open: secured.begin, close: secured.end },
         });
+      // The router that registers it says where records go.
+      Object.assign(handler, {
+        [WS_MOUNT]: new WsMountHook((found) => {
+          mountLogger = found;
+        }),
+      });
       attachContract(handler, contract);
       return handler;
     },
@@ -800,4 +826,31 @@ export function defineChannel(
     },
   };
   return channel;
+}
+
+/**
+ * A logger that writes through `current()` at each call, so a channel built
+ * before it is mounted logs through the logger chosen later.
+ */
+function forwardingLogger(current: () => Logger): Logger {
+  return {
+    get level() {
+      return current().level;
+    },
+    get name() {
+      return current().name;
+    },
+    get bindings() {
+      return current().bindings;
+    },
+    isLevelEnabled: (level) => current().isLevelEnabled(level),
+    trace: (message, fields) => current().trace(message, fields),
+    debug: (message, fields) => current().debug(message, fields),
+    info: (message, fields) => current().info(message, fields),
+    warn: (message, fields) => current().warn(message, fields),
+    error: (message, fields) => current().error(message, fields),
+    fatal: (message, fields) => current().fatal(message, fields),
+    log: (message, fields) => current().log(message, fields),
+    child: (bindings, options) => current().child(bindings, options),
+  };
 }

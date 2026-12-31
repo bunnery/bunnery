@@ -28,7 +28,7 @@ export class ApiProblem extends Error {
    * @param status The HTTP status.
    * @param code The problem's code.
    * @param detail What went wrong, for a person.
-   * @param extra More members of the problem body (`issues`, `current`, `dangerous`, `stepUpUrl`).
+   * @param extra More members of the problem body (`params`, `issues`, `current`, `dangerous`, `stepUpUrl`).
    * @param headers Headers the answer carries (`retry-after` on a `429`).
    */
   constructor(
@@ -57,23 +57,35 @@ export class ApiProblem extends Error {
   }
 }
 
-/** A `404` for `what`. */
-export function notFound(what: string): ApiProblem {
-  return new ApiProblem(404, "not_found", `${what} was not found`);
+/** The values a problem's detail names: {@link ProblemDto}'s `params`. */
+export type ProblemParams = NonNullable<ProblemDto["params"]>;
+
+/**
+ * A `404` for `what`, its detail `<what> was not found`. `params` names what
+ * it was: its `kind` (`service`, `group`, …) and the values `what` names
+ * (`id`, and `scope` for a draft or a version).
+ */
+export function notFound(
+  what: string,
+  params: { readonly kind: string } & ProblemParams,
+): ApiProblem {
+  return new ApiProblem(404, "not_found", `${what} was not found`, { params });
 }
 
-/** A `409` with the current state of what was raced. */
+/**
+ * A `409` with the current state of what was raced. `params` holds the values
+ * `detail` names (`kind`, `id`, `revision`), when it names any.
+ */
 export function conflict<TCurrent>(
   detail: string,
   current: TCurrent,
+  params?: ProblemParams,
 ): ApiProblem {
   const json = asWritten(current);
-  return new ApiProblem(
-    409,
-    "conflict",
-    detail,
-    json === undefined ? {} : { current: json },
-  );
+  return new ApiProblem(409, "conflict", detail, {
+    ...(json === undefined ? {} : { current: json }),
+    ...(params === undefined ? {} : { params }),
+  });
 }
 
 /**

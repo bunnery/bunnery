@@ -206,6 +206,7 @@ export function throwawayEngine(
         422,
         "invalid_policy",
         `the engine refuses this policy: ${error.message}`,
+        { params: { message: error.message } },
       );
     throw error;
   }
@@ -236,6 +237,7 @@ export async function effectiveFor(
       400,
       "invalid_request",
       `${draft} is not a scope above service "${service}"`,
+      { params: { draft, service } },
     );
   }
   return {
@@ -313,6 +315,7 @@ export async function runRuleTest(
       400,
       "invalid_request",
       `at most ${RULE_TEST_LIMITS.maxAssumedLimits} assumed limits`,
+      { params: { limit: RULE_TEST_LIMITS.maxAssumedLimits } },
     );
   }
   const unknown = assumed.filter(([id]) => !limits.has(id)).map(([id]) => id);
@@ -321,6 +324,7 @@ export async function runRuleTest(
       400,
       "invalid_request",
       `the policy has no limit ${unknown.map((id) => `"${id}"`).join(", ")}`,
+      { params: { limits: unknown.join(", ") } },
     );
   }
   if (!run.path.startsWith("/") || run.path.startsWith("//")) {
@@ -342,6 +346,11 @@ export async function runRuleTest(
       400,
       "invalid_request",
       `the request is not valid: ${error instanceof Error ? error.message : String(error)}`,
+      {
+        params: {
+          message: error instanceof Error ? error.message : String(error),
+        },
+      },
     );
   }
   const at = plane.now();

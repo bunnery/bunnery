@@ -4,6 +4,7 @@ navTitle: Validate user fields
 description: better-auth stores any value for a field you add. Declare a plan, a company or a team size once with rules, and every wrong value is refused, its field named.
 related:
   - /ui/how-to/add-your-own-sign-up-fields/
+  - /auth/how-to/translate-field-messages/
   - /auth/database/
   - /auth/how-to/show-only-the-sign-in-methods-you-serve/
 ---
@@ -205,7 +206,7 @@ Same handle: 400
   Someone already uses this. Choose another.
 ```
 
-- **One answer names every wrong field**: `{ code: "VALIDATION_ERROR", message, fields: [{ name, message }] }`, so a form can mark each one at once.
+- **One answer names every wrong field**: `{ code: "VALIDATION_ERROR", message, fields: [{ name, message, keyword, key?, params? }] }`, so a form can mark each one at once. `keyword` is the rule broken and `params` its values (`{ limit: 1 }`); `key` is a translation key, when the app named one ([Translate better-auth custom field errors](/auth/how-to/translate-field-messages/)).
 - **`plan`** was left out, so it started as `"free"`.
 - **The same rules guard `/update-user`**, where a signed-in person changes their profile.
 - **The rules run in a fixed order**, and @bunnery/ui's sign-up form runs the same rules in the same order. The message a form shows before sending is the one the server would answer.

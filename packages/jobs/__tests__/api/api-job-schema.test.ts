@@ -45,6 +45,28 @@ function withSchema() {
 }
 
 describe("job data schemas over the management API", () => {
+  it("names each issue's rule (keyword and params), with no received value in them", async () => {
+    const h = withSchema();
+    const refused = await h.call("POST", "/queues/jobs/jobs", {
+      name: "sendEmail",
+      data: { to: SECRET, tags: ["a", 7] },
+    });
+    expect(refused.status).toBe(400);
+    expect(refused.body.issues).toEqual([
+      expect.objectContaining({
+        path: "data.to",
+        keyword: "format",
+        params: { format: "email" },
+      }),
+      expect.objectContaining({
+        path: "data.tags.1",
+        keyword: "type",
+        params: { type: "string" },
+      }),
+    ]);
+    expect(JSON.stringify(refused.body)).not.toContain(SECRET);
+  });
+
   it("answers an add whose data fails the definition's schema with 400 VALIDATION, at body paths", async () => {
     const h = withSchema();
     const refused = await h.call("POST", "/queues/jobs/jobs", {
@@ -55,6 +77,7 @@ describe("job data schemas over the management API", () => {
     expect(refused.body).toMatchObject({
       code: "VALIDATION",
       detail: 'The job data did not match the schema of "sendEmail"',
+      context: { name: "sendEmail" },
     });
     expect(refused.body.issues).toEqual([
       expect.objectContaining({ target: "body", path: "data.to" }),
@@ -295,6 +318,7 @@ describe("the API checks whatever the policy says", () => {
     expect(refused.body).toMatchObject({
       code: "VALIDATION",
       detail: 'The job data did not match the schema of "sendEmail"',
+      context: { name: "sendEmail" },
     });
     expect(refused.body.issues).toEqual([
       expect.objectContaining({ target: "body", path: "data.to" }),
@@ -375,8 +399,17 @@ describe("a refused flow collects every failing node's issues", () => {
       detail: "The flow cannot be added as sent",
     });
     expect(refused.body.issues).toEqual([
-      expect.objectContaining({ target: "body", path: "data.page" }),
-      expect.objectContaining({ target: "body", path: "children.1.data.to" }),
+      expect.objectContaining({
+        target: "body",
+        path: "data.page",
+        keyword: "type",
+        params: { type: "number" },
+      }),
+      expect.objectContaining({
+        target: "body",
+        path: "children.1.data.to",
+        keyword: "format",
+      }),
       expect.objectContaining({
         target: "body",
         path: "children.1.data.tags.0",

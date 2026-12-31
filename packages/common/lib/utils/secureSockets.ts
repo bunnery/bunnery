@@ -10,6 +10,7 @@
 import { readError } from "@bunnery/contract/lib/readError";
 import type { Server, ServerWebSocket } from "bun";
 import type { WebSocketClientData } from "../BunWebSocket";
+import type { LoggerLike } from "../logging";
 
 /** What an encrypted connection is for, to compare with what the client's hello says. */
 export interface ChannelAddress {
@@ -44,7 +45,11 @@ export interface ChannelDecryptor {
   ) => Promise<ChannelSession | string>;
 }
 
-/** The options of a channel's `handler()`, for an encrypted channel. */
+/**
+ * The options of a channel's `handler()`: the decryptor of an encrypted
+ * channel, and where the channel's records go. A plain channel takes only
+ * `logger`.
+ */
 export interface ChannelHandlerOptions {
   /** What opens the clients' messages: `createDecryptor({ keys })`, from `@bunnery/encryption/server`. */
   readonly decryptor: ChannelDecryptor;
@@ -55,6 +60,15 @@ export interface ChannelHandlerOptions {
    * Default: the path that arrived, `data.path`.
    */
   readonly path?: (data: WebSocketClientData) => string;
+  /**
+   * Where the channel's records go: a message its contract refused under
+   * `messageValidation: "warn"`, a handler that threw, a hello that could
+   * not be opened. Any logger `resolveLogger` takes (pino, winston, a Nest
+   * logger, a `LogSink`, …). Default: the logger of the router whose `ws()`
+   * registers the handler, read when a record is written, so a later
+   * `setLogger()` is followed; and the console logger before that.
+   */
+  readonly logger?: LoggerLike;
 }
 
 /** How long a client of an encrypted connection has for its hello, in ms. */

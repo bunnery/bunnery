@@ -116,12 +116,42 @@ describe("problemOf", () => {
       {
         name: "company",
         message: "Enter a company name of at most 80 characters.",
+        key: null,
+        params: {},
       },
     ]);
     expect(problemSentence(t, problem)).toBe(
       "Enter a company name of at most 80 characters.",
     );
     expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("reads a wrong field's translation key and the rule's values, keeping only plain values", () => {
+    const problem = problemOf(
+      failed(400, {
+        code: "VALIDATION_ERROR",
+        message: "Use 80 characters or fewer.",
+        fields: [
+          {
+            name: "company",
+            message: "Use 80 characters or fewer.",
+            keyword: "maxLength",
+            key: "app.fields.companyTooLong",
+            params: { limit: 80, nested: { no: 1 }, base: "0" },
+          },
+          { name: "team", message: "Too long.", key: 7, params: [1] },
+        ],
+      }),
+    );
+    expect(problem.fields).toEqual([
+      {
+        name: "company",
+        message: "Use 80 characters or fewer.",
+        key: "app.fields.companyTooLong",
+        params: { limit: 80, base: "0" },
+      },
+      { name: "team", message: "Too long.", key: null, params: {} },
+    ]);
   });
 
   it("words a field refusal that names no rule of the app's, and better-auth's other codes, by their code", () => {

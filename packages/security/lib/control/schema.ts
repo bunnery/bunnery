@@ -306,6 +306,31 @@ export const s = {
     );
   },
 
+  /** A string, a number or a boolean: one value a message names. */
+  scalar(description?: string): Schema<string | number | boolean> {
+    return make<string | number | boolean>(
+      {
+        type: ["string", "number", "boolean"],
+        ...(description === undefined ? {} : { description }),
+      },
+      (value, path, issues) => {
+        if (
+          typeof value === "string" ||
+          typeof value === "number" ||
+          typeof value === "boolean"
+        ) {
+          return value;
+        }
+        issues.push({
+          message: `must be a string, a number or a boolean; got ${describe(value)}`,
+          path,
+        });
+        // Not read: the issue fails the whole value.
+        return "";
+      },
+    );
+  },
+
   /** One of `values`. */
   enum<const T extends string>(
     values: readonly T[],

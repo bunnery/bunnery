@@ -7,9 +7,26 @@
 import type { AuthUiConfig } from "../../lib/auth/browser/config";
 import type {
   AuthField,
+  AuthFieldMessages,
   AuthFieldValue,
 } from "../../lib/auth/browser/description";
-import { checkField } from "../../lib/auth/browser/checkField";
+import type { FieldProblem } from "./errors";
+import { checkRules } from "../../lib/auth/browser/checkField";
+import {
+  fieldKeyEnglish,
+  fieldRuleParams,
+  messageTemplate,
+} from "../../lib/auth/browser/fieldKeys";
+
+/** What words a keyed message: the translator of the language shown. */
+export interface FieldWording {
+  /** The message at `key` in the language shown, its `english` where that has none, formatted with `args`. */
+  readonly text: (
+    key: string,
+    english: string,
+    args?: Readonly<Record<string, string | number>>,
+  ) => string;
+}
 
 /** A field as the page shows it: the description's, with the app's presentation. */
 export interface ShownField extends AuthField {
@@ -64,17 +81,54 @@ export function initialValues(
   return values;
 }
 
-/** Each field's problem, by name, for `values`; empty when all pass. */
+/**
+ * `field`'s message for `rule`: the text of the key the app named for it in
+ * the language shown, with the rule's values as arguments, or the English
+ * the description carries where it named none or there is no `wording`.
+ */
+export function ruleMessage(
+  field: AuthField,
+  rule: keyof AuthFieldMessages,
+  wording?: FieldWording | null,
+): string {
+  const key = field.messageKeys?.[rule];
+  if (key === undefined || wording === undefined || wording === null) {
+    return field.messages[rule];
+  }
+  return wording.text(
+    key,
+    fieldKeyEnglish(field, rule).english,
+    fieldRuleParams(field, rule) ?? {},
+  );
+}
+
+/** A wrong field the server named, worded: its key's text in the language shown, else its English. */
+export function serverMessage(
+  problem: FieldProblem,
+  wording?: FieldWording | null,
+): string {
+  if (problem.key === null || wording === undefined || wording === null) {
+    return problem.message;
+  }
+  return wording.text(
+    problem.key,
+    messageTemplate(problem.message, problem.params).english,
+    problem.params,
+  );
+}
+
+/** Each field's problem, by name, for `values`, worded by `wording`; empty when all pass. */
 export function checkFields(
   fields: readonly AuthField[],
   values: Readonly<Record<string, AuthFieldValue | undefined>>,
+  wording?: FieldWording | null,
 ): Record<string, string> {
   const wrong: Record<string, string> = {};
   for (const field of fields) {
     const value = values[field.name];
     const text = typeof value === "string" ? value.trim() : value;
-    const problem = checkField(field, text === "" ? undefined : text);
-    if (problem !== null) wrong[field.name] = problem;
+    const rule = checkRules(field, text === "" ? undefined : text);
+    if (rule !== null) wrong[field.name] = ruleMessage(field, rule, wording);
   }
   return wrong;
 }

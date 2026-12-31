@@ -518,6 +518,21 @@ export interface ValidationIssue<TTarget extends string = string> {
    * whole (`The response matches no acceptable variant (…)`).
    */
   variant?: string;
+  /**
+   * The rule that failed, as a JSON Schema validation keyword
+   * (`"maxLength"`, `"minimum"`, `"pattern"`, `"required"`, `"type"`, …),
+   * when the schema names one: read from zod 4's, valibot 1's and arktype 2's
+   * issues, or given by the schema itself (a `keyword` on its issue). Absent
+   * when it names none, as for yup. A client words the issue in its own
+   * language from it and {@link params}.
+   */
+  keyword?: string;
+  /**
+   * The rule's values, from the schema and never from the received value
+   * (`{ limit: 64 }` for `maxLength`, `{ pattern: "^[a-z]+$" }`,
+   * `{ type: "integer" }`). Absent when the rule has none.
+   */
+  params?: Readonly<Record<string, string | number | boolean>>;
 }
 
 /** A flattened outcome: the parsed value, or every issue. */

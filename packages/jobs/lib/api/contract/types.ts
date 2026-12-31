@@ -69,6 +69,10 @@ export interface ProblemIssueDto {
   path: string;
   /** Human-readable description. */
   message: string;
+  /** The rule that failed, as a JSON Schema validation keyword (`"maxLength"`, `"minimum"`), when the schema names one. */
+  keyword?: string;
+  /** The rule's values from the schema (`{ limit: 64 }`); never the received value. */
+  params?: Record<string, string | number | boolean>;
 }
 
 /** Codes the API itself raises, or maps a @bunnery/jobs error to: the keys of `API_ERROR_STATUS`. */
@@ -120,7 +124,12 @@ export interface ProblemDto<TCode extends string = ApiErrorCode> {
   instance?: string;
   /** Validation issues. */
   issues?: ProblemIssueDto[];
-  /** Safe, whitelisted context (e.g. `{ state: "active" }`, `{ max: 1000 }`). */
+  /**
+   * Each value the `detail` names, under a stable key per code
+   * (`{ queue: "mail" }` for `QUEUE_NOT_FOUND`), so a client can word the
+   * problem in its own language from `code` and `context`. Only what the
+   * caller sent or may read; never a cause.
+   */
   context?: Record<string, JsonValue>;
 }
 

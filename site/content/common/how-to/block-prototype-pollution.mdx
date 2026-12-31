@@ -110,7 +110,7 @@ bun try.ts
 400 {"error":"Validation failed","issues":[{"target":"body","message":"Unrecognized key","path":"admin"}]}
 the profile has admin: false
 every object has admin: false
-400 {"error":"Validation failed","issues":[{"target":"body","message":"Invalid value (invalid_value)","path":""}]}
+400 {"error":"Validation failed","issues":[{"target":"body","message":"Invalid value (invalid_value)","path":"","keyword":"enum"}]}
 ```
 
 The `__proto__` and `constructor` keys were removed, so `Object.assign` changed only the name, and neither the profile nor any other object gained `admin`. The plain `admin` field was refused by name.

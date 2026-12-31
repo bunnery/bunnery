@@ -391,7 +391,7 @@ option:
 | `middleware` | none | Runs before every route. |
 | `dev` | unset | As for `docsUi()`: unset or `false` serves the prebuilt `dist/auth/`. |
 | `logger` | console | Any `LoggerLike`. |
-| `locale`, `fallbackLocale`, `locales`, `messages` | the reader's language, else English | As for every UI ([Language and direction](#language-and-direction)). Every word on the pages is a message you can replace, under `auth.*` (`auth.frame.notFoundTitle`, `auth.errors.INVALID_EMAIL_OR_PASSWORD`) and the kit's `kit.*` (`kit.password.show`). |
+| `locale`, `fallbackLocale`, `locales`, `messages` | the reader's language, else English | As for every UI ([Language and direction](#language-and-direction)). Every word on the pages is a message you can replace, under `auth.*` (`auth.frame.notFoundTitle`, `auth.errors.INVALID_EMAIL_OR_PASSWORD`) and the kit's `kit.*` (`kit.password.show`). `messages` (and `i18n`) also hold the keys your fields' messages name in `authFields()` (`{ key: "app.fields.companyTooLong" }`), worded with the rule's values as arguments (`"{limit} caractères au plus."`); a key neither the pages nor a field names is refused when `authUi()` is called ([Translated field messages](../auth/README.md#translated-field-messages)). |
 
 The card is 440px wide on a tablet or wider and the whole width of a phone.
 Its colours, corners and font are `theme`'s ([Colour themes](#colour-themes)).
@@ -1376,7 +1376,12 @@ requests](#encrypting-a-served-pages-requests)); an unmarked operation is
 tried in plain text, as its route expects. That rule is the docs
 viewer's alone: the jobs UI's API reference sends its try-it requests through
 the UI's own client, so they are encrypted like every other call to its API,
-whatever the API's document marks.
+whatever the API's document marks. A docs viewer pointed at a management
+API's own `/openapi.json`, behind an `encryptedRoute()` the app put in front
+of the API, finds its operations marked when the API is made with
+`encrypted` (`createJobsApi({ encrypted: true })`, `createSecurityApi({
+encrypted: { paths } })`, @bunnery/jobs and @bunnery/security of the same
+version or later).
 
 **The jobs UI's live updates are encrypted too**, when its API's socket is:
 `createJobsApi`'s `websocket.encryption` (@bunnery/jobs of the same
@@ -1859,10 +1864,12 @@ const ui = jobsUi({ api, basePath: "/admin/jobs", encryption: { publicKeys: PUBL
     document marks with `x-bunnery-encryption`. `encryptedRoute()` records
     that mark on the routes it covers, and `docsRouter()`'s OpenAPI document
     carries it per operation; the try-it request of an unmarked operation is
-    sent plain, as its route expects. A document made elsewhere, such as an
-    API's own `openapi()` mounted behind an `encryptedRoute()` it cannot
-    see, has no marks until `markEncrypted()` of `@bunnery/encryption/http`
-    adds them. A thunk's document comes from the viewer's own
+    sent plain, as its route expects. A document made elsewhere has no marks
+    of its own: a management API's own `openapi()`, mounted behind an
+    `encryptedRoute()` it cannot see, carries them when the API is made with
+    `encrypted` (`createJobsApi({ encrypted: true })`,
+    `createSecurityApi({ encrypted })`), and `markEncrypted()` of
+    `@bunnery/encryption/http` marks any other. A thunk's document comes from the viewer's own
     `document.json`, plain;
   - **the sign-in pages**: every call to better-auth, the CAPTCHA's retry
     with its token included (below).

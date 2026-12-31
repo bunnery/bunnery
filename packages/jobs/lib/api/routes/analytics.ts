@@ -230,13 +230,13 @@ export function requestedRange(
   if (span > maxSpanMs) {
     throw badRange(
       `A range may span at most ${maxSpanMs} ms (asked for ${span})`,
-      { from, to, maxSpanMs },
+      { from, to, span, maxSpanMs },
     );
   }
   if (span < MIN_ANALYTICS_SPAN_MS) {
     throw badRange(
       `A range must span at least ${MIN_ANALYTICS_SPAN_MS} ms (asked for ${span})`,
-      { from, to, minSpanMs: MIN_ANALYTICS_SPAN_MS },
+      { from, to, span, minSpanMs: MIN_ANALYTICS_SPAN_MS },
     );
   }
   return { from, to };

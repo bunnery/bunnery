@@ -2191,6 +2191,25 @@
                     },
                     "message": {
                       "type": "string"
+                    },
+                    "keyword": {
+                      "type": "string"
+                    },
+                    "params": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "boolean"
+                          }
+                        ]
+                      }
                     }
                   },
                   "required": [
@@ -3131,6 +3150,25 @@
                 },
                 "message": {
                   "type": "string"
+                },
+                "keyword": {
+                  "type": "string"
+                },
+                "params": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "boolean"
+                      }
+                    ]
+                  }
                 }
               },
               "required": [

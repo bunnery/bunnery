@@ -604,7 +604,7 @@ export const auth = betterAuth({
 | `unique` | no other user may have the same value (text and number types); the plugin checks it, and better-auth's schema marks the column unique |
 | `signUp`, `profile` | whether the sign-up form shows it (default `true`); whether the profile page lets the person change it (`"edit"`, the default), only shows it (`"show"`), or leaves it out (`false`, and better-auth does not return it) |
 | `autocomplete`, `inputMode` | the input's own attributes |
-| `messages` | replacements for each rule's message (`required`, `type`, `minLength`, `maxLength`, `pattern`, `min`, `max`, `step`, `unique`), used by the form and the server alike |
+| `messages` | replacements for each rule's message (`required`, `type`, `minLength`, `maxLength`, `pattern`, `min`, `max`, `step`, `unique`), used by the form and the server alike: an English string, or `{ key, message? }`, a translation key (see [Translated field messages](#translated-field-messages)) |
 
 - **`additionalFields`** goes to `betterAuth({ user: { additionalFields } })`.
   Each entry has better-auth's storage type, so the session's user is typed
@@ -613,8 +613,8 @@ export const auth = betterAuth({
 - **`plugin()`** checks every declared field of `/sign-up/email` and
   `/update-user` at once (better-auth's own validators stop at the first and
   do not name it) and answers `400` with
-  `{ code: "VALIDATION_ERROR", message, fields: [{ name, message }] }`, so a
-  form marks each wrong field. It also refuses a profile save that changes a
+  `{ code: "VALIDATION_ERROR", message, fields: [{ name, message, keyword, key?, params? }] }`,
+  so a form marks each wrong field. It also refuses a profile save that changes a
   field the profile only shows, and checks `unique` fields against the other
   users. Without the plugin the validators still refuse a wrong value.
 - **`description`** is the fields as the sign-in pages show and check them;
@@ -627,6 +627,65 @@ export const auth = betterAuth({
 - The rules run in a fixed order, and the sign-in pages run the same rules in
   the same order, so the message the form shows is the one the server would
   answer.
+
+### Translated field messages
+
+A rule's message can name a key of the app's translations instead of one
+English sentence, so the sign-in pages and any client word it in the
+reader's language:
+
+```ts
+const profile = authFields({
+  company: {
+    type: "text",
+    placeholder: "Example Org",
+    required: true,
+    maxLength: 80,
+    messages: {
+      maxLength: { key: "app.fields.companyTooLong" },
+      required: { key: "app.fields.companyNeeded", message: "Name your company." },
+    },
+  },
+});
+```
+
+- **`key`** is a namespace and a key, dot-separated, as @bunnery/i18n names a
+  message (`app.fields.companyTooLong`). Anything else is a `ConfigError` at
+  start-up.
+- **`message`** is the English, shown where a language has no text for the
+  key and answered as `message`, so a client that knows nothing of keys reads
+  it as before. Without it, the English is the rule's default message (`Use
+  80 characters or fewer.`).
+- **The description** keeps every message in English (`messages`) and lists
+  the keys by rule in `messageKeys`
+  (`{ maxLength: "app.fields.companyTooLong", required: "app.fields.companyNeeded" }`);
+  a field that names no key has no `messageKeys`.
+- **The `400`** names, for every wrong field, the rule it broke and the
+  rule's values, and the key when the app named one:
+
+  ```json
+  { "name": "company", "message": "Use 80 characters or fewer.", "keyword": "maxLength", "key": "app.fields.companyTooLong", "params": { "limit": 80 } }
+  ```
+
+  | `keyword` | When | `params` |
+  |---|---|---|
+  | `required` | empty, or a required checkbox not checked | none |
+  | `type` | not the field's type or format, or not one of its options | none |
+  | `minLength`, `maxLength` | a text too short or too long | `{ limit }`, in characters |
+  | `pattern` | a text that does not match `pattern` | none |
+  | `min`, `max` | a number or date out of range | `{ limit }`: a number, or the date as `YYYY-MM-DD` |
+  | `step` | a number off its step | `{ step, base }`: the step, and the `min` it counts from (`0` without one) |
+  | `unique` | another user has the value | none |
+  | `readOnly` | a profile save changes a field the profile only shows | none |
+  | `schema` | the field's own `schema` refused it (its first issue's message) | none |
+
+  A field that names no key still carries `keyword` and `params`, so a client
+  can word the default rules from its own catalogue.
+- **Translating it**: @bunnery/ui's sign-in pages look the key up in the
+  language they show, with the rule's values as arguments
+  (`"app.fields.companyTooLong": "{limit} caractères au plus."`), and show the
+  English where the language has no text for it. The keys are given to
+  `authUi()`'s `messages` beside the pages' own.
 
 ## @bunnery/security and @bunnery/cache
 

@@ -124,6 +124,7 @@ function providerOf(id: string): RegisteredProvider {
       "PROVIDER_NOT_FOUND",
       404,
       `No compute provider "${id}" is configured in this process`,
+      { context: { provider: id } },
     );
   }
   return entry;
@@ -932,12 +933,13 @@ function sanitizeSchema(
 
 /** A provider's config as a JSON Schema, or 404 `PROVIDER_SCHEMA_NOT_FOUND`. */
 function configSchemaOf(entry: RegisteredProvider): ProviderSchemaDto {
-  const unavailable = (why: string) =>
-    new ApiError("PROVIDER_SCHEMA_NOT_FOUND", 404, why);
+  const unavailable = (why: string, context: { provider: string }) =>
+    new ApiError("PROVIDER_SCHEMA_NOT_FOUND", 404, why, { context });
   const input = jsonSchemaInput(entry.definition.config);
   if (input === undefined) {
     throw unavailable(
       `Compute provider "${entry.id}" has no config schema that implements Standard JSON Schema: show its facts instead`,
+      { provider: entry.id },
     );
   }
   let produced: ReturnType<typeof input>;
@@ -946,6 +948,7 @@ function configSchemaOf(entry: RegisteredProvider): ProviderSchemaDto {
   } catch {
     throw unavailable(
       `Compute provider "${entry.id}"'s config schema could not produce a draft-2020-12 JSON Schema`,
+      { provider: entry.id },
     );
   }
   // A converter is the host's code: what it produced is read as JSON, not trusted.
@@ -953,6 +956,7 @@ function configSchemaOf(entry: RegisteredProvider): ProviderSchemaDto {
   if (!isObject(document)) {
     throw unavailable(
       `Compute provider "${entry.id}"'s config schema produced no JSON Schema object`,
+      { provider: entry.id },
     );
   }
   const secrets = entry.secrets();

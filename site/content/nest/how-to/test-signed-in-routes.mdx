@@ -6,6 +6,7 @@ related:
   - /nest/auth/
   - /auth/nestjs/
   - /nest/how-to/test-without-a-server/
+  - /nest/how-to/test-auth-with-a-testing-module/
 ---
 
 A route behind a sign-in answers `401` to a test that has no session, so the test needs one. A test that clicks through a sign-in page in a browser is slow and breaks when the page changes. With @bunnery/auth on NestJS, a test can sign up through better-auth's own route, keep the cookie it gets back, and send it with the next request, all through the adapter's `fetch()`, with no port opened. In this page `bun test` checks that a visitor without a session is refused, and that a signed-in user sees their own notes.
@@ -179,9 +180,9 @@ Among what it prints, you should see these lines:
 
 To see a test catch a mistake, delete the `providers` line in `app.module.ts`, and run `bun test` again. Both tests fail with a `500`: with no guard, no request has a session, and `user` is empty when the controller reads it. Put the line back.
 
-## Why not Test.createTestingModule
+## With Test.createTestingModule
 
-`AuthModule` mounts better-auth's routes on the adapter while NestJS builds the app, so it needs the adapter from the start. `Test.createTestingModule(…).compile()` builds the providers before any adapter is given, and `AuthModule` refuses with `ConfigError: AuthModule.forRoot(): the application must be served by @bunnery/nest's BunHttpAdapter`. Build the app with `NestFactory.create()` and the adapter, as here, and give the test its own `auth.ts` with an in-memory database.
+NestJS's `Test.createTestingModule()` works with `AuthModule` too, for a test that puts a fake in place of a service with `overrideProvider()`. `AuthModule` mounts better-auth's routes when `createNestApplication(adapter)` gives it the adapter. [Test.createTestingModule with NestJS auth on Bun](/nest/how-to/test-auth-with-a-testing-module/) shows how.
 
 ## Several users
 

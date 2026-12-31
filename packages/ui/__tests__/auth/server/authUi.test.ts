@@ -7,6 +7,8 @@
  */
 import { createTestLogger, noopLogger } from "@bunnery/common";
 import { mountAuth } from "@bunnery/auth";
+import { authFields } from "@bunnery/auth/fields";
+import { createI18n } from "@bunnery/i18n";
 import { describe, expect, it } from "bun:test";
 import { authUi } from "../../../lib/auth";
 import { authUiConfigOf } from "../../../lib/auth/authUi";
@@ -362,6 +364,118 @@ describe("authUi()'s languages", () => {
         messages: { fr: { "auth.frame.nothing": "Rien" } } as never,
       }),
     ).toThrow(/auth\.frame\.nothing/);
+  });
+
+  /** An instance whose fields name translation keys. */
+  const keyedAuth = (
+    company: Record<string, { key: string; message?: string }> = {
+      maxLength: { key: "app.fields.companyTooLong" },
+    },
+  ) => {
+    const declared = authFields({
+      company: {
+        type: "text",
+        placeholder: "Example Org",
+        maxLength: 80,
+        messages: company,
+      },
+      team: {
+        type: "text",
+        placeholder: "Core",
+        maxLength: 80,
+        messages: { maxLength: { key: "app.fields.teamTooLong" } },
+      },
+    });
+    return makeAuth({
+      user: { additionalFields: declared.additionalFields },
+      plugins: [declared.plugin()],
+    });
+  };
+
+  it("takes messages for the keys the app's fields name, with the rule's values as arguments", async () => {
+    const ui = fixtureAuthUi({
+      auth: keyedAuth(),
+      messages: {
+        fr: { "app.fields.companyTooLong": "{limit} caractères au plus." },
+      },
+    });
+    const response = await ui.router.fetch("/sign-up", {
+      headers: { "accept-language": "fr" },
+    });
+    const config = shellConfig(await response.text()) as {
+      i18n: { messages: Record<string, Record<string, string>> };
+    };
+    expect(config.i18n.messages.fr?.["app.fields.companyTooLong"]).toBe(
+      "{limit} caractères au plus.",
+    );
+  });
+
+  it("gives an app's i18n the English of the fields' keys, and passes its text for them to the page", async () => {
+    const i18n = createI18n({
+      locales: ["en", "fr"],
+      messages: {
+        fr: {
+          "app.fields.teamTooLong": "{limit} caractères au plus.",
+          "app.other": "Not the pages'",
+        },
+      },
+    });
+    const ui = fixtureAuthUi({ auth: keyedAuth(), i18n });
+    const response = await ui.router.fetch("/sign-up", {
+      headers: { "accept-language": "fr" },
+    });
+    const config = shellConfig(await response.text()) as {
+      i18n: { messages: Record<string, Record<string, string>> };
+    };
+    expect(config.i18n.messages.fr?.["app.fields.teamTooLong"]).toBe(
+      "{limit} caractères au plus.",
+    );
+    // Negative control: a key neither the pages nor the fields name stays out.
+    expect(JSON.stringify(config.i18n.messages)).not.toContain("app.other");
+  });
+
+  it("refuses a key no field names, a field key the pages use, and one key worded two ways", () => {
+    expect(() =>
+      fixtureAuthUi({
+        auth: keyedAuth(),
+        messages: { fr: { "app.fields.nothing": "Rien" } },
+      }),
+    ).toThrow(/\["app\.fields\.nothing"\]: there is no message with this key/);
+    // Negative control: the same message, given without the field that names it.
+    expect(() =>
+      fixtureAuthUi({
+        messages: { fr: { "app.fields.companyTooLong": "{limit} au plus." } },
+      }),
+    ).toThrow(
+      /\["app\.fields\.companyTooLong"\]: there is no message with this key/,
+    );
+    expect(() =>
+      fixtureAuthUi({
+        auth: keyedAuth({ maxLength: { key: "auth.frame.loading" } }),
+      }),
+    ).toThrow(
+      "authUi(): the field \"company\" names the key auth.frame.loading for messages.maxLength, which is one of the pages' own keys; choose a key of the app's namespace",
+    );
+    expect(() =>
+      fixtureAuthUi({
+        auth: keyedAuth({
+          maxLength: { key: "app.fields.teamTooLong", message: "Too long." },
+        }),
+      }),
+    ).toThrow(
+      'authUi(): the key app.fields.teamTooLong words two messages ("Too long." and "Use {limit} characters or fewer."); give each its own key',
+    );
+  });
+
+  it("refuses a translation that names a value its English does not", () => {
+    expect(() =>
+      fixtureAuthUi({
+        auth: keyedAuth(),
+        messages: { fr: { "app.fields.companyTooLong": "{max} au plus." } },
+      }),
+    ).toThrow(
+      /\{max\} is not an argument of this message \(it takes \{limit\}\)/,
+    );
   });
 
   it("offers the pseudo-locales with dev: true", async () => {

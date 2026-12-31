@@ -13,6 +13,8 @@ import type {
   LoggerLike,
 } from "@bunnery/common";
 import { ConfigError, toDurationMs } from "@bunnery/common";
+import type { EncryptedOption } from "./encrypted";
+import { EncryptedOperations } from "./encrypted";
 import type { SecurityStoreDriver } from "../store/types";
 import type { SecurityApiPermission } from "./contract/constants";
 import type {
@@ -160,6 +162,9 @@ export interface OperatorSessionsOptions {
   readonly policy?: Partial<SessionPolicy>;
 }
 
+/** The `encrypted` option's name in its refusals. */
+export const ENCRYPTED_OPTION = "createSecurityApi(): encrypted";
+
 /** Options for {@link createSecurityApi}. */
 export interface SecurityApiOptions {
   /** The security store the API keeps its documents, versions and bundles in. */
@@ -290,6 +295,28 @@ export interface SecurityApiOptions {
   readonly bundleRepair?: { readonly interval?: Duration } | false;
   /** Where the API is mounted. Default `/security/api`. */
   readonly basePath?: string;
+  /**
+   * Marks operations of the API's own OpenAPI document (`openapi()`, `GET
+   * /openapi.json`) as encrypted, with the `x-bunnery-encryption` extension
+   * `encryptedRoute()` from `@bunnery/encryption/http` writes on the routes
+   * it covers. Set it when that `encryptedRoute()` sits in front of the API
+   * at the app level (`app.use(api.basePath, encryptedRoute(…))` before
+   * `app.use(api.basePath, api.router)`), which the API's own document
+   * cannot see: a docs viewer reading `/openapi.json` (`docsUi()`,
+   * `docsRouter()`) then encrypts the try-it requests of the marked
+   * operations, and `bun-client generate` gives them `encrypted: true`.
+   *
+   * - `true`: every operation.
+   * - `{ paths }`: only those named, relative to `basePath` and as the
+   *   document writes them: `"/bans"` (every operation of that path) or
+   *   `"POST /bans"` (one operation, the method in any case), parameters
+   *   in braces (`"/bans/{id}"`). An empty list, or a path or operation the
+   *   document does not have, throws `ConfigError`.
+   *
+   * It changes only the document: the decryption stays the app's
+   * `encryptedRoute()`. Default: no operation is marked.
+   */
+  readonly encrypted?: EncryptedOption;
   /**
    * The CSRF check on mutations: the header they must carry, and origins
    * trusted besides the API's own; `false` turns it off (an API used only
@@ -440,6 +467,8 @@ export interface ResolvedSecurityApiOptions {
   readonly banKinds: { readonly apiKey: boolean; readonly user: boolean };
   /** Normalised: a leading slash, no trailing one. */
   readonly basePath: string;
+  /** Which operations the document marks encrypted, or `undefined` for none. */
+  readonly encrypted: EncryptedOperations | undefined;
   /** The CSRF settings, or `false`. */
   readonly csrf:
     { readonly header: string; readonly origins: readonly string[] } | false;
@@ -639,6 +668,12 @@ export function resolveOptions(
     bundleRepairMs: resolveBundleRepair(options.bundleRepair),
     autoBanRetentionMs: resolveAutoRetention(options.bans?.autoRetention),
     basePath,
+    encrypted: EncryptedOperations.parse(
+      options.encrypted,
+      basePath,
+      ENCRYPTED_OPTION,
+      (message, details) => new ConfigError(message, details),
+    ),
     csrf,
     docs: {
       title: options.docs?.title ?? "@bunnery/security management API",

@@ -23,8 +23,9 @@ type FieldValue = string | number | boolean | readonly string[];
 
 /**
  * The message for each rule a field can break, already worded (an app's own
- * replacement, or the default for its label and limits). The page shows the
- * same text the server answers with.
+ * replacement, or the default for its label and limits), in English. The
+ * page shows the same text the server answers with, unless the app named a
+ * translation key for the rule (`messageKeys`) that the reader's language has.
  */
 interface FieldMessages {
   /** Shown when a required field is empty (for a checkbox: not checked). */
@@ -106,6 +107,15 @@ export interface AuthUiField {
   readonly enforced: boolean;
   /** The message of each rule. */
   readonly messages: FieldMessages;
+  /**
+   * The translation key the app named for a rule's message (`authFields()`'s
+   * `messages: { maxLength: { key: "app.fields.companyTooLong" } }`), by
+   * rule; absent when it named none. A page shows the key's text in its
+   * reader's language, given the rule's values as arguments, and the rule's
+   * message in `messages` where the language has no text for it. The server
+   * answers the same key beside the English.
+   */
+  readonly messageKeys?: Partial<Record<keyof FieldMessages, string>>;
 }
 
 /** A social or OAuth provider the sign-in page offers. */

@@ -40,6 +40,7 @@ import type { StoredDoc } from "../store/types";
 import { ConfigError, parseDuration, withTimeout } from "@bunnery/common";
 import { breakGlassOperators } from "./audit/context";
 import { BREAK_GLASS_SESSIONS, callerOf } from "./caller";
+import type { ProblemParams } from "./problems";
 import { ApiProblem, conflict } from "./problems";
 
 /** The request an operator's session ends with, when there is one. */
@@ -480,8 +481,13 @@ export class OperatorSessions {
    * is who turns it on, when they do so themselves.
    */
   checkPolicy(input: SessionPolicy, operator?: Operator): SessionPolicy {
-    const refuse = (detail: string): never => {
-      throw new ApiProblem(422, "invalid_request", detail);
+    const refuse = (detail: string, params?: ProblemParams): never => {
+      throw new ApiProblem(
+        422,
+        "invalid_request",
+        detail,
+        params === undefined ? {} : { params },
+      );
     };
     const { sessions } = this.#options;
     // A host's `sessions.policy` comes here unchecked by the routes' schema.
@@ -517,9 +523,13 @@ export class OperatorSessions {
     if (sessions?.maxIdleMs !== undefined) {
       const ceiling = durationText(sessions.maxIdleMs);
       if (!input.enabled)
-        refuse(`this server requires a timeout of at most ${ceiling}`);
+        refuse(`this server requires a timeout of at most ${ceiling}`, {
+          limit: ceiling,
+        });
       if (timeoutMs > sessions.maxIdleMs)
-        refuse(`this server allows a timeout of at most ${ceiling}`);
+        refuse(`this server allows a timeout of at most ${ceiling}`, {
+          limit: ceiling,
+        });
     }
     if (input.enabled && sessions === undefined) {
       refuse(
@@ -1037,6 +1047,7 @@ export class OperatorSessions {
           422,
           "invalid_request",
           `unlocking this session needs ${missing.join(" and ")}`,
+          { params: { factors: missing.join(", ") } },
         );
       }
       const live = `live:${identify(operator)!.key}`;

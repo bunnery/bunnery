@@ -14,7 +14,7 @@ import type {
 } from "@bunnery/common";
 import type { AuthInstance, AuthSession } from "@bunnery/auth";
 import type { ExecutionContext } from "@nestjs/common";
-import type { AbstractHttpAdapter } from "@nestjs/core";
+import type { AbstractHttpAdapter, HttpAdapterHost } from "@nestjs/core";
 import type { BunNestWebSocketClient } from "../BunWebSocketAdapter";
 import type { AuthModuleOptions, RouteEncryption } from "./auth.interface";
 import { ConfigError, isArray } from "@bunnery/common";
@@ -22,6 +22,7 @@ import { readError } from "@bunnery/common/contract";
 import { getAuthSession, mountAuth } from "@bunnery/auth";
 import { assertAuthInstance } from "@bunnery/auth/lib/options";
 import { resolveSession } from "@bunnery/auth/lib/session";
+import { whenAdapter } from "../adapterHost";
 import { BunHttpAdapter } from "../BunHttpAdapter";
 import { ENCRYPTION_SERVICE } from "../encryption/encryption.constants";
 import { SECURITY_ROUTE_STAGE } from "../security/security.constants";
@@ -119,8 +120,11 @@ export function readSession(context: ExecutionContext): AuthSession | null {
 
 /**
  * better-auth on @bunnery/nest's `BunHttpAdapter`, built while Nest builds the
- * application, so what it registers on the adapter's router runs ahead of
- * Nest's body parsers, middleware and routes:
+ * application. What it registers on the adapter's router runs ahead of
+ * Nest's body parsers, middleware and routes: it registers it as soon as the
+ * application has its adapter, which is while the service is built under
+ * `NestFactory.create()`, and when `createNestApplication(adapter)` sets it
+ * for a module that `Test.createTestingModule()` compiled first:
  *
  * - a head middleware that, for a WebSocket upgrade, looks up the session
  *   (@bunnery/auth's lookup, on `req.session` and `req.user`, so @bunnery/common copies
@@ -148,11 +152,14 @@ export class AuthService {
   /** How `AuthGuard` refuses an HTTP request: the module's `refusals` option. */
   readonly refusals: "nest" | "problem";
 
+  /** Throws, at `onModuleInit`, when better-auth could not be mounted. */
+  readonly #served: () => void;
+
   constructor(
     /** The module's options: the instance and @bunnery/auth's mount options. */
     options: AuthModuleOptions,
-    /** The application's HTTP adapter, which must be @bunnery/nest's `BunHttpAdapter`. */
-    adapter: AbstractHttpAdapter | undefined,
+    /** Nest's holder of the application's HTTP adapter, which must be @bunnery/nest's `BunHttpAdapter`. */
+    host: HttpAdapterHost<AbstractHttpAdapter>,
     /** What made it, for error messages. */
     where = "AuthModule.forRoot()",
     /** The application's `EncryptionModule`, when `encrypted` is set and there is one. */
@@ -161,12 +168,6 @@ export class AuthService {
     routeStage?: RouterHandler,
   ) {
     assertAuthInstance(options?.auth, where);
-    if (!(adapter instanceof BunHttpAdapter)) {
-      throw new ConfigError(
-        `${where}: the application must be served by @bunnery/nest's BunHttpAdapter`,
-        { adapter: adapter?.constructor?.name ?? typeof adapter },
-      );
-    }
     this.auth = options.auth;
     const {
       auth: _auth,
@@ -212,12 +213,29 @@ export class AuthService {
       );
     }
     this.#routeStage = routeStage;
-    const router = adapter.getInstance<BunRouter>();
-    router.use(this.#handshake);
-    mountAuth(router, this.auth, {
-      ...mount,
-      before: [...before, ...opened, this.#securityStage],
+    this.#served = whenAdapter(host, (adapter) => {
+      if (!(adapter instanceof BunHttpAdapter)) {
+        throw new ConfigError(
+          `${where}: the application must be served by @bunnery/nest's BunHttpAdapter`,
+          { adapter: adapter?.constructor?.name ?? typeof adapter },
+        );
+      }
+      const router = adapter.getInstance<BunRouter>();
+      router.use(this.#handshake);
+      mountAuth(router, this.auth, {
+        ...mount,
+        before: [...before, ...opened, this.#securityStage],
+      });
     });
+  }
+
+  /**
+   * Throws the `ConfigError` of an application that is not served by
+   * `BunHttpAdapter`, once Nest has set its adapter (or never did): `AuthModule`
+   * calls it at `onModuleInit`.
+   */
+  assertServed(): void {
+    this.#served();
   }
 
   /** Whether the route stage of a `SecurityModule` runs on better-auth's routes. */

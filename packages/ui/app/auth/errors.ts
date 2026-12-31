@@ -13,8 +13,27 @@ import { errorText } from "./text/errors";
 export interface FieldProblem {
   /** The field's name. */
   readonly name: string;
-  /** The app's own message for it. */
+  /** The app's own message for it, in English. */
   readonly message: string;
+  /** The translation key the app named for the message, or `null`. */
+  readonly key: string | null;
+  /** The rule's values (`{ limit }`, `{ step, base }`), the key's arguments; empty without any. */
+  readonly params: Readonly<Record<string, string | number>>;
+}
+
+/** The rule's values in a wrong field's `params`: each a string or a number. */
+function readParams(
+  value: Unchecked,
+): Readonly<Record<string, string | number>> {
+  const params: Record<string, string | number> = {};
+  const given = readFields(value);
+  if (given === undefined) return params;
+  for (const [name, each] of Object.entries(given)) {
+    if (typeof each === "string" || typeof each === "number") {
+      params[name] = each;
+    }
+  }
+  return params;
 }
 
 /** A failed call, read. */
@@ -176,7 +195,12 @@ export function problemOf<TError>(result: {
       typeof field.name === "string" &&
       typeof field.message === "string"
     ) {
-      fields.push({ name: field.name, message: field.message });
+      fields.push({
+        name: field.name,
+        message: field.message,
+        key: typeof field.key === "string" ? field.key : null,
+        params: readParams(field.params),
+      });
     }
   }
   const message =

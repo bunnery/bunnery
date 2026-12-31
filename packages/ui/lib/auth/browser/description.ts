@@ -110,6 +110,13 @@ export interface AuthField {
   readonly enforced: boolean;
   /** The message of each rule. */
   readonly messages: AuthFieldMessages;
+  /**
+   * The translation key the app named for a rule's message, by rule; absent
+   * when it named none. The page shows the key's text in the language it
+   * shows, with the rule's values as arguments, and the rule's message in
+   * `messages` where that language has no text for it.
+   */
+  readonly messageKeys?: Partial<Record<keyof AuthFieldMessages, string>>;
 }
 
 /** A social or OAuth provider the sign-in page offers. */

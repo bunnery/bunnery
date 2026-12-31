@@ -142,11 +142,14 @@ describe("the value scrub, per supported vendor (C11)", () => {
       for (const issue of issues) {
         expect(issue.message).not.toContain(token);
         expect(issue.message).toMatch(/^Invalid value( \([\w.:-]+\))?$/);
-        expect(Object.keys(issue).sort()).toEqual([
-          "message",
-          "path",
-          "target",
-        ]);
+        // Nothing but the issue's members: its rule may be named, never
+        // with the received value in it.
+        for (const key of Object.keys(issue)) {
+          expect(["keyword", "message", "params", "path", "target"]).toContain(
+            key,
+          );
+        }
+        expect(JSON.stringify(issue.params ?? {})).not.toContain(token);
       }
     });
   }
@@ -164,6 +167,8 @@ describe("the value scrub, per supported vendor (C11)", () => {
           target: "payload",
           path: "n",
           message: "Invalid input: expected number, received string",
+          keyword: "type",
+          params: { type: "number" },
         },
       ],
     });
@@ -221,6 +226,8 @@ describe('messages: "generic" (Q-C3)', () => {
           target: "payload",
           path: "n",
           message: "Invalid value (invalid_type)",
+          keyword: "type",
+          params: { type: "number" },
         },
       ],
     });
@@ -241,12 +248,16 @@ describe('messages: "generic" (Q-C3)', () => {
         path: "",
         key: "t",
         message: "Invalid value (invalid_type)",
+        keyword: "type",
+        params: { type: "number" },
       },
       {
         target: "payload",
         path: "",
         key: "t",
         message: "Invalid value (invalid_type)",
+        keyword: "type",
+        params: { type: "string" },
       },
     ]);
   });

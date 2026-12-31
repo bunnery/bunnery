@@ -4,7 +4,7 @@
  * `manifest` it takes. Do not edit; regenerate it, and run the same command
  * with `--check` in CI.
  *
- * typesHash: 76a29de671eecfaf
+ * typesHash: 27ab83f8df9a671e
  *
  * Warnings:
  * - GET /agent/artefacts/:sha256: no response is declared; typed `{ 200: JsonValue | undefined }`
@@ -23,7 +23,7 @@ import type { RouteManifest } from "@bunnery/client";
  * The documents' hash, as the header records it: the `buster` of a
  * persisted query cache (`@bunnery/client/persist`).
  */
-export const typesHash = "76a29de671eecfaf";
+export const typesHash = "27ab83f8df9a671e";
 
 /** Any JSON value: what a schema that says nothing of its value describes. */
 type JsonValue =
@@ -1443,6 +1443,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -1485,6 +1486,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -1527,6 +1529,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -1569,6 +1572,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -1709,6 +1713,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -1751,6 +1756,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -1793,6 +1799,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -1835,6 +1842,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -1877,6 +1885,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -1919,6 +1928,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -2051,6 +2061,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -2093,6 +2104,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -2135,6 +2147,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -2177,6 +2190,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -2219,6 +2233,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -2354,6 +2369,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -2396,6 +2412,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -2438,6 +2455,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -2480,6 +2498,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -2522,6 +2541,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -2564,6 +2584,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -2703,6 +2724,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -2745,6 +2767,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -2787,6 +2810,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -2829,6 +2853,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -2871,6 +2896,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -2913,6 +2939,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -2990,6 +3017,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -3032,6 +3060,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -3074,6 +3103,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -3116,6 +3146,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -3198,6 +3229,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -3240,6 +3272,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -3282,6 +3315,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -3324,6 +3358,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -3366,6 +3401,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -3435,6 +3471,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -3477,6 +3514,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -3519,6 +3557,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -3561,6 +3600,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -3603,6 +3643,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -3683,6 +3724,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -3725,6 +3767,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -3767,6 +3810,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -3809,6 +3853,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -3851,6 +3896,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -3893,6 +3939,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -3952,6 +3999,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -3994,6 +4042,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -4036,6 +4085,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -4078,6 +4128,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -4120,6 +4171,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -4162,6 +4214,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -4238,6 +4291,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -4280,6 +4334,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -4322,6 +4377,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -4364,6 +4420,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -4406,6 +4463,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -4448,6 +4506,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -4504,6 +4563,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -4546,6 +4606,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -4588,6 +4649,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -4630,6 +4692,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -4672,6 +4735,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -4745,6 +4809,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -4787,6 +4852,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -4829,6 +4895,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -4871,6 +4938,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -4926,6 +4994,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -4968,6 +5037,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -5010,6 +5080,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -5052,6 +5123,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -5094,6 +5166,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -5167,6 +5240,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -5209,6 +5283,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -5251,6 +5326,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -5293,6 +5369,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -5357,6 +5434,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -5399,6 +5477,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -5441,6 +5520,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -5483,6 +5563,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -5550,6 +5631,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -5592,6 +5674,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -5634,6 +5717,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -5676,6 +5760,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -5718,6 +5803,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -5793,6 +5879,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -5835,6 +5922,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -5877,6 +5965,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -5919,6 +6008,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -5986,6 +6076,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -6028,6 +6119,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -6070,6 +6162,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -6112,6 +6205,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -6154,6 +6248,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -6243,6 +6338,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -6285,6 +6381,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -6327,6 +6424,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -6369,6 +6467,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -6411,6 +6510,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -6453,6 +6553,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -6512,6 +6613,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -6554,6 +6656,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -6596,6 +6699,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -6638,6 +6742,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -6680,6 +6785,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -6722,6 +6828,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -6793,6 +6900,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -6835,6 +6943,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -6877,6 +6986,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -6919,6 +7029,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -7003,6 +7114,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -7045,6 +7157,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -7087,6 +7200,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -7129,6 +7243,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -7171,6 +7286,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -7277,6 +7393,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -7319,6 +7436,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -7361,6 +7479,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -7403,6 +7522,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -7445,6 +7565,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -7526,6 +7647,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -7568,6 +7690,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -7610,6 +7733,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -7652,6 +7776,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -7694,6 +7819,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -7763,6 +7889,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -7805,6 +7932,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -7847,6 +7975,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -7889,6 +8018,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -7931,6 +8061,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -8023,6 +8154,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -8065,6 +8197,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -8107,6 +8240,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -8149,6 +8283,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -8191,6 +8326,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -8279,6 +8415,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -8321,6 +8458,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -8363,6 +8501,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -8405,6 +8544,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -8447,6 +8587,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -8542,6 +8683,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -8584,6 +8726,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -8626,6 +8769,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -8668,6 +8812,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -8752,6 +8897,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -8794,6 +8940,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -8836,6 +8983,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -8878,6 +9026,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -8920,6 +9069,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -9016,6 +9166,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -9058,6 +9209,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -9100,6 +9252,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -9142,6 +9295,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -9184,6 +9338,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -9226,6 +9381,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -9292,6 +9448,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -9334,6 +9491,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -9376,6 +9534,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -9418,6 +9577,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -9460,6 +9620,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -9563,6 +9724,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -9605,6 +9767,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -9647,6 +9810,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -9689,6 +9853,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -9731,6 +9896,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -9773,6 +9939,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -9869,6 +10036,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -9911,6 +10079,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -9953,6 +10122,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -9995,6 +10165,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -10037,6 +10208,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -10079,6 +10251,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -10177,6 +10350,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -10219,6 +10393,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -10261,6 +10436,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -10303,6 +10479,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -10371,6 +10548,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -10413,6 +10591,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -10455,6 +10634,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -10497,6 +10677,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -10539,6 +10720,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -10607,6 +10789,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -10649,6 +10832,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -10691,6 +10875,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -10733,6 +10918,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -10791,6 +10977,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -10833,6 +11020,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -10875,6 +11063,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -10917,6 +11106,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -10999,6 +11189,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -11041,6 +11232,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -11083,6 +11275,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -11125,6 +11318,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -11230,6 +11424,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -11272,6 +11467,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -11314,6 +11510,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -11356,6 +11553,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -11453,6 +11651,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -11495,6 +11694,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -11537,6 +11737,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -11579,6 +11780,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -11621,6 +11823,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -11724,6 +11927,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -11766,6 +11970,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -11808,6 +12013,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -11850,6 +12056,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -11892,6 +12099,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -11980,6 +12188,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -12022,6 +12231,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -12064,6 +12274,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -12106,6 +12317,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -12148,6 +12360,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -12190,6 +12403,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -12276,6 +12490,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -12318,6 +12533,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -12360,6 +12576,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -12402,6 +12619,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -12444,6 +12662,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -12486,6 +12705,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -12572,6 +12792,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -12614,6 +12835,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -12656,6 +12878,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -12698,6 +12921,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -12740,6 +12964,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -12782,6 +13007,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -12881,6 +13107,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -12923,6 +13150,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -12965,6 +13193,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -13007,6 +13236,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -13049,6 +13279,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -13112,6 +13343,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -13154,6 +13386,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -13196,6 +13429,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -13238,6 +13472,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -13280,6 +13515,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -13339,6 +13575,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -13381,6 +13618,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -13423,6 +13661,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -13465,6 +13704,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -13507,6 +13747,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -13576,6 +13817,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -13618,6 +13860,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -13660,6 +13903,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -13702,6 +13946,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -13768,6 +14013,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -13810,6 +14056,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -13852,6 +14099,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -13894,6 +14142,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -13936,6 +14185,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -13978,6 +14228,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -14020,6 +14271,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -14083,6 +14335,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -14125,6 +14378,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -14167,6 +14421,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -14209,6 +14464,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -14251,6 +14507,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -14320,6 +14577,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -14362,6 +14620,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -14404,6 +14663,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -14446,6 +14706,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -14488,6 +14749,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -14530,6 +14792,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -14572,6 +14835,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -14631,6 +14895,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -14673,6 +14938,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -14715,6 +14981,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -14757,6 +15024,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -14799,6 +15067,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -14841,6 +15110,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -14908,6 +15178,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -14950,6 +15221,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -14992,6 +15264,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -15034,6 +15307,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -15076,6 +15350,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -15118,6 +15393,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -15175,6 +15451,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -15217,6 +15494,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -15259,6 +15537,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -15301,6 +15580,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -15343,6 +15623,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -15611,6 +15892,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -15653,6 +15935,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -15695,6 +15978,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -15737,6 +16021,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -15827,6 +16112,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -15869,6 +16155,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -15911,6 +16198,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -15953,6 +16241,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -15995,6 +16284,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -16067,6 +16357,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -16109,6 +16400,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -16151,6 +16443,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -16193,6 +16486,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -16235,6 +16529,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -16304,6 +16599,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -16346,6 +16642,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -16388,6 +16685,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -16430,6 +16728,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -16492,6 +16791,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -16534,6 +16834,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -16576,6 +16877,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -16618,6 +16920,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -16745,6 +17048,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -16787,6 +17091,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -16829,6 +17134,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -16871,6 +17177,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -16994,6 +17301,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -17036,6 +17344,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -17078,6 +17387,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -17120,6 +17430,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -17162,6 +17473,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -17414,6 +17726,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -17456,6 +17769,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -17498,6 +17812,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -17540,6 +17855,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -17582,6 +17898,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -17624,6 +17941,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -17666,6 +17984,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -17725,6 +18044,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -17767,6 +18087,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -17809,6 +18130,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -17851,6 +18173,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -17893,6 +18216,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -17935,6 +18259,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -18067,6 +18392,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -18109,6 +18435,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -18151,6 +18478,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -18193,6 +18521,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -18235,6 +18564,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -18277,6 +18607,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -18319,6 +18650,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -18457,6 +18789,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -18499,6 +18832,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -18541,6 +18875,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -18583,6 +18918,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -18625,6 +18961,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -18667,6 +19004,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -18709,6 +19047,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -18844,6 +19183,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -18886,6 +19226,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -18928,6 +19269,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -18970,6 +19312,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -19012,6 +19355,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -19054,6 +19398,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -19096,6 +19441,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -19224,6 +19570,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -19266,6 +19613,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -19308,6 +19656,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -19350,6 +19699,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -19392,6 +19742,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -19434,6 +19785,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -19476,6 +19828,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -19552,6 +19905,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -19594,6 +19948,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -19636,6 +19991,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -19678,6 +20034,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -19808,6 +20165,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -19850,6 +20208,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -19892,6 +20251,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -19934,6 +20294,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -19976,6 +20337,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -20018,6 +20380,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -20083,6 +20446,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -20125,6 +20489,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -20167,6 +20532,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -20209,6 +20575,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -20272,6 +20639,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -20314,6 +20682,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -20356,6 +20725,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -20398,6 +20768,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -20475,6 +20846,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -20517,6 +20889,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -20559,6 +20932,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -20601,6 +20975,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -20643,6 +21018,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -20714,6 +21090,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -20756,6 +21133,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -20798,6 +21176,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -20840,6 +21219,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -20882,6 +21262,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -20954,6 +21335,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -20996,6 +21378,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -21038,6 +21421,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -21080,6 +21464,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -21122,6 +21507,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -21164,6 +21550,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -21206,6 +21593,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -21265,6 +21653,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -21307,6 +21696,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -21349,6 +21739,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -21391,6 +21782,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -21433,6 +21825,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -21475,6 +21868,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -21553,6 +21947,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -21595,6 +21990,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -21637,6 +22033,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -21679,6 +22076,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -21721,6 +22119,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -21763,6 +22162,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -21866,6 +22266,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -21908,6 +22309,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -21950,6 +22352,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -21992,6 +22395,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -22034,6 +22438,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -22076,6 +22481,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -22215,6 +22621,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -22257,6 +22664,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -22299,6 +22707,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -22341,6 +22750,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -22383,6 +22793,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -22425,6 +22836,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -22467,6 +22879,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -22509,6 +22922,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -22649,6 +23063,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -22691,6 +23106,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -22733,6 +23149,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -22775,6 +23192,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -22817,6 +23235,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -22859,6 +23278,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -22901,6 +23321,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -22943,6 +23364,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -23018,6 +23440,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -23060,6 +23483,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -23102,6 +23526,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -23144,6 +23569,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -23186,6 +23612,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -23253,6 +23680,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -23295,6 +23723,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -23337,6 +23766,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -23379,6 +23809,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -23421,6 +23852,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -23492,6 +23924,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -23534,6 +23967,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -23576,6 +24010,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -23618,6 +24053,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -23714,6 +24150,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -23756,6 +24193,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -23798,6 +24236,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -23840,6 +24279,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -23882,6 +24322,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -23970,6 +24411,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -24012,6 +24454,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -24054,6 +24497,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -24096,6 +24540,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -24138,6 +24583,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -24180,6 +24626,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -24322,6 +24769,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -24364,6 +24812,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -24406,6 +24855,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -24448,6 +24898,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -24490,6 +24941,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -24532,6 +24984,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -24574,6 +25027,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -24646,6 +25100,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -24688,6 +25143,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -24730,6 +25186,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -24772,6 +25229,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -24873,6 +25331,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -24915,6 +25374,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -24957,6 +25417,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -24999,6 +25460,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -25041,6 +25503,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -25083,6 +25546,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -25149,6 +25613,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -25191,6 +25656,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -25233,6 +25699,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -25275,6 +25742,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -25317,6 +25785,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -25421,6 +25890,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -25463,6 +25933,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -25505,6 +25976,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -25547,6 +26019,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -25589,6 +26062,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -25631,6 +26105,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -25673,6 +26148,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -25761,6 +26237,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -25803,6 +26280,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -25845,6 +26323,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -25887,6 +26366,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -25929,6 +26409,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -25971,6 +26452,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -26044,6 +26526,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -26086,6 +26569,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -26128,6 +26612,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -26170,6 +26655,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -26244,6 +26730,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -26286,6 +26773,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -26328,6 +26816,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -26370,6 +26859,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -26412,6 +26902,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -26454,6 +26945,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -26496,6 +26988,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -26563,6 +27056,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -26605,6 +27099,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -26647,6 +27142,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -26689,6 +27185,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -26731,6 +27228,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -26808,6 +27306,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -26850,6 +27349,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -26892,6 +27392,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -26934,6 +27435,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -26976,6 +27478,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -27018,6 +27521,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -27060,6 +27564,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -27119,6 +27624,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -27161,6 +27667,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -27203,6 +27710,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -27245,6 +27753,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -27287,6 +27796,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -27329,6 +27839,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -27386,6 +27897,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -27428,6 +27940,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -27470,6 +27983,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -27512,6 +28026,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -27554,6 +28069,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -27621,6 +28137,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -27663,6 +28180,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -27705,6 +28223,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -27747,6 +28266,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -27789,6 +28309,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -27831,6 +28352,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -27897,6 +28419,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -27939,6 +28462,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -27981,6 +28505,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -28023,6 +28548,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -28090,6 +28616,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -28132,6 +28659,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -28174,6 +28702,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -28216,6 +28745,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -28324,6 +28854,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -28366,6 +28897,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -28408,6 +28940,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -28450,6 +28983,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -28492,6 +29026,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -28534,6 +29069,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -28604,6 +29140,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -28646,6 +29183,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -28688,6 +29226,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -28730,6 +29269,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -28783,6 +29323,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -28825,6 +29366,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -28867,6 +29409,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -28909,6 +29452,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -28951,6 +29495,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -29022,6 +29567,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -29064,6 +29610,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -29106,6 +29653,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -29148,6 +29696,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];
@@ -29190,6 +29739,7 @@ export interface Routes {
           | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
+        params?: Record<string, string | number | boolean>;
         issues?: {
           message: string;
           path: JsonValue[];

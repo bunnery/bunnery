@@ -829,6 +829,24 @@ The silent ones come first, then the loud ones.
     retry counts only once `syncSchema()` has added `attempt_resets`. Across
     the upgrade, an attempt already in flight gets a new key and may run once
     more. (`lib/queue/endpoint/target.ts`)
+54. **A docs viewer's try-its refused `415` behind `encryptedRoute()`.** An
+    `encryptedRoute()` the app puts in front of the API is not one of its
+    routes, so `/openapi.json` marks nothing and `docsUi()` sends every
+    try-it plain. Pass `encrypted: true` (or `{ paths }`, relative to
+    `basePath` in the document's form: `"/queues/{queue}/limits"`,
+    `"POST /queues/{queue}/pause"`) to `createJobsApi`: it marks the
+    operations `x-bunnery-encryption` and changes nothing else. A path the
+    document lacks (one `readOnly` pruned included) throws `ConfigError`.
+    The jobs console needs none of it: it encrypts every call.
+    (`lib/api/spec/encrypted.ts`)
+55. **Wording a management-API problem from its `detail`.** The English
+    `detail` is not stable text to parse or translate. Every 4xx problem
+    whose `detail` names a value carries it in `context` under a stable key
+    per code (`{ queue, id }` for `JOB_NOT_FOUND`, `{ method, path }` for
+    `ROUTE_NOT_FOUND`; the README's "What a problem's context holds" lists
+    them), so word it from `code` and `context`, and fall back to `detail`
+    for a code you have no words for. A 5xx carries no `context`.
+    (`lib/api/errors.ts`, `__tests__/api/api-problem-context.test.ts`)
 
 ## Testing
 

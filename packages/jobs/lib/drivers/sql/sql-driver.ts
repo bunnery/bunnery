@@ -1648,8 +1648,18 @@ export class SqlDriver implements JobsDriver {
   /** The Postgres schema the tables are in, folded to lower case; `undefined` without one. */
   readonly #schema: string | undefined;
 
-  /** The connection. */
-  readonly #sql: SQL;
+  /**
+   * The connection. Replaced only on SQLite, after a failed migration
+   * (`#reopenSqlite`).
+   */
+  #sql: SQL;
+  /**
+   * Opens a fresh client for a SQLite file this driver owns; `undefined` on
+   * every other engine and for a client the caller passed.
+   */
+  readonly #openSqlite: (() => SQL) | undefined;
+  /** Whether the last migration failed, so the next opens SQLite's file again. */
+  #migrateFailed = false;
   /** Whether this driver opened the connection and must close it. */
   readonly #ownsConnection: boolean;
   /** How often a wait re-checks. */
@@ -1898,6 +1908,10 @@ export class SqlDriver implements JobsDriver {
     this.#ownsConnection = !options.sql;
 
     this.#sql = options.sql ?? openSqlClient(this.adapter, options);
+    this.#openSqlite =
+      this.#ownsConnection && this.adapter === "sqlite"
+        ? () => openSqlClient(this.adapter, options)
+        : undefined;
     this.#guardKey = collationGuardKey(this.adapter, this.#sql, this.#tables);
 
     this.#notify = this.dialect.supportsListen && options.notify !== false;
@@ -7949,6 +7963,9 @@ export class SqlDriver implements JobsDriver {
     let drift: CollationDrift[] = [];
 
     try {
+      if (this.#migrateFailed) {
+        await this.#reopenSqlite();
+      }
       for (const statement of this.dialect.pragmas) {
         // Best-effort: `journal_mode` wants a moment's exclusive access, and
         // another process may already have set what this one is asking for.
@@ -8042,6 +8059,7 @@ export class SqlDriver implements JobsDriver {
     } catch (error) {
       // A failed migration must not be remembered as done.
       this.#ready = undefined;
+      this.#migrateFailed = this.#openSqlite !== undefined;
 
       // The client's own wording names a client option the caller never sees
       // and says nothing of the URL, so the driver says what to change.
@@ -8061,6 +8079,27 @@ export class SqlDriver implements JobsDriver {
     }
 
     this.#warnCollationDrift(drift);
+  }
+
+  /**
+   * Replaces a SQLite client this driver owns with a fresh one, before a
+   * migration that follows a failed one, so a later `connect()` opens the
+   * file again.
+   *
+   * Bun's SQLite client opens its file when it is made, and one that could
+   * not (a folder that does not exist yet, a permission) keeps that failure
+   * for its lifetime: every query rejects with "unable to open database
+   * file", even once the file can be opened (#1463). Postgres, MySQL and
+   * MariaDB clients connect again on the next query, so they keep theirs.
+   */
+  async #reopenSqlite(): Promise<void> {
+    if (this.#openSqlite === undefined) {
+      return;
+    }
+    const failed = this.#sql;
+    this.#sql = this.#openSqlite();
+    this.#migrateFailed = false;
+    await failed.close().catch(() => undefined);
   }
 
   /**

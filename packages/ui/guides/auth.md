@@ -178,3 +178,23 @@ in: `123456 is your Example code.`
 - **Your own fields**: `fields` sets how a sign-up or profile field reads
   (`label`, `placeholder`, `help`, `order`, `hidden`); its rules are the
   server's own, declared with `authFields()` from `@bunnery/auth/fields`.
+- **Your own fields' messages in other languages**: a rule's message that
+  names a key in `authFields()` (`messages: { maxLength: { key:
+  "app.fields.companyTooLong" } }`) is looked up in the language shown,
+  before sending and in the server's answer alike, with the rule's values
+  as arguments: `{limit}` for a length or a range, `{step}` for a step,
+  where the English names them. Where the language has no text for the key,
+  the field's English shows.
+
+  ```ts
+  authUi({
+    auth,
+    messages: { fr: { "app.fields.companyTooLong": "{limit} caractères au plus." } },
+  });
+  ```
+
+  `authUi()` reads the keys from the instance's fields when it is called,
+  so a message for a key no field names, or one naming a value its English
+  does not, is refused there; an app's `i18n` is given each key's English
+  to translate. A field may not take one of the pages' own keys
+  (`auth.*`), and one key may word only one message.

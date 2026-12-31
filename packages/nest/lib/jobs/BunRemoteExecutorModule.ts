@@ -94,8 +94,12 @@ export interface BunRemoteExecutorModuleOptions extends Omit<
    * Where to mount it on the adapter, as a prefix: the protocol at `path`, and `path/healthz`
    * and `path/readyz`. Below Nest's router, so guards and the global prefix do not apply to
    * the route: the signature is its authentication, and `@UseGuards` applies to each handler.
+   * Omit it to mount nothing and serve the executor yourself, from
+   * `BunRemoteExecutorHost.executor()` (`serveHttp()` on a port of its own, or `Bun.serve`):
+   * then the application needs no HTTP adapter, and `NestFactory.createApplicationContext()`
+   * hosts it too.
    */
-  path: string;
+  path?: string;
   /**
    * Drain the executor when the application shuts down, before the server stops:
    * `app.close()`, or a signal with `enableShutdownHooks()`. From then on a new attempt is
@@ -201,8 +205,9 @@ function shutdownGrace(
 }
 
 /**
- * Mounts the executor at `onModuleInit`, builds its handlers at bootstrap, and drains it at
- * shutdown when `drainOnShutdown` says so. Inject it for {@link readiness} and {@link drain}.
+ * Mounts the executor at `onModuleInit` (when `path` is given), builds its handlers at
+ * bootstrap, and drains it at shutdown when `drainOnShutdown` says so. Inject it for
+ * {@link executor}, {@link readiness} and {@link drain}.
  */
 export class BunRemoteExecutorHost
   implements OnModuleInit, OnApplicationBootstrap, BeforeApplicationShutdown
@@ -240,6 +245,17 @@ export class BunRemoteExecutorHost
   }
 
   /**
+   * The executor the module built from the `@RemoteHandler` methods: a fetch handler, for
+   * `serveHttp()` from `@bunnery/jobs/remote/serve` or `Bun.serve({ fetch })`, with its
+   * `readiness()` and `drain()`. The same one the mount at `path` serves, when there is one,
+   * and the one `drainOnShutdown` drains. Throws a `ConfigError` before the application has
+   * bootstrapped, when the executor does not exist yet.
+   */
+  executor(): RemoteExecutor {
+    return this.#built("executor");
+  }
+
+  /**
    * Stops taking work, waits for what runs (at most `graceMs`, default 30 s), then closes
    * every session: `executor.drain()`. Call it from your own shutdown path, or set
    * `drainOnShutdown`. Throws a `ConfigError` before the application has bootstrapped.
@@ -267,15 +283,22 @@ export class BunRemoteExecutorHost
     return this.#executor;
   }
 
-  /** Mounts the route ahead of the host's catch-alls, as `BunJobsApiModule` does. */
+  /**
+   * Mounts the route ahead of the host's catch-alls, as `BunJobsApiModule` does. Without a
+   * `path` it mounts nothing, and needs no adapter.
+   */
   onModuleInit(): void {
+    const path = this.options.path;
+    if (path === undefined) {
+      return;
+    }
     const adapter: LogValue = this.adapterHost?.httpAdapter;
     if (!isMountAdapter(adapter)) {
       throw new ConfigError(
-        "BunRemoteExecutorModule needs an HTTP adapter to mount on. Create the application with NestFactory.create(AppModule, new BunHttpAdapter())",
+        `BunRemoteExecutorModule needs an HTTP adapter to mount on at path "${path}". Create the application with NestFactory.create(AppModule, new BunHttpAdapter()), or leave path out and serve BunRemoteExecutorHost.executor() yourself`,
       );
     }
-    adapter.use(this.options.path, async (req, res) => {
+    adapter.use(path, async (req, res) => {
       if (this.#executor === undefined) {
         await res.status(503).end();
         return;

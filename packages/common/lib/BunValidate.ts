@@ -604,6 +604,11 @@ const RESPOND_BODY_JSON_SCHEMA: JsonObject = {
           target: { enum: [...VALIDATION_TARGETS] },
           message: { type: "string" },
           path: { type: "string" },
+          keyword: { type: "string" },
+          params: {
+            type: "object",
+            additionalProperties: { type: ["string", "number", "boolean"] },
+          },
         },
         required: ["target", "message", "path"],
       },
@@ -613,14 +618,34 @@ const RESPOND_BODY_JSON_SCHEMA: JsonObject = {
 };
 
 /**
+ * A Standard Schema result whose issues may name their rule: `keyword` (a
+ * JSON Schema validation keyword such as `"maxLength"`, or a name of the
+ * schema's own) and `params` (its values, `{ limit: 64 }`). Validation
+ * issues carry both on to the client.
+ */
+type RuleResult<TOutput> =
+  | StandardSchemaV1.SuccessResult<TOutput>
+  | {
+      /** What prevented the value from validating. */
+      readonly issues: ReadonlyArray<
+        StandardSchemaV1.Issue & {
+          /** The rule that failed (`"maxLength"`): a letter, then up to 63 letters, digits, `_`, `.`, `:` or `-`. */
+          readonly keyword?: string;
+          /** The rule's values (`{ limit: 64 }`): at most 16, each a string of up to 256 characters, a finite number or a boolean. A value equal to one received at the issue's path is dropped. */
+          readonly params?: Readonly<Record<string, string | number | boolean>>;
+        }
+      >;
+    };
+
+/**
  * A plain validate function {@link toStandardSchema} can wrap: given whatever
  * arrived, it returns (or resolves) a Standard Schema result — `{ value }` on
- * success, `{ issues }` on failure.
+ * success, `{ issues }` on failure, each issue optionally naming its rule
+ * with `keyword` and `params`.
  */
 export type StandardValidateFunction<TOutput> = (
   value: Unchecked,
-) =>
-  StandardSchemaV1.Result<TOutput> | Promise<StandardSchemaV1.Result<TOutput>>;
+) => RuleResult<TOutput> | Promise<RuleResult<TOutput>>;
 
 /** Options for {@link toStandardSchema}. */
 export interface ToStandardSchemaOptions {
@@ -652,6 +677,10 @@ export interface ToStandardSchemaOptions {
  *     : { issues: [{ message: "page must be a whole number", path: ["page"] }] };
  * });
  * ```
+ *
+ * An issue may name its rule, which the validation answer carries beside
+ * the message, so a client can word it in its own language:
+ * `{ message: "Use at most 64 characters", path: ["name"], keyword: "maxLength", params: { limit: 64 } }`.
  *
  * The type arguments name what the schema produces:
  *

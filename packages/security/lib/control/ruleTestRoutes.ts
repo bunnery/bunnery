@@ -101,6 +101,11 @@ export function ruleTestRoutes(
         429,
         "rate_limited",
         `at most ${RULE_TEST_LIMITS.estimatesPerInstance} estimates run at once on an instance`,
+        {
+          params: {
+            limit: RULE_TEST_LIMITS.estimatesPerInstance,
+          },
+        },
       );
     }
     const lock = `ruleTest:running:${operatorKey(operator)}`;
@@ -169,6 +174,7 @@ export function ruleTestRoutes(
             400,
             "invalid_request",
             `the headers hold at most ${RULE_TEST_LIMITS.maxHeaderBytes} bytes`,
+            { params: { limit: RULE_TEST_LIMITS.maxHeaderBytes } },
           );
         }
         await limitRate(
@@ -182,6 +188,7 @@ export function ruleTestRoutes(
             404,
             "not_found",
             `service "${input.service}" was not found`,
+            { params: { kind: "service", id: input.service } },
           );
         }
         return {

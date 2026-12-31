@@ -1,0 +1,5 @@
+{
+  "problems.JOB_NOT_FOUND": "Aucune tâche « {id} » dans la file « {queue} »",
+  "problems.ROUTE_NOT_FOUND": "Rien ne répond à {method} {path}",
+  "problems.JOB_STATE_CONFLICT": "Impossible tant que la tâche est {state}"
+}

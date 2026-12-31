@@ -42,6 +42,31 @@ function readProblem(
   return out;
 }
 
+/**
+ * The flat values of a problem's object member (`context`, `params`): its
+ * strings, numbers and booleans, by name. Nested objects, arrays and `null`
+ * are left out, and anything that is not an object gives none.
+ */
+function readFlatValues(
+  member: ProblemMember | undefined,
+): Record<string, string | number | boolean> {
+  const out: Record<string, string | number | boolean> = {};
+  if (typeof member !== "object" || member === null || Array.isArray(member)) {
+    return out;
+  }
+  for (const [name, value] of Object.entries(member)) {
+    const read = readMember(value);
+    if (
+      typeof read === "string" ||
+      typeof read === "number" ||
+      typeof read === "boolean"
+    ) {
+      out[name] = read;
+    }
+  }
+  return out;
+}
+
 /** One member of a parsed problem: `JSON.parse` gives nothing else, so anything else (never met) reads as `null`. */
 function readMember(value: unknown): ProblemMember {
   return typeof value === "string" ||
@@ -98,12 +123,16 @@ function textOf(body: BunResponseTransformBody): string | undefined {
  * `catalogue`, the key's text replaces `title` (or, without a `title`, a
  * string `error`), and the key `<code>_detail`'s replaces `detail`; `code`
  * is kept as it is, so a client still acts on it. The answer's own
- * members are the messages' arguments:
+ * members are the messages' arguments, and so are the strings, numbers and
+ * booleans of its `context` and `params` objects (the values a detail
+ * names, as @bunnery/jobs' and @bunnery/security's problems carry them); a
+ * top-level member wins over one of theirs with the same name:
  *
  * ```ts
  * const PROBLEMS = defineMessages("problems", {
  *   NOT_FOUND: "Not found",
  *   NOT_FOUND_detail: "Nothing is at {instance}",
+ *   QUEUE_NOT_FOUND_detail: "Aucune file nommée {queue}", // context.queue
  * });
  * app.use(i18nMiddleware(i18n));
  * app.use(translateProblems(i18n, PROBLEMS));
@@ -162,8 +191,14 @@ export function translateProblems(
     const text = typeof code === "string" ? codes.get(code) : undefined;
     if (text === undefined) return undefined;
     const t = i18n.forLocale(locale).t;
-    // The answer's members are the arguments, read before any is replaced.
-    const args = { ...problem };
+    // The answer's members are the arguments, read before any is replaced:
+    // the flat values of its `context` and `params` too, a top-level member
+    // winning over one of the same name.
+    const args = {
+      ...readFlatValues(problem.context),
+      ...readFlatValues(problem.params),
+      ...problem,
+    };
     let changed = false;
     if (text.title !== undefined) {
       if (typeof problem.title === "string") {

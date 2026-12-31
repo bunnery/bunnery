@@ -2846,6 +2846,13 @@ a `TypeError` when the pipe is built:
 | `redactPaths: true` | every `path` is `""` (the parameter's key is not prefixed either) |
 | `stripProtoKeys: "minimal"` | only `__proto__` keys, and `constructor` keys holding a `prototype`, are stripped (default `"nest"`) |
 
+Each issue also names the rule that failed, when it is known, for a client
+that words issues in its own language: `keyword` (a JSON Schema validation
+keyword, `"minLength"`) and `params` (the schema's values, `{ limit: 1 }`,
+never the client's). Neither option changes them. @bunnery/common's
+[Issues in another language](https://github.com/bunnery/bunnery/tree/develop/packages/common#issues-in-another-language-keyword-and-params)
+lists every keyword.
+
 Before the schema runs, the value's prototype-pollution keys are stripped in
 place, recursively. By default (`stripProtoKeys: "nest"`) that is Nest 12's
 own pipes' rule, own `__proto__` and `prototype` keys and `constructor`
@@ -3876,7 +3883,8 @@ export class ImageHandlers {
 ```
 
 It takes `createRemoteExecutor()`'s options and `path`, and mounts on the adapter at `path`, with
-`path/healthz` and `path/readyz` under it. **The signature covers the exact bytes sent**, and the
+`path/healthz` and `path/readyz` under it (without `path` it mounts nothing: see "On a port of its
+own" below). **The signature covers the exact bytes sent**, and the
 adapter reads the body before any route, so the module hands the executor those bytes: this works
 on the adapter's defaults and needs no option. With the adapter's `retainBuffer: false` no bytes are
 kept, so a request is answered 500 and the cause is logged.
@@ -3918,6 +3926,26 @@ export class OpsController {
   ready() { return this.executor.readiness(); }
 }
 ```
+
+**On a port of its own.** Leave `path` out and the module mounts nothing: it still builds the
+executor from the `@RemoteHandler` methods at bootstrap, and `BunRemoteExecutorHost.executor()`
+hands it to the application, a fetch handler for `serveHttp()` from `@bunnery/jobs/remote/serve`
+(its own port, TLS or mutual TLS, HTTP/2) or `Bun.serve({ fetch })`. The public adapter then never
+answers the protocol. Without `path` no HTTP adapter is needed, so a worker-only process can host it
+on `NestFactory.createApplicationContext()`. `drainOnShutdown` drains that same executor.
+
+```ts
+const app = await NestFactory.createApplicationContext(ExecutorModule); // forRoot({ secret })
+const server = serveHttp(app.get(BunRemoteExecutorHost).executor(), {
+  port: 7443,
+  path: "/bun-jobs",
+  tls: { cert, key, ca }, // a ca: workers must show a client certificate it signed
+});
+```
+
+`executor()` throws a `ConfigError` before the application has bootstrapped, as `readiness()` does.
+With a `path` it is the executor the mount serves. A `path` with no HTTP adapter is a `ConfigError`
+at boot.
 
 ### The registry: `@DefineJob`
 
@@ -5283,6 +5311,15 @@ the `APP_GUARD`, say, raises no error of its own). `SecurityGuard` declares its
 dependencies with `@Inject`, so a subclass of it injects on a cold boot
 without emitted metadata. `selfTest: false` turns the self-test off.
 
+**In a test.** `Test.createTestingModule({ imports: [AppModule] }).compile()`
+builds the module before any adapter exists. The module installs its stages
+when `createNestApplication(new BunHttpAdapter())` gives it the adapter, which
+is still ahead of Nest's body parsers, middleware and routes, in the same
+order as under `NestFactory.create()`. `app.init()` refuses with a
+`ConfigError` a testing module given another adapter, or none
+(`moduleRef.init()` alone). `NestFactory.create()` on another adapter is
+still refused while the application is created.
+
 The security headers and scrubbing ride on @bunnery/common's response transforms,
 which predate `addBeforeWriteHook`'s ability to change a response
 (bunnery#801): they reach every
@@ -5412,6 +5449,11 @@ export class MeController {
   (`@InjectAuth()`), and is global unless `global: false`. It never changes
   the instance's configuration. An application served by another adapter is
   refused with a `ConfigError` while it is created.
+  `Test.createTestingModule()` works too: it builds the module before any
+  adapter exists, and better-auth is mounted when
+  `createNestApplication(new BunHttpAdapter())` gives it one, still ahead of
+  Nest's body parsers, middleware and routes. Then `app.init()` refuses a
+  testing application given another adapter, or none.
 - **`AuthModule.forRootAsync({ imports?, inject?, useFactory, global? })`** is
   the same module over an instance built from the application's own providers:
   `useFactory` gets what `inject` names and answers what `forRoot` takes

@@ -5,6 +5,7 @@ import type {
   DynamicModule,
   OnApplicationBootstrap,
   OnApplicationShutdown,
+  OnModuleInit,
   Provider,
 } from "@nestjs/common";
 import type { PartnerVerification } from "@bunnery/security/partners";
@@ -34,7 +35,11 @@ import {
   SECURITY_ROUTE_STAGE,
 } from "./security.constants";
 import { SecurityGuard } from "./security.guard";
-import { SecurityService, securityRouteStage } from "./security.service";
+import {
+  assertSecurityServed,
+  SecurityService,
+  securityRouteStage,
+} from "./security.service";
 
 /** Whether `value` is a `SecurityGuard` (or a subclass), as an instance or a class. */
 function isSecurityGuard(value: object | null): boolean {
@@ -87,7 +92,7 @@ function moduleOf(
         useFactory: (
           source: SecuritySource & SecurityModuleSettings,
           host: HttpAdapterHost,
-        ) => new SecurityService(source, host.httpAdapter),
+        ) => new SecurityService(source, host),
         inject: [BUN_SECURITY_OPTIONS, HttpAdapterHost],
       },
       {
@@ -164,7 +169,7 @@ function moduleOf(
  */
 @Module({})
 export class SecurityModule
-  implements OnApplicationBootstrap, OnApplicationShutdown
+  implements OnModuleInit, OnApplicationBootstrap, OnApplicationShutdown
 {
   constructor(
     /** The engine on the adapter. */
@@ -204,6 +209,16 @@ export class SecurityModule
       options.globalGuard !== false,
       options.isGlobal !== false,
     );
+  }
+
+  /**
+   * Refuses an application whose adapter is not `BunHttpAdapter`, or that has
+   * none: the adapter of a module `Test.createTestingModule()` compiled is
+   * known only from `createNestApplication(adapter)`, so this is where that
+   * check ends.
+   */
+  onModuleInit(): void {
+    assertSecurityServed(this.service);
   }
 
   /** The boot self-test: the marked request, then the guard check. */

@@ -12,7 +12,12 @@ import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import { z } from "zod";
 import { BunHttpAdapter } from "../lib/BunHttpAdapter";
 import { generateAsyncApi } from "../lib/docs/index";
-import { channelContract, ConfigError, defineChannel } from "../lib/index";
+import {
+  channelContract,
+  ConfigError,
+  createTestLogger,
+  defineChannel,
+} from "../lib/index";
 
 const cleanup: (() => unknown)[] = [];
 afterEach(async () => {
@@ -305,6 +310,40 @@ describe("defineChannel() with encrypted: true", () => {
     now += 10_000;
     await hellos();
     expect(lines).toHaveBeenCalledTimes(2);
+  });
+
+  it("logs a hello it could not open through handler()'s logger, beside the decryptor", async () => {
+    const { logger, events } = createTestLogger();
+    const routerLogger = createTestLogger();
+    const lines = spyOn(console, "error").mockImplementation(() => {});
+    cleanup.push(() => lines.mockRestore());
+    const channel = defineChannel(contract);
+    const adapter = new BunHttpAdapter(0, { logger: routerLogger.logger });
+    adapter.ws(
+      channel.path,
+      channel.handler(
+        { say: (_ws, { text }) => ({ text }), join: () => {} },
+        {
+          decryptor: {
+            "~channel": () => Promise.reject(new Error("keys not loaded")),
+          },
+          logger,
+        },
+      ),
+    );
+    const { port } = await adapter.listen(0);
+    cleanup.push(() => adapter.close());
+    const { closed } = await connect(`ws://127.0.0.1:${port}/rooms/a`);
+    expect(await closed).toEqual([1011, "ENCRYPTION_UNAVAILABLE"]);
+    expect(events.map((event) => [event.level, event.error?.message])).toEqual([
+      ["error", "keys not loaded"],
+    ]);
+    expect(events[0]?.message).toContain(
+      "a client's hello could not be opened",
+    );
+    expect([routerLogger.events.length, lines.mock.calls.length]).toEqual([
+      0, 0,
+    ]);
   });
 
   it("publishes on the server it is given, when two serve the channel", async () => {

@@ -304,6 +304,8 @@ describe("the response (§5.5: warns and delivers)", () => {
           path: "code",
           key: "404",
           message: "Invalid input: expected string, received number",
+          keyword: "type",
+          params: { type: "string" },
           source: "builtin",
         },
       ],

@@ -231,6 +231,10 @@ export const RemoteProblemSchema = open({
         ]),
         path: s.string(),
         message: s.string(),
+        keyword: s.optional(s.string()),
+        params: s.optional(
+          s.record(s.union(s.string(), s.number(), s.boolean())),
+        ),
       }),
     ),
   ),

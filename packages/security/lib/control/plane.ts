@@ -557,7 +557,8 @@ export class ControlPlane {
   /** One service. */
   async getService(id: string): Promise<ServiceDto> {
     const doc = await this.store.get("service", id);
-    if (doc === undefined) throw notFound(`service "${id}"`);
+    if (doc === undefined)
+      throw notFound(`service "${id}"`, { kind: "service", id });
     return this.#service(doc);
   }
 
@@ -568,11 +569,13 @@ export class ControlPlane {
     create: boolean,
   ): Promise<ServiceDto> {
     if (!ENTITY_ID.test(id))
-      throw new ApiProblem(400, "invalid_request", `"${id}" is not an id`);
+      throw new ApiProblem(400, "invalid_request", `"${id}" is not an id`, {
+        params: { id },
+      });
     const groups = [...new Set(input.groups ?? [])];
     for (const group of groups) {
       if ((await this.store.get("group", group)) === undefined)
-        throw notFound(`group "${group}"`);
+        throw notFound(`group "${group}"`, { kind: "group", id: group });
     }
     const body: ServiceBody = {
       name: input.name,
@@ -597,6 +600,9 @@ export class ControlPlane {
           ? `service "${id}" exists`
           : `service "${id}" changed since revision ${input.revision}`,
         written.conflict === undefined ? null : this.#service(written.conflict),
+        create || input.revision === undefined
+          ? { kind: "service", id }
+          : { kind: "service", id, revision: input.revision },
       );
     }
     await this.compileBundle(id);
@@ -607,10 +613,12 @@ export class ControlPlane {
   async #deleteServiceNow(id: string, revision: number): Promise<void> {
     if (!(await this.store.delete("service", id, revision))) {
       const current = await this.store.get("service", id);
-      if (current === undefined) throw notFound(`service "${id}"`);
+      if (current === undefined)
+        throw notFound(`service "${id}"`, { kind: "service", id });
       throw conflict(
         `service "${id}" changed since revision ${revision}`,
         this.#service(current),
+        { kind: "service", id, revision },
       );
     }
   }
@@ -646,7 +654,8 @@ export class ControlPlane {
   /** One group. */
   async getGroup(id: string): Promise<GroupDto> {
     const doc = await this.store.get("group", id);
-    if (doc === undefined) throw notFound(`group "${id}"`);
+    if (doc === undefined)
+      throw notFound(`group "${id}"`, { kind: "group", id });
     return this.#group(doc);
   }
 
@@ -663,6 +672,7 @@ export class ControlPlane {
           422,
           "invalid_request",
           `group "${id}" would be its own ancestor`,
+          { params: { id } },
         );
       }
       chain.unshift(at);
@@ -671,6 +681,7 @@ export class ControlPlane {
           422,
           "invalid_request",
           `groups nest at most ${MAX_GROUP_DEPTH} deep`,
+          { params: { limit: MAX_GROUP_DEPTH } },
         );
       }
       if (parentOverride !== undefined && at === parentOverride.id) {
@@ -678,7 +689,8 @@ export class ControlPlane {
         continue;
       }
       const doc: StoredDoc | undefined = await this.store.get("group", at);
-      if (doc === undefined) throw notFound(`group "${at}"`);
+      if (doc === undefined)
+        throw notFound(`group "${at}"`, { kind: "group", id: at });
       at = bodyOf("group", doc).parent;
     }
     return chain;
@@ -691,7 +703,9 @@ export class ControlPlane {
     create: boolean,
   ): Promise<GroupDto> {
     if (!ENTITY_ID.test(id))
-      throw new ApiProblem(400, "invalid_request", `"${id}" is not an id`);
+      throw new ApiProblem(400, "invalid_request", `"${id}" is not an id`, {
+        params: { id },
+      });
     const parent = input.parent ?? null;
     // The group's own chain with its new parent: no cycle, at most the depth.
     if (parent !== null) await this.groupChain(id, { id, parent });
@@ -712,6 +726,9 @@ export class ControlPlane {
           ? `group "${id}" exists`
           : `group "${id}" changed since revision ${input.revision}`,
         written.conflict === undefined ? null : this.#group(written.conflict),
+        create || input.revision === undefined
+          ? { kind: "group", id }
+          : { kind: "group", id, revision: input.revision },
       );
     }
     if (!create) await this.recompileUnder(groupScope(id));
@@ -726,14 +743,18 @@ export class ControlPlane {
       services.some((doc) => bodyOf("service", doc).groups.includes(id)) ||
       groups.some((doc) => bodyOf("group", doc).parent === id)
     ) {
-      throw new ApiProblem(409, "conflict", `group "${id}" still has members`);
+      throw new ApiProblem(409, "conflict", `group "${id}" still has members`, {
+        params: { id },
+      });
     }
     if (!(await this.store.delete("group", id, revision))) {
       const current = await this.store.get("group", id);
-      if (current === undefined) throw notFound(`group "${id}"`);
+      if (current === undefined)
+        throw notFound(`group "${id}"`, { kind: "group", id });
       throw conflict(
         `group "${id}" changed since revision ${revision}`,
         this.#group(current),
+        { kind: "group", id, revision },
       );
     }
   }
@@ -769,7 +790,11 @@ export class ControlPlane {
   /** One identity. */
   async getIdentity(id: string): Promise<ServiceIdentityDto> {
     const doc = await this.store.get("serviceIdentity", id);
-    if (doc === undefined) throw notFound(`service identity "${id}"`);
+    if (doc === undefined)
+      throw notFound(`service identity "${id}"`, {
+        kind: "serviceIdentity",
+        id,
+      });
     return this.#identity(doc);
   }
 
@@ -780,7 +805,9 @@ export class ControlPlane {
     revision: number | null,
   ): Promise<ServiceIdentityDto> {
     if (!ENTITY_ID.test(id))
-      throw new ApiProblem(400, "invalid_request", `"${id}" is not an id`);
+      throw new ApiProblem(400, "invalid_request", `"${id}" is not an id`, {
+        params: { id },
+      });
     const verifier = input.verifier;
     const body: IdentityBody = {
       ...(verifier === undefined ? {} : { verifier: verifierOf(verifier) }),
@@ -825,6 +852,7 @@ export class ControlPlane {
         written.conflict === undefined
           ? null
           : this.#identity(written.conflict),
+        { kind: "serviceIdentity", id },
       );
     }
     await this.#recompileFor(body.services);
@@ -834,11 +862,16 @@ export class ControlPlane {
   /** Deletes an identity at `revision`. */
   async #deleteIdentityNow(id: string, revision: number): Promise<void> {
     const current = await this.store.get("serviceIdentity", id);
-    if (current === undefined) throw notFound(`service identity "${id}"`);
+    if (current === undefined)
+      throw notFound(`service identity "${id}"`, {
+        kind: "serviceIdentity",
+        id,
+      });
     if (!(await this.store.delete("serviceIdentity", id, revision))) {
       throw conflict(
         `service identity "${id}" changed`,
         this.#identity(current),
+        { kind: "serviceIdentity", id },
       );
     }
     await this.#recompileFor(bodyOf("serviceIdentity", current).services);
@@ -866,13 +899,17 @@ export class ControlPlane {
         400,
         "invalid_request",
         `"${scope}" is not a scope (global, group:<id>, service:<id>)`,
+        { params: { scope } },
       );
     }
     if (
       parsed.kind !== "global" &&
       (await this.store.get(parsed.kind, parsed.id)) === undefined
     ) {
-      throw notFound(`${parsed.kind} "${parsed.id}"`);
+      throw notFound(`${parsed.kind} "${parsed.id}"`, {
+        kind: parsed.kind,
+        id: parsed.id,
+      });
     }
     return parsed;
   }
@@ -1017,6 +1054,12 @@ export class ControlPlane {
         merged.locked
           .map((item) => `${item.path} is locked by ${item.lockedBy}`)
           .join("; "),
+        {
+          params: {
+            paths: merged.locked.map((item) => item.path).join(", "),
+            lockedBy: merged.locked.map((item) => item.lockedBy).join(", "),
+          },
+        },
       );
     }
     const issues = validatePolicy(merged.policy);
@@ -1085,9 +1128,13 @@ export class ControlPlane {
   async discardDraft(scope: PolicyScopeId, revision: number): Promise<void> {
     await this.checkScope(scope);
     const existing = await this.store.get("policyDraft", scope);
-    if (existing === undefined) throw notFound(`a draft of "${scope}"`);
+    if (existing === undefined)
+      throw notFound(`a draft of "${scope}"`, { kind: "draft", scope });
     if (existing.revision !== revision) {
-      throw conflict(`the draft of "${scope}" changed`, this.#draft(existing));
+      throw conflict(`the draft of "${scope}" changed`, this.#draft(existing), {
+        kind: "draft",
+        scope,
+      });
     }
     await this.#audited(
       {
@@ -1102,6 +1149,7 @@ export class ControlPlane {
           throw conflict(
             `the draft of "${scope}" changed`,
             current === undefined ? null : this.#draft(current),
+            { kind: "draft", scope },
           );
         }
       },
@@ -1135,6 +1183,12 @@ export class ControlPlane {
         merged.locked
           .map((item) => `${item.path} is locked by ${item.lockedBy}`)
           .join("; "),
+        {
+          params: {
+            paths: merged.locked.map((item) => item.path).join(", "),
+            lockedBy: merged.locked.map((item) => item.lockedBy).join(", "),
+          },
+        },
       );
     }
     return {
@@ -1217,7 +1271,12 @@ export class ControlPlane {
   ): Promise<PolicyVersionDto> {
     await this.checkScope(scope);
     const version = await this.store.getVersion(scope, id);
-    if (version === undefined) throw notFound(`version "${id}" of ${scope}`);
+    if (version === undefined)
+      throw notFound(`version "${id}" of ${scope}`, {
+        kind: "version",
+        id,
+        scope,
+      });
     const head = await this.#head(scope);
     return {
       scope,
@@ -1235,7 +1294,8 @@ export class ControlPlane {
   async policyAt(scope: PolicyScopeId, ref: string): Promise<JsonObject> {
     if (ref === "draft") {
       const draft = await this.store.get("policyDraft", scope);
-      if (draft === undefined) throw notFound(`a draft of ${scope}`);
+      if (draft === undefined)
+        throw notFound(`a draft of ${scope}`, { kind: "draft", scope });
       return this.#readPolicy(bodyOf("policyDraft", draft).policy);
     }
     if (ref === "head") return (await this.#headPolicy(scope)).policy;
@@ -1303,6 +1363,12 @@ export class ControlPlane {
         merged.locked
           .map((item) => `${item.path} is locked by ${item.lockedBy}`)
           .join("; "),
+        {
+          params: {
+            paths: merged.locked.map((item) => item.path).join(", "),
+            lockedBy: merged.locked.map((item) => item.lockedBy).join(", "),
+          },
+        },
       );
     }
     const policy = merged.policy;
@@ -1359,6 +1425,7 @@ export class ControlPlane {
             message: issue.message,
             path: issue.path,
           })),
+          params: { service: serviceId },
         },
       );
     }
@@ -1413,6 +1480,7 @@ export class ControlPlane {
       409,
       "conflict",
       `the bundle of service "${serviceId}" kept changing; try again`,
+      { params: { service: serviceId } },
     );
   }
 
@@ -1613,7 +1681,7 @@ export class ControlPlane {
           428,
           "confirmation_required",
           `this change is dangerous: type the scope's name ("${scope}") in confirm to publish it`,
-          { dangerous },
+          { dangerous, params: { scope } },
         );
       }
     }
@@ -1784,7 +1852,8 @@ export class ControlPlane {
   /** One approval. */
   async getApproval(id: string): Promise<ApprovalDto> {
     const doc = await this.store.get("approval", id);
-    if (doc === undefined) throw notFound(`approval "${id}"`);
+    if (doc === undefined)
+      throw notFound(`approval "${id}"`, { kind: "approval", id });
     return this.#approval(doc);
   }
 
@@ -1800,10 +1869,14 @@ export class ControlPlane {
     from: JsonObject;
   }> {
     const doc = await this.store.get("approval", id);
-    if (doc === undefined) throw notFound(`approval "${id}"`);
+    if (doc === undefined)
+      throw notFound(`approval "${id}"`, { kind: "approval", id });
     const { payload } = bodyOf("approval", doc);
     if (payload.kind !== "publish")
-      throw notFound(`a policy change in approval "${id}"`);
+      throw notFound(`a policy change in approval "${id}"`, {
+        kind: "approvalChange",
+        id,
+      });
     const from =
       payload.expectedHead === null
         ? {}
@@ -1848,7 +1921,8 @@ export class ControlPlane {
     operator: Operator,
   ): Promise<{ approval: ApprovalDto; result?: JsonValue | object }> {
     const doc = await this.store.get("approval", id);
-    if (doc === undefined) throw notFound(`approval "${id}"`);
+    if (doc === undefined)
+      throw notFound(`approval "${id}"`, { kind: "approval", id });
     const approval = this.#approval(doc);
     const body = bodyOf("approval", doc);
     if (approval.status !== "pending" && approval.status !== "review") {
@@ -1856,7 +1930,10 @@ export class ControlPlane {
         409,
         "approval_closed",
         `approval "${id}" is ${approval.status}`,
-        { current: asWritten(approval) },
+        {
+          current: asWritten(approval),
+          params: { id, status: approval.status },
+        },
       );
     }
     // The accountable people on each side: the operator and whoever acted
@@ -1881,10 +1958,18 @@ export class ControlPlane {
         403,
         "self_approval",
         `an approval is decided by someone other than who proposed it: ${shared.map((person) => `"${person}"`).join(" and ")} took part in both`,
+        {
+          params: {
+            operators: shared.join(", "),
+          },
+        },
       );
     }
     if (doc.revision !== revision)
-      throw conflict(`approval "${id}" changed`, approval);
+      throw conflict(`approval "${id}" changed`, approval, {
+        kind: "approval",
+        id,
+      });
     let result: JsonValue | object | undefined;
     let status: ApprovalDto["status"] = approve ? "approved" : "rejected";
     if (approve && approval.status === "pending") {
@@ -1907,7 +1992,11 @@ export class ControlPlane {
       reason: reason ?? null,
     };
     const written = await this.store.put("approval", id, decided, revision);
-    if (!written.ok) throw conflict(`approval "${id}" changed`, approval);
+    if (!written.ok)
+      throw conflict(`approval "${id}" changed`, approval, {
+        kind: "approval",
+        id,
+      });
     const out = this.#approval((await this.store.get("approval", id))!);
     this.#emit("approval.decided", out.scope, {
       id,
@@ -2035,6 +2124,7 @@ export class ControlPlane {
         400,
         "invalid_request",
         `"${String(input.role)}" is not a role`,
+        { params: { role: String(input.role) } },
       );
     }
     await this.checkScope(input.scope);
@@ -2054,8 +2144,12 @@ export class ControlPlane {
   async #deleteBindingNow(id: string, revision: number): Promise<void> {
     if (!(await this.store.delete("roleBinding", id, revision))) {
       const current = await this.store.get("roleBinding", id);
-      if (current === undefined) throw notFound(`role binding "${id}"`);
-      throw conflict(`role binding "${id}" changed`, this.#binding(current));
+      if (current === undefined)
+        throw notFound(`role binding "${id}"`, { kind: "roleBinding", id });
+      throw conflict(`role binding "${id}" changed`, this.#binding(current), {
+        kind: "roleBinding",
+        id,
+      });
     }
     this.#accessChanged();
   }
@@ -2362,7 +2456,8 @@ export class ControlPlane {
   /** Lifts a ban. Audited. */
   async liftBan(id: string, operator: Operator): Promise<BanDto> {
     const before = await this.store.getBan(id);
-    if (before === undefined) throw notFound(`ban "${id}"`);
+    if (before === undefined)
+      throw notFound(`ban "${id}"`, { kind: "ban", id });
     await this.#audited(
       {
         action: "ban.lift",
@@ -2372,7 +2467,9 @@ export class ControlPlane {
       },
       async () => {
         if (!(await this.store.liftBan(id, operator.id, this.options.now()))) {
-          throw new ApiProblem(409, "conflict", `ban "${id}" is not in force`);
+          throw new ApiProblem(409, "conflict", `ban "${id}" is not in force`, {
+            params: { id },
+          });
         }
       },
     );
@@ -2427,7 +2524,8 @@ export class ControlPlane {
    */
   async banDetail(id: string, operator: Operator): Promise<BanDetailDto> {
     const record = await this.store.getBan(id);
-    if (record === undefined) throw notFound(`ban "${id}"`);
+    if (record === undefined)
+      throw notFound(`ban "${id}"`, { kind: "ban", id });
     const audit = await this.store.listAudit({
       limit: 50,
       direction: "desc",
@@ -2523,13 +2621,15 @@ export class ControlPlane {
    */
   async extendBan(id: string, duration: string | null): Promise<BanDto> {
     const before = await this.store.getBan(id);
-    if (before === undefined) throw notFound(`ban "${id}"`);
+    if (before === undefined)
+      throw notFound(`ban "${id}"`, { kind: "ban", id });
     const now = this.options.now();
     if (!banActive(before, now)) {
       throw new ApiProblem(
         409,
         "conflict",
         `ban "${id}" is not in force: ban the subject again instead`,
+        { params: { id } },
       );
     }
     let expiresAt: number | null = null;
@@ -2554,6 +2654,7 @@ export class ControlPlane {
         before.expiresAt === null
           ? `ban "${id}" is already permanent`
           : `an extension only lengthens a ban: "${id}" already ends later`,
+        { params: { id } },
       );
     }
     const record: BanInputRecord = {
@@ -2594,7 +2695,7 @@ export class ControlPlane {
    */
   async widenBan(id: string, operator: Operator): Promise<BanDto> {
     const from = await this.store.getBan(id);
-    if (from === undefined) throw notFound(`ban "${id}"`);
+    if (from === undefined) throw notFound(`ban "${id}"`, { kind: "ban", id });
     const address =
       from.subject.type === "ip" ? parseAddress(from.subject.value) : null;
     if (address === null) {
@@ -2602,6 +2703,7 @@ export class ControlPlane {
         409,
         "conflict",
         `ban "${id}" is not on an address: only an address widens`,
+        { params: { id } },
       );
     }
     const range = parseCidr(
@@ -2699,6 +2801,7 @@ export class ControlPlane {
             400,
             "invalid_request",
             `the filter matches more than ${BULK_LIFT_LIMIT} bans; narrow it`,
+            { params: { limit: BULK_LIFT_LIMIT } },
           );
         }
       }
@@ -2793,7 +2896,12 @@ export class ControlPlane {
   async auditScopesUnder(scope: PolicyScopeId): Promise<string[] | undefined> {
     const parsed = parseScope(scope);
     if (parsed === undefined) {
-      throw new ApiProblem(400, "invalid_request", `"${scope}" is not a scope`);
+      throw new ApiProblem(
+        400,
+        "invalid_request",
+        `"${scope}" is not a scope`,
+        { params: { scope } },
+      );
     }
     if (parsed.kind === "global") return undefined;
     if (parsed.kind === "service") return [scope];
@@ -2820,6 +2928,7 @@ export class ControlPlane {
         400,
         "invalid_request",
         `${scope} covers more than ${MAX_AUDIT_SCOPES} scopes; read a narrower one`,
+        { params: { scope, limit: MAX_AUDIT_SCOPES } },
       );
     }
     return scopes;
@@ -2829,7 +2938,8 @@ export class ControlPlane {
   async auditEntry(n: number): Promise<AuditEntryDto> {
     const page = await this.store.listAudit({ limit: 1, fromN: n, toN: n });
     const record = page.items[0];
-    if (record === undefined) throw notFound(`audit entry ${n}`);
+    if (record === undefined)
+      throw notFound(`audit entry ${n}`, { kind: "auditEntry", id: n });
     return this.#shownAudit(await this.audit.describe([record]))[0];
   }
 

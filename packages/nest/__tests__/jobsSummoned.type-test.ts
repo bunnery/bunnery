@@ -3,9 +3,14 @@
  * each `@ts-expect-error` is its own negative control (TS2578 when unused).
  */
 import type { SummonController, SummonedExit } from "@bunnery/jobs";
-import type { RemoteContext, RemoteJob } from "@bunnery/jobs/remote";
+import type {
+  RemoteContext,
+  RemoteExecutor,
+  RemoteJob,
+} from "@bunnery/jobs/remote";
 import type { INestApplicationContext } from "@nestjs/common";
 import { defineSummoner } from "@bunnery/jobs";
+import type { BunRemoteExecutorHost } from "../lib/jobs/index";
 import {
   BunJobsModule,
   BunRemoteExecutorModule,
@@ -85,7 +90,16 @@ BunRemoteExecutorModule.forRootAsync({
     secret: config.secret,
   }),
 });
-// @ts-expect-error -- `path` is where it mounts
+// No `path`: it mounts nothing, and the app serves `BunRemoteExecutorHost.executor()`.
 BunRemoteExecutorModule.forRoot({ secret: "s" });
+// @ts-expect-error -- `path` is a string
+BunRemoteExecutorModule.forRoot({ secret: "s", path: 1 });
+/** The host's executor is `createRemoteExecutor()`'s, for `serveHttp()` or `Bun.serve`. */
+export function served(host: BunRemoteExecutorHost): RemoteExecutor {
+  return host.executor();
+}
+export const asFetch = (
+  host: BunRemoteExecutorHost,
+): ((request: Request) => Promise<Response>) => host.executor();
 // @ts-expect-error -- handlers come from @RemoteHandler
 BunRemoteExecutorModule.forRoot({ path: "/j", secret: "s", handlers: {} });

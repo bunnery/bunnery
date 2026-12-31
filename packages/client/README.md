@@ -956,7 +956,8 @@ try {
   if (error instanceof ValidationError) {
     error.direction;  // "request" | "response" ("send" | "receive" on a channel)
     error.status;     // the response's status; undefined for a request
-    error.issues;     // [{ target: "body", path: "email", message: "Invalid email address", source: "builtin" }]
+    error.issues;     // [{ target: "body", path: "email", message: "Invalid email address",
+                      //    keyword: "format", params: { format: "email" }, source: "builtin" }]
   }
 }
 ```

@@ -143,7 +143,7 @@ bun try.ts
 
 ```text title="You should see"
 200 {"id":"1","name":"Ada"}
-500 {"error":"Response validation failed","issues":[{"target":"body","message":"Too small: expected string to have >=1 characters","path":"name","key":"200","mediaType":"application/json"}]}
+500 {"error":"Response validation failed","issues":[{"target":"body","message":"Too small: expected string to have >=1 characters","path":"name","key":"200","mediaType":"application/json","keyword":"minLength","params":{"limit":1}}]}
 404 {"error":"No such user"}
 ```
 

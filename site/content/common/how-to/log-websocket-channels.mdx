@@ -1,0 +1,96 @@
+---
+title: Send WebSocket channel logs to pino or winston
+navTitle: Channel logs
+description: Route what a validated Bun WebSocket channel logs, a message off its contract or a handler that threw, through your app's logger, or a logger of its own.
+related:
+  - /common/channels/
+  - /common/how-to/log-with-pino/
+  - /common/logging/
+---
+
+A validated WebSocket channel writes a record when something goes wrong on a socket: a message that breaks its contract under `messageValidation: "warn"`, a reply or send that fails its contract, a handler that throws. Those records go to the logger of the app that serves the channel, the same one your routes write to. This page shows that, and gives one channel a logger of its own.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir my-api
+cd my-api
+bun init -y
+bun add @bunnery/common pino zod
+```
+
+Save this as `server.ts`:
+
+```ts title="server.ts" from="examples/docs/common/how-to/log-websocket-channels/server.ts"
+import { BunHttpAdapter, defineChannel } from "@bunnery/common";
+import pino from "pino";
+import { z } from "zod";
+
+// timestamp and base are off so the output matches this page.
+// Leave both out in your own app.
+const logger = pino({ timestamp: false, base: null });
+
+/** A channel that logs a message off its contract and still handles it. */
+function room(path: string) {
+  return defineChannel({
+    path,
+    receives: { say: z.object({ text: z.string() }) },
+    sends: {},
+    messageValidation: { in: "warn" },
+  });
+}
+const chat = room("/chat");
+const support = room("/support");
+
+/** Resolves the wait for the message the handler received. */
+let received = () => {};
+const say = () => received();
+
+const app = new BunHttpAdapter(0, { logger });
+// Logs through the app's logger.
+app.ws(chat.path, chat.handler({ say }));
+// Logs through a logger of its own.
+app.ws(
+  support.path,
+  support.handler({ say }, { logger: logger.child({ channel: "support" }) }),
+);
+await app.listen(0);
+
+for (const path of [chat.path, support.path]) {
+  const socket = new WebSocket(`${app.url.replace(/^http/, "ws")}${path}`);
+  await new Promise((resolve) => socket.addEventListener("open", resolve));
+  const handled = new Promise<void>((resolve) => (received = resolve));
+  socket.send(JSON.stringify({ type: "say", data: { text: 42 } }));
+  await handled;
+  socket.close();
+}
+await app.close();
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+{"level":40,"transport":"websocket","side":"inbound","key":"say","issues":[{"target":"data","path":"text","message":"Invalid input: expected string, received number","key":"say"}],"msg":"contract mismatch"}
+{"level":40,"channel":"support","transport":"websocket","side":"inbound","key":"say","issues":[{"target":"data","path":"text","message":"Invalid input: expected string, received number","key":"say"}],"msg":"contract mismatch"}
+```
+
+The file serves two channels, connects to each, and sends one message whose `text` is a number. Each message still reaches its handler, since the channel only warns, and each warning is one pino line.
+
+## What the important lines do
+
+- **`new BunHttpAdapter(0, { logger })`** sets the app's logger. A channel registered with `app.ws()` writes through it, so the first line is pino's. A logger set later with `app.setLogger()` is followed too: the channel reads the app's logger each time it writes.
+- **`messageValidation: { in: "warn" }`** lets a message that breaks the contract through to its handler and logs it as a warning. The default, `"error"`, answers it with an error frame and logs nothing.
+- **`support.handler({ say }, { logger })`** gives that channel its own logger, here a pino child that adds `channel` to every line. It takes any logger the adapter takes: pino, winston, bunyan, consola, a NestJS logger, `console`, or a function that receives each record.
+- **Each warning names the message type** (`key`), the field (`path`) and the schema's own message, so you can find the client that sent it without logging the whole message.
+
+On an encrypted channel, pass `logger` beside the decryptor: `handler(handlers, { decryptor, logger })`. A hello the server could not open is logged there too.
+
+## In a test
+
+Give the adapter `createTestLogger()`'s logger and read its `events`, rather than capturing the console: each channel record is one event, with its level, its message and its fields. [Add structured logging to a Bun server](/common/logging/) shows the test logger.
+
+## Next
+
+[Validate WebSocket messages with a schema](/common/channels/) declares a channel's messages and the error frames it answers with.

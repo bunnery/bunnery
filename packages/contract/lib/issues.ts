@@ -29,6 +29,8 @@ import type {
   StandardOutcome,
   ValidationIssue,
 } from "./model";
+import type { PathFacts } from "./issueRules";
+import { issueRule } from "./issueRules";
 import { isPromiseLike } from "./model";
 import { checkProtoKeyRule, stripProtoKeys } from "./protoKeys";
 
@@ -269,6 +271,57 @@ function scrubbedMessage<TReceived>(
     : message;
 }
 
+/**
+ * What `value` holds at `path` from segment `at` on ({@link PathFacts}):
+ * never the value itself.
+ */
+export function readFacts(
+  value: unknown,
+  path: StandardSchemaV1.Issue["path"],
+  at = 0,
+): PathFacts {
+  if (path === undefined || at === path.length) {
+    return { missing: value === undefined, array: Array.isArray(value) };
+  }
+  if (typeof value !== "object" || value === null) {
+    return { missing: false, array: false };
+  }
+  return readFacts(Reflect.get(value, segmentKey(path[at])), path, at + 1);
+}
+
+/**
+ * A schema's own params without any that repeats what was received at the
+ * issue's path (the whole value, for a root issue or a path that does not
+ * lead along it), so they never carry received data; `undefined` when none
+ * is left.
+ */
+function withoutReceived<TReceived>(
+  params: Readonly<Record<string, string | number | boolean>> | undefined,
+  issue: StandardSchemaV1.Issue,
+  received: TReceived,
+): Readonly<Record<string, string | number | boolean>> | undefined {
+  if (params === undefined) return undefined;
+  const tokens: Forbidden = { plain: [], short: [], keys: [] };
+  if (readAtPath(received, issue.path, tokens, false) === undefined) {
+    readLeaves(received, tokens, 0);
+  }
+  const kept: Record<string, string | number | boolean> = {};
+  let count = 0;
+  for (const [name, value] of Object.entries(params)) {
+    const text = String(value);
+    if (
+      tokens.plain.includes(text) ||
+      tokens.plain.includes(JSON.stringify(text)) ||
+      tokens.short.includes(text)
+    ) {
+      continue;
+    }
+    kept[name] = value;
+    count++;
+  }
+  return count === 0 ? undefined : kept;
+}
+
 /** Renders a Standard Schema issue path as a dotted string of its keys. */
 export function formatPath(issue: StandardSchemaV1.Issue): string {
   if (!issue.path || issue.path.length === 0) return "";
@@ -277,7 +330,8 @@ export function formatPath(issue: StandardSchemaV1.Issue): string {
 
 /**
  * Flattens a vendor's issues into {@link ValidationIssue}s for one part.
- * Run only on failure.
+ * Run only on failure. Each issue's machine rule (`keyword`, `params`) is
+ * the one it carries, else the one its vendor names (`./issueRules`).
  *
  * @param issues    The vendor's issues.
  * @param received  The value they are about, which their messages must not quote.
@@ -305,6 +359,15 @@ export function toIssues<TTarget extends string, TReceived>(
     };
     if (key !== undefined) out.key = key;
     if (mediaType !== undefined) out.mediaType = mediaType;
+    const found = issueRule(issue, readFacts(received, issue.path));
+    if (found !== undefined) {
+      out.keyword = found.keyword;
+      const params =
+        found.own === true
+          ? withoutReceived(found.params, issue, received)
+          : found.params;
+      if (params !== undefined) out.params = params;
+    }
     return out;
   });
 }

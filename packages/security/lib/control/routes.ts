@@ -535,6 +535,7 @@ export function routes(
             404,
             "not_found",
             `service "${id}" has no bundle`,
+            { params: { kind: "bundle", service: id } },
           );
         if (found === "not-modified") return { status: 304 };
         return {
@@ -1236,7 +1237,9 @@ export function routes(
         const { id } = params;
         const ban = await plane.store.getBan(id);
         if (ban === undefined)
-          throw new ApiProblem(404, "not_found", `ban "${id}" not found`);
+          throw new ApiProblem(404, "not_found", `ban "${id}" not found`, {
+            params: { kind: "ban", id },
+          });
         await require("bans:read", ban.scope);
         return { status: 200, body: await plane.banDetail(id, operator) };
       },
@@ -1256,7 +1259,9 @@ export function routes(
         const { duration } = body;
         const ban = await plane.store.getBan(id);
         if (ban === undefined)
-          throw new ApiProblem(404, "not_found", `ban "${id}" not found`);
+          throw new ApiProblem(404, "not_found", `ban "${id}" not found`, {
+            params: { kind: "ban", id },
+          });
         await require("bans:write", ban.scope);
         return {
           status: 200,
@@ -1277,7 +1282,9 @@ export function routes(
         const { id } = params;
         const ban = await plane.store.getBan(id);
         if (ban === undefined)
-          throw new ApiProblem(404, "not_found", `ban "${id}" not found`);
+          throw new ApiProblem(404, "not_found", `ban "${id}" not found`, {
+            params: { kind: "ban", id },
+          });
         await require("bans:write", ban.scope);
         return { status: 201, body: await plane.widenBan(id, operator) };
       },
@@ -1310,7 +1317,9 @@ export function routes(
         const { id } = params;
         const ban = await plane.store.getBan(id);
         if (ban === undefined)
-          throw new ApiProblem(404, "not_found", `ban "${id}" not found`);
+          throw new ApiProblem(404, "not_found", `ban "${id}" not found`, {
+            params: { kind: "ban", id },
+          });
         await require("bans:write", ban.scope);
         return { status: 200, body: await plane.liftBan(id, operator) };
       },
@@ -1654,6 +1663,11 @@ export function routes(
             429,
             "rate_limited",
             `an operator holds at most ${LIVE_LIMITS.connectionsPerOperator} live connections`,
+            {
+              params: {
+                limit: LIVE_LIMITS.connectionsPerOperator,
+              },
+            },
           );
         }
         const stream = res.sse({ contract: LIVE_EVENTS });

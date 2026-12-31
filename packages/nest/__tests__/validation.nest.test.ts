@@ -348,11 +348,15 @@ describe("SchemaDto with the global StandardValidationPipe", () => {
           {
             target: "body",
             message: "Too small: expected string to have >=1 characters",
+            keyword: "minLength",
+            params: { limit: 1 },
             path: "name",
           },
           {
             target: "body",
             message: "Invalid input: expected number, received NaN",
+            keyword: "type",
+            params: { type: "number" },
             path: "age",
           },
         ],
@@ -373,6 +377,8 @@ describe("SchemaDto with the global StandardValidationPipe", () => {
           {
             target: "query",
             message: "Too small: expected number to be >=1",
+            keyword: "minimum",
+            params: { limit: 1 },
             path: "page",
           },
         ],
@@ -609,6 +615,7 @@ describe("StandardSchemaPipe on each part", () => {
           {
             target: "body",
             message: "Invalid input: expected number, received NaN",
+            keyword: "required",
             path: "age",
           },
         ],
@@ -637,6 +644,8 @@ describe("StandardSchemaPipe on each part", () => {
           {
             target: "query",
             message: "Too small: expected number to be >=1",
+            keyword: "minimum",
+            params: { limit: 1 },
             path: "page",
           },
         ],
@@ -657,6 +666,8 @@ describe("StandardSchemaPipe on each part", () => {
           {
             target: "params",
             message: "Invalid input: expected number, received NaN",
+            keyword: "type",
+            params: { type: "number" },
             path: "id",
           },
         ],
@@ -679,6 +690,7 @@ describe("StandardSchemaPipe on each part", () => {
         {
           target: "custom",
           message: 'Invalid option: expected one of "1"|"2"',
+          keyword: "enum",
           path: "x-api-version",
         },
       ],
@@ -701,11 +713,14 @@ describe("StandardSchemaPipe on each part", () => {
           {
             target: "body",
             message: "Too small: expected string to have >=1 characters",
+            keyword: "minLength",
+            params: { limit: 1 },
             path: "name",
           },
           {
             target: "body",
             message: "Invalid input: expected number, received NaN",
+            keyword: "required",
             path: "age",
           },
         ],
@@ -730,6 +745,8 @@ describe("ValidationExceptionFilter", () => {
           {
             target: "query",
             message: "Too small: expected number to be >=1",
+            keyword: "minimum",
+            params: { limit: 1 },
             path: "page",
           },
         ],
@@ -770,6 +787,8 @@ describe("ValidationExceptionFilter", () => {
           {
             target: "body",
             message: "Invalid input: expected number, received string",
+            keyword: "type",
+            params: { type: "number" },
             path: "id",
             key: "200",
             mediaType: "application/json",
@@ -837,6 +856,8 @@ describe("ValidationExceptionFilter", () => {
           {
             target: "body",
             message: "Invalid input: expected number, received NaN",
+            keyword: "type",
+            params: { type: "number" },
             path: "age",
           },
         ],
@@ -997,7 +1018,13 @@ describe("no received value in issues, and the wording options", () => {
       body: {
         error: "Validation failed",
         issues: [
-          { target: "body", message: "Invalid value (too_small)", path: "" },
+          {
+            target: "body",
+            message: "Invalid value (too_small)",
+            path: "",
+            keyword: "minLength",
+            params: { limit: 1 },
+          },
         ],
       },
     });
@@ -1017,7 +1044,13 @@ describe("no received value in issues, and the wording options", () => {
     }
     expect(caught).toBeInstanceOf(BadRequestException);
     expect((caught as { issues: unknown }).issues).toEqual([
-      { target: "query", message: "Invalid value (too_small)", path: "" },
+      {
+        target: "query",
+        message: "Invalid value (too_small)",
+        path: "",
+        keyword: "minimum",
+        params: { limit: 1 },
+      },
     ]);
   });
 
@@ -1039,6 +1072,8 @@ describe("no received value in issues, and the wording options", () => {
       {
         target: "query",
         message: "Too small: expected number to be >=1",
+        keyword: "minimum",
+        params: { limit: 1 },
         path: "page",
       },
     ]);

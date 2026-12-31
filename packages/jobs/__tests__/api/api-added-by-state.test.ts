@@ -379,9 +379,16 @@ describe("added by state: the range", () => {
         [
           "too wide",
           `from=${T}&to=${T + MAX_ADDED_BY_STATE_SPAN_MS + 1}`,
-          { maxSpanMs: MAX_ADDED_BY_STATE_SPAN_MS },
+          {
+            maxSpanMs: MAX_ADDED_BY_STATE_SPAN_MS,
+            span: MAX_ADDED_BY_STATE_SPAN_MS + 1,
+          },
         ],
-        ["too narrow", `from=${T}&to=${T + 999}`, { minSpanMs: 1_000 }],
+        [
+          "too narrow",
+          `from=${T}&to=${T + 999}`,
+          { minSpanMs: 1_000, span: 999 },
+        ],
       ] as const) {
         const response = await h.call("GET", `${base}?${query}`);
         expect({ base, label, status: response.status }).toEqual({

@@ -159,11 +159,15 @@ describe("gateways: the pipes, and the filter with @UseFilters", () => {
           {
             target: "body",
             message: "Too small: expected string to have >=1 characters",
+            keyword: "minLength",
+            params: { limit: 1 },
             path: "room",
           },
           {
             target: "body",
             message: "Invalid input: expected string, received number",
+            keyword: "type",
+            params: { type: "string" },
             path: "text",
           },
         ],

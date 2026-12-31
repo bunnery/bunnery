@@ -301,6 +301,11 @@ export class LiveHub {
         429,
         "rate_limited",
         `an operator holds at most ${LIVE_LIMITS.connectionsPerOperator} live connections`,
+        {
+          params: {
+            limit: LIVE_LIMITS.connectionsPerOperator,
+          },
+        },
       );
     }
     const session = new LiveSession(

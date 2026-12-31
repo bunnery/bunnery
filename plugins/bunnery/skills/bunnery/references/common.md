@@ -146,7 +146,11 @@ limits and @bunnery/security key on. Presets spread into the options:
 - Uploads: `handleMultipartSingleFile()` and friends, `DiskStorage`,
   `MemoryStorage`. (`lib/multipart/index.ts`)
 - WebSockets: `app.ws(path, ...middleware, handlers, { onUpgrade })`, and
-  typed message channels with `defineChannel`. (`lib/BunWebSocket.ts`,
+  typed message channels with `defineChannel`. A channel logs (a `"warn"`
+  mismatch, a handler that threw, a failed reply, an encrypted hello it could
+  not open) through the logger of the router whose `ws()` registers its
+  handler, read at each record so a later `setLogger()` is followed;
+  `chat.handler(handlers, { logger })` gives it its own. (`lib/BunWebSocket.ts`,
   `lib/channel.ts`)
 - Server-sent events: `res.sse()` and `createSseChannel()`. (`lib/sse/index.ts`)
 - Structured logging: `createLogger`. Every `logger` option takes pino,
@@ -375,6 +379,15 @@ The silent ones come first, then the loud ones.
     keys: `declare module "@bunnery/common" { interface BunLocals { user?:
     User } }`. Each key reads `undefined` until a layer sets it.
     @bunnery/i18n's `./http` declares `locale` and `t`. (`lib/BunResponse.ts`)
+26. **Parsing a validation `message` to translate it.** The message is the
+    schema's English and changes with the library's version. Each issue
+    carries the rule that failed instead: `keyword` (a JSON Schema keyword,
+    `maxLength`, `required`, `format`) and `params` (`{ limit: 64 }`, the
+    schema's values, never what was sent). zod 4, valibot 1 and arktype 2
+    issues get them; yup's get neither, so fall back to `message`. A
+    `toStandardSchema()` check sets its own by putting `keyword` and
+    `params` on its issue. (`lib/contract/issues.ts`, which re-exports
+    @bunnery/contract's)
 
 ## Testing
 
@@ -401,7 +414,9 @@ and error handlers, the body guard and response finalisation.
 - **Real server:** only for WebSockets and streaming: `listen(0)`, then
   `app.url`, then `close()` in `afterAll`.
 - **Logs:** `createTestLogger()` returns `{ logger, events }` for asserting log
-  lines.
+  lines. Give it to the adapter that serves a `defineChannel` channel to read
+  the channel's records; don't capture `console.error`, which a served channel
+  does not write to.
 - **Client certificates:** `app.fetch("/x", { clientCertificate: x509 })`
   puts a certificate on a request with no handshake; `testCa()` makes real
   ones (it needs `openssl`).

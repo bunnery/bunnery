@@ -160,6 +160,8 @@ const REFUSED = {
         target: "body",
         message: "Invalid input: expected number, received string",
         path: "a",
+        keyword: "type",
+        params: { type: "number" },
       },
     ],
   },

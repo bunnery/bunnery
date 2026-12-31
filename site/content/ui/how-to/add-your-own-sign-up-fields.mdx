@@ -101,7 +101,7 @@ curl -s -H "content-type: application/json" -H "origin: http://localhost:3000" -
 ```
 
 ```text title="You should see"
-{"code":"VALIDATION_ERROR","message":"Choose one of the options.","fields":[{"name":"plan","message":"Choose one of the options."},{"name":"seats","message":"Use 1 or more."}]}
+{"code":"VALIDATION_ERROR","message":"Choose one of the options.","fields":[{"name":"plan","message":"Choose one of the options.","keyword":"type"},{"name":"seats","message":"Use 1 or more.","keyword":"min","params":{"limit":1}}]}
 ```
 
 With values the rules accept, the account is made:

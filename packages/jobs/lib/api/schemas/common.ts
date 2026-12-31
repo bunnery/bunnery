@@ -46,6 +46,17 @@ export const ProblemIssueSchema = s.object({
     description: 'Dotted path within the target, or "" for the target itself.',
   }),
   message: s.string(),
+  keyword: s.optional(
+    s.string({
+      description:
+        'The rule that failed, as a JSON Schema validation keyword ("maxLength", "minimum", "pattern", "required"), when the schema names one.',
+    }),
+  ),
+  params: s.optional(
+    s.record(s.union(s.string(), s.number(), s.boolean()), {
+      description: "The rule's values from the schema (`{ limit: 64 }`).",
+    }),
+  ),
 });
 
 /** An RFC 9457 problem, as every error is answered. */
@@ -60,7 +71,12 @@ export const ProblemSchema = s.named(
       detail: s.optional(s.string()),
       instance: s.optional(s.string()),
       issues: s.optional(s.array(ProblemIssueSchema)),
-      context: s.optional(s.record(s.unknown())),
+      context: s.optional(
+        s.record(s.unknown(), {
+          description:
+            "Each value the detail names, under a stable key per code (`queue` for QUEUE_NOT_FOUND), so a client can word the problem itself; only what the caller sent or may read.",
+        }),
+      ),
     },
     {
       description:

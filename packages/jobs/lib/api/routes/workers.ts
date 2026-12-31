@@ -335,7 +335,7 @@ function controlRoute(name: ControlName, summary: string): AnyRouteDef {
           `Worker "${worker.id}" cannot be ${name}d while it is ${state}${
             action.instead ? `: ${action.instead}` : ""
           }`,
-          { context: { worker: worker.id, state } },
+          { context: { worker: worker.id, state, action: name } },
         );
       }
 

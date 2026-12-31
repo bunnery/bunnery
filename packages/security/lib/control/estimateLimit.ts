@@ -38,7 +38,7 @@ export async function limitRate(
       429,
       "rate_limited",
       `at most ${perMinute} ${what === "test" ? "tests" : "estimates"} a minute per operator`,
-      {},
+      { params: { limit: perMinute } },
       {
         "retry-after": String(
           Math.max(1, Math.ceil((60_000 - (now % 60_000)) / 1_000)),
