@@ -15,9 +15,9 @@ knowing what it leaves to you.
   attempt runs again. Key a handler's durable writes by its
   `idempotencyKey`.
 - **No pull.** The worker sends attempts to the executor; an executor
-  cannot ask for work. An executor that must sit behind a firewall needs a
-  session dialled out from its side, which version 1 does not carry yet
-  (`ws-reverse` is not specified).
+  cannot ask for work. An executor that must sit behind a firewall dials
+  out to a worker that listens (the target's `listen`), and the worker
+  still pushes the attempts down the session the executor opened.
 - **No confidentiality of its own over HTTP.** Every HTTP message is
   signed, not encrypted: anyone on the path reads the jobs' data and
   results. Use TLS (HTTPS, or mutual TLS where the caller should be known
@@ -109,16 +109,23 @@ knowing what it leaves to you.
 
 ## Not specified yet
 
-A reversed WebSocket (`ws-reverse`, the executor dialling the worker),
-reverse TCP, UDP, HTTP/2 specifics, a `.proto` of the messages and brokered
-transports are not part of version 1. The forward WebSocket binding (`ws`:
-`wsExecute` and `serveWebSocket`) and the TCP binding (`tcp`: `tcpExecute`
+Reverse TCP (the executor dialling the worker over TCP), UDP, HTTP/2
+specifics, a `.proto` of the messages and brokered transports are not part
+of version 1. The WebSocket bindings (`ws`: `wsExecute` and
+`serveWebSocket`; `ws-reverse`: a worker's `listen` or `wsListen`, and
+`dialWebSocket` on the executor) and the TCP binding (`tcp`: `tcpExecute`
 and `serveTcp`, over TCP, TLS or a Unix socket) are, and a session over a
 channel you open yourself works as well.
 
 - **WebSockets over HTTP/2 or HTTP/3 are not carried**: Bun serves and dials
   them over HTTP/1.1 only, so a path in front that speaks only HTTP/2 to the
   executor cannot carry the `ws` binding.
+- **A dialling executor's resume needs the same worker.** Behind a shared
+  address, a worker without `advertise` can be reached again only through
+  the shared address, and a balancer that sends the redial elsewhere loses
+  the session: the attempts settle through `status` on the next one.
+- **A drained executor dials no new session.** `dialWebSocket`'s `stop()`
+  drains the executor for good; dial a fresh executor to start again.
 - **A resume needs the same executor.** Several instances behind one url
   resume a dropped socket only with a sticky route; otherwise the attempts
   settle through `status`.

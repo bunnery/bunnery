@@ -68,6 +68,9 @@ const HELLO_TIMEOUT_MS = 10_000;
 /** The longest bare-ack delay a `hello` may ask for, in ms. */
 const MAX_ACK_DELAY_MS = 1_000;
 
+/** The shortest heartbeat period of a session this side dialled, in ms. */
+const MIN_DIALLED_HEARTBEAT_MS = 250;
+
 /** Hears one job's start, progress and logs, for the frames that carry them. */
 export interface SessionJobWatch {
   /** The attempt has started here, or `duplicate`: it joined one already running. */
@@ -104,6 +107,8 @@ export interface ExecutorSessionCore {
   >;
   /** The executor's capacity now. */
   capacity: () => RemoteCapacity;
+  /** The isolation it declares in a `hello`, when it declares one. */
+  isolation?: HelloMessage["isolation"];
   /** The shortest heartbeat period it sends, in ms. */
   heartbeatMs: number;
   /** Whether it is draining: no new invokes. */
@@ -486,16 +491,23 @@ export function acceptExecutorSession(
  */
 class SessionState implements ResumableSession {
   readonly #core: ExecutorSessionCore;
-  /** The hello that opened it: its worker, its timings. */
-  readonly #greeting: HelloMessage;
+  /**
+   * The hello that opened it: its worker, its timings. `undefined` for a
+   * session this side dialled, which the gateway's welcome opened.
+   */
+  readonly #greeting: HelloMessage | undefined;
   readonly #unregister: (session: LiveExecutorSession) => void;
   readonly #register: (session: LiveExecutorSession) => void;
   /** The frame channel, which outlives each connection. */
   #channel!: SessionChannel;
+  /** Whether {@link #channel} is set: `start()` or `startDialled()` ran. */
+  #opened = false;
   /** The connection it runs over now; `undefined` while detached. */
   #conn: SessionConnection | undefined;
   /** Whether it has ended for good: nothing is sent, nothing resumes. */
   #ended = false;
+  /** The code or reason it ended with, once it has. */
+  #endedWith: string | undefined;
   /** The heartbeat period settled in the welcome, in ms. */
   #heartbeatMs = 0;
   /** The heartbeat timer, while attached. */
@@ -521,7 +533,7 @@ class SessionState implements ResumableSession {
 
   constructor(
     core: ExecutorSessionCore,
-    greeting: HelloMessage,
+    greeting: HelloMessage | undefined,
     label: string,
     register: (session: LiveExecutorSession) => void,
     unregister: (session: LiveExecutorSession) => void,
@@ -565,8 +577,9 @@ class SessionState implements ResumableSession {
   /** Answers the hello with a new session, then serves `conn`. */
   async start(conn: SessionConnection): Promise<void> {
     const core = this.#core;
-    const greeting = this.#greeting;
+    const greeting = this.#greeting!;
     const io = conn.io;
+    this.#opened = true;
     this.#channel = new SessionChannel({
       role: "e",
       keys: core.keys,
@@ -613,10 +626,116 @@ class SessionState implements ResumableSession {
     await this.#serve(conn);
   }
 
+  /**
+   * Dialled: the session the gateway's `welcome` opened on `conn`, under
+   * `sid`. Its terms are the welcome's: a heartbeat within its
+   * `keepaliveMs`, frames no larger than its `maxMessageBytes`.
+   */
+  async startDialled(
+    conn: SessionConnection,
+    welcome: WelcomeMessage,
+    sid: string,
+  ): Promise<void> {
+    const core = this.#core;
+    const io = conn.io;
+    this.#opened = true;
+    this.#channel = new SessionChannel({
+      role: "e",
+      keys: core.keys,
+      mac: core.mac,
+      send: (frame) => io.send(frame),
+      outboxBytes: core.resumeBufferBytes,
+      onFull: () => {
+        if (this.#conn === undefined) {
+          void this.end(
+            false,
+            undefined,
+            "its outbox overflowed while detached",
+          );
+        }
+      },
+      ...(io.capabilities.maxFrameBytes === undefined
+        ? {}
+        : { maxFrameBytes: io.capabilities.maxFrameBytes }),
+    });
+    this.#messageLimit = Math.min(
+      core.maxMessageBytes,
+      io.capabilities.maxFrameBytes ?? core.maxMessageBytes,
+      welcome.maxMessageBytes ?? core.maxMessageBytes,
+    );
+    // The worker drops a session it has not heard from in a few keepalive
+    // intervals, so the heartbeat comes within one.
+    const keepalive = welcome.timing?.keepaliveMs;
+    this.#heartbeatMs =
+      keepalive === undefined
+        ? core.heartbeatMs
+        : Math.max(
+            MIN_DIALLED_HEARTBEAT_MS,
+            Math.min(core.heartbeatMs, keepalive),
+          );
+    await this.#channel.begin(sid);
+    this.#register(this.live);
+    this.#attach(conn);
+    if (core.draining()) {
+      await this.live.drain();
+    }
+    await this.#serve(conn);
+  }
+
+  /**
+   * Dialled: carries the session on `conn` again, once the gateway's
+   * `welcome` resumed it from `received`. Resolves when `conn` ends.
+   */
+  async resumeDialled(
+    conn: SessionConnection,
+    received: number,
+  ): Promise<void> {
+    clearTimeout(this.#expiry);
+    this.#expiry = undefined;
+    this.#conn = conn;
+    this.#channel.attach((frame) => conn.io.send(frame), received);
+    this.#arm(conn);
+    this.#core.log("debug", "A session was resumed", {
+      session: conn.label,
+      received,
+    });
+    await this.#serve(conn);
+  }
+
+  /** The session id, once the handshake made one. */
+  get sid(): string | undefined {
+    return this.#opened ? this.#channel.sid : undefined;
+  }
+
+  /** The last `seq` delivered from the gateway: a resume's `received`. */
+  get delivered(): number {
+    return this.#channel.delivered;
+  }
+
+  /** Whether it has ended for good. */
+  get ended(): boolean {
+    return this.#ended;
+  }
+
+  /** The code (or the gateway's close code) it ended with. */
+  get endedWith(): string | undefined {
+    return this.#endedWith;
+  }
+
+  /** Whether a channel carries it now. */
+  get attached(): boolean {
+    return this.#conn !== undefined;
+  }
+
+  /** Whether the gateway may resume it from `received`: a dialled session's check. */
+  canAttach(received: number): boolean {
+    return !this.#ended && this.#channel.canAttach(received);
+  }
+
   /** The welcome: the handshake document and the session's terms. */
   #welcome(nonce: string, resumed: WelcomeMessage["resumed"]): FrameMessage {
     const core = this.#core;
-    const greeting = this.#greeting;
+    const greeting = this.#greeting!;
     const now = Date.now();
     return {
       op: "welcome",
@@ -656,6 +775,8 @@ class SessionState implements ResumableSession {
   ): boolean {
     return (
       !this.#ended &&
+      // A session this side dialled is resumed by dialling, never by a hello.
+      this.#greeting !== undefined &&
       worker === this.#greeting.worker?.id &&
       seal === this.#seal &&
       this.#channel.canAttach(received)
@@ -757,6 +878,7 @@ class SessionState implements ResumableSession {
       return;
     }
     this.#ended = true;
+    this.#endedWith = code ?? reason;
     clearInterval(this.#beat);
     clearTimeout(this.#expiry);
     const conn = this.#conn;
@@ -851,7 +973,7 @@ class SessionState implements ResumableSession {
     const envelope = {
       ...message,
       worker: message.worker ??
-        this.#greeting.worker ?? { id: "unknown", key: "unknown" },
+        this.#greeting?.worker ?? { id: "unknown", key: "unknown" },
     } as InvokeEnvelope;
     const seen = new Set<string>();
     const { maxBatch } = core.document();
@@ -1105,4 +1227,266 @@ class SessionState implements ResumableSession {
       );
     }
   }
+}
+
+/** How one channel of a dialled session ended, for the dialler. */
+export type DialledRun =
+  | {
+      /** The worker sent no `welcome` this side could take: it refused the `hello`, or the channel ended first. */
+      readonly kind: "refused";
+      /** What happened, safe to log. */
+      readonly detail: string;
+    }
+  | {
+      /** The channel dropped; the session is held for a resume. */
+      readonly kind: "detached";
+    }
+  | {
+      /** The session ended for good: the worker closed it, or this side did. */
+      readonly kind: "ended";
+      /** The close code, when one was given. */
+      readonly code?: string;
+    };
+
+/**
+ * One dialled session slot: the session it holds, across the channels the
+ * dialler opens for it. What `RemoteExecutor`'s internal dial member hands
+ * a dialler (`dialWebSocket`, a reverse TCP dialler).
+ */
+export interface ExecutorDial {
+  /** Whether a session is held for a resume: dropped, not given up. */
+  readonly held: boolean;
+  /** Whether a channel carries the session now. */
+  readonly connected: boolean;
+  /** The worker's own direct address, from its last `welcome`, for a resume. */
+  readonly resumeAt: string | undefined;
+  /**
+   * Runs the protocol over `io`: sends the `hello` (asking to resume the
+   * held session, when there is one), reads the `welcome`, then serves the
+   * session until the channel ends. With `fresh: false`, a welcome that
+   * does not resume opens no new session: the channel is closed.
+   */
+  run: (
+    io: ExecutorSessionIO,
+    options?: {
+      /** Whether a new session may be opened. Default `true`. */
+      readonly fresh?: boolean;
+    },
+  ) => Promise<DialledRun>;
+  /** Gives up the held session: its unacknowledged outcomes stay with the executor, for `status`. */
+  abandon: (reason: string) => Promise<void>;
+}
+
+/** Who a dialled `hello` says it is. */
+export interface DialIdentity {
+  /** This executor's id, random per process: the worker counts its capacity once. */
+  readonly executor: string;
+  /** The name the `hello` carries, matched against the worker's accepted executors. */
+  readonly name?: string;
+}
+
+/** Closes `io` with `reason`, never throwing. */
+async function closeQuietly(
+  io: ExecutorSessionIO,
+  reason?: string,
+): Promise<void> {
+  await io
+    .close({ ...(reason === undefined ? {} : { reason }) })
+    .catch(() => {});
+}
+
+/**
+ * A dialled session slot over `core`. The executor dials the worker, so it
+ * sends the `hello`, carrying its handshake document, and the worker's
+ * `welcome` opens the session (or resumes the one the `hello` names).
+ */
+export function createExecutorDial(
+  core: ExecutorSessionCore,
+  identity: DialIdentity,
+  register: (session: LiveExecutorSession) => void,
+  unregister: (session: LiveExecutorSession) => void,
+): ExecutorDial {
+  let state: SessionState | undefined;
+  let resumeAt: string | undefined;
+  const heldState = (): SessionState | undefined =>
+    state !== undefined && !state.ended ? state : undefined;
+  const outcome = (session: SessionState): DialledRun =>
+    session.ended
+      ? {
+          kind: "ended",
+          ...(session.endedWith === undefined
+            ? {}
+            : { code: session.endedWith }),
+        }
+      : { kind: "detached" };
+
+  const run = async (
+    io: ExecutorSessionIO,
+    options?: { readonly fresh?: boolean },
+  ): Promise<DialledRun> => {
+    checkIo(io);
+    const label = typeof io.label === "string" ? io.label : "session";
+    const held = heldState();
+    const iterator = io.frames[Symbol.asyncIterator]();
+    const nonce = createFrameNonce();
+    const now = Date.now();
+    const document = core.document();
+    const hello = {
+      op: "hello",
+      v: WORKER_PROTOCOL_VERSION,
+      protocols: [...PROTOCOLS],
+      role: "executor",
+      nonce,
+      t: Math.floor(now / 1000),
+      executor: identity.executor,
+      ...document,
+      ...(identity.name === undefined ? {} : { name: identity.name }),
+      // The largest frame this channel carries to the executor.
+      maxMessageBytes: Math.min(
+        core.maxMessageBytes,
+        io.capabilities.maxFrameBytes ?? core.maxMessageBytes,
+      ),
+      timing: { heartbeatMs: core.heartbeatMs },
+      capacity: core.capacity(),
+      ...(core.isolation === undefined ? {} : { isolation: core.isolation }),
+      features: sessionFeatures(core),
+      ...(held === undefined
+        ? {}
+        : { resume: { sid: held.sid!, received: held.delivered } }),
+      at: now,
+    } satisfies HelloMessage;
+    // The handshake frames are MAC'd outside any session.
+    const opening = new SessionChannel({
+      role: "e",
+      keys: core.keys,
+      mac: core.mac,
+      send: (frame) => io.send(frame),
+      ...(io.capabilities.maxFrameBytes === undefined
+        ? {}
+        : { maxFrameBytes: io.capabilities.maxFrameBytes }),
+    });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let welcome: WelcomeMessage;
+    try {
+      await opening.handshake(hello, HELLO_SID);
+      const first = await Promise.race([
+        iterator.next(),
+        new Promise<"timeout">((resolve) => {
+          timer = setTimeout(() => resolve("timeout"), HELLO_TIMEOUT_MS);
+        }),
+      ]);
+      clearTimeout(timer);
+      if (first === "timeout" || first.done === true) {
+        await closeQuietly(io);
+        return {
+          kind: "refused",
+          detail:
+            first === "timeout"
+              ? `no welcome within ${HELLO_TIMEOUT_MS}ms`
+              : "the worker closed the channel before its welcome",
+        };
+      }
+      const opened = await opening.receiveHandshake(first.value, nonce);
+      if (!opened.ok) {
+        await closeQuietly(io, "SIGNATURE_INVALID");
+        return {
+          kind: "refused",
+          detail: `the welcome does not verify (${opened.detail}): the two sides do not share the key`,
+        };
+      }
+      const parsed = parseRemoteMessage(opened.message);
+      if (
+        !parsed.ok ||
+        parsed.value.op !== "welcome" ||
+        parsed.value.role !== "gateway" ||
+        !PROTOCOLS.includes(parsed.value.protocol)
+      ) {
+        await closeQuietly(io, "VALIDATION");
+        return {
+          kind: "refused",
+          detail: "the first frame back is not a listening worker's welcome",
+        };
+      }
+      welcome = parsed.value;
+    } catch (error) {
+      clearTimeout(timer);
+      await closeQuietly(io);
+      return {
+        kind: "refused",
+        detail: error instanceof Error ? error.message : String(error),
+      };
+    }
+    if (welcome.resumeAt !== undefined) {
+      resumeAt = welcome.resumeAt;
+    }
+    const conn: SessionConnection = {
+      io,
+      label,
+      frames: iterator,
+      finish: () => {},
+      // The dialler signs with its first key, as every dialler does.
+      keyIndex: 0,
+      // A dialled session is carried in text frames, which have no sealed
+      // form.
+      seal: false,
+    };
+    if (held !== undefined) {
+      const resumed = welcome.resumed ?? null;
+      if (
+        resumed !== null &&
+        resumed.sid === held.sid &&
+        held.canAttach(resumed.received)
+      ) {
+        await held.resumeDialled(conn, resumed.received);
+        return outcome(held);
+      }
+      // Not resumed: the worker no longer holds it (or never did). Its
+      // outcomes stay with the executor, and the worker asks about them.
+      await held.end(false, undefined, "the worker did not resume the session");
+      if (resumed !== null) {
+        await closeQuietly(io, "VALIDATION");
+        return {
+          kind: "refused",
+          detail: "the welcome resumes a session this side cannot",
+        };
+      }
+    }
+    if (options?.fresh === false) {
+      await closeQuietly(io, "DRAINING");
+      return { kind: "ended", code: "DRAINING" };
+    }
+    const session = new SessionState(
+      core,
+      undefined,
+      label,
+      register,
+      unregister,
+    );
+    state = session;
+    await session.startDialled(
+      conn,
+      welcome,
+      // The dialler's nonce comes first: here, the executor's.
+      sessionId(nonce, welcome.nonce),
+    );
+    return outcome(session);
+  };
+
+  return {
+    get held() {
+      return heldState() !== undefined && !state!.attached;
+    },
+    get connected() {
+      return heldState()?.attached === true;
+    },
+    get resumeAt() {
+      return resumeAt;
+    },
+    run,
+    abandon: async (reason) => {
+      const held = heldState();
+      state = undefined;
+      await held?.end(false, undefined, reason);
+    },
+  };
 }

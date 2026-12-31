@@ -37,6 +37,7 @@ const ALLOWED = new Set(
     "remote/types.ts",
     "remote/executor/attempt.ts",
     "remote/executor/canary.ts",
+    "remote/executor/dial.ts",
     "remote/executor/executor.ts",
     "remote/executor/http.ts",
     "remote/executor/session.ts",
@@ -174,6 +175,7 @@ describe("the remote entry's import graph", () => {
     expect(files.sort()).toEqual([
       "attempt.ts",
       "canary.ts",
+      "dial.ts",
       "executor.ts",
       "http.ts",
       "session.ts",
@@ -185,6 +187,7 @@ describe("the remote entry's import graph", () => {
     const allowed = new Set([
       "./attempt",
       "./canary",
+      "./dial",
       "./http",
       "./session",
       "./store",

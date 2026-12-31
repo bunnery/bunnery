@@ -563,6 +563,47 @@ export interface HelloMessage {
    * Absent means `false`.
    */
   seal?: boolean;
+  /**
+   * An executor dialling a listening worker: this process's id, random per
+   * process, so the worker counts the capacity of several sessions from one
+   * executor once. Absent from a gateway's `hello`.
+   */
+  executor?: string;
+  /** An executor dialling in: a display name, matched against the worker's accepted `executors`. */
+  name?: string;
+  /** An executor dialling in: free text, the runtime. */
+  runtime?: string;
+  /** An executor dialling in: free text, the SDK and its version. */
+  sdk?: string;
+  /** An executor dialling in: the job names it runs; `["*"]` means anything. */
+  names?: string[];
+  /** An executor dialling in: the runner ids whose runs it runs, with the `run` feature. */
+  runners?: string[];
+  /** An executor dialling in: the most jobs one invoke may carry. */
+  maxBatch?: number;
+  /** An executor dialling in: the longest one invoke may run there, in ms. */
+  maxDurationMs?: number;
+  /** An executor dialling in: the largest message it accepts, in bytes. */
+  maxMessageBytes?: number;
+  /** An executor dialling in: its timings, as a `welcome` states them. */
+  timing?: RemoteTimings;
+  /** An executor dialling in: its capacity now. */
+  capacity?: RemoteCapacity;
+  /**
+   * An executor dialling in: the isolation it declares its handlers run
+   * under, as `createRemoteExecutor({ isolation })` gives it. A gateway queue
+   * with `requireIsolation` refuses an executor that declares less
+   * (`ISOLATION_REQUIRED`). It is the executor's own claim, which the worker
+   * cannot verify. Absent: it declares none (`boundary: "none"`).
+   */
+  isolation?: {
+    /** The boundary around each attempt's code: `"none"`, `"container"`, `"gvisor"`, `"microvm"` or `"vm"`. */
+    boundary: "none" | "container" | "gvisor" | "microvm" | "vm";
+    /** Whether each job gets a boundary of its own. */
+    perJob: boolean;
+    /** What the code may reach on the network: `"none"`, `"restricted"` or `"open"`. */
+    egress: "none" | "restricted" | "open";
+  };
   /** The sender's clock, epoch ms; informative. */
   at?: number;
 }
@@ -618,6 +659,12 @@ export interface WelcomeMessage {
    * side's own view of the channel is not confidential. Absent means `false`.
    */
   seal?: boolean;
+  /**
+   * A listening worker's own direct address, which an executor that dialled
+   * a shared one redials first to resume: a resume needs the same worker.
+   * Absent: none is configured, or the dialled side is an executor.
+   */
+  resumeAt?: string;
   /** Its clock, epoch ms, for measuring skew. */
   now: number;
   /** The sender's clock, epoch ms; informative. */

@@ -1139,6 +1139,112 @@
           "seal": {
             "type": "boolean"
           },
+          "executor": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string"
+          },
+          "runtime": {
+            "type": "string"
+          },
+          "sdk": {
+            "type": "string"
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "runners": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "maxBatch": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "maxDurationMs": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "maxMessageBytes": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "timing": {
+            "type": "object",
+            "properties": {
+              "keepaliveMs": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "heartbeatMs": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "additionalProperties": true
+          },
+          "capacity": {
+            "type": "object",
+            "properties": {
+              "inFlight": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "max": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "accepting": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "inFlight",
+              "max"
+            ],
+            "additionalProperties": true
+          },
+          "isolation": {
+            "type": "object",
+            "properties": {
+              "boundary": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "container",
+                  "gvisor",
+                  "microvm",
+                  "vm"
+                ]
+              },
+              "perJob": {
+                "type": "boolean"
+              },
+              "egress": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "restricted",
+                  "open"
+                ]
+              }
+            },
+            "required": [
+              "boundary",
+              "perJob",
+              "egress"
+            ],
+            "additionalProperties": true
+          },
           "at": {
             "type": "integer",
             "minimum": 0
@@ -4099,6 +4205,9 @@
           "seal": {
             "type": "boolean"
           },
+          "resumeAt": {
+            "type": "string"
+          },
           "now": {
             "type": "integer",
             "minimum": 0
@@ -4181,6 +4290,8 @@
     "SEQUENCE_GAP",
     "FRAME_TOO_LARGE",
     "ATTEMPT_UNKNOWN",
-    "COMPLETE"
+    "COMPLETE",
+    "EXECUTOR_UNKNOWN",
+    "ISOLATION_REQUIRED"
   ]
 }

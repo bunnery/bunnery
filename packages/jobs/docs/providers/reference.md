@@ -479,6 +479,17 @@ one. Usually made with [`exchangeTransport`](#exchangetransport).
   target's `sessions` of them open and sends every operation over them; the
   frames are signed by the worker, so the facet only carries them. A
   session facet has no `send`.
+- `listen`: optional, required for a session whose `direction` is
+  `"reverse"`, and refused with any other. `(ctx) =>
+  AsyncIterable<DuplexSession>`: listens for executors that dial in, and
+  yields one [`DuplexSession`](#duplexsession) per connection as it
+  arrives, until `ctx.signal` aborts, when it closes the listener. It gets
+  an [`ExecuteOpenContext`](#executeopencontext) whose `endpoint.url` is
+  the target's `listen` address, whose `tls` is the listener's, and whose
+  `headers` are empty. The executor sends `hello` first on each channel,
+  and the worker verifies it before anything else crosses. A throw from the
+  iterator is logged, and the worker listens again with backoff, from 1 s
+  to 30 s. A reverse facet has no `open`.
 - `probe`: optional. `(ctx) => Promise<PlatformProbe>`: asks the platform
   itself whether it is up (a [`PlatformProbe`](#platformprobe)). Called only
   when the target's `health.probePlatform` is `true`, on its readiness
@@ -560,9 +571,9 @@ executor's, and refuses what cannot fit before sending it.
   `duplex: true`.
 - `direction`: `"forward"` (the worker dials), `"reverse"` (the executor
   dials in) or `"brokered"` (both dial a broker). An exchange is
-  `"forward"`; a session is `"forward"` or `"brokered"`. This version does
-  not carry `"reverse"`: such a facet is refused when the provider is
-  configured.
+  `"forward"`. A session dialled forward or through a broker has `open`; a
+  reverse one has `listen` instead, and is used by a target that gives
+  `listen`.
 - `streaming`: whether the executor can send while an attempt runs.
 - `duplex`: whether the worker can send mid-attempt on the same channel.
   `false` for an exchange.

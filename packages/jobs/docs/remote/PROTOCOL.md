@@ -297,7 +297,12 @@ Every job of an invoke gets exactly one outcome, keyed by `job` and
 - **`fail`**: `status` is `failed` (retryable), `failed-fatal` (never
   retried) or `handler-not-found`; `error` is the error, as
   `{ name, message, code?, stack?, cause?, data? }`; `retryAfterMs` MAY ask
-  the worker to wait before the next attempt.
+  the worker to wait before the next attempt. The `status` alone decides
+  whether the job is retried: a worker MUST retry a `failed` attempt as the
+  job's attempts allow and MUST NOT retry a `failed-fatal` one, whatever
+  the error's `name` or `code` says. An executor that means "never retry"
+  sends `failed-fatal`; naming the error `UnrecoverableJobError` under
+  `failed` does not.
 - **`rejected`**: the attempt was not started. `code` says why:
 
   | `code` | Meaning | Burns the attempt? |
@@ -428,6 +433,8 @@ a session it is a `problem` message (`fatal: true` ends the session) or a
 | `SIGNATURE_INVALID` | 401 | The MAC matches no secret, or was made for the other direction |
 | `SIGNATURE_TIMESTAMP` | 401 | Authentic, but outside the replay window |
 | `REPLAYED` | 401 | Authentic and fresh, but already accepted |
+| `EXECUTOR_UNKNOWN` | 403 | An authentic `hello` from an executor whose name the listening worker does not accept ([§10.8](#108-executors-that-dial-in)) |
+| `ISOLATION_REQUIRED` | 403 | An authentic `hello` from an executor whose declared `isolation` falls short of what the listening worker requires ([§10.8](#108-executors-that-dial-in)) |
 | `ATTEMPT_UNKNOWN` | 404 | A stream or attempt this instance does not hold |
 | `TOO_LARGE` | 413 | A body above `maxBodyBytes` |
 | `INTERNAL` | 500 | The receiver itself failed to answer, never a job's failure. A worker treats it as a transport error |
@@ -482,6 +489,10 @@ answered without it MUST end the session (`VALIDATION`): both messages are
 MAC'd, so nothing on the way can have removed the flag. Text frames have
 no sealed form: a `hello` asking for it on text frames is refused with
 `VALIDATION`.
+
+A dialled side MAY refuse a `hello` for its own reasons with a code of
+[§9](#9-problems), the same way: a listening worker refuses an executor it
+does not accept with `EXECUTOR_UNKNOWN` ([§10.8](#108-executors-that-dial-in)).
 
 ### 10.2 The text frame
 
@@ -681,6 +692,80 @@ like a MAC that does not verify (`SIGNATURE_INVALID`).
 *Informative:* sealing gives the frames confidentiality and integrity on
 the way. It does not authenticate the executor's address, and it is no
 substitute for TLS where the network itself is hostile to the connection.
+
+### 10.8 Executors that dial in
+
+A worker MAY listen for executors instead of dialling one: an executor
+with no inbound path (behind NAT, ingress off) dials out to it. The
+executor is then the dialler, and everything after the handshake is as
+above.
+
+The executor's `hello` has `role: "executor"` and carries the handshake
+document a `welcome` would: `names`, `maxBatch`, `maxDurationMs` and
+`capacity` (all four required, else `VALIDATION`), and MAY carry `name`,
+`runtime`, `sdk`, `runners`, `maxMessageBytes`, `timing` and `features`.
+It SHOULD carry `executor`, an id of its own, random per process: a worker
+counts the capacity of several sessions from one executor once, and
+resumes a session only for the executor that opened it.
+
+It MAY carry `isolation`, the isolation the executor declares it runs its
+jobs in: `{ boundary, perJob, egress }`, with `boundary` one of `none`,
+`container`, `gvisor`, `microvm` or `vm` (in that order, weakest first),
+`perJob` whether each job gets a fresh boundary, and `egress` one of
+`none`, `restricted` or `open` (strictest first). A `hello` without it
+declares `{ "boundary": "none", "perJob": false, "egress": "open" }`. A
+worker can compare the declaration with what it requires, and nothing
+more: it is the executor's own claim, made by one that holds a valid
+secret, and a worker cannot verify it.
+
+The worker refuses the `hello` as in [§10.1](#101-opening), and also one
+whose `role` is not `executor` (`VALIDATION`), and one whose `name` it
+does not accept when it lists the executors it accepts
+(`EXECUTOR_UNKNOWN`), and one whose declared `isolation` falls short of
+what it requires (`ISOLATION_REQUIRED`: a weaker `boundary`, no `perJob`
+when it is required, or a more open `egress`; its `detail` names what is
+missing). Otherwise it answers `welcome` with `role:
+"gateway"`, its fresh `nonce`, `protocol`, `features`, the `timing` it
+keeps (`keepaliveMs`: the executor MUST send a `heartbeat` within it),
+`maxMessageBytes` (the largest frame it takes), `resumed`, and MAY carry
+`resumeAt`. A gateway runs no job: it fills the document's required
+members with `names: []`, `maxBatch: 1`, `maxDurationMs: 1` and `capacity:
+{ "inFlight": 0, "max": 0 }`, which an executor MUST ignore. The `sid` is
+the executor's nonce, `"."`, the worker's ([§10.2](#102-the-text-frame)).
+
+`resumeAt` is the worker's own direct address. Several workers of one
+queue MAY listen behind one shared address, and a resume needs the worker
+that holds the session, so an executor that lost its channel SHOULD redial
+`resumeAt` first and the shared address second. The worker holds a dropped
+session for its resume window, sending it no new attempt, then gives it up
+and asks the executor's next session about its attempts, as in
+[§10.5](#105-resumption).
+
+An executor that lost its channel resumes by sending, as the first frame
+on the new one, a `hello` that carries `resume: { sid, received }` for the
+session it holds, signed as any `hello` is. A `welcome` whose `resumed` is
+that `sid` resumes it: each side sends again what the other has not
+received. A `welcome` whose `resumed` is `null` opens a new session: the
+executor MUST end the one it held, keeping its attempts' outcomes for the
+worker to ask about, and SHOULD NOT run an attempt of the old session
+twice. A `welcome` whose `resumed` names another `sid` is a protocol error
+(`VALIDATION`). An executor that holds a session longer than it intends to
+wait MAY give it up and send a `hello` without `resume`.
+
+After a refusal (`EXECUTOR_UNKNOWN`, `ISOLATION_REQUIRED`, a `SIGNATURE_*`
+code, `REPLAYED`, `UNSUPPORTED_PROTOCOL`), an executor SHOULD wait before dialling again
+rather than retry at once: the same `hello` is refused the same way.
+
+*Informative:* the reference executor's dialler (`dialWebSocket`) dials
+again after a dropped channel from 500 ms, doubling to 30 s with jitter,
+holds a dropped session for 60 s by default (a worker's default resume
+window of 30 s, and 30 s more), and waits 30 s after a refusal.
+
+*Informative:* the reference worker claims only as many jobs as its
+connected executors have free: for each executor, its `capacity.max` less
+the attempts other workers run there (its last `capacity.inFlight`
+beyond this worker's own at that moment) and this worker's attempts open
+there now. With no executor connected it claims nothing.
 
 ## 11. Runs
 
@@ -1184,8 +1269,8 @@ stream, which some proxies honour.
 ## Appendix C: the `ws` binding
 
 A session ([§10](#10-sessions-and-text-frames)) over one WebSocket
-(RFC 6455), dialled by the worker. `ws-reverse`, the executor dialling the
-worker, is not part of version 1.
+(RFC 6455), dialled by the worker. `ws-reverse`, the executor dialling a
+worker that listens, is [C.6](#c6-ws-reverse-the-executor-dials-in).
 
 ### C.1 The upgrade
 
@@ -1236,6 +1321,7 @@ the close reason text of the session's `close` code when it has one:
 | `1000` | `COMPLETE`, or none | The session ended as agreed |
 | `4400` | `UNSUPPORTED_PROTOCOL`, `SEQUENCE_GAP`, `VALIDATION` | A message the protocol does not allow |
 | `4401` | `SIGNATURE_*`, `REPLAYED` | A signature failed |
+| `4403` | `EXECUTOR_UNKNOWN`, `ISOLATION_REQUIRED` | The listening worker does not accept this executor: its name, or the isolation it declares ([§10.8](#108-executors-that-dial-in)) |
 | `4408` | `LIVENESS` | The peer was silent past the liveness timeout |
 | `4409` | `SUPERSEDED` | A resume on another socket took the session over ([§10.5](#105-resumption)) |
 | `4413` | `TOO_LARGE`, `FRAME_TOO_LARGE` | A message over the largest the other side takes |
@@ -1264,6 +1350,39 @@ A dropped socket is resumed by a new socket with a new signed upgrade,
 whose `hello` carries `resume` ([§10.5](#105-resumption)). The new socket
 MUST reach the executor instance that holds the session for the resume to
 succeed; otherwise the executor answers `resumed: null`.
+
+### C.6 `ws-reverse`: the executor dials in
+
+The same binding with the roles of the connection swapped, for a worker
+that listens ([§10.8](#108-executors-that-dial-in)): the executor opens
+the socket to the worker's address (`wss:`; `ws:` only to a loopback
+address; or over a Unix socket), offering the subprotocol `bun-jobs.v1`,
+and sends the first frame, its `hello`.
+
+- The upgrade is not signed: the `hello` is, and the worker MUST verify it
+  before it sends or accepts anything else. A worker answers an upgrade
+  that does not offer the subprotocol with `400`, a request to another
+  path with `404`, and a request that is not an upgrade with `426`.
+- Messages, close codes, liveness and back-pressure are as in C.2 to C.4.
+  A worker refuses an executor it does not accept with close `4403`
+  (`EXECUTOR_UNKNOWN`, or `ISOLATION_REQUIRED` for the isolation it
+  declares), and closes every socket with `4503` when it stops.
+- A dropped socket is resumed by the executor, on a new socket to the
+  worker that holds the session: `welcome.resumeAt` when the worker gave
+  one, else the address it dialled.
+- The executor MAY send headers of its own with the upgrade, for a proxy
+  on the way; the worker gives them no weight.
+
+*Informative:* the reference worker gateway (`createWorkerGateway`) serves
+the workers of several queues on one application's server, each at
+`<basePath>/queues/<queue>` (the queue's name percent-encoded). An upgrade
+to a queue it does not serve is answered `404`, one that does not offer
+`bun-jobs.v1` `400` (`VALIDATION`), and, once the gateway is closed, one
+to any queue `503` (`DRAINING`); a request that is not an upgrade is
+answered `426`, or `404` for a queue it does not serve. `GET
+<basePath>/healthz` answers `200` with `{ "status": "ok", "queues": {
+"<queue>": { "sessions": n } } }`, and `503` with `{ "status": "closed" }`
+once the gateway is closed.
 
 ## Appendix D: the `tcp` binding
 

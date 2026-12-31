@@ -4072,8 +4072,8 @@ so the channel itself need not be trusted. On the executor's side,
 `executor.acceptSession(io)` serves one channel
 ([below](#remote-executors-createremoteexecutor)). The facet dials out
 (`direction: "forward"`, or through a broker) and has no `send`; one that
-waits for the executor to dial in (`"reverse"`) is refused with a
-`ConfigError`, as this version does not carry that yet.
+waits for the executors to dial in (`"reverse"`) has `listen()` instead,
+and serves a target that listens ([below](#executors-that-dial-in-listen)).
 
 #### Over TCP, TLS or a Unix socket
 
@@ -4211,6 +4211,147 @@ const worker = jobs.remoteWorker("media", {
   frame the protocol does not allow (a binary message), `4401` a signature,
   `4408` liveness, `4409` taken over by a resume, `4413` too large, `4429`
   busy, `4503` draining.
+
+#### Executors that dial in: `listen`
+
+An executor with no inbound path (behind NAT, a platform with ingress
+off) cannot be dialled. Give the target `listen` instead of `url`: the
+worker listens, each executor dials out to it, and the worker pushes the
+attempts down the session the executor opened. A `wss:` address (with
+`tls`), `ws:` on a loopback address or `ws+unix:///path` needs no provider:
+the worker listens over WebSockets
+([`ws-reverse`](docs/remote/transports/websocket.md#executors-that-dial-in-ws-reverse)),
+as `wsListen({ listen })` from `@bunnery/jobs/providers/ws` does with the
+address in the provider. Other schemes take a provider whose facet listens
+(`direction: "reverse"`, with `listen()`). Everything after the handshake
+is as for any session, resumes included.
+
+```ts
+const worker = jobs.remoteWorker("media", {
+  listen: {
+    url: "wss://0.0.0.0:8443/bun-jobs",
+    tls: { cert: process.env.LISTEN_CERT!, key: process.env.LISTEN_KEY! },
+    executors: ["media-executor"],
+    advertise: "wss://worker-1.internal:8443/bun-jobs",
+  },
+  secret: process.env.MEDIA_EXECUTOR_SECRET!,
+});
+```
+
+- **It claims only what the executors have free.** With no executor
+  connected the worker claims nothing, and leaves its jobs to other
+  workers. Connected, it claims up to the executors' free slots: each
+  executor's `capacity.max`, less the attempts other workers run there (its
+  heartbeat's `inFlight` beyond this worker's own) and this worker's own
+  there. An executor connecting, or a heartbeat or outcome freeing a slot,
+  wakes the claim loop at once. `concurrency` still caps it.
+- **The executor's `hello` is checked before anything else crosses.** Its
+  signature, its clock and its nonce, as for a worker's `hello`, then its
+  name: with `executors`, any executor not named there is refused with
+  `EXECUTOR_UNKNOWN`. Each refusal is a `warn` naming the code. A [worker
+  gateway](#many-queues-on-one-application-createworkergateway) queue with
+  `requireIsolation` also refuses an executor that declares less isolation,
+  with `ISOLATION_REQUIRED`.
+- **A dropped session waits for its executor.** It takes no new attempt,
+  and is held for `heartbeat.resumeWindowMs` (30 s by default) for the
+  executor to dial again and resume it; past that it is counted `lost`, and
+  its attempts are asked about on the executor's next session. Several
+  workers may listen behind one address: `advertise` gives the executor
+  this worker's own address (`welcome.resumeAt`), which it redials first,
+  since a resume needs the same worker.
+- **The executors decide their sessions:** a target with `listen` takes no
+  `sessions` and no `binding`. A remote runner dials its executor, and
+  refuses `listen`.
+- **The executor's side** is
+  [`dialWebSocket`](#dialling-out-to-a-worker-dialwebsocket), from
+  `@bunnery/jobs/remote/serve`.
+
+#### Many queues on one application: `createWorkerGateway`
+
+`listen` opens a port of its own for one queue. A worker gateway, from
+`@bunnery/jobs/gateway`, serves the executors of many queues from one path
+of an application you already run, as `createJobsApi` serves the
+management API: each queue gets a remote worker of its own that listens on
+the application's server, and executors dial
+`wss://<host><basePath>/queues/<queue>` with
+[`dialWebSocket`](#dialling-out-to-a-worker-dialwebsocket). The executors
+hold the gateway's secret and no database address.
+
+```ts
+import { createWorkerGateway } from "@bunnery/jobs/gateway";
+
+const gateway = createWorkerGateway({
+  jobs,
+  basePath: "/jobs-gateway",
+  keys: [{ kid: "2026-12", secret: process.env.GATEWAY_SECRET! }],
+  queues: {
+    reports: { concurrency: 32 },
+    media: { executors: ["gpu-1", "gpu-2"], requireIsolation: "gvisor" },
+  },
+});
+app.use(gateway.basePath, gateway.router); // a BunHttpAdapter or BunRouter
+gateway.attach(app); // registers the WebSocket route on its BunWebSocket
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `jobs` | required | The `BunJobs` whose queues it serves. |
+| `basePath` | `"/jobs-gateway"` | Where the router is mounted. Executors dial `<basePath>/queues/<queue>`. |
+| `keys` | required | `{ kid, secret }[]`, each secret at least 32 bytes. The first signs, any verifies, so a key is rotated by putting the new one first and removing the old once every executor has moved. `info.keys` lists the `kid`s, never a secret. |
+| `queues` | required | By queue name, the queue's remote worker options (`concurrency`, `lockDuration`, `pollInterval`, …), its endpoint's `names`, `timeout`, `maxInFlight`, `batch`, `batchWindow`, `heartbeat` and `health`, and `executors`, `advertise` and `requireIsolation`. A key no gateway queue takes (`url`, `listen`, `provider`, `secret`, `tls`, …) is a `ConfigError` naming why. |
+| `bindings` | `["ws-reverse"]` | The ways executors connect. |
+
+- **The routes.** `GET <basePath>/healthz` answers `200` with
+  `{ "status": "ok", "queues": { "reports": { "sessions": 2 } } }`, and
+  `503` with `{ "status": "closed" }` after `close()`: point a load
+  balancer's health check at it. A WebSocket upgrade to
+  `<basePath>/queues/<queue>` that offers `bun-jobs.v1` is an executor's
+  session. An upgrade to a queue it does not serve is answered `404`, one
+  without the subprotocol `400` and, after `close()`, `503`, both as
+  `application/problem+json` (`VALIDATION`, `DRAINING`); a plain request
+  there is answered `426`, saying how to dial, or `404` for a queue it does
+  not serve.
+- **The sessions are checked as `listen`'s are.** The `hello`'s signature
+  against the keys, its clock and nonce, `executors`, and then
+  `requireIsolation`. Each queue's worker claims only what its connected
+  executors have free.
+- **`requireIsolation`** takes what a [summon policy's](#summon-policy)
+  `requireIsolation` takes (`"container"`, or
+  `{ boundary, perJob, egress }`), and refuses an executor whose declared
+  [`isolation`](#remote-executors-createremoteexecutor) falls short, with
+  `ISOLATION_REQUIRED` (WebSocket close `4403`); the refusal's detail names
+  what it lacks, `requireIsolation is not met: the executor lacks a
+  "gvisor" boundary (it declares "container")`. **It is a policy guard, not proof of
+  isolation:** the check trusts what an executor holding a valid key
+  declares about itself, and cannot verify it.
+- **A plain `Bun.serve` host** has no router to attach to: it passes
+  requests to `gateway.upgrade(req, server)` and `gateway.handler` as the
+  server's `websocket`. `upgrade()` answers `null` for any request that is
+  not an upgrade to a queue path, so the host answers it, `undefined` once
+  upgraded, and the refusals above as a `Response`.
+
+  ```ts
+  Bun.serve({
+    async fetch(req, server) {
+      const answer = await gateway.upgrade(req, server);
+      if (answer === undefined) return undefined; // upgraded
+      return answer ?? app(req); // a refusal, or the host's own request
+    },
+    websocket: gateway.handler,
+  });
+  ```
+- **`close()` drains.** It refuses new executors at once (`503`, and
+  `/healthz` answers `503`), closes each queue's worker gracefully, so the
+  attempts in flight finish over their sessions, then ends the sessions
+  still open with close `4503` (`DRAINING`), after which an executor's
+  dialler dials again and reaches another host behind the same address. It
+  is idempotent; `jobs.close()` closes the workers too.
+- **On Nest**, `BunJobsGatewayModule` from `@bunnery/nest/jobs` mounts,
+  attaches and closes it: `forRoot({ gateway })`, or
+  `forRootAsync({ imports, inject, useFactory })`, and
+  `@InjectWorkerGateway()`.
+- **`info`** says what it serves: `basePath`, `bindings`, the key ids,
+  `closed`, and each queue's `path` and connected `sockets`.
 
 #### Health: the canary and readiness
 
@@ -5884,6 +6025,7 @@ timer handled for long jobs and streams.
 | `resultRetentionMs` | `600_000` | How long a dropped session is kept for a resume, from 1 s to 24 hours; its outcomes not yet acknowledged are kept as long again for `status`, with or without a `store`. |
 | `target` | none | Runs every job somewhere else instead of in `handlers`: see [Each job in a container](#each-job-in-a-container-target). |
 | `runs` | none | The handlers of [remote runners'](#runs-on-a-remote-executor-remoterunner) runs, by runner id (`"*"` for any other). Takes `handlers` beside it, not `target`. |
+| `isolation` | none (declares `{ boundary: "none", perJob: false, egress: "open" }`) | The isolation this executor runs its jobs in, `{ boundary, perJob, egress }`, declared in every `hello` it sends when it dials a worker. A [worker gateway](#many-queues-on-one-application-createworkergateway) queue with `requireIsolation` refuses an executor that declares less, with `ISOLATION_REQUIRED`. It is the executor's own claim, which the worker cannot verify: it guards against a misconfigured executor, not a dishonest one. |
 
 **Mount it where the body is untouched.** The signature covers the exact
 bytes sent, so the executor reads the body itself and must be handed the
@@ -6049,6 +6191,51 @@ listens.
 [The WebSocket example](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/09-integrations/remote-worker-websocket.ts)
 serves one, reaches it with a `ws:` url, `wsExecute` and a `ws+unix:` url,
 and resumes its sessions after a cut.
+
+### Dialling out to a worker: `dialWebSocket`
+
+`dialWebSocket(executor, options)`, also from `@bunnery/jobs/remote/serve`,
+is the executor's side of a worker that
+[listens](#executors-that-dial-in-listen): for an executor with no inbound
+path, it dials the worker over WebSockets and keeps its sessions there.
+Each session's `hello` is signed with the executor's secret and says what
+it runs and its capacity; the worker sends attempts down the socket.
+
+```ts
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
+import { dialWebSocket } from "@bunnery/jobs/remote/serve";
+
+const executor = createRemoteExecutor({ secret, name: "media-executor", handlers });
+const dialer = dialWebSocket(executor, {
+  url: "wss://jobs.example.com/bun-jobs",
+  healthPort: 8080,
+});
+process.on("SIGTERM", () => void dialer.stop());
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `url` | required | The worker's address: `wss:`; `ws:` only to a loopback address; `ws+unix:///path`. |
+| `name` | the executor's `name` | The name in each `hello`, checked against the worker's `executors`. |
+| `tls` | none | `{ ca?, serverName?, cert?, key? }`, for `wss:` only: certificates to trust, the name to check, a client certificate. |
+| `headers` | none | Sent with every upgrade, for a proxy on the way. The dialler writes `sec-websocket-*`, `host`, `connection` and `upgrade` itself. |
+| `sessions` | `1` | Sessions to keep open, one socket each, 1 to 64. The worker counts the executor's capacity once, however many. |
+| `healthPort` | none | Serves `/healthz` and `/readyz` on this port; `/readyz` is `503` until a session is connected. |
+| `abandonAfterMs` | `60000` | How long a dropped session is held for a resume, 1000 to 3600000; past it a new session is opened. |
+
+It returns `{ url, connected, sessions, stop(force?) }`. A dropped socket is
+dialled again from 500 ms, doubling to 30 s with jitter, and the session
+resumes, at the worker's own address first when it gave one
+(`advertise`). A refusal (`4403` for a name the worker does not list,
+`4401` for the key or the clock) is a `warn` naming the code, and the next
+dial waits 30 s. `stop()` drains as `executor.drain()` does and then closes
+the sockets; `stop(true)` cuts them. A drained executor opens no new
+session. An option it cannot use is a `ConfigError` before anything is
+dialled.
+
+[The ws-reverse example](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/09-integrations/remote-worker-websocket-reverse.ts)
+runs both sides: the capacity of three sessions counted once, a cut relay
+survived at the worker's own address, a refused name and a draining stop.
 
 ### Over TCP, TLS or a Unix socket: `serveTcp`
 

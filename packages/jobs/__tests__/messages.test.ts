@@ -16,6 +16,7 @@ import {
   PLAN_CITATION,
 } from "../../../scripts/docsCheck";
 import { createJobsApi } from "../lib/api/createJobsApi";
+import { REMOTE_PROBLEM_CODES } from "../lib/remote/constants";
 import { apiConfig, openContexts } from "./api/fixtures";
 
 const LIB = new URL("../lib/", import.meta.url).pathname;
@@ -104,5 +105,46 @@ describe("the remote workers' published documents", () => {
   test("the control: the same scan finds a planted citation", () => {
     expect(citation.test("as plan §7.2 says")).toBe(true);
     expect(citation.test("see remote-transports.md §4.3.1")).toBe(true);
+  });
+});
+
+describe("the remote protocol's problem codes", () => {
+  const PROTOCOL = new URL("../docs/remote/PROTOCOL.md", import.meta.url)
+    .pathname;
+
+  /** The codes the rows of the problem table in `text` name, in its first column. */
+  function tableCodes(text: string): Set<string> {
+    const start = text.indexOf("## 9. Problems");
+    const end = text.indexOf("\n## ", start + 1);
+    const codes = new Set<string>();
+    for (const line of text.slice(start, end).split("\n")) {
+      const first = /^\| ([^|]+) \|/.exec(line)?.[1] ?? "";
+      for (const code of first.matchAll(/`([A-Z_]+)`/g)) {
+        codes.add(code[1]!);
+      }
+    }
+    return codes;
+  }
+
+  test("every code the package sends has a row in PROTOCOL.md's table, ISOLATION_REQUIRED at 403 among them", async () => {
+    const text = await Bun.file(PROTOCOL).text();
+    const listed = tableCodes(text);
+    expect(REMOTE_PROBLEM_CODES.filter((code) => !listed.has(code))).toEqual(
+      [],
+    );
+    expect(text).toContain("| `ISOLATION_REQUIRED` | 403 |");
+    expect(text).toContain(
+      "| `4403` | `EXECUTOR_UNKNOWN`, `ISOLATION_REQUIRED` |",
+    );
+  });
+
+  test("the control: a table without the ISOLATION_REQUIRED row is found short", async () => {
+    const text = (await Bun.file(PROTOCOL).text())
+      .split("\n")
+      .filter((line) => !line.startsWith("| `ISOLATION_REQUIRED` |"))
+      .join("\n");
+    expect(
+      REMOTE_PROBLEM_CODES.filter((code) => !tableCodes(text).has(code)),
+    ).toEqual(["ISOLATION_REQUIRED"]);
   });
 });

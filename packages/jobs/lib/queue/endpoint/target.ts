@@ -56,6 +56,7 @@ import {
   streamFormatOf,
 } from "../../remote/protocol/http-stream";
 import { wssServerNameProblem, wsUrlProblem } from "../../providers/ws/facet";
+import { wsListenUrlProblem } from "../../providers/ws/listen";
 import { parseRemoteResponse } from "../../remote/schemas";
 import {
   keysOf,
@@ -71,7 +72,14 @@ import {
   UnrecoverableJobError,
 } from "../../shared/errors";
 import { EndpointHealth } from "./health";
-import { EndpointSessions, SessionRefused } from "./sessions";
+import { CLAIM_GATE } from "../claimGate";
+import { markRetryable } from "../retryDecided";
+import { admissionOf, ExecutorListener } from "./listener";
+import {
+  EndpointSessions,
+  NoExecutorConnected,
+  SessionRefused,
+} from "./sessions";
 import {
   endpointOrigin,
   EndpointTransport,
@@ -108,9 +116,21 @@ export interface RemoteEndpointTarget {
    * `tcp+tls:`.
    *
    * Required unless `provider` finds the endpoint itself (its facet has
-   * `locate()`); then it must not be given.
+   * `locate()`), or the worker listens (`listen`); then it must not be given.
    */
   url?: string;
+  /**
+   * Makes the worker listen for executors that dial in, instead of dialling
+   * one: an address (`"wss://0.0.0.0:8443/bun-jobs"`), or the address with
+   * its TLS, the executors it accepts, and its own direct address. For
+   * executors with no inbound path (behind NAT, ingress off), which dial out
+   * to the worker.
+   *
+   * A worker that listens claims only as many jobs as its connected
+   * executors have free, so with none connected it claims nothing. Give
+   * `url` or `listen`, not both.
+   */
+  listen?: string | RemoteListenOptions;
   /**
    * A configured provider with an execute facet, which carries every request
    * to the executor: `httpsExecute({ url })` from
@@ -231,6 +251,40 @@ export interface RemoteEndpointTarget {
   };
 }
 
+/** Where and how a remote worker listens for executors that dial in. */
+export interface RemoteListenOptions {
+  /**
+   * The address to listen on; its scheme picks the binding. `wss:` needs
+   * `tls`; `ws:` only on a loopback address; `ws+unix:///path` on a Unix
+   * socket. A provider whose execute facet listens takes its own schemes.
+   */
+  url: string;
+  /** The listener's certificate, for `wss:`. Read the key from the environment or a secret store; never commit one. */
+  tls?: {
+    /** PEM certificate chain the executors verify. */
+    cert: string;
+    /** PEM private key for `cert`. */
+    key: string;
+    /** PEM certificate(s) client certificates are checked against, for mutual TLS. */
+    ca?: string | string[];
+    /** Ask each executor for a client certificate, checked against `ca`. Default `false`. */
+    requestCert?: boolean;
+  };
+  /**
+   * The executor names accepted, as each executor's `hello` names itself.
+   * Any other is refused (`EXECUTOR_UNKNOWN`, WebSocket close 4403). Unset:
+   * any executor holding the secret.
+   */
+  executors?: string[];
+  /**
+   * This worker's own direct address, sent to each executor as
+   * `welcome.resumeAt`. When several workers share one address behind a
+   * load balancer, an executor resumes a dropped session by dialling this
+   * first, since a resume needs the same worker. Unset: none is sent.
+   */
+  advertise?: string;
+}
+
 /** TLS settings for reaching a remote executor. */
 export interface RemoteTlsOptions {
   /** PEM certificate(s) to trust instead of the system's store: a private CA, or a self-signed executor. */
@@ -335,6 +389,8 @@ export interface RemoteHealthOptions {
 export interface ResolvedEndpointTarget {
   /** The executor's URL, parsed, when the target gave one. */
   url: URL | undefined;
+  /** Where the worker listens, when the executors dial in. */
+  listen: ResolvedListen | undefined;
   /** The origin alone, as the record shows it, when the target gave a URL. */
   origin: string | undefined;
   /** The provider carrying the requests, when the target gave one. */
@@ -395,6 +451,20 @@ export interface ResolvedEndpointTarget {
   sessions: number;
 }
 
+/** A target's `listen`, checked. */
+export interface ResolvedListen {
+  /** The address, parsed, without its fragment; `undefined` when the provider names its own (`wsListen`). */
+  url: URL | undefined;
+  /** What logs and the record name it by: the address without query or credentials; `undefined` with the provider's own. */
+  label: string | undefined;
+  /** The listener's certificate. */
+  tls: Readonly<NonNullable<RemoteListenOptions["tls"]>> | undefined;
+  /** The executor names accepted, or `undefined` for any. */
+  executors: readonly string[] | undefined;
+  /** The worker's own direct address, sent as `welcome.resumeAt`. */
+  advertise: string | undefined;
+}
+
 /**
  * The processor a `RemoteWorker` hands its worker: never called, since the
  * executor's handlers run the jobs. Its identity is what lets an
@@ -407,6 +477,7 @@ export const REMOTE_PROCESSOR = (): never => {
 /** The keys an `"endpoint"` target takes, beside `kind`. */
 const ENDPOINT_KEYS: ReadonlySet<string> = new Set([
   "url",
+  "listen",
   "provider",
   "secret",
   "timeout",
@@ -639,6 +710,145 @@ function endpointUrl(value: unknown): URL {
   return url;
 }
 
+/** The keys `listen` takes, as an object. */
+const LISTEN_KEYS: readonly string[] = ["url", "tls", "executors", "advertise"];
+
+/** The keys `listen.tls` takes. */
+const LISTEN_TLS_KEYS: readonly string[] = ["cert", "key", "ca", "requestCert"];
+
+/** A URL a target names, parsed: a `ConfigError` naming `what` when it is not one, or carries credentials. */
+function readUrl(value: unknown, what: string): URL {
+  if (typeof value !== "string" || value.length === 0) {
+    throw new ConfigError(
+      `target { kind: "endpoint" } ${what} must be an address, e.g. "wss://0.0.0.0:8443/bun-jobs"`,
+      { target: "endpoint", key: what },
+    );
+  }
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new ConfigError(
+      `target { kind: "endpoint" } ${what} is not a URL: ${JSON.stringify(value)}`,
+      { target: "endpoint", key: what },
+    );
+  }
+  if (url.username !== "" || url.password !== "") {
+    throw new ConfigError(
+      `target { kind: "endpoint" } ${what} must not carry credentials`,
+      { target: "endpoint", key: what },
+    );
+  }
+  url.hash = "";
+  return url;
+}
+
+/** A target's `listen`, checked: a string is the address alone. */
+function readListen(value: unknown): ResolvedListen {
+  const options = typeof value === "string" ? { url: value } : value;
+  if (!isRecord(options) || Array.isArray(options)) {
+    throw new ConfigError(
+      'target { kind: "endpoint" } listen must be an address or { url, tls?, executors?, advertise? }',
+      { target: "endpoint", key: "listen" },
+    );
+  }
+  checkObject(options, "listen", LISTEN_KEYS);
+  const url = readUrl("url" in options ? options.url : undefined, "listen.url");
+  let tls: ResolvedListen["tls"];
+  const given = "tls" in options ? options.tls : undefined;
+  if (given !== undefined) {
+    checkObject(given, "listen.tls", LISTEN_TLS_KEYS);
+    if (!isRecord(given)) {
+      throw new ConfigError(
+        'target { kind: "endpoint" } listen.tls must be { cert, key, ca?, requestCert? }',
+        { target: "endpoint", key: "listen.tls" },
+      );
+    }
+    const cert = readPem("cert" in given ? given.cert : undefined, "cert");
+    const key = readPem("key" in given ? given.key : undefined, "key");
+    const ca = "ca" in given ? given.ca : undefined;
+    if (ca !== undefined && !isPem(ca) && !isPemList(ca)) {
+      throw new ConfigError(
+        'target { kind: "endpoint" } listen.tls.ca must be PEM text or a list of it',
+        { target: "endpoint", key: "listen.tls.ca" },
+      );
+    }
+    const requestCert = "requestCert" in given ? given.requestCert : undefined;
+    if (requestCert !== undefined && typeof requestCert !== "boolean") {
+      throw new ConfigError(
+        'target { kind: "endpoint" } listen.tls.requestCert must be true or false',
+        { target: "endpoint", key: "listen.tls.requestCert" },
+      );
+    }
+    tls = Object.freeze({
+      cert,
+      key,
+      ...(ca === undefined
+        ? {}
+        : { ca: typeof ca === "string" ? ca : [...ca] }),
+      ...(requestCert === undefined ? {} : { requestCert }),
+    });
+  }
+  let executors: string[] | undefined;
+  const names = "executors" in options ? options.executors : undefined;
+  if (names !== undefined) {
+    if (!isNameList(names)) {
+      throw new ConfigError(
+        'target { kind: "endpoint" } listen.executors must be a list of executor names',
+        { target: "endpoint", key: "listen.executors" },
+      );
+    }
+    executors = [...names];
+  }
+  const advertised = "advertise" in options ? options.advertise : undefined;
+  const advertise =
+    advertised === undefined
+      ? undefined
+      : readUrl(advertised, "listen.advertise").href;
+  // An address with no host (a worker gateway's `gateway:/<path>`) is
+  // labelled without the empty authority.
+  const label =
+    url.host === "" && !url.href.startsWith(`${url.protocol}//`)
+      ? `${url.protocol}${url.pathname}`
+      : `${url.protocol}//${url.host}${url.pathname}`;
+  return { url, label, tls, executors, advertise };
+}
+
+/** Whether `value` is an object whose members can be read by name. */
+function isRecord(value: unknown): value is object {
+  return typeof value === "object" && value !== null;
+}
+
+/** Whether `value` is non-empty PEM text. */
+function isPem(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0;
+}
+
+/** Whether `value` is a non-empty list of PEM texts. */
+function isPemList(value: unknown): value is readonly string[] {
+  return Array.isArray(value) && value.length > 0 && value.every(isPem);
+}
+
+/** Whether `value` is a non-empty list of executor names. */
+function isNameList(value: unknown): value is readonly string[] {
+  return (
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.every((name) => typeof name === "string" && name.length > 0)
+  );
+}
+
+/** `listen.tls`'s `cert` or `key`: PEM text, else a `ConfigError` naming it. */
+function readPem(value: unknown, key: "cert" | "key"): string {
+  if (!isPem(value)) {
+    throw new ConfigError(
+      `target { kind: "endpoint" } listen.tls needs ${key}, PEM text`,
+      { target: "endpoint", key: `listen.tls.${key}` },
+    );
+  }
+  return value;
+}
+
 /**
  * Validates an `"endpoint"` target and fills its defaults. Throws a
  * `ConfigError` for a bad value, before the worker has any side effects.
@@ -677,6 +887,84 @@ export function resolveEndpointTarget(value: unknown): ResolvedEndpointTarget {
       ? undefined
       : executeReadiness(provider.execute).settled();
   const locates = settled?.locate !== undefined;
+  if (target.listen !== undefined) {
+    if (target.url !== undefined) {
+      throw new ConfigError(
+        'target { kind: "endpoint" } takes a url (the worker dials the executor) or listen (the executors dial the worker), not both',
+        { target: "endpoint" },
+      );
+    }
+    if (
+      provider !== undefined &&
+      settled !== undefined &&
+      settled.capabilities.direction !== "reverse"
+    ) {
+      throw new ConfigError(
+        `target { kind: "endpoint" } listen needs a provider whose execute facet listens, and ${provider.provider.name}'s dials (direction "${settled.capabilities.direction}")`,
+        { target: "endpoint", provider: provider.provider.name },
+      );
+    }
+    if (locates) {
+      throw new ConfigError(
+        `target { kind: "endpoint" } takes listen or a provider that names its own address, not both: ${provider!.provider.name} listens at its own; to give executors or advertise, give listen with no provider`,
+        { target: "endpoint", provider: provider!.provider.name },
+      );
+    }
+  }
+  if (
+    target.listen !== undefined ||
+    settled?.capabilities.direction === "reverse"
+  ) {
+    for (const key of ["sessions", "binding"] as const) {
+      if (target[key] !== undefined) {
+        throw new ConfigError(
+          `target { kind: "endpoint" } with listen does not take ${key}: the executors that dial in decide their own sessions`,
+          { target: "endpoint", key },
+        );
+      }
+    }
+  }
+  if (
+    target.listen === undefined &&
+    settled?.capabilities.direction === "reverse" &&
+    !locates
+  ) {
+    throw new ConfigError(
+      `target { kind: "endpoint" } provider ${provider!.provider.name} listens for executors that dial in: give listen, the address to listen on`,
+      { target: "endpoint", provider: provider!.provider.name },
+    );
+  }
+  let listen: ResolvedListen | undefined;
+  if (target.listen !== undefined) {
+    listen = readListen(target.listen);
+    if (provider === undefined) {
+      // No provider: the built-in WebSocket listener, for its schemes.
+      const scheme = listen.url!.protocol;
+      if (scheme !== "wss:" && scheme !== "ws:" && scheme !== "ws+unix:") {
+        throw new ConfigError(
+          `target { kind: "endpoint" } listen on ${scheme} needs a provider whose execute facet listens there: with no provider, listen is wss:, ws: on a loopback address or ws+unix:`,
+          { target: "endpoint", key: "listen", protocol: scheme },
+        );
+      }
+      const problem = wsListenUrlProblem(listen.url!, listen.tls);
+      if (problem !== undefined) {
+        throw new ConfigError(`target { kind: "endpoint" } ${problem}`, {
+          target: "endpoint",
+          key: "listen",
+          protocol: scheme,
+        });
+      }
+    }
+  } else if (settled?.capabilities.direction === "reverse") {
+    // The provider listens at its own address (`wsListen`).
+    listen = {
+      url: undefined,
+      label: undefined,
+      tls: undefined,
+      executors: undefined,
+      advertise: undefined,
+    };
+  }
   if (provider !== undefined && locates && target.url !== undefined) {
     throw new ConfigError(
       `target { kind: "endpoint" } takes a url or a provider that finds the endpoint itself, not both: ${provider.provider.name} locates it`,
@@ -685,6 +973,7 @@ export function resolveEndpointTarget(value: unknown): ResolvedEndpointTarget {
   }
   if (
     target.url === undefined &&
+    listen === undefined &&
     (provider === undefined || (settled !== undefined && !locates))
   ) {
     throw new ConfigError(
@@ -871,7 +1160,8 @@ export function resolveEndpointTarget(value: unknown): ResolvedEndpointTarget {
 
   return {
     url,
-    origin: url === undefined ? undefined : endpointOrigin(url),
+    listen,
+    origin: url === undefined ? listen?.label : endpointOrigin(url),
     provider,
     secret: secrets,
     binding: target.binding,
@@ -1399,6 +1689,12 @@ export class RemoteTarget implements WorkerTargetExecutor {
   readonly #runs: boolean;
   /** Attempts `stop()` asked about, by record id, until their `run()` ends: none is sent after. */
   readonly #stopped = new Set<string>();
+  /** Attempts in `run()` now, sent or not: what the claim gate takes off the executors' free capacity. */
+  #running = 0;
+  /** The registry of executors that dial in, when the target listens; started by the claim gate's first watch. */
+  #listener: ExecutorListener | undefined;
+  /** The claim loops the claim gate wakes when the executors' capacity rises. */
+  readonly #gateWatchers = new Set<() => void>();
 
   constructor(
     /** The validated target. */
@@ -1412,10 +1708,10 @@ export class RemoteTarget implements WorkerTargetExecutor {
     this.#keys = keysOf(target.secret);
     this.#health = new EndpointHealth(target.health.canaryTimeoutMs);
     this.#transport = new EndpointTransport(
-      target.url,
+      target.url ?? target.listen?.url,
       target.provider,
       worker.logger,
-      target.tls,
+      target.tls ?? target.listen?.tls,
       // A session's opening request (a WebSocket upgrade) is signed as the
       // handshake's GET is, fresh for each open.
       async () => {
@@ -1431,7 +1727,66 @@ export class RemoteTarget implements WorkerTargetExecutor {
           ),
         };
       },
+      target.listen?.label,
+      target.listen !== undefined,
     );
+    if (target.listen !== undefined) {
+      // The executors dial in: the worker claims only what they have free.
+      // Not a declared member, so no public type names it.
+      Object.defineProperty(this, CLAIM_GATE, {
+        value: Object.freeze({
+          capacity: () =>
+            Math.max(
+              0,
+              this.#pool().free() - (this.#running - this.#pool().placed()),
+            ),
+          watch: (wake: () => void) => {
+            this.#gateWatchers.add(wake);
+            this.#startListening();
+            return () => {
+              this.#gateWatchers.delete(wake);
+            };
+          },
+        }),
+      });
+    }
+  }
+
+  /** Starts the executor registry, once, when the target listens. */
+  #startListening(): void {
+    const listen = this.#target.listen;
+    if (listen === undefined || this.#listener !== undefined) {
+      return;
+    }
+    if (this.#closed.signal.aborted) {
+      return;
+    }
+    const admit = admissionOf(this.#target.provider?.execute);
+    this.#listener = new ExecutorListener({
+      listen: (signal) => this.#transport.listen(signal),
+      keys: this.#keys,
+      pool: this.#pool(),
+      ...(admit === undefined ? {} : { admit }),
+      ...(listen.executors === undefined
+        ? {}
+        : { executors: listen.executors }),
+      ...(listen.advertise === undefined
+        ? {}
+        : { advertise: listen.advertise }),
+      ...(this.#transport.capabilities()?.maxFrameBytes === undefined
+        ? {}
+        : { maxFrameBytes: this.#transport.capabilities()!.maxFrameBytes }),
+      label: listen.label ?? this.#transport.name(),
+      logger: this.#worker.logger,
+    });
+    this.#listener.start();
+  }
+
+  /** Wakes the claim loops waiting for capacity. */
+  #capacityRose(): void {
+    for (const wake of this.#gateWatchers) {
+      wake();
+    }
   }
 
   /** The endpoint as messages name it: its label or origin, once known. */
@@ -1571,6 +1926,7 @@ export class RemoteTarget implements WorkerTargetExecutor {
       attempt.context.signal,
       this.#closed.signal,
     ]);
+    this.#running += 1;
     try {
       await this.#acquire(signal);
       try {
@@ -1579,6 +1935,7 @@ export class RemoteTarget implements WorkerTargetExecutor {
         this.#release();
       }
     } finally {
+      this.#running -= 1;
       this.#stopped.delete(attempt.record.id);
     }
   }
@@ -1605,10 +1962,8 @@ export class RemoteTarget implements WorkerTargetExecutor {
    * carries a run's messages: `undefined` until the transport is known.
    */
   carriesSessions(): boolean | undefined {
-    if (this.#target.provider === undefined) {
-      // A `url` alone is the HTTP exchange: only a provider opens sessions.
-      return false;
-    }
+    // A plain `url`'s facet is known at once: `ws:` and `wss:` carry
+    // sessions, `http:` and `https:` do not.
     const capabilities = this.#transport.capabilities();
     return capabilities === undefined
       ? undefined
@@ -1640,6 +1995,7 @@ export class RemoteTarget implements WorkerTargetExecutor {
     for (const waiter of this.#readyWaiters.splice(0)) {
       waiter();
     }
+    void this.#listener?.stop();
     void this.#sessions?.close();
     this.#closed.abort(new Error("The endpoint target is closed"));
   }
@@ -2346,6 +2702,10 @@ export class RemoteTarget implements WorkerTargetExecutor {
         return;
       }
       const reason = messageOf(error);
+      if (error instanceof NoExecutorConnected) {
+        // Nothing is wrong with an address no executor has dialled yet.
+        throw new TransientHandshake(reason);
+      }
       if (error instanceof SessionRefused && error.refused) {
         this.#trip(reason, null, "SIGNATURE_INVALID");
         for (const entry of deliveries) {
@@ -2769,7 +3129,10 @@ export class RemoteTarget implements WorkerTargetExecutor {
         { cause: error },
       );
     }
-    throw error;
+    // `failed`: the status decides, never the error's name. An error the
+    // handler named `UnrecoverableJobError` but the executor reported as
+    // `failed` is retried.
+    throw markRetryable(error);
   }
 
   /** Whether attempts are sent for a streamed answer under this handshake. */
@@ -4003,6 +4366,9 @@ export class RemoteTarget implements WorkerTargetExecutor {
       attemptSilenceMs: this.#target.attemptSilenceMs,
       resumeWindowMs: this.#target.resumeWindowMs,
       logger: this.#worker.logger,
+      ...(this.#target.listen === undefined
+        ? {}
+        : { reverse: true, onCapacity: () => this.#capacityRose() }),
     });
     return this.#sessions;
   }

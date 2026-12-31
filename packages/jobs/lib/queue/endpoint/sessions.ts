@@ -19,12 +19,21 @@
  * not (`resumed: null`) is a new session: the old one's invokes end cut,
  * and the worker asks about their attempts with `status`, as it does when
  * the window passes.
+ *
+ * Reversed (a target that listens), the executors dial in instead: the
+ * registry (`listener.ts`) verifies each executor's `hello` and hands the
+ * session to {@link EndpointSessions.arrive}, which answers its `welcome`.
+ * Nothing is opened from this side; an invoke with no session waits for one
+ * to arrive. A dropped session waits `resumeWindowMs` for its executor to
+ * come back with a `hello` that resumes it. The pool also keeps each
+ * executor's capacity, which the worker's claim gate reads.
  */
 
 import type { DuplexSession, TransportClose } from "../../provider/execute";
 import type { Logger } from "../../shared/logger";
 import type { FrameMessage } from "../../remote/protocol/frame";
 import type {
+  HelloMessage,
   InvokeEnvelope,
   RemoteAttemptStatus,
   RemoteCapacity,
@@ -85,6 +94,38 @@ export interface EndpointSessionsOptions {
   logger: Logger;
   /** Told when a session opens or is lost. */
   onChange?: () => void;
+  /**
+   * `true` when the executors dial in (a target that listens): nothing is
+   * opened from this side, and sessions arrive through {@link EndpointSessions.arrive}.
+   */
+  reverse?: boolean;
+  /** Told whenever the executors' free capacity may have risen. */
+  onCapacity?: () => void;
+}
+
+/** A verified `hello` from an executor that dialled in, with its channel. */
+export interface ReverseArrival {
+  /** The channel it arrived on. */
+  duplex: DuplexSession;
+  /** Its frames, the `hello` already read. */
+  frames: AsyncIterator<Uint8Array>;
+  /** Its `hello`, verified, admitted and parsed. */
+  hello: HelloMessage;
+  /** Its handshake document, as a forward `welcome` would carry it. */
+  document: WelcomeMessage;
+  /** This worker's own direct address, sent as `welcome.resumeAt`, when configured. */
+  resumeAt?: string;
+}
+
+/** Thrown to an invoke, a status or a handshake that waited for an executor to dial in, and none did. */
+export class NoExecutorConnected extends Error {
+  constructor(
+    /** What it waited for. */
+    message: string,
+  ) {
+    super(message);
+    this.name = "NoExecutorConnected";
+  }
 }
 
 /** An invoke in flight on one session. */
@@ -136,15 +177,40 @@ class GatewaySession {
   readonly statuses: ((message: FrameMessage) => void)[] = [];
   /** When anything last arrived. */
   heardAt = Date.now();
+  /**
+   * The executor process it reaches, so the capacity of several sessions to
+   * one executor counts once: an executor's own id when it dialled in, else
+   * one of the session's own.
+   */
+  readonly executor: string;
+  /**
+   * The executor's last word on its capacity, with this worker's attempts
+   * open on it at that moment: the rest of `inFlight` is other workers'.
+   */
+  report: { capacity: RemoteCapacity; ours: number; at: number };
+  /** Reversed: the timer that gives up waiting for the executor to resume it. */
+  expiry: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
     channel: SessionChannel,
     duplex: DuplexSession,
     welcome: WelcomeMessage,
+    executor: string = crypto.randomUUID(),
   ) {
     this.channel = channel;
     this.duplex = duplex;
     this.welcome = welcome;
+    this.executor = executor;
+    this.report = { capacity: welcome.capacity, ours: 0, at: Date.now() };
+  }
+
+  /** This worker's attempts open on it now. */
+  ours(): number {
+    let open = 0;
+    for (const pending of this.invokes) {
+      open += pending.open.size;
+    }
+    return open;
   }
 }
 
@@ -170,6 +236,8 @@ export class EndpointSessions {
   readonly #closing = new AbortController();
   /** The last welcome, for the handshake's view. */
   #welcome: WelcomeMessage | undefined;
+  /** Reversed: invokes and handshakes waiting for an executor to dial in. */
+  readonly #arrivals = new Set<(session: GatewaySession | undefined) => void>();
 
   constructor(
     /** How the pool is set up. */
@@ -393,6 +461,9 @@ export class EndpointSessions {
     this.#closing.abort();
     clearInterval(this.#timer);
     this.#timer = undefined;
+    for (const done of [...this.#arrivals]) {
+      done(undefined);
+    }
     await Promise.all(
       [...this.#live].map(async (session) => {
         if (session.resuming) {
@@ -429,6 +500,9 @@ export class EndpointSessions {
 
   /** Opens sessions up to `count`, in the background. */
   #fill(): void {
+    if (this.#options.reverse === true) {
+      return;
+    }
     const missing = this.#options.count - this.#live.size - this.#filling;
     for (let index = 0; index < missing; index += 1) {
       this.#filling += 1;
@@ -465,12 +539,229 @@ export class EndpointSessions {
     }
   }
 
-  /** Opens one session: dial, `hello`, verified `welcome`. Shared while in progress. */
+  /**
+   * Opens one session: dial, `hello`, verified `welcome`. Shared while in
+   * progress. Reversed, waits for an executor to dial in instead.
+   */
   #open(signal: AbortSignal): Promise<GatewaySession> {
+    if (this.#options.reverse === true) {
+      return this.#arrival(signal);
+    }
     this.#opening ??= this.#dial(signal).finally(() => {
       this.#opening = undefined;
     });
     return this.#opening;
+  }
+
+  /** Reversed: the next live session, once one arrives or resumes; rejects on `signal`. */
+  #arrival(signal: AbortSignal): Promise<GatewaySession> {
+    const live = this.#pick(true);
+    if (live !== undefined) {
+      return Promise.resolve(live);
+    }
+    return new Promise((resolve, reject) => {
+      // Set below: `done` and the abort listener refer to each other.
+      let onAbort = (): void => {};
+      const done = (session: GatewaySession | undefined): void => {
+        this.#arrivals.delete(done);
+        signal.removeEventListener("abort", onAbort);
+        if (session === undefined) {
+          reject(
+            new NoExecutorConnected(
+              this.#closed
+                ? "the worker is closing"
+                : "no executor is connected to this worker",
+            ),
+          );
+        } else {
+          resolve(session);
+        }
+      };
+      onAbort = (): void => done(undefined);
+      if (this.#closed || signal.aborted) {
+        onAbort();
+        return;
+      }
+      this.#arrivals.add(done);
+      signal.addEventListener("abort", onAbort, { once: true });
+    });
+  }
+
+  /** Hands a session that can take invokes to those waiting for one. */
+  #arrived(session: GatewaySession): void {
+    for (const done of [...this.#arrivals]) {
+      done(session);
+    }
+    this.#options.onCapacity?.();
+  }
+
+  /**
+   * Reversed: a verified `hello` from an executor that dialled in. Resumes
+   * the session it names, when this worker still holds it and the executor
+   * is the same; otherwise begins a new one. Answers the `welcome` either
+   * way.
+   */
+  async arrive(arrival: ReverseArrival): Promise<void> {
+    const { duplex, frames, hello, document } = arrival;
+    if (this.#closed) {
+      await duplex.close({ code: "DRAINING" }).catch(() => {});
+      return;
+    }
+    const asked = hello.resume ?? undefined;
+    const held =
+      asked === undefined
+        ? undefined
+        : [...this.#live].find(
+            (session) =>
+              !session.ended &&
+              session.channel.sid === asked.sid &&
+              session.executor === (hello.executor ?? "") &&
+              session.channel.canAttach(asked.received),
+          );
+    const now = Date.now();
+    const welcome = (nonce: string, resumed: WelcomeMessage["resumed"]) =>
+      ({
+        op: "welcome",
+        v: WORKER_PROTOCOL_VERSION,
+        protocol: WORKER_PROTOCOL_VERSION,
+        role: "gateway",
+        nonce,
+        // The executor's document has these; a gateway runs no job, and
+        // fills them only because a welcome always carries them.
+        names: [],
+        maxBatch: 1,
+        maxDurationMs: 1,
+        capacity: { inFlight: 0, max: 0 },
+        ...(this.#options.transport.capabilities()?.maxFrameBytes === undefined
+          ? {}
+          : {
+              maxMessageBytes:
+                this.#options.transport.capabilities()!.maxFrameBytes,
+            }),
+        timing: { keepaliveMs: this.#options.keepaliveMs },
+        features: { resume: "1" },
+        resumed,
+        ...(arrival.resumeAt === undefined
+          ? {}
+          : { resumeAt: arrival.resumeAt }),
+        now,
+        at: now,
+      }) satisfies WelcomeMessage;
+    if (held !== undefined && asked !== undefined) {
+      if (!held.resuming) {
+        // The executor came back before this side saw its channel drop:
+        // the old channel is superseded.
+        const previous = held.duplex;
+        held.resuming = true;
+        held.channel.detach();
+        void previous
+          .close({
+            code: "SUPERSEDED",
+            reason: "superseded by a resumed channel",
+          })
+          .catch(() => {});
+      }
+      clearTimeout(held.expiry);
+      held.expiry = undefined;
+      held.channel.attach(duplex.send, asked.received, {
+        message: welcome(createFrameNonce(), {
+          sid: asked.sid,
+          received: held.channel.delivered,
+        }),
+        sid: hello.nonce,
+      });
+      held.duplex = duplex;
+      held.welcome = document;
+      held.report = {
+        capacity: document.capacity,
+        ours: held.ours(),
+        at: now,
+      };
+      held.heardAt = now;
+      held.resuming = false;
+      this.#welcome = document;
+      this.#resumed += 1;
+      this.#ring = [...this.#live];
+      this.#watch(held, duplex, frames);
+      this.#options.onChange?.();
+      this.#arrived(held);
+      this.#options.logger.debug(
+        `A session from a remote executor was resumed on ${this.#options.transport.name()}`,
+        { endpoint: this.#options.transport.name() },
+      );
+      return;
+    }
+    const channel = this.#channel(duplex);
+    const nonce = createFrameNonce();
+    try {
+      await channel.handshake(welcome(nonce, null), hello.nonce);
+    } catch {
+      await duplex.close().catch(() => {});
+      return;
+    }
+    // The dialler's nonce comes first: here, the executor's.
+    await channel.begin(sessionId(hello.nonce, nonce));
+    this.#welcome = document;
+    // Without an id, the session is its own executor, for capacity.
+    const session = new GatewaySession(
+      channel,
+      duplex,
+      document,
+      hello.executor ?? `s_${nonce}`,
+    );
+    this.#owners.set(channel, session);
+    this.#adopt(session, frames);
+    this.#arrived(session);
+  }
+
+  /**
+   * How many more attempts the executors can take now: for each executor,
+   * its `max` less the attempts other workers run there (its last report's
+   * `inFlight` beyond this worker's own at that moment) and this worker's
+   * own open there now. A draining or refusing executor, or one whose
+   * sessions are all down, offers none.
+   */
+  free(): number {
+    const executors = new Map<
+      string,
+      { report: GatewaySession["report"]; ours: number; usable: boolean }
+    >();
+    for (const session of this.#live) {
+      const usable = !session.ended && !session.resuming && !session.draining;
+      const entry = executors.get(session.executor);
+      if (entry === undefined) {
+        executors.set(session.executor, {
+          report: session.report,
+          ours: session.ours(),
+          usable,
+        });
+        continue;
+      }
+      entry.ours += session.ours();
+      entry.usable ||= usable;
+      if (session.report.at > entry.report.at) {
+        entry.report = session.report;
+      }
+    }
+    let free = 0;
+    for (const { report, ours, usable } of executors.values()) {
+      const { capacity } = report;
+      if (!usable || capacity.accepting === false) {
+        continue;
+      }
+      const others = Math.max(0, capacity.inFlight - report.ours);
+      free += Math.max(0, capacity.max - others - ours);
+    }
+    return free;
+  }
+
+  /** How many of this worker's attempts are open on a session now. */
+  placed(): number {
+    let placed = 0;
+    for (const session of this.#live) {
+      placed += session.ours();
+    }
+    return placed;
   }
 
   async #dial(signal: AbortSignal): Promise<GatewaySession> {
@@ -529,8 +820,7 @@ export class EndpointSessions {
     welcome: WelcomeMessage;
     frames: AsyncIterator<Uint8Array>;
   }> {
-    const { keys, transport } = this.#options;
-    const capabilities = transport.capabilities();
+    const capabilities = this.#options.transport.capabilities();
     const binary = capabilities?.encoding === "binary";
     // A binary channel the transport cannot vouch for is sealed; text frames
     // have no sealed form, and travel only over TLS or loopback. A resumed
@@ -539,28 +829,7 @@ export class EndpointSessions {
       resume === undefined
         ? binary && capabilities?.confidential !== true
         : resume.channel.sealed;
-    const channel: SessionChannel = new SessionChannel({
-      role: "g",
-      keys,
-      mac: nodeHmacSha256,
-      encoding: binary ? "binary" : "text",
-      aesGcm: nodeAesGcm,
-      ...(capabilities === undefined
-        ? {}
-        : { maxFrameBytes: capabilities.maxFrameBytes }),
-      send: duplex.send,
-      onFull: () => {
-        // A session that fills its outbox while its channel is down cannot
-        // be resumed without losing frames.
-        const session = this.#owners.get(channel);
-        if (session?.resuming === true) {
-          this.#ended(session, {
-            kind: "cut",
-            reason: "its outbox filled while the session was being resumed",
-          });
-        }
-      },
-    });
+    const channel = this.#channel(duplex);
     const iterator = duplex.frames[Symbol.asyncIterator]();
     const nonce = createFrameNonce();
     const now = Date.now();
@@ -681,6 +950,37 @@ export class EndpointSessions {
     return { channel, nonce, welcome, frames: iterator };
   }
 
+  /**
+   * A gateway-side channel over `duplex`, in the transport's encoding, whose
+   * full outbox ends a session being resumed.
+   */
+  #channel(duplex: DuplexSession): SessionChannel {
+    const capabilities = this.#options.transport.capabilities();
+    const channel: SessionChannel = new SessionChannel({
+      role: "g",
+      keys: this.#options.keys,
+      mac: nodeHmacSha256,
+      encoding: capabilities?.encoding === "binary" ? "binary" : "text",
+      aesGcm: nodeAesGcm,
+      ...(capabilities === undefined
+        ? {}
+        : { maxFrameBytes: capabilities.maxFrameBytes }),
+      send: duplex.send,
+      onFull: () => {
+        // A session that fills its outbox while its channel is down cannot
+        // be resumed without losing frames.
+        const session = this.#owners.get(channel);
+        if (session?.resuming === true) {
+          this.#ended(session, {
+            kind: "cut",
+            reason: "its outbox filled while the session was being resumed",
+          });
+        }
+      },
+    });
+    return channel;
+  }
+
   /** Whether a dropped session can be resumed: both sides and the channel can. */
   #canResume(session: GatewaySession): boolean {
     return (
@@ -711,6 +1011,18 @@ export class EndpointSessions {
     session.channel.detach();
     this.#ring = [...this.#live];
     this.#options.onChange?.();
+    if (this.#options.reverse === true) {
+      // The executor dials: wait for it to come back and resume.
+      const { resumeWindowMs } = this.#options;
+      session.expiry = setTimeout(() => {
+        this.#ended(session, {
+          kind: "cut",
+          reason: `${end.reason}, and its executor did not resume it within ${resumeWindowMs}ms`,
+        });
+      }, resumeWindowMs);
+      session.expiry.unref?.();
+      return;
+    }
     void this.#resume(session, end.reason);
   }
 
@@ -934,11 +1246,24 @@ export class EndpointSessions {
           if (pending.open.size === 0) {
             pending.end({ kind: "complete" });
           }
+          this.#options.onCapacity?.();
         }
         return undefined;
       }
       case "heartbeat": {
         const now = Date.now();
+        const capacity = readCapacity(message.capacity);
+        if (capacity !== undefined) {
+          const before = session.report.capacity;
+          session.report = { capacity, ours: session.ours(), at: now };
+          if (
+            capacity.max > before.max ||
+            capacity.inFlight < before.inFlight ||
+            (capacity.accepting !== false && before.accepting === false)
+          ) {
+            this.#options.onCapacity?.();
+          }
+        }
         const running = message.running as { job: string }[];
         for (const pending of session.invokes) {
           for (const entry of running) {
@@ -992,6 +1317,8 @@ export class EndpointSessions {
     }
     session.ended = true;
     session.resuming = false;
+    clearTimeout(session.expiry);
+    session.expiry = undefined;
     session.channel.dispose();
     this.#live.delete(session);
     this.#ring = [...this.#live];
@@ -1093,4 +1420,24 @@ export class SessionRefused extends Error {
     this.refused = refused;
     this.code = code;
   }
+}
+
+/** A heartbeat's `capacity`, when it has the shape one takes. */
+function readCapacity(value: unknown): RemoteCapacity | undefined {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("inFlight" in value) ||
+    !("max" in value) ||
+    typeof value.inFlight !== "number" ||
+    typeof value.max !== "number"
+  ) {
+    return undefined;
+  }
+  const accepting = "accepting" in value ? value.accepting : undefined;
+  return {
+    inFlight: value.inFlight,
+    max: value.max,
+    ...(typeof accepting === "boolean" ? { accepting } : {}),
+  };
 }

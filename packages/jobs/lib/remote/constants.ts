@@ -132,6 +132,12 @@ export type WorkerProtocolFeature = (typeof WORKER_PROTOCOL_FEATURES)[number];
  * - `ATTEMPT_UNKNOWN`: a `status` for an attempt the executor never had, or
  *   no longer remembers.
  * - `COMPLETE`: the `close` that ends a streamed invoke normally.
+ * - `EXECUTOR_UNKNOWN`: an authentic `hello` from an executor whose name the
+ *   listening worker does not accept (HTTP 403, WebSocket close 4403).
+ * - `ISOLATION_REQUIRED`: an authentic `hello` from an executor that
+ *   declares less isolation than the gateway queue's `requireIsolation`
+ *   (HTTP 403, WebSocket close 4403). The declaration is the executor's own
+ *   claim, which the worker cannot verify.
  */
 export const REMOTE_PROBLEM_CODES = [
   "UNSUPPORTED_OP",
@@ -151,6 +157,8 @@ export const REMOTE_PROBLEM_CODES = [
   "FRAME_TOO_LARGE",
   "ATTEMPT_UNKNOWN",
   "COMPLETE",
+  "EXECUTOR_UNKNOWN",
+  "ISOLATION_REQUIRED",
 ] as const;
 
 /** One problem code. */

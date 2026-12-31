@@ -5,7 +5,7 @@ import type {
   TransportClose,
 } from "../../provider/index";
 import { ProviderError } from "../../provider/index";
-import { WS_SUBPROTOCOL } from "./protocol";
+import { WS_CLOSE, WS_SUBPROTOCOL } from "./protocol";
 
 /**
  * The `ws` execute facet: a session over one WebSocket, dialled by the
@@ -89,8 +89,8 @@ export function wssServerNameProblem(
     : `tls.serverName on a wss: url needs Bun ${WSS_SERVER_NAME_MIN_BUN} or later, whose WebSocket client checks the executor's certificate against it, and this is Bun ${version}`;
 }
 
-/** An async queue of frames, read once in order: a socket's inbound side. */
-class Inbox {
+/** An async queue of frames, read once in order: a socket's inbound side. Shared with `dialWebSocket`. */
+export class Inbox {
   /** Frames not yet read. */
   readonly #items: Uint8Array[] = [];
   /** The reader waiting for the next frame, if one is. */
@@ -271,8 +271,8 @@ async function openSocket(
   const closed = new Promise<TransportClose>((resolve) => {
     settle = resolve;
   });
-  /** Set once the socket has closed. */
-  const state = { ended: false };
+  /** `ended` once the socket has closed; `failed` once a send threw on it. */
+  const state = { ended: false, failed: false };
   let failure: string | undefined;
   ws.addEventListener("message", (event) => {
     const data: unknown = event.data;
@@ -361,10 +361,19 @@ async function openSocket(
       // In call order: each send waits for the one before it.
       const sent = chain.then(async () => {
         await room();
-        if (state.ended || ws.readyState !== WebSocket.OPEN) {
+        if (state.failed || state.ended || ws.readyState !== WebSocket.OPEN) {
           throw new Error(`the WebSocket to ${label} is closed`);
         }
-        ws.send(textOf.decode(frame));
+        try {
+          ws.send(textOf.decode(frame));
+        } catch (error) {
+          // A frame that did not go has spent its place in the session's
+          // sequence: nothing more may go on this socket, or the executor
+          // would see a gap. The session resumes on another.
+          state.failed = true;
+          ws.close(WS_CLOSE.busy, "BUSY");
+          throw error;
+        }
       });
       chain = sent.catch(() => {});
       return sent;

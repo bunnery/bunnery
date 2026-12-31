@@ -1,5 +1,5 @@
 {
-  "recordedAt": "2026-12-24T18:48:34.402Z",
+  "recordedAt": "2026-12-29T09:23:52.006Z",
   "bunRevision": "1.5.0+9749a871a",
   "entries": {
     "@bunnery/common": {
@@ -3724,6 +3724,211 @@
         }
       },
       "diagnostics": {
+        "TS100096": [
+          "packages/common/lib/views.ts:184"
+        ]
+      }
+    },
+    "@bunnery/jobs/gateway": {
+      "pkg": "jobs",
+      "file": "lib/gateway/index.ts",
+      "recordedAt": "2026-12-29T09:23:52.006Z",
+      "bunRevision": "1.5.0+9749a871a",
+      "exit": 0,
+      "ownCode": {
+        "percent": 62.8,
+        "fullSpeed": 5174,
+        "total": 8235
+      },
+      "packages": {
+        "percent": 47.2,
+        "fullSpeed": 872,
+        "total": 1846
+      },
+      "warnings": [
+        {
+          "where": "packages/common/lib/logging.ts:385",
+          "cause": "changed-shape",
+          "runs": "in-loop",
+          "accesses": 77
+        },
+        {
+          "where": "packages/common/lib/BunRouter.ts:2826",
+          "cause": "exposed-object",
+          "runs": "in-loop",
+          "accesses": 33
+        },
+        {
+          "where": "packages/common/lib/BunRouter.ts:9602",
+          "cause": "changed-shape",
+          "runs": "in-loop",
+          "accesses": 5
+        },
+        {
+          "where": "packages/common/lib/throttle.ts:1173",
+          "cause": "property-read",
+          "runs": "in-loop",
+          "accesses": 0
+        },
+        {
+          "where": "packages/jobs/lib/provider/configure.ts:275",
+          "cause": "exposed-object",
+          "runs": "in-loop",
+          "accesses": 16
+        },
+        {
+          "where": "packages/common/lib/BunResponse.ts:3508",
+          "cause": "exposed-object",
+          "runs": "in-loop",
+          "accesses": 13
+        },
+        {
+          "where": "packages/common/lib/logging.ts:385",
+          "cause": "changed-shape",
+          "runs": "in-loop",
+          "accesses": 2
+        },
+        {
+          "where": "packages/jobs/lib/provider/redact.ts:675",
+          "cause": "changed-shape",
+          "runs": "in-loop",
+          "accesses": 1
+        },
+        {
+          "where": "packages/common/lib/BunRequest.ts:5622",
+          "cause": "changed-shape",
+          "runs": "in-loop",
+          "accesses": 1
+        },
+        {
+          "where": "packages/common/lib/BunRouter.ts:279",
+          "cause": "changed-shape",
+          "runs": "in-loop",
+          "accesses": 1
+        },
+        {
+          "where": "packages/common/lib/BunRouter.ts:9605",
+          "cause": "changed-shape",
+          "runs": "in-loop",
+          "accesses": 1
+        },
+        {
+          "where": "packages/jobs/lib/provider/configure.ts:600",
+          "cause": "changed-shape",
+          "runs": "in-loop",
+          "accesses": 1
+        },
+        {
+          "where": "packages/common/lib/BunRequest.ts:6245",
+          "cause": "missing-field",
+          "runs": "in-loop",
+          "accesses": 1
+        },
+        {
+          "where": "packages/common/lib/BunResponse.ts:2130",
+          "cause": "missing-field",
+          "runs": "in-loop",
+          "accesses": 1
+        },
+        {
+          "where": "packages/common/lib/BunResponse.ts:2614",
+          "cause": "other-value",
+          "runs": "in-loop",
+          "accesses": 3
+        }
+      ],
+      "notes": 1876,
+      "causes": {
+        "(unranked)": {
+          "places": 101,
+          "accesses": 71
+        },
+        "builtin-property": {
+          "places": 168,
+          "accesses": 168
+        },
+        "builtin-result": {
+          "places": 59,
+          "accesses": 293
+        },
+        "call-result": {
+          "places": 91,
+          "accesses": 134
+        },
+        "caught-exception": {
+          "places": 20,
+          "accesses": 43
+        },
+        "changed-shape": {
+          "places": 16,
+          "accesses": 111
+        },
+        "checked-element": {
+          "places": 204,
+          "accesses": 204
+        },
+        "checked-keys": {
+          "places": 41,
+          "accesses": 41
+        },
+        "checked-result": {
+          "places": 21,
+          "accesses": 14
+        },
+        "computed-name": {
+          "places": 39,
+          "accesses": 39
+        },
+        "exposed-object": {
+          "places": 79,
+          "accesses": 505
+        },
+        "exposed-variable": {
+          "places": 72,
+          "accesses": 41
+        },
+        "many-functions": {
+          "places": 46,
+          "accesses": 0
+        },
+        "many-shapes": {
+          "places": 7,
+          "accesses": 7
+        },
+        "missing-field": {
+          "places": 9,
+          "accesses": 9
+        },
+        "other-value": {
+          "places": 35,
+          "accesses": 40
+        },
+        "outside-caller": {
+          "places": 346,
+          "accesses": 2100
+        },
+        "property-read": {
+          "places": 536,
+          "accesses": 599
+        },
+        "static-field": {
+          "places": 1,
+          "accesses": 1
+        }
+      },
+      "diagnostics": {
+        "TS100058": [
+          "packages/common/lib/utils/expressPath.ts:655",
+          "packages/common/lib/utils/routejsPath.ts:465",
+          "packages/contract/lib/issues.ts:99",
+          "packages/contract/lib/issues.ts:125",
+          "packages/jobs/lib/runner/redact.ts:203",
+          "packages/jobs/lib/runner/redact.ts:204"
+        ],
+        "TS100064": [
+          "packages/common/lib/views.ts:184",
+          "packages/common/lib/views.ts:187"
+        ],
         "TS100096": [
           "packages/common/lib/views.ts:184"
         ]

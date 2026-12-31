@@ -358,6 +358,25 @@ export interface RemoteExecutorOptions {
   secret: RemoteSecret;
   /** Reported in the signed handshake, so the Workers page can name this deployment. */
   name?: string;
+  /**
+   * The isolation this executor's handlers run under, declared in every
+   * `hello` it sends when it dials a worker (`dialWebSocket`), so a worker
+   * gateway queue with `requireIsolation` can refuse an executor that
+   * declares less (`ISOLATION_REQUIRED`, WebSocket close 4403).
+   *
+   * It is this executor's own claim. The worker cannot verify it, so it
+   * guards against a misconfigured executor, not a dishonest one: an
+   * executor holding the key can declare anything. Unset, it declares none,
+   * which counts as `{ boundary: "none", perJob: false, egress: "open" }`.
+   */
+  isolation?: {
+    /** The boundary around each attempt's code: `"none"`, `"container"`, `"gvisor"`, `"microvm"` or `"vm"`. */
+    boundary: "none" | "container" | "gvisor" | "microvm" | "vm";
+    /** Whether each job gets a boundary of its own. */
+    perJob: boolean;
+    /** What the code may reach on the network: `"none"`, `"restricted"` or `"open"`. */
+    egress: "none" | "restricted" | "open";
+  };
   /** The most jobs one invoke may carry. Default `1`. Jobs past it in an invoke are `rejected` `BUSY`, never run. */
   maxBatch?: number;
   /**

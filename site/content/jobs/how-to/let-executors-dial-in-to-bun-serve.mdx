@@ -1,0 +1,119 @@
+---
+title: Let remote executors dial in to a plain Bun.serve
+navTitle: Dial in to Bun.serve
+description: Serve a @bunnery/jobs worker gateway from your own Bun.serve with gateway.upgrade() and gateway.handler, so remote executors behind NAT run your queue's jobs.
+---
+
+Your app runs on a plain `Bun.serve`, with no router to mount on. A worker gateway still fits: your `fetch` hands each request to `gateway.upgrade()` first, and passes the gateway's `handler` as the server's `websocket`. Executors then dial in to your server and run the queue's jobs.
+
+## Serve the gateway
+
+In a folder, install @bunnery/jobs:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/jobs
+```
+
+Put the secret the gateway and its executors share in `.env`, which Bun reads when your program starts (make your own with `openssl rand -base64 48`):
+
+```text title=".env"
+GATEWAY_SECRET=change-me-to-a-long-random-secret-0123
+```
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/jobs/how-to/let-executors-dial-in-to-bun-serve/server.ts"
+import { BunJobs } from "@bunnery/jobs";
+import { createWorkerGateway } from "@bunnery/jobs/gateway";
+
+const jobs = new BunJobs({ namespace: "my-app" });
+
+const gateway = createWorkerGateway({
+  jobs,
+  keys: [{ kid: "2026-12", secret: Bun.env.GATEWAY_SECRET! }],
+  queues: { reports: {} },
+});
+
+Bun.serve({
+  port: 3000,
+  async fetch(req, server) {
+    // null: not an executor's dial; undefined: upgraded; else a refusal.
+    const answer = await gateway.upgrade(req, server);
+    if (answer === undefined) return undefined;
+    if (answer !== null) return answer;
+    return new Response("The app's own page");
+  },
+  websocket: gateway.handler,
+});
+console.log("Listening on http://localhost:3000");
+
+const job = await jobs.queue("reports").add("render", { month: "2026-12" });
+for (;;) {
+  const now = await jobs.queue("reports").getJob(job.id);
+  if (now?.state === "completed") {
+    console.log("Report done:", JSON.stringify(now.returnValue));
+    break;
+  }
+  await Bun.sleep(100);
+}
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000
+```
+
+## Dial in
+
+Leave it running, and create `executor.ts` in a second terminal:
+
+```ts title="executor.ts" from="examples/docs/jobs/how-to/let-executors-dial-in/executor.ts"
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
+import { dialWebSocket } from "@bunnery/jobs/remote/serve";
+import process from "node:process";
+
+const executor = createRemoteExecutor({
+  secret: Bun.env.GATEWAY_SECRET!,
+  name: "reports-1",
+  handlers: {
+    render: (job) => {
+      console.log("Rendering the report for", JSON.stringify(job.data));
+      return { pages: 12 };
+    },
+  },
+});
+
+// It dials out, so it needs no open port of its own.
+const dialer = dialWebSocket(executor, {
+  url: "ws://localhost:3000/jobs-gateway/queues/reports",
+});
+process.on("SIGTERM", () => void dialer.stop());
+```
+
+```sh title="Terminal"
+bun executor.ts
+```
+
+```text title="You should see"
+Rendering the report for {"month":"2026-12"}
+```
+
+The server prints `Report done: {"pages":12}`.
+
+## What `upgrade()` answers
+
+- **`null`** for a request that is not an executor's dial: any other path, and a plain `GET`. Your app answers it.
+- **`undefined`** once it has upgraded the request to the executor's WebSocket. Return `undefined` from `fetch`, as Bun expects after an upgrade.
+- **A `Response`** for a dial it refuses: `404` for a queue it does not serve, `400` for an upgrade without the `bun-jobs.v1` subprotocol, and `503` once the gateway is closed. Return it as it is.
+
+`handler` must be the server's `websocket`: it carries the executors' sessions. A server that has other WebSockets of its own needs a router instead; see [Let remote executors dial in to your Bun app](/jobs/how-to/let-executors-dial-in/).
+
+## Next
+
+[Drain a worker gateway](/jobs/how-to/drain-a-worker-gateway/) says what `gateway.close()` does on a deploy.

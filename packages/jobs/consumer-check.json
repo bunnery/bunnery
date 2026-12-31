@@ -269,9 +269,9 @@
     },
     {
       "spelling": "@bunnery/jobs/providers/ws",
-      "values": ["wsExecute"],
-      "types": ["WsExecuteConfig"],
-      "snippet": "const provider = m.wsExecute({ url: \"wss://media.example.com/jobs\", headers: { authorization: \"Bearer placeholder\" }, maxBufferedBytes: 1_048_576 });\nexport type _provider = Expect<IsAny<typeof provider>>;\nexport const _config: t.WsExecuteConfig = provider.config;\nexport const _url: string = provider.config.url;\nexport const _facet: import(\"@bunnery/jobs/provider\").ExecuteFacet = provider.execute;\nexport const _typed: import(\"@bunnery/jobs/provider\").ComputeProvider<t.WsExecuteConfig, t.WsExecuteConfig, false, true> = m.wsExecute;\ndeclare const jobs: import(\"@bunnery/jobs\").BunJobs;\nexport const _worker = jobs.remoteWorker(\"media\", { provider, secret: \"placeholder-secret-of-32-characters\" });\nexport const _plain = jobs.remoteWorker(\"media\", { url: \"wss://media.example.com/jobs\", secret: \"placeholder-secret-of-32-characters\" });\n// @ts-expect-error maxBufferedBytes is a number\nm.wsExecute({ url: \"wss://media.example.com/jobs\", maxBufferedBytes: \"1MiB\" });"
+      "values": ["wsExecute", "wsListen"],
+      "types": ["WsExecuteConfig", "WsListenConfig", "WsListenAddressConfig"],
+      "snippet": "const provider = m.wsExecute({ url: \"wss://media.example.com/jobs\", headers: { authorization: \"Bearer placeholder\" }, maxBufferedBytes: 1_048_576 });\nexport type _provider = Expect<IsAny<typeof provider>>;\nexport const _config: t.WsExecuteConfig = provider.config;\nexport const _url: string = provider.config.url;\nexport const _facet: import(\"@bunnery/jobs/provider\").ExecuteFacet = provider.execute;\nexport const _typed: import(\"@bunnery/jobs/provider\").ComputeProvider<t.WsExecuteConfig, t.WsExecuteConfig, false, true> = m.wsExecute;\ndeclare const jobs: import(\"@bunnery/jobs\").BunJobs;\nexport const _worker = jobs.remoteWorker(\"media\", { provider, secret: \"placeholder-secret-of-32-characters\" });\nexport const _plain = jobs.remoteWorker(\"media\", { url: \"wss://media.example.com/jobs\", secret: \"placeholder-secret-of-32-characters\" });\n// @ts-expect-error maxBufferedBytes is a number\nm.wsExecute({ url: \"wss://media.example.com/jobs\", maxBufferedBytes: \"1MiB\" });\nconst listener = m.wsListen({ listen: { url: \"wss://0.0.0.0:8443/jobs\", tls: { cert: \"placeholder-cert\", key: \"placeholder-key\" } } });\nexport const _listenConfig: t.WsListenConfig = listener.config;\nexport const _address: t.WsListenAddressConfig | string = listener.config.listen;\nexport const _listening = jobs.remoteWorker(\"media\", { provider: listener, secret: \"placeholder-secret-of-32-characters\" });\nexport const _plainListen = jobs.remoteWorker(\"media\", { listen: { url: \"ws://127.0.0.1:8080/jobs\", executors: [\"media-executor\"] }, secret: \"placeholder-secret-of-32-characters\" });\n// @ts-expect-error listen is required\nm.wsListen({});"
     },
     {
       "spelling": "@bunnery/jobs/providers/tcp",
@@ -386,7 +386,7 @@
     },
     {
       "spelling": "@bunnery/jobs/remote/serve",
-      "values": ["serveHttp", "serveWebSocket", "serveTcp"],
+      "values": ["serveHttp", "serveWebSocket", "serveTcp", "dialWebSocket"],
       "types": [
         "ServeHttpOptions",
         "ServeHttpTlsOptions",
@@ -394,9 +394,11 @@
         "ServeWebSocketOptions",
         "RemoteWebSocketServer",
         "ServeTcpOptions",
-        "RemoteTcpServer"
+        "RemoteTcpServer",
+        "DialWebSocketOptions",
+        "RemoteDialer"
       ],
-      "snippet": "export const start = (executor: (request: Request) => Promise<Response>): t.RemoteHttpServer => m.serveHttp(executor, { port: 0, hostname: \"127.0.0.1\", path: \"/bun-jobs\" });\nexport const _tls: t.ServeHttpTlsOptions = { cert: \"cert\", key: \"key\", ca: [\"ca\"], passphrase: \"p\" };\nexport const _port = (server: t.RemoteHttpServer): number => server.port;\nexport const _url = (server: t.RemoteHttpServer): string => server.url.href;\nexport const startWs = (executor: import(\"@bunnery/jobs/remote\").RemoteExecutor): t.RemoteWebSocketServer => m.serveWebSocket(executor, { port: 0, hostname: \"127.0.0.1\", path: \"/bun-jobs\", maxMessageBytes: 1_048_576, maxBufferedBytes: 1_048_576 });\nexport const _wsOptions: t.ServeWebSocketOptions = { unix: \"/run/jobs.sock\" };\nexport const _wsPort = (server: t.RemoteWebSocketServer): number | undefined => server.port;\nexport const _wsStop = (server: t.RemoteWebSocketServer): Promise<void> => server.stop(true);\nexport const startTcp = (executor: import(\"@bunnery/jobs/remote\").RemoteExecutor): t.RemoteTcpServer => m.serveTcp(executor, { port: 0, hostname: \"127.0.0.1\", healthPort: 0, maxBufferedBytes: 4_194_304, maxFrameBytes: 16_777_216 });\nexport const _tcpOptions: t.ServeTcpOptions = { unix: \"/run/executor.sock\", tls: { cert: \"cert\", key: \"key\", ca: \"ca\" } };\nexport const _tcpPort = (server: t.RemoteTcpServer): number | undefined => server.port;\nexport const _health = (server: t.RemoteTcpServer): string | undefined => server.health?.url.href;\nexport const _stop = (server: t.RemoteTcpServer): Promise<void> => server.stop(true);"
+      "snippet": "export const start = (executor: (request: Request) => Promise<Response>): t.RemoteHttpServer => m.serveHttp(executor, { port: 0, hostname: \"127.0.0.1\", path: \"/bun-jobs\" });\nexport const _tls: t.ServeHttpTlsOptions = { cert: \"cert\", key: \"key\", ca: [\"ca\"], passphrase: \"p\" };\nexport const _port = (server: t.RemoteHttpServer): number => server.port;\nexport const _url = (server: t.RemoteHttpServer): string => server.url.href;\nexport const startWs = (executor: import(\"@bunnery/jobs/remote\").RemoteExecutor): t.RemoteWebSocketServer => m.serveWebSocket(executor, { port: 0, hostname: \"127.0.0.1\", path: \"/bun-jobs\", maxMessageBytes: 1_048_576, maxBufferedBytes: 1_048_576 });\nexport const _wsOptions: t.ServeWebSocketOptions = { unix: \"/run/jobs.sock\" };\nexport const _wsPort = (server: t.RemoteWebSocketServer): number | undefined => server.port;\nexport const _wsStop = (server: t.RemoteWebSocketServer): Promise<void> => server.stop(true);\nexport const startTcp = (executor: import(\"@bunnery/jobs/remote\").RemoteExecutor): t.RemoteTcpServer => m.serveTcp(executor, { port: 0, hostname: \"127.0.0.1\", healthPort: 0, maxBufferedBytes: 4_194_304, maxFrameBytes: 16_777_216 });\nexport const _tcpOptions: t.ServeTcpOptions = { unix: \"/run/executor.sock\", tls: { cert: \"cert\", key: \"key\", ca: \"ca\" } };\nexport const _tcpPort = (server: t.RemoteTcpServer): number | undefined => server.port;\nexport const _health = (server: t.RemoteTcpServer): string | undefined => server.health?.url.href;\nexport const _stop = (server: t.RemoteTcpServer): Promise<void> => server.stop(true);\nexport const dialWs = (executor: import(\"@bunnery/jobs/remote\").RemoteExecutor): t.RemoteDialer => m.dialWebSocket(executor, { url: \"wss://jobs.example.com/bun-jobs\", name: \"gpu-1\", sessions: 2, healthPort: 8080, abandonAfterMs: 60_000, headers: { \"x-platform-token\": \"placeholder\" }, tls: { ca: \"ca\", serverName: \"jobs.example.com\", cert: \"cert\", key: \"key\" } });\nexport const _dialOptions: t.DialWebSocketOptions = { url: \"ws+unix:///run/jobs.sock\" };\nexport const _dialState = (dialer: t.RemoteDialer): [boolean, number, string] => [dialer.connected, dialer.sessions, dialer.url.href];\nexport const _dialStop = (dialer: t.RemoteDialer): Promise<void> => dialer.stop();"
     },
     {
       "spelling": "@bunnery/jobs/remote/testing",
@@ -460,6 +462,12 @@
       "values": ["createLambdaHandler"],
       "types": ["LambdaHttpEvent", "LambdaHttpResult"],
       "snippet": "const handler: (event: t.LambdaHttpEvent, context?: unknown) => Promise<t.LambdaHttpResult> = m.createLambdaHandler({ secret: \"k\".repeat(32), handlers: { echo: (job: import(\"@bunnery/jobs/remote\").RemoteJob) => job.data } });\nexport const _status = async (event: t.LambdaHttpEvent): Promise<number> => (await handler(event)).statusCode;"
+    },
+    {
+      "spelling": "@bunnery/jobs/gateway",
+      "values": ["createWorkerGateway"],
+      "types": ["WorkerGateway", "WorkerGatewayOptions"],
+      "snippet": "export const make = (jobs: import(\"@bunnery/jobs\").BunJobs): t.WorkerGateway => m.createWorkerGateway({ jobs, basePath: \"/jobs-gateway\", keys: [{ kid: \"2026-12\", secret: \"a-placeholder-secret-of-at-least-32-bytes\" }], queues: { reports: { concurrency: 4, names: [\"render\"], executors: [\"gpu-1\"], requireIsolation: { boundary: \"container\", egress: \"none\" } } }, bindings: [\"ws-reverse\"] });\nexport const _options: t.WorkerGatewayOptions[\"queues\"][string] = { requireIsolation: \"gvisor\", advertise: \"wss://host-1.example.com/jobs-gateway\" };\nexport const _info = (gateway: t.WorkerGateway): [string, readonly string[], boolean, number | undefined] => [gateway.info.basePath, gateway.info.keys, gateway.info.closed, gateway.info.queues.reports?.sockets];\nexport const _close = (gateway: t.WorkerGateway): Promise<void> => gateway.close();\nexport const _upgrade = (gateway: t.WorkerGateway, req: Request, server: Parameters<t.WorkerGateway[\"upgrade\"]>[1]): Promise<Response | undefined | null> => gateway.upgrade(req, server);"
     },
     {
       "spelling": "@bunnery/jobs/container-entry"
@@ -540,8 +548,8 @@
     },
     {
       "spelling": "@bunnery/jobs/lib/providers/ws",
-      "values": ["wsExecute"],
-      "types": ["WsExecuteConfig"]
+      "values": ["wsExecute", "wsListen"],
+      "types": ["WsExecuteConfig", "WsListenConfig", "WsListenAddressConfig"]
     },
     {
       "spelling": "@bunnery/jobs/lib/providers/tcp",
@@ -576,6 +584,11 @@
       "spelling": "@bunnery/jobs/lib/remote/testing",
       "values": ["conformRemoteExecutor", "spawnExecutor"],
       "types": ["RemoteConformanceReport"]
+    },
+    {
+      "spelling": "@bunnery/jobs/lib/gateway",
+      "values": ["createWorkerGateway"],
+      "types": ["WorkerGateway", "WorkerGatewayOptions"]
     },
     {
       "spelling": "@bunnery/jobs/lib/drivers",

@@ -8,7 +8,8 @@
  *
  * Bun only: it uses `Bun.serve` and `Bun.listen`. An executor on a platform that hands it
  * requests (a Cloudflare Worker, a serverless function) keeps mounting
- * `createRemoteExecutor()`'s fetch handler directly.
+ * `createRemoteExecutor()`'s fetch handler directly. `dialWebSocket` turns it
+ * round, for an executor no worker can reach: it dials a worker that listens.
  */
 
 import type { RemoteExecutor } from "../executor/types";
@@ -16,6 +17,9 @@ import type { BunFile, Server } from "bun";
 import { ConfigError } from "../../shared/errors";
 import { mountOf, portOf, ROOT_PROBES, tlsOf } from "./options";
 
+export type { RemoteDialer } from "./dialer";
+export type { DialWebSocketOptions } from "./dialWebSocket";
+export { dialWebSocket } from "./dialWebSocket";
 export type { RemoteWebSocketServer, ServeWebSocketOptions } from "./websocket";
 export { serveWebSocket } from "./websocket";
 

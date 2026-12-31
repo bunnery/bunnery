@@ -22,6 +22,8 @@ export const WS_CLOSE = {
   protocol: 4400,
   /** A frame or upgrade whose signature failed. */
   signature: 4401,
+  /** An executor the listening worker does not accept: its name, or the isolation it declares. */
+  unknownExecutor: 4403,
   /** The peer went silent past the liveness timeout. */
   liveness: 4408,
   /** A resume of this session on another socket took it over. */
@@ -46,6 +48,9 @@ export function wsCloseCode(reason: string | undefined): number {
     case "SIGNATURE_TIMESTAMP":
     case "REPLAYED":
       return WS_CLOSE.signature;
+    case "EXECUTOR_UNKNOWN":
+    case "ISOLATION_REQUIRED":
+      return WS_CLOSE.unknownExecutor;
     case "LIVENESS":
       return WS_CLOSE.liveness;
     case "SUPERSEDED":

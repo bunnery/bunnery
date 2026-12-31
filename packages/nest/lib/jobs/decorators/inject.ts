@@ -3,6 +3,7 @@ import { ConfigError } from "@bunnery/common";
 import { Inject } from "@nestjs/common";
 import { requireQueueToken } from "../queueToken";
 import {
+  BUN_JOBS_GATEWAY,
   getBunJobsToken,
   getJobsNotifierToken,
   getQueueToken,
@@ -127,4 +128,15 @@ export function InjectJobsNotifier(
   context?: string,
 ): PropertyDecorator & ParameterDecorator {
   return Inject(getJobsNotifierToken(context));
+}
+
+/**
+ * Injects the `WorkerGateway` that `BunJobsGatewayModule` serves.
+ *
+ * ```ts
+ * constructor(@InjectWorkerGateway() private readonly gateway: WorkerGateway) {}
+ * ```
+ */
+export function InjectWorkerGateway(): PropertyDecorator & ParameterDecorator {
+  return Inject(BUN_JOBS_GATEWAY);
 }

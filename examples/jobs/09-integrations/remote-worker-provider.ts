@@ -34,7 +34,8 @@
  * - each refusal: a `url` beside a provider that locates, no `url` for one
  *   that does not, something that is not a configured execute provider, a
  *   `"session"` facet without `open()`, one with `send` too, one the
- *   executor dials into (`direction: "reverse"`, not carried yet), an
+ *   executors dial into (`direction: "reverse"`) that has `open()` and no
+ *   `listen()`, an
  *   exchange facet without `send`, and a malformed binding (a working
  *   session facet is 09-integrations/remote-worker-session.ts);
  * - `binding: "http-stream"` through a facet that does not stream: refused
@@ -573,7 +574,7 @@ try {
       "must not have send, an exchange member",
     ],
     [
-      'a "session" facet the executor dials into (direction "reverse"), not carried yet',
+      'a "session" facet the executors dial into (direction "reverse") with open, which dials forward',
       () =>
         providerWith(() => ({
           capabilities: {
@@ -590,7 +591,7 @@ try {
           },
           open: async () => undefined as never,
         }))(),
-      'has direction "reverse" (the executor dials in), which this @bunnery/jobs does not carry yet',
+      'has direction "reverse" (the executors dial in) and needs a listen function',
     ],
     [
       "an exchange facet without send",

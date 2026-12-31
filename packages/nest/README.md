@@ -3730,6 +3730,49 @@ Each of these is a `ConfigError` at boot:
   shorter than 32 bytes, with @bunnery/jobs' message;
 - a factory that answers with anything but an options object.
 
+### Executors that dial in: `BunJobsGatewayModule`
+
+A worker gateway (`createWorkerGateway()`, from `@bunnery/jobs/gateway`)
+serves the remote executors of many queues from one path of this
+application: executors behind NAT, or with no ingress, dial
+`wss://<host><basePath>/queues/<queue>` with @bunnery/jobs'
+`dialWebSocket`, and each queue's remote worker sends them its attempts.
+`BunJobsGatewayModule` mounts its router at the gateway's `basePath` when
+the module initialises, attaches its WebSocket route at bootstrap (after
+`app.useWebSocketAdapter()`), and closes it before the server stops, so the
+attempts in flight finish over their sessions.
+
+```ts
+import { createWorkerGateway } from "@bunnery/jobs/gateway";
+import { BunJobsGatewayModule } from "@bunnery/nest/jobs";
+
+@Module({
+  imports: [
+    BunJobsGatewayModule.forRootAsync({
+      imports: [ConfigModule],
+      inject: [BunJobs, ConfigService],
+      useFactory: (jobs: BunJobs, config: ConfigService) => ({
+        gateway: createWorkerGateway({
+          jobs,
+          keys: [{ kid: "2026-12", secret: config.getOrThrow("GATEWAY_SECRET") }],
+          queues: { reports: { concurrency: 16 } },
+        }),
+      }),
+    }),
+  ],
+})
+export class AppModule {}
+```
+
+- `forRoot({ gateway, attachWebSocket? })` takes a gateway made at module
+  definition time; `attachWebSocket: false` mounts the router and leaves
+  `gateway.attach()` to the application.
+- `@InjectWorkerGateway()` injects the gateway (`BUN_JOBS_GATEWAY`), for
+  its `info`; `BUN_JOBS_GATEWAY_OPTIONS` is the options it was given.
+- It needs @bunnery/nest's `BunHttpAdapter`, and says so at boot with
+  another adapter. The gateway's options, refusals, `/healthz` and
+  `requireIsolation` are in @bunnery/jobs' README.
+
 ### DI inside a file: `createProcessorContext`
 
 `createProcessorContext(Module, options?)` builds a Nest application context (no HTTP) inside a

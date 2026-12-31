@@ -12,6 +12,12 @@ export const BUN_JOBS_API = Symbol("BUN_JOBS_API");
 /** Provides the options the module was configured with. */
 export const BUN_JOBS_API_OPTIONS = Symbol("BUN_JOBS_API_OPTIONS");
 
+/** Provides the `WorkerGateway` of `BunJobsGatewayModule`. Inject it with `InjectWorkerGateway()`. */
+export const BUN_JOBS_GATEWAY = Symbol("BUN_JOBS_GATEWAY");
+
+/** Provides the options `BunJobsGatewayModule` was configured with. */
+export const BUN_JOBS_GATEWAY_OPTIONS = Symbol("BUN_JOBS_GATEWAY_OPTIONS");
+
 /** Provides the `JobsLive` client of `BunJobsLiveModule`. Inject it with `InjectJobsLive()`. */
 export const BUN_JOBS_LIVE = Symbol("BUN_JOBS_LIVE");
 

@@ -596,6 +596,51 @@ The silent ones come first, then the loud ones.
     threw `Uint8Array.fromBase64 is not a function` on every request, so
     no attempt was ever answered. (`lib/remote/adapter.ts`,
     `lib/remote/adapters/`, `lib/providers/aws/lambda-execute.ts`)
+38. **An executor behind NAT, dialled anyway.** Give the remote target
+    `listen` (not `url`) with a provider whose facet listens
+    (`direction: "reverse"`, `listen()`): the executors dial in. Such a
+39. **An executor behind NAT, dialled anyway.** Give the remote target
+    `listen` (not `url`): the executors dial in. A `wss:` address with
+    `tls`, loopback `ws:` or `ws+unix:` needs no provider (or use
+    `wsListen` from `./providers/ws`); other schemes need a provider whose
+    facet listens (`direction: "reverse"`, `listen()`). Such a
+    worker claims nothing while no executor is connected and then only what
+    their capacity frees, so jobs are not held on a lease while it waits.
+    `listen.executors` refuses other names (`EXECUTOR_UNKNOWN`, 4403);
+    behind a shared address set `advertise` so a resume finds this worker.
+    No `sessions` or `binding` with `listen`; remote runners refuse it.
+    The executor's side is `dialWebSocket(executor, { url })` from
+    `./remote/serve` (returns `{ url, connected, sessions, stop }`): it
+    redials from 500 ms to 30 s, resumes at `welcome.resumeAt` first, waits
+    30 s after a refusal (`EXECUTOR_UNKNOWN` logged as a warn), and
+    `/readyz` on `healthPort` is 503 until connected. Several `sessions`
+    share one capacity. `stop()` drains the executor for good, so a test
+    that dials again needs a fresh executor; `stop(true)` cuts.
+    (`lib/queue/endpoint/listener.ts`, `lib/queue/claimGate.ts`,
+    `lib/remote/serve/dialer.ts`)
+33. **A listener per queue for executors that dial in to an app.** When
+    the application already has a server, use `createWorkerGateway({ jobs,
+    keys, queues })` from `./gateway`: `app.use(gateway.basePath,
+    gateway.router)` plus `gateway.attach(app)` (or, on a plain
+    `Bun.serve`, `gateway.upgrade(req, server)` in `fetch` and
+    `websocket: gateway.handler`; `upgrade()` is `null` for other requests,
+    `undefined` once upgraded, else a refusal `Response` to return).
+    Executors dial `<basePath>/queues/<queue>` (default basePath
+    `/jobs-gateway`); an unknown queue is 404, a plain GET 426, an upgrade
+    without `bun-jobs.v1` 400. A queue entry takes the remote worker's
+    options but not `url`, `listen`, `provider`, `secret`, `sessions`,
+    `binding`, `tls`, `summon`, `namespace` or `driver` (each refused with a
+    reason). `/healthz` is 200 with each queue's `sessions` and 503
+    `{"status":"closed"}` from the moment `close()` starts; `close()`
+    refuses new dials (503 `DRAINING`), lets jobs in flight finish, then
+    ends sessions with 4503, so put `/healthz` behind the load balancer and
+    call `close()` on SIGTERM. `queues.<name>.requireIsolation` refuses an
+    executor whose `createRemoteExecutor({ isolation })` declares less (or
+    nothing) with `ISOLATION_REQUIRED` (close 4403; the executor waits 30 s
+    before redialling; the shortfall is only in the worker's log). It
+    trusts what a keyed executor declares and cannot verify it: a policy
+    guard, not proof of isolation. (`lib/gateway/gateway.ts`,
+    `lib/gateway/queue.ts`)
 
 ## Testing
 
@@ -931,6 +976,7 @@ Values: `createHttpHandler`
 Values: `createLambdaHandler`
 
 Types: `LambdaHttpEvent`, `LambdaHttpResult`
+Types: `AdHocJobName`, `AddedRange`, `AnalyticsPreset`, `AnalyticsRangeInput`, `AnalyticsResolution`, `ApplyJobDefaultsOptions`, `ApplyJobDefaultsResult`, `AsyncApiDocument`, `AttributionFilter`, `BackoffContext`, `BackoffStrategy`, `BackoffWarningFields`, `BucketRange`, `BufferWriteResult`, `BulkEntriesOf`, `BulkJobsOf`, `BunJobsConfig`, `BunJobsOptions`, `BunQueueEvents`, `BunQueueOptions`, `BunQueueWorkerEvents`, `BunQueueWorkerOptions`, `BunRunnerEvents`, `BunRunnerManagerOptions`, `BunRunnerOptions`, `BusynessSample`, `BusynessStats`, `BusynessSummary`, `ChildEnv`, `ChildOutcome`, `ChildProcessTarget`, `ChildRecordResult`, `ChildToParent`, `ClaimOptions`, `ClearHistoryOptions`, `ClearHistoryResult`, `ClearJobLogsResult`, `CollectionLike`, `ColumnRow`, `ConnectionInput`, `ConnectionOptions`, `ContainerTarget`, `CounterBucket`, `CounterSet`, `CronOptions`, `CursorPart`, `CursorPartType`, `DataArgs`, `DataField`, `DateParseComponent`, `DateParseOptions`, `DateParseResult`, `DateParser`, `DbLike`, `DeadLetter`, `DebounceOptions`, `DefineSummonerOptions`, `DemandCounts`, `DriverCapabilities`, `DriverConfig`, `DriverEvent`, `DriverLifecycle`, `DurationStats`, `DurationSummary`, `EditableJobOptionKey`, `ErrorContext`, `ErrorDto`, `EventDto`, `ExecutionMode`, `Executor`, `ExecutorHandle`, `ExecutorStartOptions`, `FailOutcome`, `FileDriverOptions`, `FilterLike`, `FindCursorLike`, `FlowChildrenValues`, `FlowNode`, `FlowNodeOf`, `FlowResult`, `ForeignFlowNode`, `HistoryClearInput`, `HistoryClearPlan`, `InProcessOptions`, `InProcessTarget`, `IndexDescriptionLike`, `IndexRow`, `IsolatedJob`, `IsolatedJobProcessor`, `JobAddArgs`, `JobBackoffOptions`, `JobBuilderOptions`, `JobChannelErrorReply`, `JobChannelOperation`, `JobChannelReplies`, `JobChannelReply`, `JobChannelRequest`, `JobChannelValueReply`, `JobChildrenOf`, `JobCounters`, `JobCursorKey`, `JobDataOf`, `JobDefaultBackoff`, `JobDefaultBackoffType`, `JobDefaultKey`, `JobDefaultsApplyState`, `JobDefaultsEntry`, `JobDefaultsInfo`, `JobDefaultsPatch`, `JobDefaultsStoredValues`, `JobDefaultsUpdate`, `JobDefaultsValues`, `JobDefaultsWriteOptions`, `JobDefaultsWriteResult`, `JobDefinition`, `JobDefinitionOf`, `JobDefinitionOptions`, `JobDto`, `JobEntryData`, `JobEntryResult`, `JobEvent`, `JobFilter`, `JobFlow`, `JobFlowDto`, `JobHandlerResultOf`, `JobHooks`, `JobInclude`, `JobListSort`, `JobListWalk`, `JobMap`, `JobMapData`, `JobMapFromSchemas`, `JobMapOf`, `JobMapResult`, `JobName`, `JobOptionLayers`, `JobOptions`, `JobOrderField`, `JobPage`, `JobPageDto`, `JobPatch`, `JobProcessor`, `JobQuery`, `JobRecord`, `JobRef`, `JobResultOf`, `JobState`, `JobTypeEntry`, `JobUpdate`, `JobWorkerRef`, `JobsApi`, `JobsApiAckMessage`, `JobsApiAckRejection`, `JobsApiAction`, `JobsApiAuthorize`, `JobsApiAuthorizeContext`, `JobsApiAuthorizeResult`, `JobsApiClientMessage`, `JobsApiConfig`, `JobsApiCsrfOptions`, `JobsApiDocsOptions`, `JobsApiErrorMessage`, `JobsApiEventMessage`, `JobsApiGapMessage`, `JobsApiGapReason`, `JobsApiHeartbeatMessage`, `JobsApiHelloMessage`, `JobsApiLimits`, `JobsApiListQueues`, `JobsApiMode`, `JobsApiPingMessage`, `JobsApiPongMessage`, `JobsApiRouteInfo`, `JobsApiSerializers`, `JobsApiServerMessage`, `JobsApiSocketData`, `JobsApiSubscribeMessage`, `JobsApiUnsubscribeMessage`, `JobsApiWebSocket`, `JobsApiWebSocketEncryption`, `JobsApiWebSocketOptions`, `JobsApiWsErrorCode`, `JobsDriver`, `JobsNotifierEvents`, `JobsNotifierOptions`, `JobsPage`, `JobsWalkPage`, `ListJobsOptions`, `LocalWorker`, `LocalWorkerTarget`, `LockInfo`, `LogFields`, `Logger`, `LoggerLike`, `MetaDto`, `MetricsLimits`, `MetricsOptions`, `MetricsQuery`, `MetricsRecording`, `MetricsSupport`, `MongoClientConstructor`, `MongoClientLike`, `MongoClientOptionsLike`, `MongoCollection`, `MongoDriverOptions`, `NameLimits`, `NamespaceMetricKind`, `NamespaceMetricsQuery`, `NamespaceMetricsRead`, `NotifierFollowSource`, `ObjectIdLike`, `OpenApiDocument`, `OpenApiSecurityScheme`, `PageDto`, `PageInfoDto`, `ParentToChild`, `ParsedCron`, `PendingMetric`, `PendingOptionsRewrite`, `PendingOptionsRewriteResult`, `PendingRewritePlan`, `PendingSummon`, `PendingThroughput`, `ProblemDto`, `ProblemIssueDto`, `ProcessorContext`, `PromoteDelayedResult`, `PromotionRead`, `ProviderApiVersions`, `ProviderCallContext`, `ProviderDto`, `ProviderErrorKind`, `ProviderIdentity`, `ProviderListDto`, `ProviderSchemaDto`, `ProviderValidateBody`, `ProviderValidationDto`, `QueueDemand`, `QueueDemandDto`, `QueueDemandListDto`, `QueueDemandListQuery`, `QueueDemandQuery`, `QueueDriver`, `QueueEventsOf`, `QueueJobOf`, `QueueLimits`, `QueueRef`, `QueueStateEntry`, `QueueSummary`, `QueueSummaryDto`, `QueueSummonDto`, `QueueThroughput`, `QueuedTrigger`, `RateLimit`, `RawBusynessBucket`, `RawDurationBucket`, `RedisDriverOptions`, `RegistryBulkEntry`, `RegistryFlowChild`, `RegistryFlowNode`, `RegistryQueue`, `RegistryQueueEvents`, `RegistryQueueOption`, `RegistryWorker`, `RegistryWorkerEvents`, `RemoteEndpointTarget`, `RemoteExecutorFileTarget`, `RemoteExecutorTargetOptions`, `RemoteHealthOptions`, `RemoteHeartbeatOptions`, `RemoteListenOptions`, `RemoteRunnerEndpoint`, `RemoteRunnerOptions`, `RemoteTlsOptions`, `RemoteWorkerOptions`, `RepeatEveryOptions`, `RepeatOptions`, `RepeatRecord`, `Repeatable`, `RepeatableDto`, `RepeatableInfo`, `ResolveRunnerConfigInput`, `ResolvedAnalyticsRange`, `ResolvedJobOptions`, `ResolvedMetricsOptions`, `ResolvedRunLogCaptureOptions`, `ResolvedRunnerConfig`, `ResolvedRunnerOptions`, `ResolvedSyncOptions`, `Retention`, `RetryAllOptions`, `RetryAllOptionsOf`, `RetryJobOf`, `RewritableJob`, `RunContext`, `RunHandle`, `RunHistoryCursorKey`, `RunHistoryPage`, `RunHistoryQuery`, `RunHistoryWalk`, `RunLogAppendResult`, `RunLogCaps`, `RunLogCaptureInit`, `RunLogCaptureOptions`, `RunLogInput`, `RunLogLine`, `RunLogOptions`, `RunLogPage`, `RunLogQuery`, `RunLogRedactOptions`, `RunLogRedactor`, `RunLogStream`, `RunLogTotals`, `RunOutcome`, `RunProgress`, `RunRecord`, `RunRecordDto`, `RunSource`, `RunStatus`, `RunSummonedOptions`, `RunnerAllowedOverrides`, `RunnerConfigFieldsOptions`, `RunnerConfigInfo`, `RunnerConfigKey`, `RunnerConfigPatch`, `RunnerConfigValues`, `RunnerControlAction`, `RunnerControllerOptions`, `RunnerDriver`, `RunnerHandler`, `RunnerInfo`, `RunnerInfoDto`, `RunnerMetricsQuery`, `RunnerMetricsRead`, `RunnerMetricsSeries`, `RunnerMetricsTotals`, `RunnerMetricsTotalsQuery`, `RunnerRunCounters`, `RunnerRunDelta`, `RunnerRunTotals`, `RunnerSchedule`, `RunnerStats`, `RunnerStatus`, `ScheduleInput`, `ScheduleScope`, `SchemaChange`, `SchemaSyncOptions`, `SerializableContext`, `SharedRunnerInfo`, `SpawnCgroupOptions`, `SpawnOptions`, `SqlAdapter`, `SqlDialect`, `SqlDriverOptions`, `SqlTable`, `StoredJobDefaults`, `StoredJobOptions`, `StoredLimits`, `StoredRunnerConfig`, `StoredRunnerOverride`, `StoredSchedule`, `SummonBudgetDto`, `SummonCapabilities`, `SummonCheckDto`, `SummonCheckResult`, `SummonControllerEvents`, `SummonControllerOptions`, `SummonDedupe`, `SummonEventDto`, `SummonEventPayload`, `SummonFacet`, `SummonFailure`, `SummonFailureOutcome`, `SummonGroup`, `SummonGroupListDto`, `SummonGroupOptions`, `SummonGroupResetBody`, `SummonGroupStatus`, `SummonGroupStatusDto`, `SummonLastOutcome`, `SummonListDto`, `SummonListItemDto`, `SummonMarker`, `SummonNotConfiguredDto`, `SummonNowBody`, `SummonOption`, `SummonOutcomeKind`, `SummonPolicy`, `SummonPolicyDto`, `SummonPolicyKey`, `SummonPolicyStatus`, `SummonReason`, `SummonReleaseRequest`, `SummonRequest`, `SummonResetBody`, `SummonResult`, `SummonSkipReason`, `SummonStatus`, `SummonStatusDto`, `SummonTriggerDto`, `SummonTriggerStatus`, `SummonedArgs`, `SummonedExit`, `Summoner`, `SummonerFunction`, `SyncBackend`, `ThroughputBucket`, `ThroughputWriteResult`, `Ticker`, `TickerOptions`, `TriggerOutcome`, `TruncatedRunResult`, `TypedJob`, `TypedJobDefinition`, `TypedJobName`, `TypedJobProcessor`, `TypedRunRecord`, `UnitStatus`, `UntypedJobName`, `UpdateDataOf`, `UpdateFilterLike`, `UpdateResultLike`, `UrlDefaults`, `WatchedSummon`, `WhenDeclared`, `WhenUndeclared`, `WorkerConfigBound`, `WorkerConfigEntry`, `WorkerConfigInfo`, `WorkerConfigKey`, `WorkerConfigOverride`, `WorkerConfigPatch`, `WorkerConfigResult`, `WorkerConfigValues`, `WorkerControlAction`, `WorkerControlEntry`, `WorkerControlInfo`, `WorkerControlMode`, `WorkerControlOptions`, `WorkerControlResult`, `WorkerControlSweep`, `WorkerControllerOptions`, `WorkerDesiredState`, `WorkerDriverEvent`, `WorkerDto`, `WorkerEventName`, `WorkerEventPayloads`, `WorkerEventsOf`, `WorkerInfo`, `WorkerJobTotals`, `WorkerMetricsQuery`, `WorkerMetricsRead`, `WorkerMetricsRef`, `WorkerMetricsSeries`, `WorkerMetricsTotals`, `WorkerMetricsTotalsQuery`, `WorkerOptions`, `WorkerSelector`, `WorkerState`, `WorkerStopEntry`, `WorkerStopPersistence`, `WorkerSummonInfo`, `WorkerSummonProvenance`, `WorkerTarget`, `WorkerTargetAttempt`, `WorkerTargetCloseOptions`, `WorkerTargetContext`, `WorkerTargetExecutor`, `WorkerTargetFactory`, `WorkerTargetInfo`, `WorkerTargetKind`, `WorkerTargetMode`, `WorkerThreadTarget`
 
 ### `@bunnery/jobs/api/contract`
 
@@ -941,6 +987,12 @@ Types: `AddFlowBody`, `AddFlowJobOptions`, `AddFlowNodeBody`, `AddFlowResultDto`
 ### `@bunnery/jobs/container-entry`
 
 No names (an entry loaded for its effect).
+
+### `@bunnery/jobs/gateway`
+
+Values: `createWorkerGateway`
+
+Types: `WorkerGateway`, `WorkerGatewayOptions`
 
 ### `@bunnery/jobs/lib/api`
 
@@ -959,6 +1011,7 @@ Types: `AddedRange`, `AnalyticsRangeInput`, `AttributionFilter`, `BucketRange`, 
 Values: `ALL_JOB_OPTION_BITS`, `AttemptWrites`, `BUILT_IN_BACKOFFS`, `BackoffStrategies`, `BunQueue`, `BunQueueWorker`, `CALLER_REPEAT_KEY_PREFIX`, `DEBOUNCE_PREFIX`, `DEFAULT_JOB_DEFAULTS_REFRESH_MS`, `DEFAULT_JOB_OPTIONS`, `DEFAULT_LIMITS_REFRESH_MS`, `JOB_DEFAULTS_STATE`, `JOB_OPTION_BITS`, `Job`, `JobBuilder`, `JobDefaultsCache`, `JobDefaultsChangedError`, `JobDefinitions`, `JobDraft`, `MAX_JOB_ID_LENGTH`, `MAX_REPEAT_KEY_LENGTH`, `MAX_TIMER_MS`, `QueueLimiter`, `RESERVED_STATE_PREFIX`, `RemoteWorker`, `THROTTLE_PREFIX`, `WINDOW_PENDING_MS`, `WORKER_CONFIG_PREFIX`, `WORKER_CONTROL_GRACE_LIFETIMES`, `WORKER_CONTROL_PREFIX`, `WORKER_CONTROL_SWEEP_LIMIT`, `WORKER_STOP_PREFIX`, `WORKER_STOP_TIMEOUT_MAX`, `WorkerController`, `WorkerControllerManager`, `assertJobId`, `assertRepeatKey`, `assertRewriteRequest`, `assertWritableStateName`, `debounceIsPending`, `decodeRewriteCursor`, `defineProcessor`, `defineProcessors`, `deriveWorkerKey`, `describeJobDefaults`, `displayRepeatKey`, `emptyRewriteResult`, `encodeRewriteCursor`, `explicitKeys`, `explicitMaskOf`, `incarnationTag`, `isJobDefaultKey`, `jobDefaultIssue`, `jobDefaultsValuesOf`, `listWorkerConfigs`, `maskOfKeys`, `nextBackoff`, `nextOccurrence`, `overlayJobDefaults`, `overriddenKeys`, `planPendingRewrite`, `readJobDefaults`, `readWorkerConfig`, `readWorkerControl`, `readWorkerStop`, `removeWorkerControl`, `repeatJobId`, `repeatKeyFor`, `resetJobDefaults`, `resolveJobOptions`, `resolveLayeredJobOptions`, `resolveRunAt`, `retentionExpiry`, `sameOptionValue`, `sanitizeJobDefaults`, `shortenJobId`, `supportsJobDefaults`, `supportsWindowSweep`, `supportsWorkerControl`, `sweepWindows`, `sweepWorkerControls`, `tallyMoved`, `tallyRewrite`, `toRepeatRecord`, `workerConfigName`, `workerControlName`, `workerStopName`, `workerStopTimeoutIssue`, `writeJobDefaults`, `writeWorkerConfig`, `writeWorkerControl`, `writeWorkerStop`
 
 Types: `AdHocJobName`, `ApplyJobDefaultsOptions`, `ApplyJobDefaultsResult`, `BackoffContext`, `BackoffStrategy`, `BackoffWarning`, `BulkEntriesOf`, `BulkJobsOf`, `BunQueueEvents`, `BunQueueOptions`, `BunQueueWorkerEvents`, `BunQueueWorkerOptions`, `ChildProcessTarget`, `ContainerTarget`, `DataArgs`, `DataField`, `DeadLetter`, `DebounceOptions`, `DebouncePointer`, `FlowChildrenValues`, `FlowNode`, `FlowNodeOf`, `FlowResult`, `ForeignFlowNode`, `InProcessTarget`, `JobAddArgs`, `JobBackoffOptions`, `JobBuilderOptions`, `JobChildrenOf`, `JobDataOf`, `JobDefaultsEntry`, `JobDefaultsInfo`, `JobDefaultsPatch`, `JobDefaultsStoredValues`, `JobDefaultsUpdate`, `JobDefaultsWriteOptions`, `JobDefaultsWriteResult`, `JobDefinition`, `JobDefinitionOptions`, `JobEntryData`, `JobEntryResult`, `JobEvent`, `JobHandlerResultOf`, `JobHooks`, `JobMap`, `JobMapData`, `JobMapFromSchemas`, `JobMapOf`, `JobMapResult`, `JobName`, `JobOptionLayers`, `JobOptions`, `JobProcessor`, `JobResultOf`, `JobTypeEntry`, `JobUpdate`, `JobsPage`, `JobsWalkPage`, `ListJobsOptions`, `LocalWorker`, `LocalWorkerTarget`, `NameLimits`, `PendingRewritePlan`, `ProcessorContext`, `QueueEventsOf`, `QueueJobOf`, `QueueLimits`, `QueueSummary`, `QueueThroughput`, `RateLimit`, `RegistryBulkEntry`, `RegistryFlowChild`, `RegistryFlowNode`, `RegistryQueue`, `RegistryQueueEvents`, `RegistryWorkerEvents`, `RemoteEndpointTarget`, `RemoteHealthOptions`, `RemoteHeartbeatOptions`, `RemoteTlsOptions`, `RemoteWorkerOptions`, `RepeatEveryOptions`, `RepeatOptions`, `Repeatable`, `RepeatableInfo`, `RetryAllOptions`, `RetryAllOptionsOf`, `RetryJobOf`, `RewritableJob`, `RuntimeJobDefinition`, `StoredJobDefaults`, `StoredLimits`, `ThrottlePointer`, `TypedJob`, `TypedJobName`, `TypedJobProcessor`, `UntypedJobName`, `UpdateDataOf`, `WhenDeclared`, `WhenUndeclared`, `WindowSweep`, `WorkerConfigEntry`, `WorkerConfigOverride`, `WorkerConfigResult`, `WorkerControlEntry`, `WorkerControlOptions`, `WorkerControlResult`, `WorkerControlSweep`, `WorkerControllerOptions`, `WorkerEventsOf`, `WorkerSelector`, `WorkerStopEntry`, `WorkerTarget`, `WorkerTargetAttempt`, `WorkerTargetCloseOptions`, `WorkerTargetContext`, `WorkerTargetExecutor`, `WorkerTargetFactory`, `WorkerTargetMode`, `WorkerThreadTarget`
+Types: `AdHocJobName`, `ApplyJobDefaultsOptions`, `ApplyJobDefaultsResult`, `BackoffContext`, `BackoffStrategy`, `BackoffWarning`, `BulkEntriesOf`, `BulkJobsOf`, `BunQueueEvents`, `BunQueueOptions`, `BunQueueWorkerEvents`, `BunQueueWorkerOptions`, `ChildProcessTarget`, `ContainerTarget`, `DataArgs`, `DataField`, `DeadLetter`, `DebounceOptions`, `DebouncePointer`, `FlowChildrenValues`, `FlowNode`, `FlowNodeOf`, `FlowResult`, `ForeignFlowNode`, `InProcessTarget`, `JobAddArgs`, `JobBackoffOptions`, `JobBuilderOptions`, `JobChildrenOf`, `JobDataOf`, `JobDefaultsEntry`, `JobDefaultsInfo`, `JobDefaultsPatch`, `JobDefaultsStoredValues`, `JobDefaultsUpdate`, `JobDefaultsWriteOptions`, `JobDefaultsWriteResult`, `JobDefinition`, `JobDefinitionOptions`, `JobEntryData`, `JobEntryResult`, `JobEvent`, `JobHandlerResultOf`, `JobHooks`, `JobMap`, `JobMapData`, `JobMapFromSchemas`, `JobMapOf`, `JobMapResult`, `JobName`, `JobOptionLayers`, `JobOptions`, `JobProcessor`, `JobResultOf`, `JobTypeEntry`, `JobUpdate`, `JobsPage`, `JobsWalkPage`, `ListJobsOptions`, `LocalWorker`, `LocalWorkerTarget`, `NameLimits`, `PendingRewritePlan`, `ProcessorContext`, `QueueEventsOf`, `QueueJobOf`, `QueueLimits`, `QueueSummary`, `QueueThroughput`, `RateLimit`, `RegistryBulkEntry`, `RegistryFlowChild`, `RegistryFlowNode`, `RegistryQueue`, `RegistryQueueEvents`, `RegistryWorkerEvents`, `RemoteEndpointTarget`, `RemoteHealthOptions`, `RemoteHeartbeatOptions`, `RemoteListenOptions`, `RemoteTlsOptions`, `RemoteWorkerOptions`, `RepeatEveryOptions`, `RepeatOptions`, `Repeatable`, `RepeatableInfo`, `RetryAllOptions`, `RetryAllOptionsOf`, `RetryJobOf`, `RewritableJob`, `StoredJobDefaults`, `StoredLimits`, `ThrottlePointer`, `TypedJob`, `TypedJobName`, `TypedJobProcessor`, `UntypedJobName`, `UpdateDataOf`, `WhenDeclared`, `WhenUndeclared`, `WindowSweep`, `WorkerConfigEntry`, `WorkerConfigOverride`, `WorkerConfigResult`, `WorkerControlEntry`, `WorkerControlOptions`, `WorkerControlResult`, `WorkerControlSweep`, `WorkerControllerOptions`, `WorkerEventsOf`, `WorkerSelector`, `WorkerStopEntry`, `WorkerTarget`, `WorkerTargetAttempt`, `WorkerTargetCloseOptions`, `WorkerTargetContext`, `WorkerTargetExecutor`, `WorkerTargetFactory`, `WorkerTargetMode`, `WorkerThreadTarget`
 
 ### `@bunnery/jobs/lib/runner`
 
@@ -1010,9 +1063,9 @@ Types: `TcpExecuteConfig`, `TcpTlsOptions`
 
 ### `@bunnery/jobs/providers/ws`
 
-Values: `wsExecute`
+Values: `wsExecute`, `wsListen`
 
-Types: `WsExecuteConfig`
+Types: `WsExecuteConfig`, `WsListenAddressConfig`, `WsListenConfig`
 
 ### `@bunnery/jobs/remote`
 
@@ -1022,9 +1075,9 @@ Types: `CancelEnvelope`, `CancelResultEnvelope`, `EnvValued`, `ExecutorSession`,
 
 ### `@bunnery/jobs/remote/serve`
 
-Values: `serveHttp`, `serveTcp`, `serveWebSocket`
+Values: `dialWebSocket`, `serveHttp`, `serveTcp`, `serveWebSocket`
 
-Types: `RemoteHttpServer`, `RemoteTcpServer`, `RemoteWebSocketServer`, `ServeHttpOptions`, `ServeHttpTlsOptions`, `ServeTcpOptions`, `ServeWebSocketOptions`
+Types: `DialWebSocketOptions`, `RemoteDialer`, `RemoteHttpServer`, `RemoteTcpServer`, `RemoteWebSocketServer`, `ServeHttpOptions`, `ServeHttpTlsOptions`, `ServeTcpOptions`, `ServeWebSocketOptions`
 
 ### `@bunnery/jobs/remote/testing`
 

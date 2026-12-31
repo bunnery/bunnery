@@ -389,6 +389,29 @@ export const HelloMessageSchema = open({
   resume: s.optional(s.nullable(resumePoint())),
   features: s.optional(features()),
   seal: s.optional(s.boolean()),
+  executor: s.optional(ident()),
+  name: s.optional(s.string()),
+  runtime: s.optional(s.string()),
+  sdk: s.optional(s.string()),
+  names: s.optional(s.array(ident())),
+  runners: s.optional(s.array(ident())),
+  maxBatch: s.optional(ordinal()),
+  maxDurationMs: s.optional(ordinal()),
+  maxMessageBytes: s.optional(ordinal()),
+  timing: s.optional(
+    open({
+      keepaliveMs: s.optional(ordinal()),
+      heartbeatMs: s.optional(ordinal()),
+    }),
+  ),
+  capacity: s.optional(RemoteCapacitySchema),
+  isolation: s.optional(
+    open({
+      boundary: s.enum(["none", "container", "gvisor", "microvm", "vm"]),
+      perJob: s.boolean(),
+      egress: s.enum(["none", "restricted", "open"]),
+    }),
+  ),
   at: at(),
 });
 
@@ -416,6 +439,7 @@ export const WelcomeMessageSchema = open({
   features: s.optional(features()),
   resumed: s.optional(s.nullable(resumePoint())),
   seal: s.optional(s.boolean()),
+  resumeAt: s.optional(s.string()),
   now: instant(),
   at: at(),
 });

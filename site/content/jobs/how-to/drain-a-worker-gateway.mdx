@@ -1,0 +1,145 @@
+---
+title: Drain a worker gateway before a deploy
+navTitle: Drain a worker gateway
+description: Stop a @bunnery/jobs worker gateway without losing the job in flight. gateway.close() refuses new executors, lets running jobs finish, then ends the sessions.
+---
+
+A deploy replaces your app. If the gateway stopped at once, the job an executor is running would lose its connection and run again later. `gateway.close()` lets it finish first.
+
+## See a drain
+
+In a folder with @bunnery/jobs and @bunnery/common installed:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/jobs @bunnery/common
+```
+
+Put the secret the gateway and its executors share in `.env`, which Bun reads when your program starts (make your own with `openssl rand -base64 48`):
+
+```text title=".env"
+GATEWAY_SECRET=change-me-to-a-long-random-secret-0123
+```
+
+Create `server.ts`. Once a job is running, it closes the gateway, checks `/healthz` while it closes, and prints the job's state at the end:
+
+```ts title="server.ts" from="examples/docs/jobs/how-to/drain-a-worker-gateway/server.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+import { BunJobs } from "@bunnery/jobs";
+import { createWorkerGateway } from "@bunnery/jobs/gateway";
+
+const jobs = new BunJobs({ namespace: "my-app" });
+const gateway = createWorkerGateway({
+  jobs,
+  keys: [{ kid: "2026-12", secret: Bun.env.GATEWAY_SECRET! }],
+  queues: { reports: {} },
+});
+const app = new BunHttpAdapter();
+app.use(gateway.basePath, gateway.router);
+gateway.attach(app);
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/jobs-gateway");
+
+const reports = jobs.queue("reports");
+const job = await reports.add("render", { month: "2026-12" });
+while ((await reports.getJob(job.id))?.state !== "active") {
+  await Bun.sleep(50);
+}
+console.log("A job is running. Closing the gateway");
+
+// Refuses new executors at once, then waits for the job in flight.
+const closing = gateway.close();
+const health = await fetch("http://localhost:3000/jobs-gateway/healthz");
+console.log("Health check while closing:", health.status);
+await closing;
+console.log("Closed. The job is", (await reports.getJob(job.id))?.state);
+await app.close();
+await jobs.close();
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/jobs-gateway
+```
+
+It waits for an executor. In a second terminal, in the same folder, create `executor.ts`. Its job takes two seconds:
+
+```ts title="executor.ts" from="examples/docs/jobs/how-to/drain-a-worker-gateway/executor.ts"
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
+import { dialWebSocket } from "@bunnery/jobs/remote/serve";
+import process from "node:process";
+
+const executor = createRemoteExecutor({
+  secret: Bun.env.GATEWAY_SECRET!,
+  name: "reports-1",
+  // Its own logs left out, so what it prints matches the page.
+  onLog: () => {},
+  handlers: {
+    render: async () => {
+      console.log("Rendering, for two seconds");
+      await Bun.sleep(2000);
+      console.log("Rendered");
+      return { pages: 12 };
+    },
+  },
+});
+
+const dialer = dialWebSocket(executor, {
+  url: "ws://localhost:3000/jobs-gateway/queues/reports",
+});
+process.on("SIGTERM", () => void dialer.stop());
+```
+
+```sh title="Terminal"
+bun executor.ts
+```
+
+```text title="You should see"
+Rendering, for two seconds
+Rendered
+```
+
+While the job ran, the server's terminal printed:
+
+```text
+A job is running. Closing the gateway
+Health check while closing: 503
+Closed. The job is completed
+```
+
+The gateway closed while the job was running, and the job still completed: the executor finished it over its open session, and the server stopped after that.
+
+## What `close()` does, in order
+
+1. **It refuses new executors at once.** A dial is answered `503`, and `/healthz` answers `503`, so a load balancer stops sending executors here.
+2. **It closes each queue's worker gracefully.** The worker claims nothing more, and the jobs in flight finish over their sessions, up to the worker's close timeout.
+3. **It ends the sessions still open** with WebSocket close `4503` (`DRAINING`). Each executor dials again, and behind a shared address it reaches another host.
+
+`close()` can be called more than once, and resolves when all of it is done. Call it when your platform sends `SIGTERM`, before the server stops:
+
+```ts title="shutdown.ts" from="examples/docs/jobs/how-to/drain-a-worker-gateway/shutdown.ts"
+import type { BunHttpAdapter } from "@bunnery/common";
+import type { WorkerGateway } from "@bunnery/jobs/gateway";
+import process from "node:process";
+
+/** Drains the gateway, then stops the server, when the platform says so. */
+export function closeOnSigterm(gateway: WorkerGateway, app: BunHttpAdapter) {
+  async function shutdown() {
+    await gateway.close();
+    await app.close();
+    process.exit(0);
+  }
+  process.on("SIGTERM", () => void shutdown());
+}
+```
+
+On Nest, `BunJobsGatewayModule` does this for you once `app.enableShutdownHooks()` is called.
+
+## Next
+
+[Health-check a worker gateway](/jobs/how-to/health-check-a-worker-gateway/) points a load balancer at `/healthz`.

@@ -1,0 +1,176 @@
+---
+title: Let remote executors dial in to NestJS on Bun
+navTitle: Let executors dial in
+description: Mount a @bunnery/jobs worker gateway in NestJS with BunJobsGatewayModule, so executors behind NAT run your queues' jobs and drain on shutdown.
+---
+
+Your jobs need a machine you cannot reach, but that machine can reach your NestJS app. @bunnery/jobs' worker gateway lets a remote executor dial in and run a queue's jobs, and @bunnery/nest's `BunJobsGatewayModule` mounts it in your app: its routes on the app's server, and a drain when the app shuts down. [Let remote executors dial in to your Bun app](/jobs/how-to/let-executors-dial-in/) shows the gateway without NestJS.
+
+## Try it
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @bunnery/nest @bunnery/jobs
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+Put the secret the gateway and its executors share in `.env` (make your own with `openssl rand -base64 48`):
+
+```text title=".env"
+GATEWAY_SECRET=change-me-to-a-long-random-secret-0123
+```
+
+The module builds the gateway with `forRootAsync`, once the jobs context exists:
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/let-executors-dial-in/app.module.ts"
+import { BunJobs } from "@bunnery/jobs";
+import { createWorkerGateway } from "@bunnery/jobs/gateway";
+import { BunJobsGatewayModule, BunJobsModule } from "@bunnery/nest/jobs";
+import { Module } from "@nestjs/common";
+
+@Module({
+  imports: [
+    BunJobsModule.forRoot({ namespace: "my-app", driver: { type: "memory" } }),
+    // Built once the jobs context exists, which it injects.
+    BunJobsGatewayModule.forRootAsync({
+      inject: [BunJobs],
+      useFactory: (jobs: BunJobs) => ({
+        gateway: createWorkerGateway({
+          jobs,
+          keys: [{ kid: "2026-12", secret: Bun.env.GATEWAY_SECRET! }],
+          queues: { reports: {} },
+        }),
+      }),
+    }),
+  ],
+})
+export class AppModule {}
+```
+
+`main.ts` starts the app, adds a job, and prints its result:
+
+```ts title="main.ts" from="examples/docs/nest/how-to/let-executors-dial-in/main.ts"
+import "reflect-metadata";
+import { BunJobs } from "@bunnery/jobs";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+// On SIGTERM the gateway drains before the server stops.
+app.enableShutdownHooks();
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/jobs-gateway");
+
+const reports = app.get(BunJobs).queue("reports");
+const job = await reports.add("render", { month: "2026-12" });
+for (;;) {
+  const now = await reports.getJob(job.id);
+  if (now?.state === "completed") {
+    console.log("Report done:", JSON.stringify(now.returnValue));
+    break;
+  }
+  await Bun.sleep(100);
+}
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/jobs-gateway
+```
+
+In a second terminal, in the same folder, create the executor:
+
+```ts title="executor.ts" from="examples/docs/jobs/how-to/let-executors-dial-in/executor.ts"
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
+import { dialWebSocket } from "@bunnery/jobs/remote/serve";
+import process from "node:process";
+
+const executor = createRemoteExecutor({
+  secret: Bun.env.GATEWAY_SECRET!,
+  name: "reports-1",
+  handlers: {
+    render: (job) => {
+      console.log("Rendering the report for", JSON.stringify(job.data));
+      return { pages: 12 };
+    },
+  },
+});
+
+// It dials out, so it needs no open port of its own.
+const dialer = dialWebSocket(executor, {
+  url: "ws://localhost:3000/jobs-gateway/queues/reports",
+});
+process.on("SIGTERM", () => void dialer.stop());
+```
+
+```sh title="Terminal"
+bun executor.ts
+```
+
+```text title="You should see"
+Rendering the report for {"month":"2026-12"}
+```
+
+The app prints `Report done: {"pages":12}`.
+
+## What the module does
+
+- **On start** it mounts the gateway's routes at its `basePath` (`/jobs-gateway` by default) and attaches the WebSocket route executors dial, `<basePath>/queues/<queue>`. `attachWebSocket: false` leaves the WebSocket to you.
+- **On shutdown** it calls `gateway.close()`: new executors are refused, the jobs in flight finish, then the sessions end. `app.enableShutdownHooks()` makes `SIGTERM` start that.
+- **`@InjectWorkerGateway()`** hands a class the gateway, to read `gateway.info` for example.
+- **It needs @bunnery/nest's `BunHttpAdapter`.** With another adapter, the app refuses to start and says so.
+
+## A gateway made before the module
+
+`forRoot({ gateway })` takes one you made yourself, for a jobs context made outside Nest:
+
+```ts title="gateway.module.ts" from="examples/docs/nest/how-to/let-executors-dial-in/gateway.module.ts"
+import { BunJobs } from "@bunnery/jobs";
+import { createWorkerGateway } from "@bunnery/jobs/gateway";
+import { BunJobsGatewayModule } from "@bunnery/nest/jobs";
+import { Module } from "@nestjs/common";
+
+// A gateway made before the module, for a context made by hand.
+const jobs = new BunJobs({ namespace: "my-app" });
+const gateway = createWorkerGateway({
+  jobs,
+  keys: [{ kid: "2026-12", secret: Bun.env.GATEWAY_SECRET! }],
+  queues: { reports: {} },
+});
+
+@Module({ imports: [BunJobsGatewayModule.forRoot({ gateway })] })
+export class GatewayModule {}
+```
+
+## Next
+
+[Background jobs in NestJS on Bun](/nest/jobs/) sets up `BunJobsModule`, and [Drain a worker gateway](/jobs/how-to/drain-a-worker-gateway/) says what shutdown waits for.
