@@ -285,6 +285,8 @@ The good to-do comes back with `201` in every library, and `req.body` has the sa
 
 One message differs. valibot's message for the missing `priority` quoted the field's name, and @bunnery/common withholds any message that quotes a key or a value from the request. It shows the library's code for the problem instead, `Invalid value (object)`. The same rule keeps a password typed into the wrong field out of every answer and every log.
 
+Three libraries have a page of their own that goes further: messages in your own words, numbers and defaults in a query string, and nested fields. Read [Validate a Bun request with valibot](/common/how-to/validate-with-valibot/), [Validate a Bun request with arktype](/common/how-to/validate-with-arktype/) or [Validate Bun requests with class-validator](/common/how-to/validate-with-class-validator/).
+
 ## Mix them
 
 Each part of a request can use a different library, in one call. That helps while you move from one library to another:

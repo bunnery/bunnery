@@ -1,0 +1,117 @@
+---
+title: Validate query strings and headers in Bun
+navTitle: Validate the query
+description: "Check a Bun route's query string and headers with a zod schema: turn text into numbers, fill in defaults, take repeated keys and refuse the rest."
+related:
+  - /common/validation/
+  - /common/validation-libraries/
+  - /common/requests/
+---
+
+Everything in a query string is text. In `/products?page=2`, `page` is the string `"2"`, and in `?page=zero` it is `"zero"`. A schema turns it into what your route expects, a whole number from 1 up, or refuses the request with a `400` before your handler runs. This page checks a query string and a header with one `validate()`, using zod.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir my-shop
+cd my-shop
+bun init -y
+bun add @bunnery/common zod
+```
+
+## Write the schemas
+
+Save this as `server.ts`:
+
+```ts title="server.ts" from="examples/docs/common/how-to/validate-query-strings/server.ts"
+import { BunHttpAdapter, validate } from "@bunnery/common";
+import { z } from "zod";
+
+// ?tag=a is one string, ?tag=a&tag=b a list: accept both.
+const oneOrMany = z
+  .union([z.string(), z.array(z.string())])
+  .transform((tag) => (Array.isArray(tag) ? tag : [tag]));
+
+// Every query value arrives as text: coerce turns it into a number.
+const ListQuery = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  sort: z.enum(["price", "name"]).default("name"),
+  tag: oneOrMany.optional(),
+});
+
+// Header names are written in lower case here.
+const ApiHeaders = z.object({
+  "x-api-version": z.enum(["1", "2"]),
+});
+
+const listProducts = validate(
+  { query: ListQuery, headers: ApiHeaders },
+  { onFailure: "respond" },
+);
+
+const app = new BunHttpAdapter();
+
+app.get("/products", listProducts, (req, res) => {
+  const { page, sort, tag } = req.query;
+  const version = req.valid.headers["x-api-version"];
+  res.json({ page, sort, tag, version });
+});
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+## Try good and bad queries
+
+Save this as `try.ts`, and run it in a second terminal:
+
+```ts title="try.ts" from="examples/docs/common/how-to/validate-query-strings/try.ts"
+const base = "http://127.0.0.1:3000/products";
+const v1 = { "X-API-Version": "1" };
+
+async function show(query: string, headers: Record<string, string> = v1) {
+  const answer = await fetch(base + query, { headers });
+  console.log(query || "(none)", answer.status, await answer.text());
+}
+
+await show("");
+await show("?page=2&sort=price&tag=bread&tag=fresh");
+await show("?tag=bread");
+await show("?page=zero");
+await show("?sort=colour", {});
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+(none) 200 {"page":1,"sort":"name","version":"1"}
+?page=2&sort=price&tag=bread&tag=fresh 200 {"page":2,"sort":"price","tag":["bread","fresh"],"version":"1"}
+?tag=bread 200 {"page":1,"sort":"name","tag":["bread"],"version":"1"}
+?page=zero 400 {"error":"Validation failed","issues":[{"target":"query","message":"Invalid input: expected number, received NaN","path":"page"}]}
+?sort=colour 400 {"error":"Validation failed","issues":[{"target":"headers","message":"Invalid option: expected one of \"1\"|\"2\"","path":"x-api-version"},{"target":"query","message":"Invalid option: expected one of \"price\"|\"name\"","path":"sort"}]}
+```
+
+The last request had two problems, a bad `sort` and no `X-API-Version` header, and the answer lists both.
+
+## What the important lines do
+
+- **`z.coerce.number()`** turns the text `"2"` into the number `2`. Inside the handler, `req.query.page` is a `number`, in TypeScript too.
+- **`.default(1)`** fills in a value that was left out, so `/products` is page 1.
+- **`oneOrMany`** accepts `?tag=bread` and `?tag=bread&tag=fresh`. A key sent once arrives as one string, and a key sent twice as a list, so the schema takes both and always gives the handler a list.
+- **Header names are lower case** in a header schema: `"x-api-version"` matches `X-API-Version`. The parsed headers are on `req.valid.headers`; `req.headers` keeps what was sent.
+- **`onFailure: "respond"`** answers `400` with every problem at once. Leave it out to send the problems to your error handler instead, as a `ValidationError`.
+- **Keys the schema does not name are dropped** from `req.query`, so a handler never reads one it did not expect.
+
+## Next
+
+[Validate a request body in Bun with zod](/common/validation/) checks the body and the path's parameters the same way.

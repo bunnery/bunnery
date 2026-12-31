@@ -1,0 +1,158 @@
+---
+title: Resume server-sent events after a drop
+navTitle: Resume a stream
+description: Give each server-sent event an id in Bun, so a browser that loses its connection reconnects and receives the events it missed, and say how long to wait.
+related:
+  - /common/live-updates/
+  - /client/server-sent-events/
+  - /common/responses/
+---
+
+A phone on a train loses its connection every few minutes. With server-sent events, the browser reconnects by itself, and it tells the server the id of the last event it got, in a `Last-Event-ID` header. If the server gave its events ids, it can send what was missed and carry on: nothing lost, nothing sent twice. This page builds an oven that announces each batch it bakes, drops a listener halfway, and brings it back.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir oven
+cd oven
+bun init -y
+bun add @bunnery/common
+```
+
+## The stream
+
+Save this as `server.ts`. Each batch goes in a log with its own id, and to every open stream:
+
+```ts title="server.ts" from="examples/docs/common/how-to/resume-a-dropped-stream/server.ts"
+import type { SseMessage, SseWriter } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/common";
+
+// Every event so far. A real app keeps the last few
+// hundred, in memory or in a store.
+const log: SseMessage[] = [];
+const open = new Set<SseWriter>();
+
+function bake(item: string) {
+  const event: SseMessage = {
+    id: String(log.length + 1),
+    event: "baked",
+    data: { item },
+  };
+  log.push(event);
+  for (const stream of open) void stream.send(event);
+}
+
+const app = new BunHttpAdapter();
+
+app.get("/oven", (_req, res) => {
+  const stream = res.sse({
+    // Reconnect one second after a drop.
+    retry: 1000,
+    // The browser says the last id it saw; send the rest.
+    resume: (lastId) => {
+      const seen = Number(lastId);
+      if (!(seen >= 0 && seen <= log.length)) return "gap";
+      return log.slice(seen);
+    },
+  });
+  open.add(stream);
+  stream.onClose(() => open.delete(stream));
+});
+
+app.post("/oven", (req, res) => {
+  bake(String(req.query.item));
+  return res.status(204).end();
+});
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+- **`id`** on each event is what the browser sends back after a drop. Give it the event's place in your log, so any server reading the same log understands it.
+- **`resume(lastId)`** runs when a client reconnects with a `Last-Event-ID`. The events it answers are sent first, and live events wait behind them, so they arrive in order.
+- **`"gap"`** is the answer for an id the server no longer has: it sends a `gap` event, which tells the page to fetch the whole state again rather than trust the stream.
+- **`retry: 1000`** tells the browser to wait one second before it reconnects. Without it, a browser waits about 3 seconds.
+
+## Drop and come back
+
+Save this as `try.ts`, and run it in a second terminal. Bun has no `EventSource`, so it reads the stream with `readSse()` and sends `Last-Event-ID` itself, as a browser would:
+
+```ts title="try.ts" from="examples/docs/common/how-to/resume-a-dropped-stream/try.ts"
+import { readSse } from "@bunnery/common/sse";
+
+const url = "http://localhost:3000/oven";
+const post = { method: "POST" };
+function bake(item: string) {
+  return fetch(`${url}?item=${item}`, post);
+}
+
+// Reads `count` events, then drops the connection.
+async function listen(count: number, lastId?: string) {
+  const headers = new Headers();
+  if (lastId) headers.set("last-event-id", lastId);
+  const answer = await fetch(url, { headers });
+  let seen = lastId;
+  for await (const item of readSse(answer.body!)) {
+    if (item.kind !== "event") continue;
+    const parts = [item.id, item.event, item.data];
+    console.log(" ", parts.filter(Boolean).join(" "));
+    seen = item.id;
+    if (--count === 0) break;
+  }
+  return seen;
+}
+
+console.log("first connection");
+const waiting = listen(2);
+await Bun.sleep(100);
+await bake("rye");
+await bake("buns");
+const last = await waiting;
+
+// Baked while nobody was listening.
+await bake("bagels");
+await bake("scones");
+
+console.log(`back, after ${last}`);
+const again = listen(3, last);
+await Bun.sleep(100);
+await bake("loaf");
+await again;
+
+console.log("back, after an id the server forgot");
+await listen(1, "999");
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+first connection
+  1 baked {"item":"rye"}
+  2 baked {"item":"buns"}
+back, after 2
+  3 baked {"item":"bagels"}
+  4 baked {"item":"scones"}
+  5 baked {"item":"loaf"}
+back, after an id the server forgot
+  gap
+```
+
+The bagels and scones were baked while nobody listened. The second connection said it had seen event 2, so `resume` sent 3 and 4 first, then the live event 5 followed. In a browser, `new EventSource("/oven")` does the reconnecting, waiting and `Last-Event-ID` on its own; your page only handles the events.
+
+## With many listeners
+
+Keeping the log and the open streams by hand is fine for one route. `createSseChannel({ replay: 100 })` does both for you: it keeps the last 100 events, gives each an id, and resumes a reconnecting client from them. [Live updates with server-sent events in Bun](/common/live-updates/) builds one.
+
+## Next
+
+[Read server-sent events with auth headers](/client/server-sent-events/) reads a stream from a typed client that reconnects on its own and sends headers `EventSource` cannot.

@@ -1,0 +1,182 @@
+---
+title: Combine and describe contracts in Bun
+navTitle: Combine contracts
+description: Merge two contracts into one, list what each side of a contract carries as data, and print a contract's schemas for documentation or a test snapshot.
+related:
+  - /contract/how-to/check-messages-on-any-transport/
+  - /common/api-docs/
+  - /contract/share-with-the-server/
+---
+
+Rules often come in layers. Every message on a queue carries a tenant, and each handler adds rules of its own for its data. Writing the tenant's rule into every handler's contract repeats it, and the copies drift. `mergeContracts` combines the layers into one contract that describes what a message must be, and `describeContract` lists what a contract holds, part by part, as plain data you can print, test or turn into documents.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir resize-queue
+cd resize-queue
+bun init -y
+bun add @bunnery/contract zod
+```
+
+## Write the layers
+
+Save this as `contracts.ts`. One transport, and three contracts for it: what the queue checks on every message, what the resize handler adds, and a third that declares the queue's `headers` part again:
+
+```ts title="contracts.ts" from="examples/docs/contract/how-to/combine-contracts/contracts.ts"
+import { defineTransport } from "@bunnery/contract";
+import { z } from "zod";
+
+// Each message carries headers and data; each answer a
+// result.
+export const queue = defineTransport({
+  name: "queue",
+  inbound: { parts: ["headers", "data"] },
+  outbound: { parts: ["result"] },
+});
+
+// What every message on the queue carries.
+export const shared = queue.contract({
+  inbound: {
+    headers: z.object({ tenant: z.string().min(1) }),
+  },
+});
+
+// What the resize handler adds.
+export const resize = queue.contract({
+  inbound: {
+    data: z.object({ width: z.number().int().positive() }),
+  },
+  outbound: { result: z.object({ url: z.url() }) },
+});
+
+// A second rule for headers the queue already checks.
+export const bakeryOnly = queue.contract({
+  inbound: {
+    headers: z.object({ tenant: z.literal("bakery") }),
+  },
+});
+```
+
+## Merge and describe them
+
+Save this as `try.ts`:
+
+```ts title="try.ts" from="examples/docs/contract/how-to/combine-contracts/try.ts"
+import type {
+  ContractLogSink,
+  StandardJSONSchemaV1,
+  StandardSchemaV1,
+} from "@bunnery/contract";
+import {
+  ContractError,
+  createReceiver,
+  describeContract,
+  mergeContracts,
+} from "@bunnery/contract";
+import { bakeryOnly, resize, shared } from "./contracts";
+
+// Outermost first: the queue, then the handler.
+const merged = mergeContracts([
+  { contract: shared, origin: "queue" },
+  { contract: resize, origin: "resize handler" },
+]);
+
+// 1. One row for each part, with the layer it came from.
+const { entries } = describeContract(merged);
+for (const row of entries) {
+  console.log(`${row.side} ${row.part}: ${row.origin}`);
+}
+
+// 2. To check a message, run each layer's guard in order.
+// The merged contract describes; it does not enforce.
+const layers = [shared, resize];
+const guards = layers.map((c) => createReceiver(c, "inbound"));
+const message = { headers: {}, data: { width: 300 } };
+for (const receive of guards) {
+  const answer = await receive(message);
+  if (answer instanceof ContractError) {
+    console.log("refused:", answer.issues[0]?.path);
+    break;
+  }
+}
+
+// 3. Each schema as JSON Schema, when its library has it.
+type Schema = StandardSchemaV1 | null;
+type Described = StandardSchemaV1 & StandardJSONSchemaV1;
+function describes(schema: Schema): schema is Described {
+  const standard = schema?.["~standard"];
+  return (
+    standard !== undefined &&
+    "jsonSchema" in standard &&
+    typeof standard.jsonSchema === "object"
+  );
+}
+const target = "draft-2020-12";
+for (const row of entries) {
+  const json = describes(row.schema)
+    ? row.schema["~standard"].jsonSchema.input({ target })
+    : undefined;
+  console.log(row.part, JSON.stringify(json?.properties));
+}
+
+// 4. An inner layer that checks an inbound part again.
+const logger: ContractLogSink = (event) =>
+  console.log(`${event.level}: ${event.message}`);
+mergeContracts(
+  [
+    { contract: shared, origin: "queue" },
+    { contract: bakeryOnly, origin: "bakery" },
+  ],
+  { logger },
+);
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+inbound headers: queue
+inbound data: resize handler
+outbound result: resize handler
+refused: tenant
+headers {"tenant":{"type":"string","minLength":1}}
+data {"width":{"type":"integer","exclusiveMinimum":0,"maximum":9007199254740991}}
+result {"url":{"type":"string","format":"uri"}}
+warn: contract part refined by an inner layer; documents show the outer layer's schema, and the inner one still runs
+```
+
+- **`mergeContracts(layers)`** takes the layers outermost first, each with an `origin` that names it. Every layer must be for the same transport.
+- **`describeContract(contract).entries`** has one row for each side, key and part, with the layer the part came from (`origin`), the schema and its library (`vendor`).
+- **The merged contract describes; it does not enforce.** It is what documents and a typed client read. To check a message, run each layer's guard in order, as step 2 does, or let each layer run where it sits (the queue's, then the handler's). Do not build a guard from the merged contract.
+- **A schema's JSON Schema** comes from the schema's own library, through Standard Schema's `jsonSchema` member. zod and arktype provide it. valibot and yup leave it unset, so their rows have none. `describes()` checks that the member is there before step 3 calls it.
+
+## When two layers name the same part
+
+The layers do not merge one schema into another. For each part, one layer's schema wins:
+
+- **On the inbound side, the outermost layer that declares a part wins.** It sees the raw message, so its rule is the wire schema the merged contract describes. An inner layer's rule for the same part still runs when that layer checks the message; the merge warns that the documents show only the outer rule, as the last line shows.
+- **On the outbound side, the innermost layer wins**, so a handler's rule for its answer replaces a general one.
+
+A rule the documents must show belongs in the outermost layer.
+
+## In a test
+
+`describeContract` returns plain data, so a test can hold a contract to a snapshot. A change to a rule then shows up as a changed snapshot in review:
+
+```ts title="contracts.test.ts" from="examples/docs/contract/how-to/combine-contracts/contracts.test.ts"
+import { describeContract } from "@bunnery/contract";
+import { expect, test } from "bun:test";
+import { resize } from "./contracts";
+
+test("the resize contract", () => {
+  const { entries } = describeContract(resize);
+  const parts = entries.map((r) => `${r.side} ${r.part}`);
+  expect(parts).toMatchSnapshot();
+});
+```
+
+## Next
+
+[Generate OpenAPI docs for a Bun API](/common/api-docs/) turns a server's contracts into documents a reader can browse.

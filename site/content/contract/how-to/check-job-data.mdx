@@ -1,0 +1,138 @@
+---
+title: Check background job data with a contract
+navTitle: Check job data
+description: Check the data a background job is given before it runs, and its result before it is saved, with a contract the code adding jobs shares with the worker.
+related:
+  - /jobs/queues/
+  - /jobs/retries/
+  - /contract/how-to/combine-contracts/
+---
+
+A background job is written by one piece of code and run by another, often on another server and in another release. If the code that adds a job sends a wrong field, the worker finds out minutes later, halfway through, with nothing left to tell the sender. @bunnery/jobs checks a job against schemas you give it: when the job is added, again before it runs, and its result before it is saved. Keep those schemas in one file that both sides import, and the job definition carries them as a contract that @bunnery/contract can read. [Add jobs to a queue in Bun](/jobs/queues/) explains queues and workers, if you have not used them yet.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir receipts
+cd receipts
+bun init -y
+bun add @bunnery/contract @bunnery/jobs zod
+```
+
+## Write the rules once
+
+Save this as `contract.ts`. It holds the rules for the job's data and for its result, and nothing else, so the code that adds receipts and the worker can both import it:
+
+```ts title="contract.ts" from="examples/docs/contract/how-to/check-job-data/contract.ts"
+import { z } from "zod";
+
+// The receipt job's rules, shared by the code that adds
+// receipts and the worker that sends them.
+export const receipt = {
+  data: z.object({
+    to: z.email(),
+    total: z.number().positive(),
+  }),
+  result: z.object({ messageId: z.string().min(1) }),
+};
+```
+
+## Add and run jobs
+
+Save this as `try.ts`. It adds a bad receipt, a good one, and one whose mail bounces:
+
+```ts title="try.ts" from="examples/docs/contract/how-to/check-job-data/try.ts"
+import { describeContract, getContract } from "@bunnery/contract";
+import { BunJobs, JobDataValidationError } from "@bunnery/jobs";
+import { receipt } from "./contract";
+
+const jobs = new BunJobs({ namespace: "shop" });
+
+// A pretend mail service: it answers "" when it fails.
+async function send(to: string) {
+  await Bun.sleep(10);
+  return to.startsWith("bounce") ? "" : `msg-${to}`;
+}
+
+jobs.define(
+  "sendReceipt",
+  async (job) => ({ messageId: await send(job.data.to) }),
+  {
+    schema: receipt,
+    resultValidation: "error",
+    attempts: 1,
+  },
+);
+
+// 1. Bad data is refused before it is stored.
+try {
+  await jobs.now("sendReceipt", { to: "ada", total: -5 });
+} catch (error) {
+  if (error instanceof JobDataValidationError) {
+    const paths = error.issues.map((issue) => issue.path);
+    console.log("not added:", paths.join(", "));
+  }
+}
+
+// 2. Good data runs; 3. a bad result fails the job.
+await jobs.start();
+const queue = jobs.queue("jobs");
+const good = await jobs.now("sendReceipt", {
+  to: "ada@example.com",
+  total: 12.5,
+});
+const bounced = await jobs.now("sendReceipt", {
+  to: "bounce@example.com",
+  total: 3,
+});
+
+async function settled(id: string) {
+  for (;;) {
+    const job = await queue.getJob(id);
+    if (job?.state === "completed") return job;
+    if (job?.state === "dead") return job;
+    await Bun.sleep(20);
+  }
+}
+const done = await settled(good.id);
+console.log(done.state, JSON.stringify(done.returnValue));
+const failed = await settled(bounced.id);
+console.log(failed.state, failed.failedReason?.message);
+
+// The definition carries the same rules as a contract.
+const [definition] = jobs.definitions();
+const contract = definition && getContract(definition);
+if (contract) {
+  for (const row of describeContract(contract).entries) {
+    console.log("contract:", row.side, row.part);
+  }
+}
+
+await jobs.close();
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+not added: to, total
+completed {"messageId":"msg-ada@example.com"}
+dead Job "sendReceipt" result on queue "jobs" did not pass its schema: result.messageId: Too small: expected string to have >=1 characters
+contract: inbound data
+contract: outbound result
+```
+
+- **`schema: receipt`** gives the job its rules. A job whose data breaks them is refused when it is added, with a `JobDataValidationError` whose `issues` name each field. Nothing is stored.
+- **The worker checks the data again** before the handler runs. A job added by an older release, under older rules, is caught there instead of halfway through the handler.
+- **`resultValidation: "error"`** checks what the handler answers. The bounced mail answered an empty id, so the attempt failed, and with one attempt the job is `dead` instead of `completed`. It is `"off"` by default.
+- **No issue carries a value.** The error names the job, the field and what is wrong, never the address or the total.
+- **`getContract(definition)`** reads the rules back as a contract, with the data on the inbound side and the result on the outbound side. `describeContract` lists them, as in [Combine and describe contracts in Bun](/contract/how-to/combine-contracts/).
+
+## The handler's types
+
+The schema types the handler too: `job.data.to` is a `string` and `job.data.total` a `number`, read from the zod schema. A handler that answered `{ messageId: 42 }` would be a type error, and the rule catches what the types cannot see, such as an empty string.
+
+## Next
+
+[Retry failed jobs with backoff in Bun](/jobs/retries/) covers the attempts a job gets, and what to do with one that will never succeed.

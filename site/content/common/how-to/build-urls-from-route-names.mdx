@@ -1,0 +1,99 @@
+---
+title: Build URLs from named routes in Bun
+navTitle: Named routes
+description: Name a Bun route once and build its URLs from the name and parameters, so a link never breaks when the path changes, and read the route a request matched.
+related:
+  - /common/routing/
+  - /common/how-to/version-an-api/
+  - /common/reference/router/
+---
+
+A link written by hand, such as `"/shops/" + shop + "/loaves/" + loaf`, breaks the day the path changes, and breaks quietly when a value holds a space or an `&`. With @bunnery/common you name a route when you register it, and build every URL to it from that name and its parameters. This page names two routes, builds links to them, and reads which route a request matched. [Routes and URL parameters in Bun](/common/routing/) explains routes and their parameters.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir bakery-links
+cd bakery-links
+bun init -y
+bun add @bunnery/common
+```
+
+## Name the routes
+
+Save this as `server.ts`:
+
+```ts title="server.ts" from="examples/docs/common/how-to/build-urls-from-route-names/server.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+
+export const app = new BunHttpAdapter();
+
+app
+  .get("/shops/:shop/loaves/:loaf", (req, res) => {
+    res.json({ shop: req.params.shop, loaf: req.params.loaf });
+  })
+  .setName("loaf");
+
+app
+  .get("/shops/:shop", (req, res) => {
+    // Links built from the name, never written by hand.
+    const { shop } = req.params;
+    const rye = app.route("loaf", { shop, loaf: "rye" });
+    res.json({ shop, matched: req.route?.path, links: [rye] });
+  })
+  .setName("shop");
+
+if (import.meta.main) {
+  await app.listen(3000);
+  console.log(`Listening on ${app.url}`);
+}
+```
+
+## Build links
+
+Save this as `try.ts`:
+
+```ts title="try.ts" from="examples/docs/common/how-to/build-urls-from-route-names/try.ts"
+import { app } from "./server";
+
+console.log(app.route("shop", { shop: "mill-lane" }));
+const spaced = { shop: "mill lane", loaf: "rye & seeds" };
+console.log(app.route("loaf", spaced));
+
+const answer = await app.fetch("/shops/mill-lane");
+console.log(await answer.text());
+
+try {
+  app.route("loaf", { shop: "mill-lane" });
+} catch (error) {
+  console.log(String(error));
+}
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+/shops/mill-lane
+/shops/mill%20lane/loaves/rye%20%26%20seeds
+{"shop":"mill-lane","matched":"/shops/:shop","links":["/shops/mill-lane/loaves/rye"]}
+TypeError: Missing parameters: loaf
+```
+
+## What the important lines do
+
+- **`.setName("loaf")`** names the route registered just before it. A name is used once: naming a second route `loaf` throws.
+- **`app.route("loaf", { shop, loaf })`** builds the path from the route's pattern. Each value is percent-encoded, so `mill lane` becomes `mill%20lane` and `&` becomes `%26`. Change the pattern to `/bakeries/:shop/…` and every link follows.
+- **A missing parameter throws**, as `loaf` did in the last line, rather than building a broken link. A parameter the path marks optional, such as `{/:page}`, is left out when you leave it out.
+- **`req.route?.path`** is the pattern the request matched, `/shops/:shop`, not the path it asked for. That is the label to use for metrics and logs, since it does not grow with every shop.
+- **`app.getRouteByName("shop")`** gives the route itself, with its `path`, for tools that list routes.
+
+## Not working?
+
+- **`Cannot read properties of null (reading 'compilePathRegexpToPath')`.** No route has that name: check its spelling, and that `setName` came right after the route. The message is the one the router this API comes from threw, kept so code that matched it still works.
+- **`setName` throws after `app.use()`.** Middleware cannot be named, only a route.
+
+## Next
+
+[Version a REST API in Bun with /v1 and /v2](/common/how-to/version-an-api/) mounts the same routes under two prefixes, where named links help. Every routing method is in [BunRouter paths, pipeline and router options](/common/reference/router/).

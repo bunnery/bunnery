@@ -1,0 +1,173 @@
+---
+title: Upload several files in one Bun request
+navTitle: Several files
+description: Accept several files under one field, or files in several named fields, from a single form in a Bun API, and read the text fields sent beside them.
+related:
+  - /common/uploads/
+  - /common/how-to/upload-files-to-s3/
+  - /client/how-to/upload-a-file/
+---
+
+A form often carries more than one file: an album of photos, or a shop listing with a cover picture and a few photos of the inside. [Upload files to a Bun server](/common/uploads/) takes one file on one field. This page takes several, two ways: up to three files on one field, and files on fields that each have their own limit. The text fields sent beside the files arrive too.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir bakery-photos
+cd bakery-photos
+bun init -y
+bun add @bunnery/common
+```
+
+## Two routes
+
+Save this as `server.ts`:
+
+```ts title="server.ts" from="examples/docs/common/how-to/upload-several-files/server.ts"
+import type { BunResponse, StorageFile } from "@bunnery/common";
+import {
+  BunHttpAdapter,
+  handleMultipartFileFields,
+  handleMultipartMultipleFiles,
+  transformUploadOptions,
+  uploadFieldsToMap,
+  UploadError,
+} from "@bunnery/common";
+
+// Kept in memory here; use storageType "disk" to save.
+const storageType = "memory";
+const memory = transformUploadOptions({ storageType });
+// A listing: one cover, and up to three photos.
+const listing = uploadFieldsToMap([
+  { name: "cover" },
+  { name: "photos", maxCount: 3 },
+]);
+
+const names = (files: StorageFile[]) =>
+  files.map((file) => file.originalFilename);
+
+function refuse(res: BunResponse, error: UploadError) {
+  const { code, field } = error;
+  res.status(error.status).json({ code, field });
+}
+
+const app = new BunHttpAdapter();
+
+// Up to three files on one field, `photos`.
+app.post("/gallery", async (req, res) => {
+  try {
+    const upload = handleMultipartMultipleFiles;
+    const result = await upload(req, "photos", 3, memory);
+    const { body, files } = result;
+    res.json({ album: body.album, photos: names(files) });
+  } catch (error) {
+    if (!(error instanceof UploadError)) throw error;
+    refuse(res, error);
+  }
+});
+
+// Files on several named fields.
+app.post("/listing", async (req, res) => {
+  try {
+    const { body, files } = await handleMultipartFileFields(
+      req,
+      listing,
+      memory,
+    );
+    res.json({
+      title: body.title,
+      cover: names(files.cover ?? []),
+      photos: names(files.photos ?? []),
+    });
+  } catch (error) {
+    if (!(error instanceof UploadError)) throw error;
+    refuse(res, error);
+  }
+});
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+- **`handleMultipartMultipleFiles(req, "photos", 3, memory)`** takes up to three files, all on the field `photos`. In a page, that is `<input type="file" name="photos" multiple>`.
+- **`uploadFieldsToMap([...])`** names each field a route takes, with the most files it may carry (`maxCount`, 1 when you leave it out). **`handleMultipartFileFields`** then takes the files by field, so `files.cover` and `files.photos` are lists of their own.
+- **`body`** holds the text fields, such as `album` and `title`.
+- **A file the route did not ask for refuses the whole upload**, with an `UploadError` whose `code` and `field` say why. Any file already taken from that request is thrown away.
+
+## Send some forms
+
+Save this as `try.ts`, and run it in a second terminal. It sends the forms a browser would send:
+
+```ts title="try.ts" from="examples/docs/common/how-to/upload-several-files/try.ts"
+const base = "http://localhost:3000";
+
+// A tiny file whose bytes really are a GIF picture.
+const gif = (name: string) =>
+  new File(["GIF89a\x01\x00\x01\x00\x00\x00\x00;"], name, {
+    type: "image/gif",
+  });
+
+async function send(path: string, form: FormData) {
+  const answer = await fetch(base + path, {
+    method: "POST",
+    body: form,
+  });
+  console.log(path, answer.status, await answer.text());
+}
+
+// Two photos on one field, and a text field.
+const two = new FormData();
+two.append("photos", gif("bread.gif"));
+two.append("photos", gif("buns.gif"));
+two.set("album", "Saturday");
+await send("/gallery", two);
+
+// Four: one more than the route takes.
+const four = new FormData();
+for (const n of [1, 2, 3, 4]) {
+  four.append("photos", gif(`${n}.gif`));
+}
+await send("/gallery", four);
+
+// A cover and two photos, on their own fields.
+const shop = new FormData();
+shop.set("cover", gif("front.gif"));
+shop.append("photos", gif("oven.gif"));
+shop.append("photos", gif("shelf.gif"));
+shop.set("title", "Corner bakery");
+await send("/listing", shop);
+
+// A file on a field the route does not name.
+const odd = new FormData();
+odd.set("menu", gif("menu.gif"));
+await send("/listing", odd);
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+/gallery 200 {"album":"Saturday","photos":["bread.gif","buns.gif"]}
+/gallery 400 {"code":"LIMIT_UNEXPECTED_FILE","field":"photos"}
+/listing 200 {"title":"Corner bakery","cover":["front.gif"],"photos":["oven.gif","shelf.gif"]}
+/listing 400 {"code":"LIMIT_UNEXPECTED_FILE","field":"menu"}
+```
+
+A fourth photo and a file on a field the route does not name get the same code, `LIMIT_UNEXPECTED_FILE`, as they do with multer. `field` says which field it was.
+
+## Keep the files
+
+`storageType: "memory"` keeps each file's bytes in memory, which suits a page that sends them on, for example to [Upload files straight to S3 from Bun](/common/how-to/upload-files-to-s3/). To save them in a folder, use `storageType: "disk"` and a `dest`, as [Upload files to a Bun server](/common/uploads/) does.
+
+## Next
+
+[Upload files to a Bun server](/common/uploads/) covers checking each file's real type and size.

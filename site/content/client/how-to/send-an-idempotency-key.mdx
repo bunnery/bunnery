@@ -1,0 +1,177 @@
+---
+title: Charge a card once, even when a call retries
+navTitle: Idempotency keys
+description: Send an idempotency key with each payment or order from a typed client, and keep its first answer on a Bun server, so a retry never charges or orders twice.
+related:
+  - /cache/idempotency/
+  - /client/results-and-errors/
+  - /client/graphql/
+---
+
+A payment request that times out leaves the page stuck: the card may have been charged, and the answer lost on the way back. Sending it again could charge twice, and giving up could lose the order. An idempotency key settles it. The client sends the same key with every attempt of one operation, and the server runs each key once, answering a repeat with the first answer.
+
+This page does both halves: @bunnery/cache's `idempotency()` on a [@bunnery/common server](/common/quick-start/) keeps each key's answer, and @bunnery/client sends the key and retries safely. [Idempotency keys](/cache/idempotency/) covers the server's half in full.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir payments
+cd payments
+bun init -y
+bun add @bunnery/common @bunnery/cache @bunnery/client zod
+```
+
+## Keep each key's answer
+
+Save this as `app.ts`:
+
+```ts title="app.ts" from="examples/docs/client/how-to/send-an-idempotency-key/app.ts"
+import { createCache, sqliteDriver } from "@bunnery/cache";
+import { idempotency } from "@bunnery/cache/http";
+import { BunHttpAdapter, validate } from "@bunnery/common";
+import { z } from "zod";
+
+const Payment = z.object({
+  id: z.number(),
+  amount: z.number(),
+});
+const checkPayment = validate(
+  { body: z.object({ amount: z.number().positive() }) },
+  { responses: { 201: Payment } },
+);
+
+// Keeps each key's first answer for 24 hours. With
+// several servers, use a driver they share, such as Redis.
+const cache = createCache({
+  driver: sqliteDriver({ path: "idempotency.sqlite" }),
+  namespace: "idempotency",
+});
+const once = idempotency(cache, {
+  // Whose keys these are: in an app, the signed-in
+  // user's id. Here, a header.
+  scope: (req) => req.get("x-user") ?? undefined,
+  required: true,
+});
+
+let charges = 0;
+export const app = new BunHttpAdapter();
+
+app.post("/payments", once, checkPayment, (req, res) => {
+  charges++;
+  console.log(`Charging card, charge ${charges}`);
+  res.status(201).json({ id: charges, amount: req.body.amount });
+});
+```
+
+- **`idempotency(cache, …)`** runs the handler once per key, keeps its answer in `cache`, and answers a repeat with it, marked `Idempotent-Replayed: true`. A repeat that arrives while the first is still running is answered `409`, and a key used again for a different request `422`.
+- **`scope`** says whose keys they are, so two users' keys never meet. A request it gives no scope for is answered `401`.
+- **`required: true`** answers `400` to a payment that comes without a key.
+- **Mounted on the route**, it also documents the key in the route's API description, which is how the client learns to send one.
+
+Save this as `server.ts`, which starts it:
+
+```ts title="server.ts" from="examples/docs/client/how-to/send-an-idempotency-key/server.ts"
+import { app } from "./app";
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+Generate the client and start the server:
+
+```sh title="Terminal"
+bunx bun-client generate --module ./app.ts --export app --out api.gen.ts
+```
+
+```text title="You should see"
+bun-client generate: wrote api.gen.ts (typesHash 605ebae43134ef85)
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+In `api.gen.ts`, `POST /payments` now lists the `idempotency-key` header and the `400`, `409` and `422` answers the key can bring, and its manifest entry tells the client to send a key.
+
+## Pay, and lose the answer
+
+Save this as `try.ts`:
+
+```ts title="try.ts" from="examples/docs/client/how-to/send-an-idempotency-key/try.ts"
+import type { ClientMiddleware } from "@bunnery/client";
+import { createClient } from "@bunnery/client";
+import { manifest } from "./api.gen";
+import type { Routes } from "./api.gen";
+
+// Loses the server's first answer, as a proxy that
+// times out would: the card was charged, but the page
+// is told 503, and retries.
+const loseFirstAnswer: ClientMiddleware = async (ctx, next) => {
+  const response = await next();
+  if (ctx.attempt > 1) return response;
+  return new Response(null, { status: 503 });
+};
+
+const api = createClient<Routes>({
+  baseUrl: "http://localhost:3000",
+  manifest,
+  headers: { "x-user": "ada" },
+  middleware: [loseFirstAnswer],
+  retry: { jitter: 0 },
+});
+
+const paid = await api.post("/payments", {
+  body: { amount: 25 },
+});
+if (paid.ok) {
+  const replayed = paid.headers["idempotent-replayed"];
+  console.log("Paid:", paid.data.id, paid.data.amount);
+  console.log("Replayed:", replayed);
+}
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+POST /payments: 503, retry 1 of 2 in 300 ms
+Paid: 1 25
+Replayed: true
+```
+
+The server's terminal shows `Charging card, charge 1` once.
+
+- **The client made a key** before the first attempt, a random UUID, and sent it unchanged on the retry. You write nothing for it: the route's manifest says it takes one.
+- **The first answer was lost**: `loseFirstAnswer` stands in for a proxy that gave up, so the page saw `503` while the card was charged.
+- **The retry carried the same key**, so the server did not charge again. It answered with the first payment, `Idempotent-Replayed: true`, and the page got its `201`.
+- **A `POST` with no key is never retried**, because the client cannot know it is safe. A key is what makes it retryable.
+
+To use an id of your own, such as the order's, so that the same order sent again after a reload is recognised too, pass it on the call: `api.post("/payments", { body, idempotencyKey: order.id })`.
+
+## Which calls send a key
+
+- **`idempotency: true`**, the default: the routes whose description says they take one, as here.
+- **`idempotency: "all-unsafe"`**: every `POST` and `PATCH`, for an API that honours a key on every change but does not describe it.
+- **`idempotency: false`**: only a call given its own `idempotencyKey`.
+
+## Go live
+
+- **Use a shared driver**, such as Redis or Postgres, when more than one server answers: a retry that reaches another server must find the key there.
+- **Encrypt what is kept**: a kept answer can hold personal data. The cache's `encrypt` option seals it at rest.
+
+## Not working?
+
+**`422` with `idempotency-key-reused`**: the same key came with a different request, a new amount for example. A key names one operation: make a new one when the reader changes what they send.
+
+**A retry still charges twice**: the server ignores the key. Check that `idempotency()` is on the route, before the handler, and that `scope` answers the same for both attempts.
+
+## Next
+
+[Idempotency keys](/cache/idempotency/) covers what the server keeps, for how long, and how a request still running is handled.

@@ -1,0 +1,90 @@
+---
+title: Reload a Bun server when you save a file
+navTitle: Reload on save
+description: Restart a Bun server as you edit with bun --hot or --watch, keep the port and open connections across reloads, and know what development mode changes.
+related:
+  - /common/quick-start/
+  - /common/websockets/
+  - /client/how-to/regenerate-while-you-work/
+---
+
+Stopping and starting a server after every edit gets old fast. Bun can do it for you. `bun --hot` reloads your code inside the running process, so the port and open connections stay. `bun --watch` restarts the whole process. A @bunnery/common app runs under either as it is, with no change to its code. This page shows both, and what changes while you develop.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir bakery
+cd bakery
+bun init -y
+bun add @bunnery/common
+```
+
+## The server
+
+Save this as `server.ts`:
+
+```ts title="server.ts" from="examples/docs/common/how-to/reload-on-save/server.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+
+const app = new BunHttpAdapter();
+
+app.get("/", (_req, res) => {
+  res.send("Fresh bread at nine");
+});
+
+app.get("/broken", () => {
+  throw new Error("The oven is cold");
+});
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+## Start it with `--hot`
+
+```sh title="Terminal"
+bun --hot server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+In a second terminal, ask it for its page:
+
+```sh title="Terminal"
+curl -s http://localhost:3000/
+```
+
+```text title="You should see"
+Fresh bread at nine
+```
+
+Now change `nine` to `ten` in `server.ts`, and save the file. The first terminal prints `Listening on http://127.0.0.1:3000` again, and the same `curl` answers:
+
+```text
+Fresh bread at ten
+```
+
+- **The port stays the same.** On a save, Bun runs your files again in the same process. `app.listen(3000)` runs again too, and Bun hands the new routes to the server that is already listening, instead of binding the port a second time.
+- **Open WebSockets stay open**, and their next messages reach your new handlers.
+- **Timers and listeners from before the save keep running**, because `--hot` does not stop them. A `setInterval` in `server.ts` runs once more after every save. Keep one on `globalThis`, or clear it yourself.
+- **Start it from the project's folder.** Some editors save by writing a new file and renaming it over the old one, and Bun can miss that for a file outside the folder it started in.
+
+## Or restart with `--watch`
+
+```text
+bun --watch server.ts
+```
+
+`--watch` stops the process and starts it again on every save. Nothing from before the save survives, so it suits code that sets up timers or connections when it loads. Open connections close, and the browser or client reconnects.
+
+## What development mode changes
+
+Under `--hot` and `--watch`, Bun's development mode is on, unless `NODE_ENV` is `production`. A plain `bun server.ts` leaves it off, whatever `NODE_ENV` says, so a server you deploy that way never runs in development mode by accident.
+
+An error in a route is answered the same way in every mode: a `500`, and a log line in the terminal with the line of your code that threw. Visit `http://localhost:3000/broken` to see one. To turn development mode on or off yourself, pass `server: { development: true }` or `false` to `new BunHttpAdapter()`.
+
+## Next
+
+[Shut down a Bun server without dropping requests](/common/how-to/shut-down-gracefully/) covers stopping a server in production, where nothing reloads.

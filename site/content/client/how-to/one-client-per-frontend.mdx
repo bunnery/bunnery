@@ -1,0 +1,191 @@
+---
+title: Generate one client for each frontend
+navTitle: One client per frontend
+description: Give a customer app and a back office each a client with only the routes it may call, from one Bun API, so nothing private ships in the wrong bundle.
+related:
+  - /client/generate/
+  - /client/how-to/regenerate-while-you-work/
+  - /common/api-docs/
+---
+
+One Bun API often serves more than one frontend: a customer site, and a back office for staff. If both use one generated client, the customer site's bundle carries every admin route, its paths and its types, for anyone to read in the browser. It is better to give each frontend a client of its own, with only the routes it calls. `bun-client generate` does this from a targets file. The server exports one OpenAPI document per frontend, each filtered to its routes, and one command writes one client from each. CI checks both with `--check`. [Generate a typed client from your Bun API](/client/generate/) covers a single client.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir bakery
+cd bakery
+bun init -y
+bun add @bunnery/common @bunnery/client zod
+```
+
+## The API
+
+Save this as `server.ts`. One route is for customers, and one is for staff under `/api/admin`:
+
+```ts title="server.ts" from="examples/docs/client/how-to/one-client-per-frontend/server.ts"
+import { BunHttpAdapter, validate } from "@bunnery/common";
+import { z } from "zod";
+
+export const app = new BunHttpAdapter();
+
+const Loaf = z.object({ name: z.string(), price: z.number() });
+const menu = [{ name: "rye", price: 450 }];
+
+// For the customer site.
+app.get(
+  "/api/menu",
+  validate({}, { responses: { 200: z.array(Loaf) } }),
+  (_req, res) => res.json(menu),
+);
+
+// For the back office only.
+app.put(
+  "/api/admin/prices/:name",
+  validate(
+    {
+      params: z.object({ name: z.string() }),
+      body: z.object({ price: z.number().int().min(1) }),
+    },
+    { responses: { 200: Loaf, 404: z.object({ error: z.string() }) } },
+  ),
+  (req, res) => {
+    const loaf = menu.find((one) => one.name === req.params.name);
+    if (!loaf) return res.status(404).json({ error: "No such loaf" });
+    loaf.price = req.body.price;
+    res.json(loaf);
+  },
+);
+```
+
+## One document per frontend
+
+Save this as `openapi.ts`. Each export is the API's document filtered to one frontend's routes:
+
+```ts title="openapi.ts" from="examples/docs/client/how-to/one-client-per-frontend/openapi.ts"
+import { generateOpenApi } from "@bunnery/common/lib/docs";
+import { app } from "./server";
+
+const info = { title: "Bakery API", version: "1.0.0" };
+const isAdmin = (path: string) => path.startsWith("/api/admin");
+
+// One document per frontend, exported by name.
+export const customer = generateOpenApi(app, {
+  ...info,
+  filter: (route) => !isAdmin(route.path),
+}).document;
+
+export const backoffice = generateOpenApi(app, {
+  ...info,
+  filter: (route) => isAdmin(route.path),
+}).document;
+```
+
+Save this as `bun-client.json`. It names the module, and one target per export:
+
+```json title="bun-client.json" from="examples/docs/client/how-to/one-client-per-frontend/bun-client.json"
+{
+  "module": "openapi.ts",
+  "targets": [
+    { "document": "customer", "out": "ui/customer.gen.ts" },
+    { "document": "backoffice", "out": "ui/backoffice.gen.ts" }
+  ]
+}
+```
+
+## Write both clients
+
+```sh title="Terminal"
+bunx bun-client generate --config bun-client.json
+```
+
+```text title="You should see"
+bun-client generate: wrote ui/customer.gen.ts (typesHash a1d23bc14607089f)
+bun-client generate: wrote ui/backoffice.gen.ts (typesHash f6f5fc085db60d1d)
+```
+
+## Use them
+
+Save this as `try.ts`. Each frontend makes its client from its own file. Here both run in one process, through the app, with no port:
+
+```ts title="try.ts" from="examples/docs/client/how-to/one-client-per-frontend/try.ts"
+import { createClient } from "@bunnery/client";
+import { app } from "./server";
+import * as office from "./ui/backoffice.gen";
+import * as shop from "./ui/customer.gen";
+
+const baseUrl = "http://localhost";
+const fetch = (request: Request) => app.fetch(request);
+
+const customer = createClient<shop.Routes>({
+  baseUrl,
+  fetch,
+  manifest: shop.manifest,
+});
+const backoffice = createClient<office.Routes>({
+  baseUrl,
+  fetch,
+  manifest: office.manifest,
+});
+
+await backoffice.put("/api/admin/prices/:name", {
+  params: { name: "rye" },
+  body: { price: 480 },
+});
+const menu = await customer.get("/api/menu");
+if (menu.ok) {
+  for (const loaf of menu.data) {
+    console.log(`menu: ${loaf.name} ${loaf.price}`);
+  }
+}
+
+console.log("customer:", Object.keys(shop.manifest));
+console.log("back office:", Object.keys(office.manifest));
+
+// What the customer site's bundle carries.
+const build = await Bun.build({
+  entrypoints: ["./ui/customer.gen.ts"],
+  target: "browser",
+});
+const [bundle] = build.outputs;
+const code = bundle ? await bundle.text() : "";
+console.log("admin routes in it:", code.includes("/api/admin"));
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+menu: rye 480
+customer: [ "GET /api/menu" ]
+back office: [ "PUT /api/admin/prices/:name" ]
+admin routes in it: false
+```
+
+The customer's client has no admin route to call, and no type for one either: `customer.put("/api/admin/prices/:name", …)` does not compile.
+
+## Check them in CI
+
+```sh title="Terminal"
+bunx bun-client generate --config bun-client.json --check
+```
+
+```text title="You should see"
+bun-client generate: ui/customer.gen.ts is up to date (typesHash a1d23bc14607089f)
+bun-client generate: ui/backoffice.gen.ts is up to date (typesHash f6f5fc085db60d1d)
+```
+
+When a route changes and nobody regenerated, the command names the stale file and exits `1`.
+
+## How it works
+
+- **`filter`** in `generateOpenApi()` keeps the routes a document lists. It is called with each route, its `path` among the rest, so a prefix such as `/api/admin` makes the split simple.
+- **A target's `document`** is the name of an export of `module`. Each target also takes its own `zod`, `arktype` or `include`, so the back office could get schemas for its forms while the customer site stays small.
+- **Each client changes only with its own routes.** A back-office change rewrites `backoffice.gen.ts` and leaves `customer.gen.ts` as it was, so the customer site's build is untouched.
+- **A filter hides routes from a client, not from the world.** The admin routes are still served to anyone who finds them, so they still need their own authorization.
+- **While you code**, `bunx bun-client watch --config bun-client.json` keeps both files current against the running server. [Keep a typed client in step as you code](/client/how-to/regenerate-while-you-work/) sets that up.
+
+## Next
+
+[Keep a typed client in step as you code](/client/how-to/regenerate-while-you-work/) regenerates both as you save. [Generate OpenAPI docs for a Bun API](/common/api-docs/) serves the documents as pages too.

@@ -1,0 +1,148 @@
+---
+title: Send ETag and Cache-Control headers from Bun
+navTitle: Caching headers
+description: Tell browsers and CDNs how long to keep a Bun API's answers, answer a repeat request with a short 304 and no body, and keep private answers out of caches.
+related:
+  - /common/responses/
+  - /cache/http-caching/
+  - /common/how-to/serve-static-files/
+---
+
+Every time a browser asks for the same price list, your server builds it again and sends every byte again. Two response headers stop that. **`Cache-Control`** says how long a browser or a CDN may keep the answer and reuse it without asking. **`ETag`** is a short fingerprint of the answer: when the browser asks again, it sends the fingerprint back, and if nothing changed your server answers `304 Not Modified`, with no body. This page sets both, and shows which answers must never be kept.
+
+## The everyday version
+
+`Cache-Control: max-age=60` is a "best before" date printed on the box: until then, nobody needs to ask the shop. The `ETag` is the box's batch number. After the date, the customer phones and reads the number out; if it is still the current batch, the shop says "keep the one you have", and sends nothing.
+
+## When you need it
+
+- **Answers many people read and that change slowly**: a price list, a product page, a config file. Give them a `max-age`, and an `ETag`.
+- **Answers for one signed-in person**: mark them `private`, so a CDN or a shared proxy never hands them to someone else.
+- **Answers that must never be kept**: one-time codes, tokens, anything secret. Mark them `no-store`.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir my-shop
+cd my-shop
+bun init -y
+bun add @bunnery/common
+```
+
+## Set the headers
+
+Save this as `server.ts`:
+
+```ts title="server.ts" from="examples/docs/common/http-headers-for-caching/server.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+
+// Tag every answer with an ETag made from its body.
+const app = new BunHttpAdapter(0, { etag: "weak" });
+
+// Prices change a few times a day.
+const prices = { bread: 250, milk: 120 };
+const changedAt = new Date("2026-12-01T09:00:00Z");
+
+app.get("/prices", (req, res) => {
+  res.set("Cache-Control", "public, max-age=60");
+  res.set("Last-Modified", changedAt.toUTCString());
+  res.json(prices);
+});
+
+// An answer for one signed-in person: never kept by a shared cache.
+app.get("/me", (req, res) => {
+  res.set("Cache-Control", "private, no-cache");
+  res.json({ name: "ada" });
+});
+
+// A one-time code: kept nowhere.
+app.get("/code", (req, res) => {
+  res.set("Cache-Control", "no-store");
+  res.setEtag(false);
+  res.json({ code: "replace-me" });
+});
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+## Ask twice, as a browser does
+
+Save this as `try.ts`, and run it in a second terminal:
+
+```ts title="try.ts" from="examples/docs/common/http-headers-for-caching/try.ts"
+const base = "http://127.0.0.1:3000";
+
+const first = await fetch(`${base}/prices`);
+const etag = first.headers.get("ETag") ?? "";
+console.log("first:", first.status, (await first.text()).length, "bytes");
+console.log("  ETag:", etag);
+console.log("  Cache-Control:", first.headers.get("Cache-Control"));
+
+// The browser asks again, sending the tag it kept.
+const again = await fetch(`${base}/prices`, {
+  headers: { "If-None-Match": etag },
+});
+console.log("again:", again.status, (await again.text()).length, "bytes");
+
+// Or with the date it kept.
+const since = await fetch(`${base}/prices`, {
+  headers: { "If-Modified-Since": "Tue, 01 Dec 2026 09:00:00 GMT" },
+});
+console.log("since:", since.status);
+
+const me = await fetch(`${base}/me`);
+console.log("/me:", me.headers.get("Cache-Control"));
+
+const code = await fetch(`${base}/code`);
+const tag = code.headers.get("ETag") ?? "none";
+console.log("/code:", code.headers.get("Cache-Control"), tag);
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+first: 200 24 bytes
+  ETag: W/"18-c268b4caa5ba95be"
+  Cache-Control: public, max-age=60
+again: 304 0 bytes
+since: 304
+/me: private, no-cache
+/code: no-store none
+```
+
+The second request sent the tag back, and the server answered `304` with no body. The third sent the date it last saw instead, with the same result. A browser does both on its own: you only set the headers.
+
+## What the important lines do
+
+- **`etag: "weak"`** tags every answer with an `ETag` made from its body. The `W/` in front marks it **weak**: it promises the same content, not the same bytes, which is what an API answer needs. `true` makes strong ones. It is off by default, because hashing every body costs a little.
+- **`If-None-Match`** comes back with the tag. When it matches, @bunnery/common answers `304` for you, before the body is sent.
+- **`public, max-age=60`** lets any cache keep the answer for 60 seconds and serve it without asking you.
+- **`Last-Modified`** gives the time the data last changed. A browser sends it back as `If-Modified-Since`, and gets a `304` when the data is no newer. Use it when you know that time; the `ETag` works when you don't.
+- **`private, no-cache`** lets the person's own browser keep the answer, never a shared cache, and makes it check with you every time before using it. `no-cache` does not mean "do not keep": `no-store` does.
+- **`res.setEtag(false)`** turns the tag off for one answer, here the one-time code, which nobody should ever ask about twice.
+
+## Pick a max-age
+
+| The answer                                               | Cache-Control                         |
+| -------------------------------------------------------- | ------------------------------------- |
+| A file whose name holds its hash, such as `app.3f9c2.js` | `public, max-age=31536000, immutable` |
+| A list many people read, changing every few minutes      | `public, max-age=60`                  |
+| A page for one signed-in person                          | `private, no-cache`                   |
+| A secret, a token, a one-time code                       | `no-store`                            |
+
+Files served with `res.sendFile()` or `app.useStaticAssets()` get `Last-Modified` and an `ETag` of their own, from the file's size and time: [Serve static files and HTML pages in Bun](/common/how-to/serve-static-files/).
+
+## Next
+
+[Cache HTTP responses in Bun](/cache/http-caching/) keeps whole answers on the server too, so a request that does reach you is answered without building it again.

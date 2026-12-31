@@ -1,0 +1,184 @@
+---
+title: Replace express-rate-limit in a Bun app
+navTitle: Move from express-rate-limit
+description: Keep express-rate-limit's windows, keys, skipped successful requests and 429 answers when you move to Bun, and store the counts in memory, Redis or SQL.
+related:
+  - /common/how-to/move-from-express/
+  - /common/rate-limits/
+  - /common/how-to/rate-limit-each-route/
+---
+
+express-rate-limit is the usual way to limit an Express app, and it is middleware for Express. @bunnery/common's `throttle()` takes the same ideas under nearly the same names: a limit per window, a key that says who is counted, `skip`, `skipSuccessfulRequests` and `skipFailedRequests`, the standard `RateLimit` headers, a `429` with `Retry-After`, and a store shared by every copy of the app. This page moves each common setup across, and shares one store between two copies of the app. [Move an Express app to Bun](/common/how-to/move-from-express/) moves the rest of the app.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir limited-api
+cd limited-api
+bun init -y
+bun add @bunnery/common @bunnery/cache
+```
+
+## Each option, replaced
+
+| express-rate-limit                                                             | @bunnery/common                                                                            |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
+| `app.use(rateLimit({ windowMs: 60_000, limit: 5 }))`                           | the adapter's `throttle: { limit: 5, window: "1m" }`                                       |
+| `router.post("/x", rateLimit({ … }), handler)`                                 | `app.post("/x", throttle({ … }), handler)`                                                 |
+| `windowMs: 15 * 60 * 1000`                                                     | `window: "15m"`: a window always names its unit                                            |
+| `keyGenerator: (req) => …`                                                     | `key: (req) => …`; the default is the client's address, IPv6 by its `/56`, as in version 8 |
+| `skip`, `skipSuccessfulRequests`, `skipFailedRequests`, `requestWasSuccessful` | the same names                                                                             |
+| `standardHeaders`, `legacyHeaders`                                             | `headers: "ietf"`, `"legacy"` or `"both"`; off by default                                  |
+| `handler: (req, res, next, options) => …`                                      | `onLimited: (req, res, next, info) => …`                                                   |
+| `store: new RedisStore(…)`                                                     | `store: cacheThrottleStore(cache)`, over @bunnery/cache's Redis, SQL or SQLite driver      |
+
+Save this as `server.ts`. `makeApp` takes a store, so `try.ts` can make two copies that share one:
+
+```ts title="server.ts" from="examples/docs/common/how-to/move-from-express-rate-limit/server.ts"
+import type { BunRequest, ThrottleStore } from "@bunnery/common";
+import { BunHttpAdapter, skipThrottle, throttle } from "@bunnery/common";
+
+// express-rate-limit's keyGenerator: here, `key`.
+const account = (req: BunRequest) => {
+  return req.get("x-api-key") ?? req.clientAddress;
+};
+
+export function makeApp(store?: ThrottleStore) {
+  // app.use(rateLimit({ windowMs: 60_000, limit: 5 }))
+  const app = new BunHttpAdapter(0, {
+    throttle: { limit: 5, window: "1m", store, prefix: "all" },
+  });
+
+  // rateLimit({ skipSuccessfulRequests: true, ... }):
+  // only failed sign-ins count.
+  const signIns = throttle({
+    limit: 2,
+    window: "15m",
+    skipSuccessfulRequests: true,
+    store,
+    prefix: "sign-in",
+  });
+  app.post("/sign-in", signIns, (req, res) => {
+    const good = req.get("x-password") === "right";
+    res.sendStatus(good ? 204 : 401);
+  });
+
+  // A limit per API key, with the standard headers.
+  const reports = throttle({
+    limit: 3,
+    window: "1h",
+    key: account,
+    headers: "ietf",
+    store,
+    prefix: "reports",
+  });
+  app.get("/reports", reports, (_req, res) => {
+    res.json({ rows: 3 });
+  });
+
+  // No throttle of its own: the app-wide limit applies.
+  app.get("/search", (_req, res) => {
+    res.json({ hits: 0 });
+  });
+
+  // skip: () => true, for one route.
+  app.get("/health", skipThrottle(), (_req, res) => {
+    res.send("ok");
+  });
+  return app;
+}
+```
+
+## Count some requests
+
+Save this as `try.ts`. It sends requests through the app without a port, from one client address, then through two copies sharing a SQLite file:
+
+```ts title="try.ts" from="examples/docs/common/how-to/move-from-express-rate-limit/try.ts"
+import { rmSync } from "node:fs";
+import { createCache, sqliteDriver } from "@bunnery/cache";
+import { cacheThrottleStore } from "@bunnery/cache/throttle";
+import { makeApp } from "./server";
+
+const visitor = { remoteAddress: "203.0.113.7" };
+const app = makeApp();
+
+type Init = RequestInit;
+async function statuses(path: string, times: number, init: Init = {}) {
+  const seen = [];
+  for (let n = 0; n < times; n++) {
+    const answer = await app.fetch(path, { ...init, ...visitor });
+    seen.push(answer.status);
+  }
+  return seen.join(" ");
+}
+
+const post = (password: string) => ({
+  method: "POST",
+  headers: { "x-password": password },
+});
+const signIn = (times: number, password: string) =>
+  statuses("/sign-in", times, post(password));
+console.log("good sign-ins", await signIn(4, "right"));
+console.log("bad sign-ins ", await signIn(3, "wrong"));
+console.log("then good    ", await signIn(1, "right"));
+
+const ada = { headers: { "x-api-key": "ada" } };
+console.log("ada reports  ", await statuses("/reports", 4, ada));
+const last = await app.fetch("/reports", { ...ada, ...visitor });
+const policy = last.headers.get("ratelimit-policy");
+console.log("policy       ", policy);
+console.log("search       ", await statuses("/search", 6));
+console.log("health       ", await statuses("/health", 6));
+
+// Two copies of the app, one store: they count together.
+const path = "./limits.db";
+const cache = createCache({ driver: sqliteDriver({ path }) });
+const store = cacheThrottleStore(cache);
+const [first, second] = [makeApp(store), makeApp(store)];
+const both = [];
+for (const copy of [first, second, first, second]) {
+  const init = { headers: { "x-api-key": "grace" }, ...visitor };
+  both.push((await copy.fetch("/reports", init)).status);
+}
+console.log("shared store ", both.join(" "));
+
+await cache.close();
+rmSync(path, { force: true });
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+good sign-ins 204 204 204 204
+bad sign-ins  401 401 429
+then good     429
+ada reports   200 200 200 429
+policy        "default";q=3;w=3600
+search        200 200 200 200 200 429
+health        200 200 200 200 200 200
+shared store  200 200 200 429
+```
+
+## What changes, and what does not
+
+- **Good sign-ins are given back.** With `skipSuccessfulRequests`, each request counts while it runs, and one that succeeds is given back when its answer is sent. So four good sign-ins pass, the third bad one is refused, and after that the right password is refused too, until the window ends.
+- **A route's own limit replaces the app-wide one.** In express-rate-limit, a global limiter and a route's limiter both count. Here a route's `throttle()` with one `limit` is a limit named `default`, as the app-wide one is, and the route's wins: `/sign-in` and `/reports` are not held to 5 a minute, while `/search`, with no throttle of its own, is. To count against both, give the route's limits other names with `limits: { burst: { … }, daily: { … } }`.
+- **Refused requests count too**, as in express-rate-limit, so a client that keeps sending stays refused.
+- **The headers are off unless you turn them on**, so a client cannot pace itself just under a limit. `Retry-After` is on every `429` anyway. The answer is `application/problem+json`, and says nothing of the key or the count.
+- **`skipThrottle()`** on a route leaves it out of every limit, like `skip: () => true` there.
+- **Each throttle sharing a store needs its own `prefix`**, or two limits with the same name count into one.
+
+## Share the counts between servers
+
+In memory, each copy of the app counts on its own, so three servers allow three times the limit. `cacheThrottleStore(cache)` keeps the counts in @bunnery/cache instead. On Redis, Postgres, MySQL, MariaDB and SQLite each request is one round trip per limit, done in one step, so two servers never both take the last one. `try.ts` shows it with a SQLite file. Across machines, use a Redis or SQL driver: `createCache({ driver: redisDriver({ url }) })`.
+
+## Not working?
+
+- **Everything counts against `"unknown"`.** A request without a client address, such as one sent with `app.fetch()`, has none. Pass `remoteAddress`, as `try.ts` does. Behind a proxy, set the adapter's `trustProxy`, or every client counts as the proxy.
+- **A bare number for `window` is refused.** Write its unit: `"60s"`, `"1m"`, or `{ seconds: 60 }`.
+
+## Next
+
+[Set a different rate limit per route in Bun](/common/how-to/rate-limit-each-route/) gives each route its own limits. [Add a throttle middleware to a Bun server](/common/rate-limits/) explains the parts of a limit.

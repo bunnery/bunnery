@@ -1,0 +1,237 @@
+---
+title: Use TanStack Query with a typed API client
+navTitle: TanStack Query
+description: Cache a typed API client's answers with TanStack Query, one key per route and input, refetch what a change touched by its cache tag, and reuse ETags with 304s.
+related:
+  - /client/react/
+  - /client/how-to/optimistic-updates/
+  - /cache/tags/
+  - /common/http-headers-for-caching/
+---
+
+A page that shows data from your API asks for the same things again and again: the list when it opens, one item when you click it, the list again after a change. TanStack Query keeps those answers, shares one request between the parts of a page that want the same thing, and refetches when the data goes stale. What it does not know is your API: which key goes with which route, and which answers a change made out of date.
+
+`@bunnery/client/query` gives it that. Each route of the typed client becomes a query whose key is built from the route and its input. The server's cache tags say which queries a change touches, and an `ETag` turns a refetch of unchanged data into a short `304`. This page shows each with TanStack's framework-free `@tanstack/query-core`. For React, the same queries are hooks: [Call a Bun API from React with typed hooks](/client/react/).
+
+## When to use it
+
+Use it for data a page reads more than once, or that several parts of a page show. A script that makes one call and exits does not need it: call the client directly, as in the [quick start](/client/quick-start/).
+
+## Make the project
+
+```sh title="Terminal"
+mkdir notes-app
+cd notes-app
+bun init -y
+bun add @bunnery/common @bunnery/client @tanstack/query-core zod
+```
+
+## Tag the API's routes
+
+Save this as `app.ts`, a notes API with three routes:
+
+```ts title="app.ts" from="examples/docs/client/query-layer/app.ts"
+import { BunHttpAdapter, validate } from "@bunnery/common";
+import { z } from "zod";
+
+const Note = z.object({ id: z.string(), title: z.string() });
+const Problem = z.object({ error: z.string() });
+const Id = z.object({ id: z.string() });
+const Change = z.object({ title: z.string().min(1) });
+
+const notes = new Map([
+  ["1", { id: "1", title: "Buy bread" }],
+  ["2", { id: "2", title: "Call the bank" }],
+]);
+
+const listNotes = validate({}, { responses: { 200: z.array(Note) } });
+const readNote = validate(
+  { params: Id },
+  { responses: { 200: Note, 404: Problem } },
+);
+const changeNote = validate(
+  { params: Id, body: Change },
+  { responses: { 200: Note, 404: Problem } },
+);
+
+export const app = new BunHttpAdapter();
+
+app
+  .get("/notes", listNotes, (_req, res) => {
+    res.json([...notes.values()]);
+  })
+  .describe({ cache: { tags: ["notes"] } });
+
+app
+  .get("/notes/:id", readNote, (req, res) => {
+    const note = notes.get(req.params.id);
+    if (!note) {
+      res.status(404).json({ error: "No such note" });
+      return;
+    }
+    res.setEtag(true);
+    res.json(note);
+  })
+  .describe({ cache: { tags: ["note:{id}", "notes"] } });
+
+app
+  .patch("/notes/:id", changeNote, (req, res) => {
+    const note = notes.get(req.params.id);
+    if (!note) {
+      res.status(404).json({ error: "No such note" });
+      return;
+    }
+    note.title = req.body.title;
+    res.json(note);
+  })
+  .describe({
+    cache: { invalidates: ["note:{id}", "notes"] },
+  });
+```
+
+- **`cache: { tags }`** names what each answer depends on. `note:{id}` is filled from the path, so note 1's answer is tagged `note:1`, and every note's answer, like the list, is tagged `notes`.
+- **`cache: { invalidates }`** names what a change makes out of date: changing note 1 touches `note:1` and `notes`.
+- **`res.setEtag(true)`** gives each note's answer an `ETag`, a fingerprint of its body.
+
+Save this as `server.ts`, which starts it:
+
+```ts title="server.ts" from="examples/docs/client/query-layer/server.ts"
+import { app } from "./app";
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+Generate the client:
+
+```sh title="Terminal"
+bunx bun-client generate --module ./app.ts --export app --out api.gen.ts
+```
+
+```text title="You should see"
+bun-client generate: wrote api.gen.ts (typesHash 4928e587c5a15525)
+```
+
+Start the server:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+The tags travel in `api.gen.ts`'s `manifest`, so the browser knows them without asking.
+
+## Query it
+
+Save this as `queries.ts`:
+
+```ts title="queries.ts" from="examples/docs/client/query-layer/queries.ts"
+import { createClient } from "@bunnery/client";
+import {
+  invalidateTags,
+  observe,
+  queries,
+  tagsOfQuery,
+} from "@bunnery/client/query";
+import { MutationObserver, QueryClient } from "@tanstack/query-core";
+import { manifest } from "./api.gen";
+import type { Routes } from "./api.gen";
+
+const api = createClient<Routes>({
+  baseUrl: "http://localhost:3000",
+  manifest,
+});
+const q = queries(api, { manifest });
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { staleTime: 60_000 } },
+});
+
+// One query: a key built from the route and its params.
+const note = q.query("/notes/:id", { params: { id: "1" } });
+console.log("Key:", JSON.stringify(note.queryKey));
+
+const first = await queryClient.fetchQuery(note);
+console.log("Fetched:", first.title);
+
+const cache = queryClient.getQueryCache();
+const cached = cache.find({ queryKey: note.queryKey });
+if (cached) {
+  console.log("Tags:", tagsOfQuery(queryClient, cached));
+}
+
+// Stale again: the client sends the ETag, the server
+// answers 304, and the cache keeps the same object.
+const again = await queryClient.fetchQuery({
+  ...note,
+  staleTime: 0,
+});
+console.log("Same object after a 304:", again === first);
+
+// A change: PATCH declares invalidates, so every
+// observed query tagged note:1 or notes refetches.
+const list = observe(queryClient, q.query("/notes", {}));
+const stop = list.subscribe(() => undefined);
+await list.refetch();
+
+const rename = new MutationObserver(
+  queryClient,
+  q.mutation("PATCH /notes/:id"),
+);
+await rename.mutate({
+  params: { id: "1" },
+  body: { title: "Buy bread and milk" },
+});
+const titles = list.getSnapshot().data?.map((n) => n.title);
+console.log("List after the change:", titles);
+
+// Or invalidate by tag yourself.
+await invalidateTags(queryClient, ["note:2"]);
+console.log("Invalidated note:2");
+
+stop();
+queryClient.clear();
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun queries.ts
+```
+
+```text title="You should see"
+Key: ["GET /notes/:id",{"params":{"id":"1"},"query":{}}]
+Fetched: Buy bread
+Tags: [ "note:1", "notes" ]
+Same object after a 304: true
+List after the change: [ "Buy bread and milk", "Call the bank" ]
+Invalidated note:2
+```
+
+## What the important lines do
+
+- **`queries(api, { manifest })`** wraps the client. Give it the same `manifest` as the client: that is where the routes' tags are.
+- **`q.query("/notes/:id", { params })`** returns `{ queryKey, queryFn, meta }`, which any query-core method takes as it is. The key is the route and its input, so two parts of a page asking for note 1 share one entry and one request. Params are written as strings, so `{ id: 1 }` and `{ id: "1" }` are the same query.
+- **`fetchQuery`** resolves the answer's body, typed from the route. A failed call rejects with the client's error (`HttpError`, `NetworkError`, …), because that is how TanStack Query tells success from failure.
+- **The second `fetchQuery`** finds the data stale (`staleTime: 0`), so it asks again with `If-None-Match`. The server answers `304 Not Modified` with no body, and the cache keeps the very object it had, so nothing that shows it redraws.
+- **`q.mutation("PATCH /notes/:id")`** is a mutation for query-core's `MutationObserver`. When it succeeds, its `invalidates` tags are filled from its params, and every query holding `note:1` or `notes` is marked stale. The queries somebody is watching refetch at once, so the list shows the new title. The mutation settles only after those refetches.
+- **`invalidateTags(queryClient, ["note:2"])`** does the same by hand, for a change the page learned about another way.
+- **`observe()`** watches a query without any framework, as a page's own code would. `subscribe` starts it, and the function it returns stops it.
+
+A tag can also come from the answer itself: the `Cache-Tag` and `Surrogate-Key` headers that @bunnery/cache's `cacheResponse` writes are read into the query's tags. See [Tags](/cache/tags/).
+
+## Not working?
+
+**Nothing refetches after a change**: a query refetches only while something observes it. Without an observer it is only marked stale, and is fetched fresh the next time it is used. Check too that the mutation's route declares `invalidates`, and that `queries()` was given the `manifest`.
+
+**Every refetch downloads the whole body**: the route sets no `ETag`. Call `res.setEtag(true)` in the handler, or let @bunnery/cache's `cacheResponse` set one.
+
+**A failed request is retried twice as often as you expect**: the client retries each request, and TanStack Query retries each query. Turn one of them off, for example with `retry: false` in the `QueryClient`'s `defaultOptions`.
+
+## Next
+
+- [Show an optimistic update and roll it back](/client/how-to/optimistic-updates/): change the cache before the server answers.
+- [Call a Bun API from React with typed hooks](/client/react/): the same queries in components.
+- [Refetch data when the server says it changed](/client/how-to/refetch-when-data-changes/): keep pages fresh when another user changes the data.

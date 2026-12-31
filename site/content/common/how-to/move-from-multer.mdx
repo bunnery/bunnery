@@ -1,0 +1,265 @@
+---
+title: Replace multer uploads in a Bun app
+navTitle: Move from multer
+description: Keep multer's single, array and fields uploads, its limits and its error codes when you move to Bun, with disk, memory or your own storage for each file.
+related:
+  - /common/how-to/move-from-express/
+  - /common/uploads/
+  - /common/how-to/upload-files-to-s3/
+---
+
+multer is how most Express apps take file uploads, and it does not run on a Bun server that is not Express. @bunnery/common has the same model under other names: `single`, `array`, `fields`, `none` and `any`, the same `dest`, `limits` and filter, storage engines, and multer's own error codes and messages, word for word. So moving is mostly renaming. This page shows each multer call beside its replacement, with disk, memory and a storage of your own, and one error handler for every refusal. [Move an Express app to Bun](/common/how-to/move-from-express/) moves the rest of the app.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir uploads-app
+cd uploads-app
+bun init -y
+bun add @bunnery/common
+```
+
+## Each multer call, replaced
+
+| multer                                           | @bunnery/common                                                            |
+| ------------------------------------------------ | -------------------------------------------------------------------------- |
+| `multer({ dest, limits, fileFilter })`           | `transformUploadOptions({ dest, limits, filter })`, built once             |
+| `multer.memoryStorage()`, `multer.diskStorage()` | `storageType: "memory"`, `storageType: "disk"` with `dest` and `filename`  |
+| `upload.single("avatar")`, then `req.file`       | `await handleMultipartSingleFile(req, "avatar", opts)`, then `file`        |
+| `upload.array("photos", 3)`, then `req.files`    | `await handleMultipartMultipleFiles(req, "photos", 3, opts)`, then `files` |
+| `upload.fields([{ name, maxCount }])`            | `await handleMultipartFileFields(req, uploadFieldsToMap([…]), opts)`       |
+| `upload.none()`, `upload.any()`                  | `handleNoFiles(req, opts)`, `handleMultipartAnyFiles(req, opts)`           |
+| `MulterError` with `code` and `field`            | `UploadError` with `code`, `field` and `status`                            |
+| a storage engine's `_handleFile`, `_removeFile`  | a `Storage`'s `handleFile`, `removeFile`, with `storageType: "custom"`     |
+
+Save this as `server.ts`:
+
+```ts title="server.ts" from="examples/docs/common/how-to/move-from-multer/server.ts"
+import type {
+  CustomStorageFile,
+  MultiPartFileRecord,
+  RouterErrorMiddlewareHandler,
+  Storage,
+} from "@bunnery/common";
+import {
+  BunHttpAdapter,
+  handleMultipartFileFields,
+  handleMultipartMultipleFiles,
+  handleMultipartSingleFile,
+  handleNoFiles,
+  transformUploadOptions,
+  uploadFieldsToMap,
+  UploadError,
+} from "@bunnery/common";
+
+export const app = new BunHttpAdapter();
+
+// multer({ dest: "uploads/", limits, fileFilter })
+const avatars = transformUploadOptions({
+  dest: "uploads/",
+  limits: { fileSize: 64 * 1024 },
+  // multer: cb(null, true), cb(null, false), cb(new Error()).
+  // Here: true keeps, false skips, a string refuses.
+  // validatedMimeType is read from the bytes, not the client.
+  filter: (_req, file) =>
+    file.validatedMimeType?.mime.startsWith("image/") || "Images only",
+});
+
+// multer({ storage: multer.memoryStorage() })
+const memory = transformUploadOptions({ storageType: "memory" });
+
+// upload.single("avatar"): req.file is `file`.
+app.post("/profile", async (req, res) => {
+  const upload = handleMultipartSingleFile;
+  const { file } = await upload(req, "avatar", avatars);
+  res.json({ saved: file?.path.startsWith("uploads/") });
+});
+
+// upload.array("photos", 3): req.files is `files`.
+app.post("/photos", async (req, res) => {
+  const upload = handleMultipartMultipleFiles;
+  const { files } = await upload(req, "photos", 3, memory);
+  res.json({ photos: files.map((f) => f.originalFilename) });
+});
+
+// upload.fields([...]): files by field name.
+const listing = uploadFieldsToMap([
+  { name: "cover", maxCount: 1 },
+  { name: "gallery", maxCount: 4 },
+]);
+app.post("/listing", async (req, res) => {
+  const upload = handleMultipartFileFields;
+  const { files } = await upload(req, listing, memory);
+  const count = (name: string) => files[name]?.length ?? 0;
+  res.json({ cover: count("cover"), gallery: count("gallery") });
+});
+
+// upload.none(): text fields only, req.body as with multer.
+app.post("/contact", async (req, res) => {
+  const { body } = await handleNoFiles(req, memory);
+  res.json(body);
+});
+
+// A storage engine of your own: handleFile and removeFile,
+// as multer's _handleFile and _removeFile.
+interface KeptFile extends CustomStorageFile {
+  key: string;
+}
+export const kept = new Map<string, Uint8Array>();
+const bucket: Storage<KeptFile> = {
+  handleFile(record: MultiPartFileRecord) {
+    const key = `docs/${crypto.randomUUID()}`;
+    kept.set(key, record.file);
+    return Promise.resolve({
+      type: "custom",
+      key,
+      file: record.file,
+      size: record.file.length,
+      mimetype: record.mimeType,
+      encoding: record.encoding,
+      fieldname: record.fieldname,
+      originalFilename: record.originalFilename,
+      validatedMimeType: record.validatedMimeType,
+    });
+  },
+  removeFile(file) {
+    kept.delete(file.key);
+  },
+};
+const documents = transformUploadOptions({
+  storageType: "custom",
+  storage: bucket,
+});
+app.post("/documents", async (req, res) => {
+  const upload = handleMultipartMultipleFiles;
+  const { files } = await upload(req, "docs", 2, documents);
+  res.json({ stored: files.length, kept: kept.size });
+});
+
+// One error handler, as with multer's MulterError.
+app.use(((error, _req, res, _next) => {
+  // Anything else goes on to the next error handler.
+  if (!(error instanceof UploadError)) throw error;
+  const { code, field, message } = error;
+  res.status(error.status).json({ code, field, message });
+}) satisfies RouterErrorMiddlewareHandler);
+
+if (import.meta.main) {
+  await app.listen(3000);
+  console.log(`Listening on ${app.url}`);
+}
+```
+
+## Send uploads to it
+
+Save this as `try.ts`. It sends each kind of upload through the app without a port, and a few that are refused:
+
+```ts title="try.ts" from="examples/docs/common/how-to/move-from-multer/try.ts"
+import { rm } from "node:fs/promises";
+import { app } from "./server";
+
+// A one-pixel PNG.
+const png = Uint8Array.fromBase64(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAwS2OUAAAAABJRU5ErkJggg==",
+);
+const type = "image/png";
+const image = (name: string) => new File([png], name, { type });
+// Claims to be a PNG, but is text.
+const text = (name: string) => new File(["hello"], name, { type });
+
+async function send(path: string, form: FormData) {
+  const answer = await app.fetch(path, { method: "POST", body: form });
+  console.log(path, answer.status, await answer.text());
+}
+
+function form(entries: [string, string | File][]) {
+  const data = new FormData();
+  for (const [name, value] of entries) data.append(name, value);
+  return data;
+}
+
+await send("/profile", form([["avatar", image("me.png")]]));
+await send("/profile", form([["avatar", text("me.txt")]]));
+const pixels = new Uint8Array(70 * 1024);
+const big = new File([png, pixels], "big.png", {
+  type: "image/png",
+});
+await send("/profile", form([["avatar", big]]));
+
+const photos = ["a.png", "b.png", "c.png"].map(image);
+await send("/photos", form(photos.map((p) => ["photos", p])));
+await send(
+  "/photos",
+  form([...photos, image("d.png")].map((p) => ["photos", p])),
+);
+await send("/photos", form([["other", image("x.png")]]));
+
+await send(
+  "/listing",
+  form([
+    ["cover", image("front.png")],
+    ["gallery", image("1.png")],
+    ["gallery", image("2.png")],
+  ]),
+);
+await send(
+  "/contact",
+  form([
+    ["name", "Ada"],
+    ["address[city]", "London"],
+  ]),
+);
+await send("/contact", form([["cv", text("cv.txt")]]));
+
+await send(
+  "/documents",
+  form([
+    ["docs", text("one.txt")],
+    ["docs", text("two.txt")],
+  ]),
+);
+await send(
+  "/documents",
+  form(["1", "2", "3"].map((n) => ["docs", text(`${n}.txt`)])),
+);
+
+await rm("uploads", { recursive: true, force: true });
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+/profile 200 {"saved":true}
+/profile 400 {"code":"FILTER_REJECTED","field":"avatar","message":"Images only"}
+/profile 413 {"code":"LIMIT_FILE_SIZE","field":"avatar","message":"File too large"}
+/photos 200 {"photos":["a.png","b.png","c.png"]}
+/photos 400 {"code":"LIMIT_UNEXPECTED_FILE","field":"photos","message":"Unexpected file field"}
+/photos 400 {"code":"LIMIT_UNEXPECTED_FILE","field":"other","message":"Unexpected file field"}
+/listing 200 {"cover":1,"gallery":2}
+/contact 200 {"name":"Ada","address":{"city":"London"}}
+/contact 400 {"code":"LIMIT_UNEXPECTED_FILE","field":"cv","message":"Unexpected file field"}
+/documents 200 {"stored":2,"kept":2}
+/documents 400 {"code":"LIMIT_UNEXPECTED_FILE","field":"docs","message":"Unexpected file field"}
+```
+
+## What changes, and what does not
+
+- **A call, not a middleware.** multer runs before your route and puts the files on `req`. Here the route calls the handler and gets `{ body, file }` or `{ body, files }` back, typed, and `removeFile` and `removeAll` to clean up. Each route picks its own options, so there is no upload middleware to order.
+- **The filter answers instead of calling back.** `true` keeps the file, `false` leaves it out quietly, and a string refuses the whole upload with `FILTER_REJECTED` and that message.
+- **`validatedMimeType` is read from the file's bytes.** `mimetype` is what the client claimed, as in multer, so the text file that claimed to be a PNG was refused only because the filter read the bytes.
+- **The error codes are multer's**, `LIMIT_FILE_SIZE`, `LIMIT_UNEXPECTED_FILE` and the others, with the same messages. Code that checks `error.code` keeps working. `error.status` is ready to answer with: 413 for a limit, 400 for the rest.
+- **A refused upload leaves nothing behind**: what was already stored is removed, on disk or in your own storage, before the error reaches you.
+- **Field names nest as multer's do**: `address[city]` becomes `{ address: { city } }`, and multer 2.4's limits on nesting depth and array indexes apply.
+- **A storage of your own** returns a record for each file and removes one on request. [Upload files straight to S3 from Bun](/common/how-to/upload-files-to-s3/) is one for a bucket.
+
+## Not working?
+
+- **`TypeError` when the options are built, with a `storage` from a multer engine.** A multer engine cannot run here. Port it to `handleFile` and `removeFile`, and set `storageType: "custom"`.
+- **Every upload is refused with `LIMIT_UNEXPECTED_FILE`.** The form's file field has another name than the one the route asks for, as the `other` field above. `error.field` names the field that was sent.
+- **More files than `maxCount` give the same code**, as in multer, with `field` naming the field that had too many.
+
+## Next
+
+[Upload several files in one Bun request](/common/how-to/upload-several-files/) goes further with `array` and `fields`. [Limit upload size and file types in Bun](/common/how-to/limit-upload-size/) covers every limit.

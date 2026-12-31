@@ -1,0 +1,197 @@
+---
+title: Show an optimistic update and roll it back
+navTitle: Optimistic updates
+description: Show a change on screen before the API confirms it, put it back if the request fails, then refetch the lists it touched, with a typed client and TanStack Query.
+related:
+  - /client/query-layer/
+  - /client/react/
+  - /client/results-and-errors/
+---
+
+When someone ticks a box, waiting for the server before the tick appears makes a fast app feel slow. An optimistic update shows the change at once, and puts it back if the server refuses it. Written by hand, that is a copy of the cache taken before the request, a write, and a careful restore on failure. With [TanStack Query and a typed client](/client/query-layer/), you write only how the data changes. The query layer does the rest.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir optimistic
+cd optimistic
+bun init -y
+bun add @bunnery/common @bunnery/client @tanstack/query-core zod
+```
+
+## Write the API
+
+Save this as `app.ts`. It lists notes and ticks one. Note 2 is locked, so ticking it fails with `409`, to show the rollback.
+
+```ts title="app.ts" from="examples/docs/client/how-to/optimistic-updates/app.ts"
+import { BunHttpAdapter, validate } from "@bunnery/common";
+import { z } from "zod";
+
+const Note = z.object({
+  id: z.string(),
+  title: z.string(),
+  done: z.boolean(),
+});
+const Problem = z.object({ error: z.string() });
+const Id = z.object({ id: z.string() });
+const Change = z.object({ done: z.boolean() });
+
+const notes = new Map([
+  ["1", { id: "1", title: "Buy bread", done: false }],
+  ["2", { id: "2", title: "Call the bank", done: false }],
+]);
+// Note 2 cannot change: its PATCH fails, to show the
+// rollback.
+const locked = new Set(["2"]);
+
+const listNotes = validate({}, { responses: { 200: z.array(Note) } });
+const changeNote = validate(
+  { params: Id, body: Change },
+  { responses: { 200: Note, 404: Problem, 409: Problem } },
+);
+
+export const app = new BunHttpAdapter();
+
+app
+  .get("/notes", listNotes, (_req, res) => {
+    res.json([...notes.values()]);
+  })
+  .describe({ cache: { tags: ["notes"] } });
+
+app
+  .patch("/notes/:id", changeNote, (req, res) => {
+    const note = notes.get(req.params.id);
+    if (!note) {
+      res.status(404).json({ error: "No such note" });
+      return;
+    }
+    if (locked.has(note.id)) {
+      res.status(409).json({ error: "This note is locked" });
+      return;
+    }
+    note.done = req.body.done;
+    res.json(note);
+  })
+  .describe({ cache: { invalidates: ["notes"] } });
+```
+
+Save this as `server.ts`, which starts it:
+
+```ts title="server.ts" from="examples/docs/client/how-to/optimistic-updates/server.ts"
+import { app } from "./app";
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+Generate the client and start the server:
+
+```sh title="Terminal"
+bunx bun-client generate --module ./app.ts --export app --out api.gen.ts
+```
+
+```text title="You should see"
+bun-client generate: wrote api.gen.ts (typesHash f78d919d3ec56142)
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+## Tick before the answer
+
+Save this as `try.ts`:
+
+```ts title="try.ts" from="examples/docs/client/how-to/optimistic-updates/try.ts"
+import { createClient } from "@bunnery/client";
+import { observe, queries } from "@bunnery/client/query";
+import { MutationObserver, QueryClient } from "@tanstack/query-core";
+import { manifest } from "./api.gen";
+import type { Routes } from "./api.gen";
+
+const api = createClient<Routes>({
+  baseUrl: "http://localhost:3000",
+  manifest,
+});
+const q = queries(api, { manifest });
+const queryClient = new QueryClient();
+
+// Watch the list, and print it each time it changes.
+const list = observe(queryClient, q.query("/notes", {}));
+let shown = "";
+const stop = list.subscribe(() => {
+  const notes = list.getSnapshot().data ?? [];
+  const marks = notes.map((n) => (n.done ? "x" : "-")).join(" ");
+  if (notes.length > 0 && marks !== shown) {
+    shown = marks;
+    console.log("  list:", marks);
+  }
+});
+await list.refetch();
+
+const markDone = q.mutation("PATCH /notes/:id", {
+  // How the cached list changes before the server
+  // answers: the note is ticked at once.
+  optimistic: {
+    "GET /notes": (old, vars) =>
+      old.map((note) =>
+        note.id === vars.params.id ? { ...note, done: vars.body.done } : note,
+      ),
+  },
+});
+
+for (const id of ["1", "2"]) {
+  console.log(`Tick note ${id}`);
+  const change = new MutationObserver(queryClient, markDone);
+  await change
+    .mutate({ params: { id }, body: { done: true } })
+    .then(() => console.log("  saved"))
+    .catch((error: Error) => console.log(`  ${error.message}`));
+}
+
+stop();
+queryClient.clear();
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+  list: - -
+Tick note 1
+  list: x -
+  saved
+Tick note 2
+  list: x x
+  list: x -
+  HTTP 409 from PATCH /notes/:id
+```
+
+Each `list:` line is the cached list as the page would show it, `x` for a ticked note.
+
+## What the important lines do
+
+- **`optimistic: { "GET /notes": … }`** says how the cached answer of `GET /notes` changes when `PATCH /notes/:id` is sent. It gets the cached list and the mutation's variables, typed from both routes, and returns the new list. It must not change `old`; return a copy.
+- **Before the request**, the query layer stops any fetch of the list in flight, so a late answer cannot overwrite the tick, and writes the new list. Note 1 shows `x` at once.
+- **When it succeeds**, the route's `invalidates` marks the list stale, and it is fetched again, so the page ends with what the server holds.
+- **When it fails**, the list is put back exactly as it was, the same object. Note 2 shows `x` for the moment the request takes, then goes back. The mutation rejects with the client's `HttpError`, so the page can say why.
+- **A writer applies to every cached query of its route** whose params agree with the mutation's. A `"GET /notes/:id"` writer, for `PATCH /notes/:id` with `id: "2"`, would change note 2's own query and no other note's.
+
+In React, pass the same `optimistic` to `useApiMutation("PATCH /notes/:id", { optimistic })`, and the components that read the list redraw at each step: see [Call a Bun API from React with typed hooks](/client/react/).
+
+## Not working?
+
+**The tick appears, then flickers off and on**: a fetch of the list was answering while the change went out. The query layer cancels fetches of the queries it writes, so check that the writer is keyed by the route the page reads, `"GET /notes"` here.
+
+**Your own `onSuccess` stops the list refetching**: spreading `q.mutation()` into `MutationObserver` or `useMutation` with an `onSuccess` of yours replaces the one that invalidates. Pass yours to `mutate(vars, { onSuccess })` instead, or use `useApiMutation`, which runs yours after its own.
+
+## Next
+
+[Use TanStack Query with a typed API client](/client/query-layer/) covers the keys, tags and ETags under every query.

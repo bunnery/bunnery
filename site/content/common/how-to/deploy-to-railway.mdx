@@ -1,0 +1,133 @@
+---
+title: Deploy a Bun API to Railway
+navTitle: Railway
+description: "Put a @bunnery/common API on Railway: listen on the port it gives, read each visitor's real address through its proxy, add a health check and stop cleanly."
+related:
+  - /common/behind-a-proxy/
+  - /common/how-to/add-a-health-check/
+  - /common/how-to/shut-down-gracefully/
+  - /security/behind-a-proxy/
+---
+
+Railway runs your app from its code: you send it the folder, it installs the packages, starts the server and gives it a public address. Four settings decide whether a Bun API works well there: the port, the address it listens on, the proxy in front of it, and what happens on a redeploy. This page sets all four in one server, and checks the server on your computer before it goes up.
+
+**You will need** a Railway account ([railway.com](https://railway.com)) and its command-line tool, installed with `bun add -g @railway/cli`.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir my-api
+cd my-api
+bun init -y
+bun add @bunnery/common
+```
+
+## Write the server
+
+Save this as `server.ts`:
+
+```ts title="server.ts" from="examples/docs/common/how-to/deploy-to-railway/server.ts"
+import process from "node:process";
+import { BunHttpAdapter, behindRailway } from "@bunnery/common";
+
+const port = Number(process.env.PORT ?? 3000);
+const ok = new Response("ok");
+
+const app = new BunHttpAdapter(0, {
+  ...behindRailway(),
+  closeDrainTimeout: 10_000,
+  server: { routes: { "/health": ok } },
+});
+
+app.get("/", (req, res) => {
+  res.json({ visitor: req.ip });
+});
+
+async function stop() {
+  await app.close();
+  process.exit(0);
+}
+
+process.on("SIGTERM", () => void stop());
+
+await app.listen(port, "0.0.0.0");
+console.log(`Listening on ${app.url}`);
+```
+
+And this as `railway.json`, which Railway reads from your project's folder:
+
+```json title="railway.json" from="examples/docs/common/how-to/deploy-to-railway/railway.json"
+{
+  "$schema": "https://railway.com/railway.schema.json",
+  "deploy": {
+    "startCommand": "bun server.ts",
+    "healthcheckPath": "/health",
+    "drainingSeconds": "15"
+  }
+}
+```
+
+## Try it on your computer
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://0.0.0.0:3000
+```
+
+Railway's proxy adds an `X-Forwarded-For` header naming the visitor and the proxy. Save this as `try.ts` to send one the same way, and run it in a second terminal:
+
+```ts title="try.ts" from="examples/docs/common/how-to/deploy-to-railway/try.ts"
+const answer = await fetch("http://127.0.0.1:3000/", {
+  headers: { "X-Forwarded-For": "203.0.113.7, 10.0.0.2" },
+});
+console.log(answer.status, await answer.text());
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+200 {"visitor":"203.0.113.7"}
+```
+
+`req.ip` is the visitor's address, not the proxy's.
+
+## Deploy it
+
+Sign in, make a project, and send the folder up:
+
+```sh title="Terminal" needs="a Railway account"
+railway login
+railway init
+railway up
+```
+
+Then give the service a public address:
+
+```sh title="Terminal" needs="a Railway account"
+railway domain
+```
+
+The command prints an address ending in `.up.railway.app`. Open it in a browser to see your own address in `visitor`.
+
+## What the important lines do
+
+- **`process.env.PORT`**: Railway tells your app which port to listen on in the `PORT` variable. The `?? 3000` is for your own computer.
+- **`listen(port, "0.0.0.0")`** accepts connections from Railway's proxy. With no hostname, `listen()` binds `127.0.0.1`, which only the app's own machine can reach, and every visitor would get Railway's "Application failed to respond" page.
+- **`...behindRailway()`** tells @bunnery/common to believe two proxies, Railway's edge and its internal proxy, when they say who the visitor is. Without it, `req.ip` is the proxy's address for every visitor, and a rate limit by address would count everyone as one. If Cloudflare sits in front of Railway as well, use `behindRailway({ cloudflare: true })`.
+- **`/health`** is answered by Bun before any middleware. `"healthcheckPath": "/health"` makes Railway wait for it to answer `200` before it sends traffic to a new deploy.
+- **`SIGTERM`** is what Railway sends the old deploy once the new one is healthy. `app.close()` lets requests in progress finish. `"drainingSeconds": "15"` gives it 15 seconds before Railway stops the process outright, a little more than the `closeDrainTimeout` of 10 seconds.
+- **`"startCommand": "bun server.ts"`** says how to start the app. Without it, Railway runs the `start` script of your `package.json`.
+
+## Go live
+
+- Put secrets in the service's **Variables** tab, never in the code or `railway.json`, and read them with `process.env`.
+- Railway gives each deploy a fresh disk. A file your app writes is gone after the next deploy: keep data in a database or a volume.
+
+## Next
+
+[Find the visitor's real IP address in Bun](/common/behind-a-proxy/) explains what `behindRailway()` trusts, and how to set it up for other hosts.

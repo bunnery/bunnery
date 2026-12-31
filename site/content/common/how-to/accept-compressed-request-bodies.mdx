@@ -1,0 +1,133 @@
+---
+title: Accept gzip request bodies in a Bun API
+navTitle: Compressed bodies
+description: Read request bodies that a client compressed with gzip, Brotli or zstd in a Bun API, cap how large they may grow once unpacked, and refuse unknown encodings.
+related:
+  - /common/requests/
+  - /common/how-to/raise-the-body-size-limit/
+  - /common/how-to/compress-responses/
+---
+
+A device that uploads thousands of readings, or a service that sends large JSON, can compress its request body and say so with a `Content-Encoding: gzip` header. @bunnery/common unpacks such a body before your route reads it, so `req.body` is the same parsed JSON either way. This page accepts gzip, Brotli and zstd, refuses every other coding, and stops a small body that would unpack to gigabytes. [Read the request in Bun: params, query, body](/common/requests/) explains how bodies are read.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir readings
+cd readings
+bun init -y
+bun add @bunnery/common zod
+```
+
+## Set the codings and the cap
+
+Save this as `server.ts`:
+
+```ts title="server.ts" from="examples/docs/common/how-to/accept-compressed-request-bodies/server.ts"
+import { BunHttpAdapter, validate } from "@bunnery/common";
+import { z } from "zod";
+
+const parseBody = {
+  // The cap is on the unpacked size, so a small packed body
+  // that unpacks to gigabytes is refused with 413.
+  maxContentLength: "100kb",
+  // The codings you accept; any other is refused with 415.
+  encodings: ["gzip", "br", "zstd"] as const,
+};
+export const app = new BunHttpAdapter(0, { request: { parseBody } });
+
+const Readings = z.object({
+  sensor: z.string(),
+  values: z.array(z.number()).max(10_000),
+});
+
+app.post("/readings", validate({ body: Readings }), (req, res) => {
+  const { sensor, values } = req.body;
+  res.json({ sensor, count: values.length });
+});
+
+// A body refused while it is read never reaches a route:
+// the adapter's error handler answers it.
+function statusOf(error: unknown) {
+  if (error instanceof Error && "status" in error) {
+    if (typeof error.status === "number") return error.status;
+  }
+  return 500;
+}
+app.setErrorHandler((error, _req, res) => {
+  const status = statusOf(error);
+  const message = error instanceof Error ? error.message : "";
+  const safe = status < 500 ? message : "Something went wrong";
+  res.status(status).json({ error: safe });
+});
+
+if (import.meta.main) {
+  await app.listen(3000);
+  console.log(`Listening on ${app.url}`);
+}
+```
+
+## Send compressed bodies
+
+Save this as `try.ts`. It packs the same readings each way, then sends a body that unpacks to 10 MB:
+
+```ts title="try.ts" from="examples/docs/common/how-to/accept-compressed-request-bodies/try.ts"
+import { brotliCompressSync } from "node:zlib";
+import { app } from "./server";
+
+const values = Array.from({ length: 2_000 }, (_, i) => i % 50);
+const json = JSON.stringify({ sensor: "oven-1", values });
+
+async function send(coding: string, body: string | Uint8Array) {
+  const headers = {
+    "Content-Type": "application/json",
+    "Content-Encoding": coding,
+  };
+  const init = { method: "POST", headers, body };
+  const answer = await app.fetch("/readings", init);
+  const reply = await answer.text();
+  console.log(coding.padEnd(8), answer.status, reply);
+}
+
+await send("identity", json);
+await send("gzip", Bun.gzipSync(json));
+await send("br", brotliCompressSync(json));
+await send("zstd", Bun.zstdCompressSync(json));
+await send("deflate", Bun.deflateSync(json));
+
+// 10 MB of spaces packs into about 10 kilobytes.
+const spaces = new Uint8Array(10_000_000).fill(32);
+const bomb = Bun.gzipSync(spaces);
+await send("gzip", bomb);
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+identity 200 {"sensor":"oven-1","count":2000}
+gzip     200 {"sensor":"oven-1","count":2000}
+br       200 {"sensor":"oven-1","count":2000}
+zstd     200 {"sensor":"oven-1","count":2000}
+deflate  415 {"error":"unsupported content encoding \"deflate\""}
+gzip     413 {"statusCode":413,"error":"Payload Too Large","message":"Request body exceeds the maximum allowed size of 102400 bytes"}
+```
+
+The 5.6 kB of JSON packed to under 200 bytes each way, and the route saw the same body every time.
+
+## What the important lines do
+
+- **`encodings: ["gzip", "br", "zstd"]`** is the list of codings you accept. Without it, every coding the adapter can unpack is accepted: `gzip`, `deflate`, `br` and `zstd`. Any other is refused with `415`, as `deflate` was here.
+- **`maxContentLength: "100kb"`** caps the body's size after it is unpacked, not as it arrives. So the 10 MB of spaces, about 10 kB packed, is refused with a `413` once it passes 100 kB unpacked.
+- **The body is unpacked before routing**, so `validate()` and your route see plain JSON. A refused body never reaches a route: the adapter's `setErrorHandler` answers it, here with its message as JSON. The size cap answers on its own, in the shape above.
+- **A body may be packed twice**, as in `Content-Encoding: gzip, br`. It is unpacked in reverse order, up to five codings deep.
+
+## Not working?
+
+- **A refused body gets an HTML page.** Without `setErrorHandler`, the adapter answers a `415` or a `400` (a body that does not unpack) with its default page, and logs a warning. Add the handler, as `server.ts` does.
+- **The cap seems not to apply.** `maxContentLength` belongs inside `parseBody`, in the adapter's `request` options. A body sent with `parseBody: true` is not capped at all.
+
+## Next
+
+[Fix 413 Payload Too Large in a Bun API](/common/how-to/raise-the-body-size-limit/) sets the cap per kind of body. To compress your answers instead, read [Compress responses with gzip in Bun](/common/how-to/compress-responses/).

@@ -1,0 +1,191 @@
+---
+title: Prefetch typed queries for server rendering
+navTitle: Render on the server
+description: Fetch a page's data on the server with a typed client, send it with the HTML, and let React pick it up in the browser without fetching it a second time.
+related:
+  - /client/react/
+  - /client/query-layer/
+  - /client/how-to/load-more-on-scroll/
+---
+
+A page rendered on the server shows its content at once, before any JavaScript runs. But if the browser then fetches the same data again to start React, the work is done twice, and the page can flash a "Loading" state it never needed. TanStack Query solves this with dehydration: the server fetches the page's queries, renders with them, and sends their data with the HTML; the browser fills a new cache from it, so React's first render matches the server's with no request. @bunnery/client's query layer gives each query a key from its route, which is plain JSON, so its state survives the trip as it is. This page renders a menu on the server, then renders it again as the browser would, from the state alone. [Call a Bun API from React with typed hooks](/client/react/) sets up the hooks.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir bakery
+cd bakery
+bun init -y
+bun add @bunnery/common @bunnery/client @tanstack/react-query react react-dom zod
+bun add -d @types/react @types/react-dom
+```
+
+## The API and the queries
+
+Save this as `api.ts`, the data the page reads. It counts its requests:
+
+```ts title="api.ts" from="examples/docs/client/how-to/render-on-the-server/api.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+
+// The data API the page reads, counting its requests.
+export const api = new BunHttpAdapter();
+export const served = { count: 0 };
+api.get("/api/loaves", (_req, res) => {
+  served.count += 1;
+  res.json([
+    { name: "rye", price: 450 },
+    { name: "spelt", price: 520 },
+  ]);
+});
+```
+
+Save this as `queries.ts`. The client runs its requests through the app in this process; a real page gives `baseUrl` alone:
+
+```ts title="queries.ts" from="examples/docs/client/how-to/render-on-the-server/queries.ts"
+import { createClient } from "@bunnery/client";
+import { queries } from "@bunnery/client/query";
+import { createApiHooks } from "@bunnery/client/react";
+import { api } from "./api";
+
+interface Routes {
+  "GET /api/loaves": {
+    responses: { 200: { name: string; price: number }[] };
+  };
+}
+
+const client = createClient<Routes>({
+  baseUrl: "http://localhost",
+  fetch: (request) => api.fetch(request),
+});
+export const q = queries(client);
+export const { useApi } = createApiHooks(q);
+```
+
+Save this as `Menu.tsx`, a component that reads the query:
+
+```tsx title="Menu.tsx" from="examples/docs/client/how-to/render-on-the-server/Menu.tsx"
+import { useApi } from "./queries";
+
+export function Menu() {
+  const loaves = useApi("/api/loaves");
+  if (!loaves.data) return <p>Loading</p>;
+  return (
+    <ul>
+      {loaves.data.map((loaf) => (
+        <li key={loaf.name}>
+          {loaf.name}: {loaf.price}
+        </li>
+      ))}
+    </ul>
+  );
+}
+```
+
+## Render, send, pick up
+
+Save this as `server.tsx`. Its first half is what a server does for each page; the second half is what the browser does with what it receives:
+
+```tsx title="server.tsx" from="examples/docs/client/how-to/render-on-the-server/server.tsx"
+import {
+  dehydrate,
+  HydrationBoundary,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query";
+import type { DehydratedState } from "@tanstack/react-query";
+import { renderToString } from "react-dom/server";
+import { z } from "zod";
+import { served } from "./api";
+import { Menu } from "./Menu";
+import { q } from "./queries";
+
+function Page({
+  client,
+  state,
+}: {
+  client: QueryClient;
+  state: DehydratedState;
+}) {
+  return (
+    <QueryClientProvider client={client}>
+      <HydrationBoundary state={state}>
+        <Menu />
+      </HydrationBoundary>
+    </QueryClientProvider>
+  );
+}
+
+// What the browser reads back: two lists, as dehydrate() made.
+const State = z.custom<DehydratedState>(
+  (value) =>
+    typeof value === "object" &&
+    value !== null &&
+    "queries" in value &&
+    Array.isArray(value.queries) &&
+    "mutations" in value &&
+    Array.isArray(value.mutations),
+);
+
+// On the server: fetch the page's data, then render with it.
+const onServer = new QueryClient();
+await onServer.prefetchQuery(q.query("/api/loaves"));
+const state = dehydrate(onServer);
+const html = renderToString(
+  <Page
+    client={onServer}
+    state={state}
+  />,
+);
+// Sent with the HTML, for the browser to pick up.
+const json = JSON.stringify(state).replaceAll("<", "\\u003c");
+const page = `<div id="root">${html}</div>
+<script id="state" type="application/json">${json}</script>`;
+console.log(page.split("\n")[0]);
+console.log("requests so far:", served.count);
+onServer.clear();
+
+// In the browser: a new QueryClient, filled from the state.
+const sent = page.match(/<script id="state"[^>]*>(.*)<\/script>/);
+const restored = State.parse(JSON.parse(sent?.[1] ?? "null"));
+const inBrowser = new QueryClient({
+  defaultOptions: { queries: { staleTime: 60_000 } },
+});
+const again = renderToString(
+  <Page
+    client={inBrowser}
+    state={restored}
+  />,
+);
+console.log("same HTML:", again === html);
+console.log("requests after:", served.count);
+inBrowser.clear();
+```
+
+```sh title="Terminal"
+bun server.tsx
+```
+
+```text title="You should see"
+<div id="root"><ul><li>rye<!-- -->: <!-- -->450</li><li>spelt<!-- -->: <!-- -->520</li></ul></div>
+requests so far: 1
+same HTML: true
+requests after: 1
+```
+
+The API was asked once, by the server. The browser's render came out the same, from the state alone.
+
+## How it works
+
+- **`prefetchQuery(q.query(path))`** runs the query on the server and keeps its answer in that request's `QueryClient`. Make a new `QueryClient` per request, so one visitor's data never reaches another.
+- **`dehydrate(queryClient)`** is the cache as plain JSON: each query's key, its data and its state. `JSON.stringify` writes it into the page. The `<` characters are escaped so a value holding `</script>` cannot end the script tag early.
+- **`HydrationBoundary`** puts that state into the browser's `QueryClient` before its children render, so `useApi()` finds the data and React has nothing to fetch.
+- **`staleTime`** in the browser keeps the data fresh for a minute. Without it, the data counts as stale at once, and TanStack Query fetches it again as soon as the page mounts.
+- **The browser checks what it reads.** `State` refuses anything that is not two lists, the shape `dehydrate()` makes, before it reaches React.
+
+## In a real page
+
+In the browser, read the script tag's text with `document.getElementById("state")`, parse it the same way, and call `hydrateRoot(document.getElementById("root"), <Page client={queryClient} state={restored} />)` from `react-dom/client`. Rendering the same tree on both sides is what lets React keep the server's HTML instead of drawing it again.
+
+## Next
+
+[Call a Bun API from React with typed hooks](/client/react/) has the rest of the hooks. [Use TanStack Query with a typed API client](/client/query-layer/) covers the keys, tags and invalidation behind them.

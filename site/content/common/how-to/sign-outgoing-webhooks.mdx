@@ -1,0 +1,221 @@
+---
+title: Sign the webhooks your Bun app sends
+navTitle: Sign webhooks
+description: Sign each webhook your Bun app sends with HMAC-SHA256 so the receiver can trust it, refuse replays with a nonce, and rotate the secret without breaking anyone.
+related:
+  - /common/how-to/verify-a-webhook-signature/
+  - /signatures/quick-start/
+  - /security/how-to/protect-a-webhook/
+---
+
+When your app tells another service "order 1 was paid" by calling its webhook address, that service has to know the call came from you. So you sign it: a code computed from the body, the time and a secret you both hold, sent in a header. @bunnery/common's `signEnvelope()` makes that code, and `verifyEnvelope()` checks it on the other side, refusing a changed body, an old request and the same request sent twice. This page writes both sides, and changes the secret without a moment where calls fail. To check a signature some other service sends you, in its own format, read [Verify a webhook signature in Bun](/common/how-to/verify-a-webhook-signature/).
+
+## Make the project
+
+```sh title="Terminal"
+mkdir webhooks
+cd webhooks
+bun init -y
+bun add @bunnery/common zod
+```
+
+## Sign what you send
+
+Save this as `sender.ts`:
+
+```ts title="sender.ts" from="examples/docs/common/how-to/sign-outgoing-webhooks/sender.ts"
+import { env } from "node:process";
+import { signEnvelope } from "@bunnery/common/envelope";
+
+export interface OrderPaid {
+  type: "order.paid";
+  id: string;
+  amount: number;
+}
+
+// Sign the exact bytes you send, and send them unchanged.
+export async function signed(
+  event: OrderPaid,
+  secret: string,
+  now = Date.now(),
+) {
+  const body = JSON.stringify(event);
+  const how = { direction: "request", secret, now } as const;
+  const signature = await signEnvelope(body, how);
+  const headers = {
+    "content-type": "application/json",
+    "x-webhook-signature": signature,
+  };
+  return { method: "POST", headers, body };
+}
+
+if (import.meta.main) {
+  const secret = env.WEBHOOK_SECRET ?? "demo-secret-2";
+  const type = "order.paid";
+  const event = { type, id: "ord_1", amount: 42 } as const;
+  const url = "http://localhost:4000/webhooks";
+  const answer = await fetch(url, await signed(event, secret));
+  console.log(answer.status, await answer.text());
+}
+```
+
+The header holds the time and the code, as `t=1798372800,v1=3f9a…`.
+
+## Check it where it arrives
+
+This is the receiving service's side. Save it as `receiver.ts`:
+
+```ts title="receiver.ts" from="examples/docs/common/how-to/sign-outgoing-webhooks/receiver.ts"
+import { env } from "node:process";
+import type { RouterHandler } from "@bunnery/common";
+import { BunHttpAdapter, validate } from "@bunnery/common";
+import {
+  createRemoteNonceCache,
+  verifyEnvelope,
+} from "@bunnery/common/envelope";
+import { z } from "zod";
+
+// The current secret signs; the previous one is still
+// accepted until every sender has moved to the new one.
+const current = env.WEBHOOK_SECRET ?? "demo-secret-2";
+const previous = env.WEBHOOK_PREVIOUS_SECRET;
+const secret = previous ? [current, previous] : current;
+
+// Remembers each signature for its five minutes.
+const nonces = createRemoteNonceCache();
+const how = { direction: "request", secret, nonces } as const;
+
+const genuine: RouterHandler = async (req, res, next) => {
+  const header = req.get("x-webhook-signature");
+  const body = req.buffer ?? null;
+  const result = await verifyEnvelope(body, header, how);
+  if (!result.ok) {
+    const { code, detail, status } = result;
+    return res.status(status).json({ code, error: detail });
+  }
+  // Once no sender uses the previous secret, remove it.
+  if (result.keyIndex > 0) {
+    console.log("signed with the old secret");
+  }
+  next();
+};
+
+const OrderPaid = z.object({
+  type: z.literal("order.paid"),
+  id: z.string(),
+  amount: z.number(),
+});
+
+// retainBuffer keeps each body's exact bytes on req.buffer.
+const request = { retainBuffer: true };
+export const app = new BunHttpAdapter(0, { request });
+
+const checkBody = validate({ body: OrderPaid });
+app.post("/webhooks", genuine, checkBody, (req, res) => {
+  const { type, id, amount } = req.body;
+  console.log(`${type} ${id}: ${amount}`);
+  res.sendStatus(204);
+});
+
+if (import.meta.main) {
+  await app.listen(4000);
+  console.log(`Listening on ${app.url}`);
+}
+```
+
+## Send good and bad webhooks
+
+Save this as `try.ts`. It sends each webhook to the receiver without a server:
+
+```ts title="try.ts" from="examples/docs/common/how-to/sign-outgoing-webhooks/try.ts"
+import { env } from "node:process";
+import { z } from "zod";
+import { signed } from "./sender";
+
+// The receiver accepts the new secret and the one before it.
+const NEW = "demo-secret-2";
+const OLD = "demo-secret-1";
+env.WEBHOOK_SECRET = NEW;
+env.WEBHOOK_PREVIOUS_SECRET = OLD;
+const { app } = await import("./receiver");
+
+async function deliver(init: RequestInit) {
+  const answer = await app.fetch("/webhooks", init);
+  const text = await answer.text();
+  console.log(`${answer.status} ${text}`.trim());
+}
+
+// Only the code: the message counts the seconds, which vary.
+const Refusal = z.object({ code: z.string() });
+async function refusal(init: RequestInit) {
+  const answer = await app.fetch("/webhooks", init);
+  const { code } = Refusal.parse(await answer.json());
+  console.log(`${answer.status} ${code}`);
+}
+
+const type = "order.paid";
+const event = { type, id: "ord_1", amount: 42 } as const;
+const first = await signed(event, NEW);
+await deliver(first);
+await deliver(first); // the same request, sent again
+
+// A sender still on the old secret.
+await deliver(await signed({ ...event, id: "ord_2" }, OLD));
+
+// The body changed after it was signed.
+const third = await signed({ ...event, id: "ord_3" }, NEW);
+const changed = third.body.replace("42", "4200");
+await deliver({ ...third, body: changed });
+
+// Signed ten minutes ago.
+const tenMinutesAgo = Date.now() - 10 * 60_000;
+const late = { ...event, id: "ord_4" };
+await refusal(await signed(late, NEW, tenMinutesAgo));
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+order.paid ord_1: 42
+204
+401 {"code":"REPLAYED","error":"This signed request was already received"}
+signed with the old secret
+order.paid ord_2: 42
+204
+401 {"code":"SIGNATURE_INVALID","error":"The signature matches no configured key"}
+401 SIGNATURE_TIMESTAMP
+```
+
+The first webhook is accepted, and the same request sent again is refused. A sender still on the old secret gets through, and the receiver says so. A body changed after signing, and a signature ten minutes old, are refused. That last refusal's message says how far out the timestamp is ("600 s from this clock, outside the 300 s window"), so `try.ts` prints only its code.
+
+To try it over the network, run `bun receiver.ts` in one terminal and `bun sender.ts` in another.
+
+## What the important lines do
+
+- **`signEnvelope(body, { direction: "request", secret })`** signs the exact text of the body with HMAC-SHA256, together with the time. Send that text as it is: the receiver checks the bytes it gets, so a body rebuilt from the same data, with its keys in another order, no longer matches.
+- **`retainBuffer: true`** keeps each request's bytes on `req.buffer`, and `verifyEnvelope()` checks those, not the parsed body. Only after it passes does `validate({ body: OrderPaid })` read the body.
+- **`createRemoteNonceCache()`** remembers each signature for as long as it is valid, so the same request sent again is `REPLAYED`. It lives in one process: behind several copies of the receiver, give `nonces` a shared store that implements `RemoteNonceStore`.
+- **A signature is valid for five minutes either way**, so the two clocks may differ by that much, and an old request cannot be sent again later. `windowMs` narrows it.
+- **A refusal is a value, not an exception**: `result.code`, a `detail` that is safe to send back, and `result.status`, always `401`.
+
+## Change the secret
+
+`secret` takes a list: the first key is the one in use, and any key on it is accepted. So a change never breaks a call:
+
+1. Give the receiver the new secret and keep the old one: `WEBHOOK_SECRET=new WEBHOOK_PREVIOUS_SECRET=old`.
+2. Move the sender to the new secret.
+3. When the receiver no longer logs "signed with the old secret" (`result.keyIndex` is above 0 for the old key), remove `WEBHOOK_PREVIOUS_SECRET`.
+
+Keep the secrets out of the code: make one with `openssl rand -base64 32`, and give it to both sides as a setting.
+
+## Not working?
+
+- **Every webhook is `SIGNATURE_INVALID`.** The two sides hold different secrets, or something changed the body on the way, such as a proxy that reformats JSON. Check that `req.buffer` is set: without `retainBuffer: true` it is `undefined`.
+- **Two webhooks with the same content, sent in the same second, and the second is `REPLAYED`.** The signature covers the body and the second it was made in, so the two are the same request. Put an id of its own in each event you send.
+- **`SIGNATURE_TIMESTAMP` on every call.** One machine's clock is more than five minutes out. Set both to keep time from the network.
+
+## Next
+
+[Verify a webhook signature in Bun](/common/how-to/verify-a-webhook-signature/) checks the signatures of services that sign in their own format. To sign every request a client makes, with a standard other platforms read, see [@bunnery/signatures](/signatures/quick-start/).

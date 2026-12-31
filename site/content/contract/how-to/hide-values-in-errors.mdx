@@ -1,0 +1,118 @@
+---
+title: Keep user data out of validation errors
+navTitle: Hide values in errors
+description: Stop a message's values, field names and keys from reaching logs or error answers when a contract check fails, with generic messages and redacted paths.
+related:
+  - /contract/policies/
+  - /contract/how-to/send-failures-to-telemetry/
+  - /common/validation/
+---
+
+When a message fails its check, the problems go somewhere: into your logs, into an error answer, into an error tracker. A schema library's messages can carry what the sender typed, and an issue's path can carry a key the sender chose, such as an email address. @bunnery/contract already withholds any message that quotes a received value. Two options go further: `redactPaths` empties every path, and `messages: "generic"` replaces every message with a fixed one. This page shows what each one changes on the same bad message.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir invites
+cd invites
+bun init -y
+bun add @bunnery/contract zod
+```
+
+## A contract keyed by user data
+
+Save this as `contract.ts`. An invitation lists the seats for each guest, keyed by the guest's email:
+
+```ts title="contract.ts" from="examples/docs/contract/how-to/hide-values-in-errors/contract.ts"
+import { defineTransport } from "@bunnery/contract";
+import { z } from "zod";
+
+const api = defineTransport({
+  name: "invites",
+  inbound: { parts: ["body"] },
+  outbound: { parts: ["body"] },
+});
+
+// Seats for each guest, keyed by the guest's email.
+const Seats = z.record(z.email(), z.number().int().min(1));
+
+export const invite = api.contract({
+  inbound: {
+    body: z.strictObject({
+      event: z.string(),
+      seats: Seats,
+    }),
+  },
+  outbound: { body: z.object({ sent: z.number() }) },
+});
+```
+
+## Compare the options
+
+Save this as `try.ts`. It checks one bad invitation three times: with no option, with `redactPaths`, and with both options:
+
+```ts title="try.ts" from="examples/docs/contract/how-to/hide-values-in-errors/try.ts"
+import type { GuardOptions } from "@bunnery/contract";
+import { ContractError, createReceiver } from "@bunnery/contract";
+import { invite } from "./contract";
+
+// A guest's email as a key, and a field nobody asked for.
+const bad = {
+  body: {
+    event: "launch",
+    seats: { "ada@example.com": 0 },
+    note: "call 555-0100",
+  },
+};
+
+async function show(label: string, options: GuardOptions) {
+  const side = "inbound";
+  const receive = createReceiver(invite, side, options);
+  const result = await receive(bad);
+  if (result instanceof ContractError) {
+    console.log(label);
+    for (const issue of result.issues) {
+      const path = issue.path || "-";
+      console.log(`  ${path}: ${issue.message}`);
+    }
+  }
+}
+
+await show("default", {});
+await show("redactPaths", { redactPaths: true });
+await show("both", {
+  redactPaths: true,
+  messages: "generic",
+});
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+default
+  seats.ada@example.com: Too small: expected number to be >=1
+  -: Invalid value (unrecognized_keys)
+redactPaths
+  -: Too small: expected number to be >=1
+  -: Invalid value (unrecognized_keys)
+both
+  -: Invalid value (too_small)
+  -: Invalid value (unrecognized_keys)
+```
+
+- **By default**, zod's `Unrecognized key: "note"` names a field the sender made up, so @bunnery/contract replaces it with `Invalid value`, followed by zod's code for the problem. The path still names the guest's email, `seats.ada@example.com`.
+- **`redactPaths: true`** replaces every path with `""`. Use it when a schema is keyed by user data, as a `z.record` of emails is.
+- **`messages: "generic"`** replaces every message with `Invalid value` and the library's code. The withholding by default is a careful guess about which messages quote a value. This option makes no guess.
+- **No issue ever carries the value itself**: neither the `0` nor the note's phone number appears in any of them.
+
+## Where to set them
+
+Set the options on each guard that checks a message from outside, where its issues reach a log or an answer: `createReceiver(contract, side, options)` and `createSender(contract, side, options)`. @bunnery/common's `validate()` takes the same two options for HTTP requests.
+
+The issues still say which part failed (`target`) and the library's code, so your own code can still tell a missing field from a wrong one.
+
+## Next
+
+[Send contract failures to your error tracker](/contract/how-to/send-failures-to-telemetry/) reports each failure as it happens, with these same issues.

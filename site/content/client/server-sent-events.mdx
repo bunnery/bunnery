@@ -1,0 +1,203 @@
+---
+title: Read server-sent events with auth headers
+navTitle: Server-sent events
+description: Follow a Bun server's event stream from a browser or a script with a typed client that sends auth headers, which EventSource cannot, and resumes after a drop.
+related:
+  - /common/live-updates/
+  - /client/websocket-client/
+  - /client/how-to/refresh-an-expired-token/
+---
+
+Server-sent events are the simplest way for a server to keep a page up to date: one long answer, an event at a time, over plain HTTP. The browser's own reader, `EventSource`, has a gap that most apps fall into: it cannot send headers, so a stream behind a bearer token is out of its reach. This page follows an order's progress from a Bun server with `sse()` from `@bunnery/client/sse`. It sends the client's headers, types each event by its name, and when the connection drops it reconnects and carries on from the last event it had.
+
+## When to use it
+
+Use server-sent events when only the server talks: progress, notifications, a feed. When the page has to answer back over the same connection, use [a typed WebSocket client](/client/websocket-client/) instead.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir order-events
+cd order-events
+bun init -y
+bun add @bunnery/common @bunnery/client zod
+```
+
+## Write the stream
+
+Save this as `app.ts`:
+
+```ts title="app.ts" from="examples/docs/client/server-sent-events/app.ts"
+import { BunHttpAdapter, validate } from "@bunnery/common";
+import { sse } from "@bunnery/common/sse";
+import { z } from "zod";
+
+const TOKEN = "demo-token-not-a-real-secret";
+
+const OrderEvents = sse({
+  status: z.object({ step: z.string() }),
+  delivered: null,
+});
+const Problem = z.object({ error: z.string() });
+const watchOrder = validate(
+  { params: z.object({ id: z.string() }) },
+  {
+    responses: {
+      200: { content: { "text/event-stream": OrderEvents } },
+      401: Problem,
+    },
+  },
+);
+
+const steps = ["paid", "packed", "shipped"];
+
+export const app = new BunHttpAdapter();
+
+app.get("/orders/:id/events", watchOrder, async (req, res) => {
+  if (req.get("authorization") !== `Bearer ${TOKEN}`) {
+    res.status(401).json({ error: "Sign in first" });
+    return;
+  }
+  const stream = res.sse({ contract: OrderEvents, retry: 100 });
+  // The event to start from: 0, or the one after the
+  // Last-Event-ID a reconnecting client sends.
+  const from = Number(stream.lastEventId ?? 0);
+  // A first connection drops after two events, as a
+  // flaky mobile network would.
+  const until = from === 0 ? 2 : steps.length;
+  for (let index = from; index < until; index++) {
+    const id = String(index + 1);
+    const data = { step: steps[index] ?? "" };
+    await stream.send({ id, event: "status", data });
+  }
+  if (until === steps.length) {
+    await stream.send({ id: "4", event: "delivered" });
+  }
+  stream.close();
+});
+```
+
+- **`sse({ status, delivered })`**, from `@bunnery/common/sse`, declares the stream's events by name, each with the schema of its data. `delivered: null` is an event that carries none. The client is generated from this declaration.
+- **The `401`** is answered before the stream opens, to a request with the wrong token. It is declared like any other answer, so the client types it.
+- **`res.sse()`** opens the stream. `retry: 100` tells the client to wait 100 ms before it reconnects.
+- **`stream.lastEventId`** is the `Last-Event-ID` header a reconnecting client sends: the id of the last event it got. The handler starts after it.
+- **The first connection is closed after two events** on purpose, to show what the client does when a connection drops.
+
+Save this as `server.ts`, which starts it:
+
+```ts title="server.ts" from="examples/docs/client/server-sent-events/server.ts"
+import { app } from "./app";
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+Generate the client:
+
+```sh title="Terminal"
+bunx bun-client generate --module ./app.ts --export app --out api.gen.ts
+```
+
+```text title="You should see"
+bun-client generate: wrote api.gen.ts (typesHash 8b796a23f5cef4c4)
+```
+
+The route in `api.gen.ts` says `stream: "sse"` and lists its `events`.
+
+Start the server:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+## Listen
+
+Save this as `listen.ts`:
+
+```ts title="listen.ts" from="examples/docs/client/server-sent-events/listen.ts"
+import { createClient, HttpError } from "@bunnery/client";
+import { sse } from "@bunnery/client/sse";
+import { manifest } from "./api.gen";
+import type { Routes } from "./api.gen";
+
+const token = "demo-token-not-a-real-secret";
+const api = createClient<Routes>({
+  baseUrl: "http://localhost:3000",
+  manifest,
+  headers: { authorization: `Bearer ${token}` },
+});
+
+const events = sse(api, "GET /orders/:id/events", {
+  params: { id: "42" },
+});
+for await (const event of events) {
+  if (event.event === "status") {
+    console.log(event.id, event.data.step);
+  }
+  if (event.event === "delivered") {
+    console.log(event.id, "delivered");
+    break;
+  }
+}
+
+// Without the header, the server answers 401: the
+// stream ends at once with the route's typed error.
+const signedOut = createClient<Routes>({
+  baseUrl: "http://localhost:3000",
+  manifest,
+});
+try {
+  const stream = sse(signedOut, "GET /orders/:id/events", {
+    params: { id: "42" },
+  });
+  for await (const event of stream) console.log(event.event);
+} catch (error) {
+  if (error instanceof HttpError) {
+    console.log(error.status, error.error);
+  }
+}
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun listen.ts
+```
+
+```text title="You should see"
+1 paid
+2 packed
+3 shipped
+4 delivered
+401 {
+  error: "Sign in first",
+}
+```
+
+- **`headers`** on the client go out with the stream's request, and with every reconnection. So does a token from the client's `auth` option, refreshed when it expires: [Refresh an expired token](/client/how-to/refresh-an-expired-token/).
+- **`for await`** reads one event at a time, as fast as the loop runs. Checking `event.event` narrows `event.data`: for `status` it is `{ step: string }`, and `delivered` has none.
+- **After event 2 the server closed the connection.** The client waited the 100 ms the server asked for, reconnected with `Last-Event-ID: 2`, and the server sent 3 and 4. The loop saw no gap.
+- **`break`** closes the stream, and the client does not reconnect.
+- **The `401`** ends the stream at once with an `HttpError`, whose `error` is the route's declared body. A refused stream is not retried: any `4xx` but `408` and `429` stops it.
+
+In a page, the same code runs as it is: `sse()` reads with `fetch`, so it needs nothing `EventSource` would. To stop listening when the reader leaves, call `events.close()`, or pass a `signal`.
+
+## What else it can do
+
+- **Listeners instead of a loop**: `events.on("status", (data) => …)` for each event by name, and `events.on("$gap", …)` when the server says it could not resume.
+- **A heartbeat**: with `heartbeatMs`, the client drops and reopens a connection that has been silent for too long, such as one a proxy left hanging.
+- **Checks on each event**: in development the client checks each event's data against its schema, and warns about one that does not match.
+
+## Not working?
+
+**The stream starts again from the first event after each drop**: the server sends no ids. Give each event an `id`, as `app.ts` does, and start from `stream.lastEventId`.
+
+**The stream never ends**: a server that closes the stream is reconnected to, as after a drop. End it from the client with `break` or `close()` when the last event arrives, or answer `204` to a reconnection that has nothing left to send.
+
+## Next
+
+[Live updates](/common/live-updates/) covers the server side: resuming from a log, heartbeats, and sending to many readers.

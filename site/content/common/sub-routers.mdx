@@ -1,0 +1,161 @@
+---
+title: Split a Bun API into routers and files
+navTitle: Sub-routers
+description: Give each part of a Bun API its own router and file, mount it under a path such as /users/:id, keep the path's parameters typed, and scope middleware to it.
+related:
+  - /common/routing/
+  - /common/middleware/
+  - /common/typed-routes/
+  - /nest/adapter/
+---
+
+One `server.ts` with every route in it is fine for ten routes and hard to read at fifty. A **sub-router** is a small router of its own, for one part of the API, kept in its own file. You mount it under a path, and its routes answer below that path. This page splits an API into a users router and an admin router, and keeps the `:id` from the mount path typed inside the users router.
+
+## The everyday version
+
+A sub-router is a department in a shop. The front door sends every question about "customer 7" to the customer desk, and the desk only needs to know what comes after: "orders", "address". The admin office has its own lock on its own door.
+
+## When you need it
+
+- **Split by subject** when the routes for one thing (users, orders, billing) take more than a screen.
+- **Scope middleware** when a check applies to one part only, such as a sign-in check for `/admin`.
+- **Share a router** between apps, or mount the same one twice, under `/v1` and `/v2`.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir my-shop
+cd my-shop
+bun init -y
+bun add @bunnery/common
+```
+
+## Write the routers
+
+Save this as `users.ts`:
+
+```ts title="users.ts" from="examples/docs/common/sub-routers/users.ts"
+import { BunRouter } from "@bunnery/common";
+
+// Mounted at /users/:id, so every route here sees :id.
+export const users = new BunRouter<"/users/:id">();
+
+users.get("/", (req, res) => {
+  res.json({ user: req.params.id });
+});
+
+users.get("/orders/:orderId", (req, res) => {
+  const { id, orderId } = req.params;
+  res.json({ user: id, order: orderId });
+});
+```
+
+This as `admin.ts`:
+
+```ts title="admin.ts" from="examples/docs/common/sub-routers/admin.ts"
+import { BunRouter } from "@bunnery/common";
+
+export const admin = new BunRouter();
+
+admin.use((req, res, next) => {
+  if (req.get("Authorization") !== "Bearer replace-me") {
+    res.status(401).json({ error: "admins only" });
+    return;
+  }
+  next();
+});
+
+admin.get("/stats", (req, res) => {
+  res.json({ users: 42, base: req.baseUrl });
+});
+```
+
+And this as `server.ts`, which mounts both:
+
+```ts title="server.ts" from="examples/docs/common/sub-routers/server.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+import { admin } from "./admin";
+import { users } from "./users";
+
+const app = new BunHttpAdapter();
+
+app.use("/users/:id", users);
+app.use("/admin", admin);
+
+app.get("/", (req, res) => {
+  res.send("Shop API");
+});
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+## Call them
+
+Save this as `try.ts`, and run it in a second terminal:
+
+```ts title="try.ts" from="examples/docs/common/sub-routers/try.ts"
+const base = "http://127.0.0.1:3000";
+const admin = { Authorization: "Bearer replace-me" };
+
+async function show(path: string, headers?: Record<string, string>) {
+  const answer = await fetch(base + path, { headers });
+  console.log(path, answer.status, await answer.text());
+}
+
+await show("/users/7");
+await show("/users/7/orders/31");
+await show("/admin/stats");
+await show("/admin/stats", admin);
+await show("/");
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+/users/7 200 {"user":"7"}
+/users/7/orders/31 200 {"user":"7","order":"31"}
+/admin/stats 401 {"error":"admins only"}
+/admin/stats 200 {"users":42,"base":"/admin"}
+/ 200 Shop API
+```
+
+The admin check ran for `/admin/stats` only. The home page, outside `/admin`, answered without it.
+
+## What the important lines do
+
+- **`new BunRouter<"/users/:id">()`** says where the router will be mounted. Its routes then see `req.params.id`, typed as a `string`, beside their own parameters. TypeScript checks the mount too: `app.use("/user/:id", users)`, with a typo, is a compile error.
+- **`app.use("/users/:id", users)`** mounts the router. A route written as `/orders/:orderId` inside it answers `/users/7/orders/31`.
+- **`admin.use(…)`** is middleware of the admin router. It runs for requests under `/admin`, and never for the rest of the API.
+- **`req.baseUrl`** is the part of the path the mount matched, here `/admin`. Use it to build links that keep working wherever the router is mounted.
+- **Routers are made once**, when each file is first imported. Mounting copies their routes into the app, so a request costs the same as if you had written every route in `server.ts`.
+
+## Groups, when one file is enough
+
+`app.group(path, (router) => { … })` makes a sub-router in place, without a file of its own:
+
+```ts
+import { BunHttpAdapter } from "@bunnery/common";
+
+const app = new BunHttpAdapter();
+
+app.group("/v1", (v1) => {
+  v1.get("/status", (req, res) => {
+    res.send("ok");
+  });
+});
+```
+
+## Next
+
+[Middleware in Bun, the Express way](/common/middleware/) shows the order in which an app's and a router's middleware run.

@@ -27,18 +27,27 @@ interface Facts {
   text: string;
 }
 
-const decode = (text: string) =>
-  text
-    .replace(/&#x([\da-f]+);/gi, (_all, code: string) =>
-      String.fromCodePoint(Number.parseInt(code, 16)),
-    )
-    .replace(/&#(\d+);/g, (_all, code: string) =>
-      String.fromCodePoint(Number(code)),
-    )
-    .replaceAll("&quot;", '"')
-    .replaceAll("&lt;", "<")
-    .replaceAll("&gt;", ">")
-    .replaceAll("&amp;", "&");
+const NAMED: Record<string, string> = {
+  quot: '"',
+  lt: "<",
+  gt: ">",
+  amp: "&",
+};
+
+/**
+ * Undoes HTML's character references, in one pass: `&#x26;lt;` is the text
+ * `&lt;`, not `<`, as a page showing an escaped answer has it.
+ */
+export const decode = (text: string) =>
+  text.replace(
+    /&(?:#x([\da-f]+)|#(\d+)|(quot|lt|gt|amp));/gi,
+    (all, hex?: string, dec?: string, name?: string) => {
+      if (hex !== undefined)
+        return String.fromCodePoint(Number.parseInt(hex, 16));
+      if (dec !== undefined) return String.fromCodePoint(Number(dec));
+      return NAMED[name!.toLowerCase()] ?? all;
+    },
+  );
 /** Only the letters and digits, so that Markdown and HTML can be compared. */
 const words = (text: string) =>
   ` ${text.replace(/[^\p{L}\p{N}]+/gu, " ").trim()}`;

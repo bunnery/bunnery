@@ -1,0 +1,16 @@
+{
+  "lockfileVersion": 2,
+  "configVersion": 1,
+  "workspaces": {
+    "": {
+      "name": "bun-node-docs-client-keep-data-across-reloads",
+      "devDependencies": {
+        "fake-indexeddb": "6.2.9",
+      },
+    },
+  },
+  "trustedDependencies": [],
+  "packages": {
+    "fake-indexeddb": ["fake-indexeddb@6.2.9", "", {}, "sha512-riYRHgdGy2MzV5yqahreP5RmPUFNSQqQvJo1NfJri+p3OjBE9x1wF4xx1Ibvr47AZEjHOsBUVSLl5ihaGkmEWg=="],
+  }
+}

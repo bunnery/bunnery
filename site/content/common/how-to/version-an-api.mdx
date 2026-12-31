@@ -1,0 +1,235 @@
+---
+title: Version a REST API in Bun with /v1 and /v2
+navTitle: Version an API
+description: Serve two versions of a REST API from one Bun server, under /v1 and /v2, share the routes that did not change, and retire the old version when nobody calls it.
+related:
+  - /common/sub-routers/
+  - /common/how-to/validate-query-strings/
+  - /common/api-docs/
+---
+
+Your API's book list used to send every book at once, and now it must send them a page at a time. Apps already in people's pockets still expect the old shape, so you cannot simply change it. The usual answer is a second version beside the first, under `/v2`, while `/v1` keeps working until nobody calls it. With @bunnery/common each version is a router of its own, and the routes that did not change live in a third router mounted under both. [Split a Bun API into routers and files](/common/sub-routers/) explains routers and mounting, if you have not used them yet.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir bookshop
+cd bookshop
+bun init -y
+bun add @bunnery/common zod
+```
+
+## The routes both versions share
+
+Save this as `shared.ts`. Fetching one book works the same in both versions, so it is written once:
+
+```ts title="shared.ts" from="examples/docs/common/how-to/version-an-api/shared.ts"
+import { BunRouter } from "@bunnery/common";
+
+export interface Book {
+  id: number;
+  title: string;
+  author: string;
+}
+
+export const books: Book[] = [
+  { id: 1, title: "Emma", author: "Jane Austen" },
+  { id: 2, title: "Persuasion", author: "Jane Austen" },
+  { id: 3, title: "Middlemarch", author: "George Eliot" },
+];
+
+// Routes that are the same in every version.
+export const shared = new BunRouter();
+
+shared.get("/books/:id", (req, res) => {
+  const id = Number(req.params.id);
+  const book = books.find((b) => b.id === id);
+  if (book) return res.json(book);
+  return res.status(404).json({ error: "No such book" });
+});
+```
+
+## The old version
+
+Save this as `v1.ts`. Its list sends every book, and every answer says the version is on its way out:
+
+```ts title="v1.ts" from="examples/docs/common/how-to/version-an-api/v1.ts"
+import { BunRouter } from "@bunnery/common";
+import { books } from "./shared";
+
+// The old version: every book in one list.
+export const v1 = new BunRouter();
+
+// Each answer says v1 is going, when, and what replaces it.
+const deprecated = {
+  Deprecation: "@1796083200",
+  Sunset: "Wed, 30 Jun 2027 00:00:00 GMT",
+  Link: '</v2/books>; rel="successor-version"',
+};
+
+v1.use((req, res, next) => {
+  res.set(deprecated);
+  // Who still calls v1, so you know when to switch it off.
+  const caller = req.get("user-agent") ?? "an unnamed client";
+  console.log(`v1 ${req.method} ${req.path} from ${caller}`);
+  next();
+});
+
+v1.get("/books", (req, res) => {
+  res.json(books);
+});
+```
+
+## The new version
+
+Save this as `v2.ts`. Its list sends two books a page, and says which page comes next:
+
+```ts title="v2.ts" from="examples/docs/common/how-to/version-an-api/v2.ts"
+import { BunRouter, validate } from "@bunnery/common";
+import { z } from "zod";
+import { books } from "./shared";
+
+// The new version: books two to a page.
+export const v2 = new BunRouter();
+
+const PAGE_SIZE = 2;
+const Page = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+});
+
+v2.get("/books", validate({ query: Page }), (req, res) => {
+  const { page } = req.query;
+  const start = (page - 1) * PAGE_SIZE;
+  const items = books.slice(start, start + PAGE_SIZE);
+  const more = start + PAGE_SIZE < books.length;
+  res.json({ items, next: more ? page + 1 : null });
+});
+```
+
+## Mount them
+
+Save this as `retired.ts`, for later:
+
+```ts title="retired.ts" from="examples/docs/common/how-to/version-an-api/retired.ts"
+import { BunRouter } from "@bunnery/common";
+
+// Mounted in place of v1 once nobody calls it.
+export const retired = new BunRouter();
+
+retired.use((req, res) => {
+  res.set("Link", '</v2/books>; rel="successor-version"');
+  res.status(410).json({ error: "v1 is retired: use /v2" });
+});
+```
+
+And this as `server.ts`, which mounts each version with the shared routes:
+
+```ts title="server.ts" from="examples/docs/common/how-to/version-an-api/server.ts"
+import process from "node:process";
+import { BunHttpAdapter } from "@bunnery/common";
+import { retired } from "./retired";
+import { shared } from "./shared";
+import { v1 } from "./v1";
+import { v2 } from "./v2";
+
+export const app = new BunHttpAdapter();
+
+if (process.env.V1 === "off") {
+  app.use("/v1", retired);
+} else {
+  // v1's own routes first, so its headers reach the
+  // shared ones too.
+  app.use("/v1", v1);
+  app.use("/v1", shared);
+}
+app.use("/v2", v2);
+app.use("/v2", shared);
+
+if (import.meta.main) {
+  await app.listen(3000);
+  console.log(`Listening on ${app.url}`);
+}
+```
+
+## Call both versions
+
+Save this as `try.ts`. It sends the requests through the app without a server, as an app on a phone would send them:
+
+```ts title="try.ts" from="examples/docs/common/how-to/version-an-api/try.ts"
+import { app } from "./server";
+
+const client = { headers: { "user-agent": "shop-app/1.4" } };
+
+async function show(path: string) {
+  const answer = await app.fetch(path, client);
+  const sunset = answer.headers.get("sunset");
+  const note = sunset ? ` (sunset ${sunset})` : "";
+  console.log(`${path}: ${answer.status}${note}`);
+  console.log(`  ${await answer.text()}`);
+}
+
+await show("/v1/books");
+await show("/v1/books/2");
+await show("/v2/books");
+await show("/v2/books?page=2");
+await show("/v2/books/2");
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+v1 GET /v1/books from shop-app/1.4
+/v1/books: 200 (sunset Wed, 30 Jun 2027 00:00:00 GMT)
+  [{"id":1,"title":"Emma","author":"Jane Austen"},{"id":2,"title":"Persuasion","author":"Jane Austen"},{"id":3,"title":"Middlemarch","author":"George Eliot"}]
+v1 GET /v1/books/2 from shop-app/1.4
+/v1/books/2: 200 (sunset Wed, 30 Jun 2027 00:00:00 GMT)
+  {"id":2,"title":"Persuasion","author":"Jane Austen"}
+/v2/books: 200
+  {"items":[{"id":1,"title":"Emma","author":"Jane Austen"},{"id":2,"title":"Persuasion","author":"Jane Austen"}],"next":2}
+/v2/books?page=2: 200
+  {"items":[{"id":3,"title":"Middlemarch","author":"George Eliot"}],"next":null}
+/v2/books/2: 200
+  {"id":2,"title":"Persuasion","author":"Jane Austen"}
+```
+
+## What the important lines do
+
+- **`app.use("/v1", v1)` and `app.use("/v2", v2)`** mount each version's router under its prefix. A route written as `/books` in `v2.ts` answers `/v2/books`.
+- **`shared` is mounted twice**, once under each prefix. Mounting copies its routes into the app, so `/v1/books/2` and `/v2/books/2` are the same code, and a fix to it reaches both versions.
+- **v1 is mounted before `shared`** under `/v1`, so its middleware runs first and its headers reach the shared routes' answers too, as `/v1/books/2` shows.
+- **`Deprecation`** says since when the version is deprecated, as a Unix time after `@` (RFC 9745). **`Sunset`** says when it stops answering (RFC 8594). **`Link` with `rel="successor-version"`** points at what replaces it. A client library or an API gateway can warn its developers from these.
+- **The log line** names each caller of v1 by its `User-Agent`. When it has been quiet for a few weeks, nobody needs v1 any more. Name callers by an API key or a signed-in account instead, where you have one.
+
+## Retire the old version
+
+When nobody calls v1, mount `retired` in its place. This `server.ts` does it when `V1` is `off`:
+
+```sh title="Terminal"
+V1=off bun try.ts
+```
+
+```text title="You should see"
+/v1/books: 410
+  {"error":"v1 is retired: use /v2"}
+/v1/books/2: 410
+  {"error":"v1 is retired: use /v2"}
+/v2/books: 200
+  {"items":[{"id":1,"title":"Emma","author":"Jane Austen"},{"id":2,"title":"Persuasion","author":"Jane Austen"}],"next":2}
+/v2/books?page=2: 200
+  {"items":[{"id":3,"title":"Middlemarch","author":"George Eliot"}],"next":null}
+/v2/books/2: 200
+  {"id":2,"title":"Persuasion","author":"Jane Austen"}
+```
+
+`410 Gone` says the address existed and never will again, which a client can tell from a typo's `404`. Keep the retired router for a while; once nothing asks for v1 at all, delete it and `v1.ts`.
+
+## Not working?
+
+- **The shared routes lack v1's headers.** Mount `v1` before `shared` under `/v1`. Middleware runs in the order it was mounted.
+- **A header list for `Content-Type` throws.** `res.set({ … })` sets each key as its own `res.set(name, value)`, so a list sends a header with several values, except `Content-Type`, which takes one. [Set several response headers at once in Bun](/common/how-to/set-several-headers/) shows the rules.
+
+## Next
+
+[Generate OpenAPI docs for a Bun API](/common/api-docs/) documents both versions, and a route's `deprecated` flag marks v1's operations there.

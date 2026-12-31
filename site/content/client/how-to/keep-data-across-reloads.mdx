@@ -1,0 +1,166 @@
+---
+title: Keep fetched data across page reloads
+navTitle: Keep data across reloads
+description: Save a typed client's cached answers in IndexedDB so a page shows them at once after a reload, and drop them all when the API's types change after a deploy.
+related:
+  - /client/query-layer/
+  - /client/generate/
+  - /client/how-to/render-on-the-server/
+---
+
+A page that fetches its data on every load shows a spinner on every load, even when the data has not changed since a minute ago. Keeping TanStack Query's cache in the browser's IndexedDB fixes that: a reload starts from what the page last had, and fetches only what is stale. The risk is the day the API changes: data saved in the old shape, restored into a page built for the new one, breaks it. @bunnery/client's `idbPersister()` saves the cache, and the generated routes file's `typesHash` changes whenever the API's types do, so passing it as the cache's buster drops every saved answer after such a deploy. This page loads a page four times and shows each case. [Use TanStack Query with a typed API client](/client/query-layer/) introduces the query layer.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir recipes
+cd recipes
+bun init -y
+bun add @bunnery/common @bunnery/client @tanstack/query-core @tanstack/query-persist-client-core
+bun add -d fake-indexeddb
+```
+
+`fake-indexeddb` is a test helper: an IndexedDB in memory, so this page runs in Bun, which has none. A browser has IndexedDB already, so your app does not need it.
+
+## The API
+
+Save this as `api.ts`, the data the page reads. It counts its requests:
+
+```ts title="api.ts" from="examples/docs/client/how-to/keep-data-across-reloads/api.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+
+// The API the page reads, counting its requests.
+export const app = new BunHttpAdapter();
+export const served = { count: 0 };
+app.get("/api/recipes", (_req, res) => {
+  served.count += 1;
+  res.json([{ id: 1, name: "rye sourdough" }]);
+});
+```
+
+## What each page load sets up
+
+Save this as `persist.ts`. It is the code your page runs: a client, a `QueryClient` restored from IndexedDB, and the query the page shows:
+
+```ts title="persist.ts" from="examples/docs/client/how-to/keep-data-across-reloads/persist.ts"
+import { createClient } from "@bunnery/client";
+import type { IdbPersisterOptions } from "@bunnery/client/persist";
+import { idbPersister } from "@bunnery/client/persist";
+import { observe, queries } from "@bunnery/client/query";
+import { QueryClient } from "@tanstack/query-core";
+import { persistQueryClient } from "@tanstack/query-persist-client-core";
+
+interface Routes {
+  "GET /api/recipes": {
+    responses: { 200: { id: number; name: string }[] };
+  };
+}
+
+const DAY = 24 * 60 * 60_000;
+
+/** What one page load sets up. */
+export async function loadPage(options: {
+  fetch: (request: Request) => Promise<Response>;
+  typesHash: string; // from the generated routes file
+  // A browser's own by default; a test gives one.
+  indexedDB?: IdbPersisterOptions["indexedDB"];
+}) {
+  const api = createClient<Routes>({
+    baseUrl: "http://localhost",
+    fetch: options.fetch,
+  });
+  const q = queries(api);
+  const queryClient = new QueryClient({
+    // A query dropped from memory is not saved: keep them a day.
+    defaultOptions: { queries: { gcTime: DAY, staleTime: DAY } },
+  });
+  const [stop, restored] = persistQueryClient({
+    queryClient,
+    persister: idbPersister({
+      indexedDB: options.indexedDB,
+      throttleTime: 10,
+    }),
+    buster: options.typesHash,
+    maxAge: DAY,
+  });
+  await restored;
+  const recipes = observe(queryClient, q.query("/api/recipes"));
+  return { queryClient, recipes, stop };
+}
+```
+
+## Load the page four times
+
+Save this as `try.ts`. Each `visit()` is one page load in the same browser, with one IndexedDB kept between them:
+
+```ts title="try.ts" from="examples/docs/client/how-to/keep-data-across-reloads/try.ts"
+import { IDBFactory } from "fake-indexeddb";
+import { app, served } from "./api";
+import { loadPage } from "./persist";
+
+// One IndexedDB for every "load", as a browser keeps one.
+const indexedDB = new IDBFactory();
+const fetch = (request: Request) => app.fetch(request);
+
+async function visit(label: string, typesHash: string, idb = indexedDB) {
+  const before = served.count;
+  const page = await loadPage({ fetch, typesHash, indexedDB: idb });
+  const cached = page.recipes.getSnapshot().data !== undefined;
+  // Subscribing fetches only what is missing or stale.
+  let leave = () => {};
+  await new Promise<void>((shown) => {
+    leave = page.recipes.subscribe(() => {
+      if (page.recipes.getSnapshot().data) shown();
+    });
+    if (cached) shown();
+  });
+  const names = page.recipes.getSnapshot().data?.map((r) => r.name);
+  const asked = served.count - before;
+  console.log(`${label}: cached ${cached}, requests ${asked}`);
+  console.log(`  shows: ${names?.join(", ")}`);
+  await Bun.sleep(50); // the save is throttled
+  leave();
+  page.stop();
+  page.queryClient.clear();
+}
+
+await visit("first visit", "types-v1");
+await visit("reload", "types-v1");
+await visit("after a deploy", "types-v2");
+// The control: a browser with nothing saved asks again.
+await visit("empty browser", "types-v2", new IDBFactory());
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+first visit: cached false, requests 1
+  shows: rye sourdough
+reload: cached true, requests 0
+  shows: rye sourdough
+after a deploy: cached false, requests 1
+  shows: rye sourdough
+empty browser: cached false, requests 1
+  shows: rye sourdough
+```
+
+The reload showed the recipes with no request. After the deploy, the new `typesHash` dropped what the old one had saved, so the page asked again. The empty browser is the control: with nothing saved, it asks too, so the reload's answer did come from IndexedDB.
+
+## How it works
+
+- **`persistQueryClient()`** restores the saved cache into the `QueryClient` (`restored` resolves when it has), then saves it again as it changes. `idbPersister()` stores it in one IndexedDB record.
+- **`buster`** is compared with the one saved beside the cache. When they differ, the saved cache is not restored and is deleted. Use the `typesHash` that `bun-client generate` writes into the routes file: it changes exactly when the API's documents change.
+- **`maxAge`** drops a saved cache older than that, here a day.
+- **`gcTime`** must be at least as long. A query TanStack Query drops from memory is not saved, and its default `gcTime` is five minutes.
+- **`staleTime`** decides what a restored answer is worth. Within it, the page shows the answer and asks nothing; after it, the page shows the answer at once and fetches a fresh one behind it.
+- **Saving is throttled**: at most once per `throttleTime`, a second by default. This page sets 10 ms so its visits do not have to wait. The last change before a tab closes can be lost, which a cache can afford.
+
+## In React
+
+`PersistQueryClientProvider` from `@tanstack/react-query-persist-client` takes the same `persister` and `buster` in its `persistOptions`, and holds the queries until the cache is restored. Keep personal data out of it, or clear it on sign-out with `queryClient.clear()`: IndexedDB stays on the device after the tab closes.
+
+## Next
+
+[Generate a typed client from your Bun API](/client/generate/) writes the routes file and its `typesHash`. [Prefetch typed queries for server rendering](/client/how-to/render-on-the-server/) fills the cache from the server instead.

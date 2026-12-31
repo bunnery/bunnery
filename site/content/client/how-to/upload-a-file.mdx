@@ -1,0 +1,205 @@
+---
+title: Upload a file from a typed API client
+navTitle: Upload a file
+description: Send a photo and its caption to a Bun API as a multipart form, or plain fields as a URL-encoded form, from a typed client that knows each route's files.
+related:
+  - /common/uploads/
+  - /common/how-to/upload-files-to-s3/
+  - /client/generate/
+---
+
+A file upload is the one request that `fetch` makes you build by hand: a `FormData`, each field appended, the file under the right name, and no type to say which names the server wants. This page sends a photo with its caption, and a sign-up form, from @bunnery/client. The client builds each body from the route's own description, and TypeScript refuses a call that leaves out a file the server requires.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir photo-api
+cd photo-api
+bun init -y
+bun add @bunnery/common @bunnery/client zod
+```
+
+## Describe the routes
+
+Save this as `app.ts`. It has two routes: `POST /photos` takes a photo and a caption as `multipart/form-data`, and `POST /signups` takes two fields as an ordinary URL-encoded form.
+
+```ts title="app.ts" from="examples/docs/client/how-to/upload-a-file/app.ts"
+import type {
+  MemoryStorageFile as Photo,
+  RouterHandler,
+} from "@bunnery/common";
+import {
+  BunHttpAdapter,
+  handleMultipartSingleFile,
+  transformUploadOptions,
+  UploadError,
+  validate,
+} from "@bunnery/common";
+import { z } from "zod";
+
+const Caption = z.object({ caption: z.string().max(80) });
+const Saved = z.object({
+  caption: z.string(),
+  name: z.string(),
+  type: z.string(),
+  size: z.number(),
+});
+const Problem = z.object({ error: z.string() });
+const Signup = z.object({
+  email: z.email(),
+  plan: z.enum(["free", "pro"]),
+});
+
+const FORM = "application/x-www-form-urlencoded";
+const MAX_BYTES = 5 * 1024 * 1024;
+const uploads = transformUploadOptions({
+  limits: { fileSize: MAX_BYTES },
+});
+const checkCaption = validate(
+  { body: Caption },
+  { responses: { 201: Saved, 400: Problem } },
+);
+const checkSignup = validate({ body: Signup }, { responses: { 201: Signup } });
+
+// Reads the form: its fields become req.body, which
+// validate() checks next, and the file res.locals.photo.
+const readPhoto: RouterHandler = async (req, res, next) => {
+  const read = handleMultipartSingleFile;
+  const form = await read(req, "photo", uploads).catch((error: unknown) => {
+    if (error instanceof UploadError) return undefined;
+    throw error;
+  });
+  if (!form?.file) {
+    res.status(400).json({ error: "Attach one photo, 5 MB at most" });
+    return;
+  }
+  req.body = form.body;
+  res.locals.photo = form.file;
+  next();
+};
+
+export const app = new BunHttpAdapter();
+
+app
+  .post("/photos", readPhoto, checkCaption, (req, res) => {
+    const photo = res.locals.photo as Photo;
+    res.status(201).json({
+      caption: req.body.caption,
+      name: photo.originalFilename,
+      type: photo.mimetype,
+      size: photo.size,
+    });
+  })
+  .describe({
+    request: {
+      files: {
+        photo: {
+          required: true,
+          maxBytes: MAX_BYTES,
+          mediaTypes: ["image/png", "image/jpeg"],
+        },
+      },
+    },
+  });
+
+app
+  .post("/signups", checkSignup, (req, res) => {
+    res.status(201).json(req.body);
+  })
+  .describe({ requestMediaTypes: [FORM] });
+```
+
+- **`readPhoto`** reads the multipart body with `handleMultipartSingleFile` before the check runs. The form's text fields become `req.body`, so `checkCaption` checks the caption as it would a JSON body. The file waits in `res.locals.photo`, kept in memory. A form with no photo, or one over 5 MB, is answered `400`.
+- **`.describe({ request: { files } })`** documents the file for the client: its field name, that it is required, its largest size and the types it may have. It checks nothing on the server; `uploads`' `limits` is what refuses a file that is too big.
+- **`requestMediaTypes: [FORM]`** says `POST /signups` takes a URL-encoded form rather than JSON.
+
+Save this as `server.ts`, which starts it:
+
+```ts title="server.ts" from="examples/docs/client/how-to/upload-a-file/server.ts"
+import { app } from "./app";
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+## Generate the client
+
+```sh title="Terminal"
+bunx bun-client generate --module ./app.ts --export app --out api.gen.ts
+```
+
+```text title="You should see"
+bun-client generate: wrote api.gen.ts (typesHash ca2202a4e6ad1457)
+```
+
+In `api.gen.ts`, `POST /photos` now has a `files: { photo: Blob }` entry beside its `body`, and its manifest entry says `bodyType: "multipart"`. `POST /signups` says `bodyType: "urlencoded"`.
+
+## Send the file
+
+Start the server:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Save this as `try.ts`:
+
+```ts title="try.ts" from="examples/docs/client/how-to/upload-a-file/try.ts"
+import { createClient } from "@bunnery/client";
+import { manifest } from "./api.gen";
+import type { Routes } from "./api.gen";
+
+const api = createClient<Routes>({
+  baseUrl: "http://localhost:3000",
+  manifest,
+});
+
+const bytes = new Uint8Array(2048);
+const photo = new File([bytes], "cat.png", {
+  type: "image/png",
+});
+
+const saved = await api.post("/photos", {
+  body: { caption: "Our cat" },
+  files: { photo },
+});
+if (saved.ok) {
+  const { caption, name, type, size } = saved.data;
+  console.log("Saved:", caption, name, type, size);
+}
+
+const signup = await api.post("/signups", {
+  body: { email: "ada@example.com", plan: "pro" },
+});
+if (signup.ok) console.log("Signed up:", signup.data.email);
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Saved: Our cat cat.png image/png 2048
+Signed up: ada@example.com
+```
+
+- **`files: { photo }`** sits beside `body`. Given files, the client sends the call as `multipart/form-data`: the body's fields first, then each file under its field name.
+- **In a browser**, the file comes from a file input: `input.files?.[0]` is a `File`, with its name and type, and goes in `files` as it is.
+- **`POST /signups`** gets a plain object, and the client writes it as `application/x-www-form-urlencoded` fields, because the manifest says the route takes a form.
+- **Leave the photo out** of the first call and your editor underlines it, because the route's `files` says `photo` is required.
+
+## Not working?
+
+**Every upload is answered `400`, and the server logs `Request validation failed — body: Invalid input: expected object, received undefined`**: nothing read the multipart body before `validate()` ran. A multipart body's fields reach `req.body` only once an upload handler such as `readPhoto` has read it, so put it before the check.
+
+**`413 Payload Too Large`**: the body is bigger than the server accepts. [Raise the body size limit](/common/how-to/raise-the-body-size-limit/) on the upload route.
+
+## Next
+
+[Uploads](/common/uploads/) covers the server side: files on disk, several files in one form, and the limits on each.

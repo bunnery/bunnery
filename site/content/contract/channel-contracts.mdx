@@ -1,0 +1,204 @@
+---
+title: Type WebSocket messages for server and browser
+navTitle: Channel contracts
+description: Write one contract for a WebSocket channel's messages, check them on a Bun server and in the browser, and get each message's type on both sides from it.
+related:
+  - /common/channels/
+  - /client/websocket-client/
+  - /contract/share-with-the-server/
+  - /encryption/how-to/encrypt-a-channel/
+---
+
+A WebSocket server and the page that talks to it must agree on every message: its name, what it carries, and what answers it. Write that agreement twice and the two copies drift, so the page sends a message the server no longer accepts. A **channel contract** is one file that both ends import. This page is about that file. [Validate WebSocket messages with a schema](/common/channels/) covers the server's side in depth, and [A typed WebSocket client for a Bun server](/client/websocket-client/) the browser's.
+
+## The everyday version
+
+A channel contract is the menu a restaurant prints once. The customer orders from it, and the kitchen cooks from it. An order for a dish that is not on the menu never reaches the cook.
+
+## When you need it
+
+- **A browser and a Bun server talk over a WebSocket**, and you want both to be checked by the same rules.
+- **Different people write the page and the server.** The contract file is the promise between them, and TypeScript holds both ends to it.
+
+If only one end is yours, such as a script that reads a public feed, a plain schema is enough.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir bakery-chat
+cd bakery-chat
+bun init -y
+bun add @bunnery/common @bunnery/client @bunnery/contract zod
+```
+
+## Write the contract
+
+Save this as `chat.contract.ts`. It imports @bunnery/contract and zod, and nothing of a server:
+
+```ts title="chat.contract.ts" from="examples/docs/contract/channel-contracts/chat.contract.ts"
+import type { StandardSchemaV1 as Schema } from "@bunnery/contract";
+import { channelContract } from "@bunnery/contract";
+import { z } from "zod";
+
+// Schemas only: a browser bundle can import this file.
+export const chat = channelContract({
+  path: "/rooms/:room",
+  // Checked before the connection opens.
+  request: { query: z.object({ name: z.string().min(1) }) },
+  // What a client sends. `join` carries no data.
+  receives: {
+    join: null,
+    say: z.object({ text: z.string().min(1).max(200) }),
+  },
+  // What the server sends.
+  sends: {
+    said: z.object({ by: z.string(), text: z.string() }),
+  },
+  // A `say` is answered with a `said`.
+  replies: { say: "said" },
+});
+
+// Each message's type, read from the contract.
+type Receives = typeof chat.spec.receives;
+type Sends = typeof chat.spec.sends;
+export type Say = Schema.InferInput<Receives["say"]>;
+export type Said = Schema.InferOutput<Sends["said"]>;
+```
+
+- **`receives`** is what the server receives, so what a page sends. **`sends`** is what the server sends. `join: null` is a message with no data.
+- **`request`** checks the connection request itself, before the connection opens: here the `?name=` must be there.
+- **`replies`** pairs a message with its answer, so a page can send a `say` and wait for its `said`.
+- **`Say` and `Said`** are the messages' types, read from the schemas. Any other code can use them, such as a component that draws a line of chat.
+
+## Check messages on the server
+
+Save this as `server.ts`. `defineChannel(chat)` from @bunnery/common is the server's half of the same contract:
+
+```ts title="server.ts" from="examples/docs/contract/channel-contracts/server.ts"
+import { BunHttpAdapter, defineChannel } from "@bunnery/common";
+import { chat } from "./chat.contract";
+
+// The server's half of the same contract.
+const room = defineChannel(chat);
+const app = new BunHttpAdapter();
+
+app.ws(
+  room.path,
+  room.checks(),
+  room.handler<{ name: string }>({
+    join(ws) {
+      ws.subscribe(`room:${ws.data.params.room}`);
+    },
+    // `message.text` is a string: the contract says so.
+    say(ws, message) {
+      const by = ws.data.custom.name;
+      return { by, text: message.text };
+    },
+  }),
+  room.options((req) => ({
+    custom: { name: String(req.query.name) },
+  })),
+);
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+The `say` handler gets only messages that passed the contract, so `message.text` is a string of 1 to 200 characters. What the handler returns is checked against `sends` before it goes out.
+
+## Check messages in the browser
+
+Save this as `client.ts`. It is the page's side, and runs in a browser as it is. Run it in a second terminal:
+
+```ts title="client.ts" from="examples/docs/contract/channel-contracts/client.ts"
+import { createClient } from "@bunnery/client";
+import { channel } from "@bunnery/client/channel";
+import type { Said } from "./chat.contract";
+import { chat } from "./chat.contract";
+
+const baseUrl = "http://localhost:3000";
+const api = createClient({ baseUrl });
+const open = { params: { room: "bakery" } };
+
+// The page checks each message before it sends it.
+const ada = channel(api, chat, {
+  ...open,
+  query: { name: "ada" },
+});
+ada.send("join");
+
+function show(line: Said) {
+  console.log(`${line.by} said ${line.text}`);
+}
+show(await ada.request("say", { text: "Bread at nine" }));
+
+try {
+  await ada.request("say", { text: "" });
+} catch (error) {
+  console.log("page refused:", String(error));
+}
+
+// The server checks again: this page skips its own check.
+const eve = channel(api, chat, {
+  ...open,
+  query: { name: "eve" },
+  validate: { send: false },
+});
+eve.send("join");
+try {
+  await eve.request("say", { text: "" });
+} catch (error) {
+  console.log("server refused:", String(error));
+}
+
+ada.close();
+eve.close();
+```
+
+```sh title="Terminal"
+bun client.ts
+```
+
+```text title="You should see"
+ada said Bread at nine
+page refused: ValidationError: /rooms/:room send failed validation: data.text: Too small: expected string to have >=1 characters
+server refused: ChannelError: /rooms/:room say: the server answered VALIDATION
+```
+
+- **`channel(api, chat, …)`** reads the same contract, so `request("say", …)` takes `{ text }` and resolves to a `Said`. A message the contract does not declare, or data of the wrong shape, is a type error.
+- **An empty text is a string**, so TypeScript lets it through. The page's own check refuses it before anything is written to the socket. The page checks in development, and skips the check in production to save the work.
+- **The server checks again**, whatever the page did. `eve` turns the page's check off, as anyone who writes their own client can, and the server answers with an error frame. The connection stays open.
+
+## What else a contract can say
+
+Every field below is part of the declaration, so both ends read it:
+
+| Field               | What it does                                                                                                                                                                   |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `messageValidation` | `{ in, out }`: what happens to a bad message each way, `"error"` (the default), `"warn"` or `"off"`, as in [Log or refuse messages that break a contract](/contract/policies/) |
+| `closeOnInvalid`    | `true` closes the connection with code `1007` on a bad message, instead of answering it                                                                                        |
+| `binary`            | `true` accepts the message as a binary frame too                                                                                                                               |
+| `subprotocol`       | The subprotocol the connection answers with                                                                                                                                    |
+| `envelope`          | `{ idField }`: the name of the field that carries a request's id, `"id"` by default                                                                                            |
+| `topics`            | The topics the server publishes on, for the documents                                                                                                                          |
+| `meta`              | `{ name, description }` for the generated AsyncAPI document                                                                                                                    |
+| `encrypted`         | `true` encrypts every message, both ways                                                                                                                                       |
+
+## Keep keys out of it
+
+A browser imports the contract, so it holds no secret. `encrypted: true` says that the messages are encrypted. The keys go to the server's `handler()` and the page's `channel()`. A declaration that holds a `decryptor` or an `encryptor` throws a `TypeError`. [Encrypt a WebSocket channel in Bun](/encryption/how-to/encrypt-a-channel/) shows the whole setup.
+
+If the page and the server live in different projects, publish `chat.contract.ts` as a small package of its own that both install.
+
+## Next
+
+- [Validate WebSocket messages with a schema](/common/channels/) covers rooms, publishing and the errors the server answers.
+- [A typed WebSocket client for a Bun server](/client/websocket-client/) covers reconnecting and messages sent while offline.

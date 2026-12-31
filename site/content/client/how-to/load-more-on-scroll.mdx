@@ -1,0 +1,149 @@
+---
+title: Load more results as the reader scrolls
+navTitle: Load more on scroll
+description: "Page through a typed API's results with an infinite query: ask for the next page when the reader nears the end, and keep every page already loaded in the cache."
+related:
+  - /client/query-layer/
+  - /client/react/
+  - /client/how-to/refetch-when-data-changes/
+---
+
+A long list, such as a catalogue or a feed, is usually sent a page at a time, and the next page is fetched when the reader scrolls near the end. Doing that by hand means keeping the pages, the next cursor and a "loading" flag in step, and not asking twice. An infinite query does it for you. @bunnery/client's query layer gives TanStack Query one from your typed routes: `q.infinite()` names the query field that carries the page, and a function that reads the next one from the last answer. Every page lands in one cache entry, typed. This page pages through a list of books, stops at the end, and shows the pages again from the cache. [Use TanStack Query with a typed API client](/client/query-layer/) introduces the query layer.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir bookshelf
+cd bookshelf
+bun init -y
+bun add @bunnery/common @bunnery/client @tanstack/query-core zod
+```
+
+## A list sent in pages
+
+Save this as `server.ts`. `?after=` says where a page starts, and each answer says where the next one does, or `null` at the end:
+
+```ts title="server.ts" from="examples/docs/client/how-to/load-more-on-scroll/server.ts"
+import { BunHttpAdapter, validate } from "@bunnery/common";
+import { z } from "zod";
+
+export const app = new BunHttpAdapter();
+
+const titles = ["Emma", "Persuasion", "Middlemarch", "Villette"];
+const books = [...titles, "Shirley", "Cranford", "Belinda"];
+const PAGE = 3;
+
+// ?after=<index> starts after that book; next is null at the end.
+const Query = z.object({
+  after: z.coerce.number().int().min(0).optional(),
+});
+app.get("/books", validate({ query: Query }), (req, res) => {
+  const start = req.query.after ?? 0;
+  const items = books.slice(start, start + PAGE);
+  const end = start + items.length;
+  console.log(`server: page from ${start}`);
+  res.json({ items, next: end < books.length ? end : null });
+});
+```
+
+## Load the pages
+
+Save this as `try.ts`. `loadMore()` is what a page calls when the end of the list comes into view. Here it is called in turn, without a browser:
+
+```ts title="try.ts" from="examples/docs/client/how-to/load-more-on-scroll/try.ts"
+import { createClient } from "@bunnery/client";
+import { observe, queries } from "@bunnery/client/query";
+import { QueryClient } from "@tanstack/query-core";
+import { app } from "./server";
+
+interface Routes {
+  "GET /books": {
+    query: { after?: number };
+    responses: { 200: { items: string[]; next: number | null } };
+  };
+}
+
+const api = createClient<Routes>({
+  baseUrl: "http://localhost",
+  fetch: (request) => app.fetch(request),
+});
+const q = queries(api);
+const queryClient = new QueryClient();
+
+// One cache entry holds every page fetched so far.
+const list = {
+  ...q.infinite(
+    "/books",
+    {},
+    { pageParam: "after", next: (last) => last.next },
+  ),
+  // Fresh for a minute: coming back shows the cached pages.
+  staleTime: 60_000,
+};
+const books = observe(queryClient, list);
+const stop = books.subscribe(() => {});
+
+// What a scroll handler calls when the end comes into view.
+async function loadMore() {
+  const now = books.getSnapshot();
+  if (!now.hasNextPage || now.isFetchingNextPage) return;
+  await books.fetchNextPage();
+}
+
+function show(label: string) {
+  const { data, hasNextPage } = books.getSnapshot();
+  const shown = data?.pages.flatMap((page) => page.items) ?? [];
+  console.log(`${label}: ${shown.join(", ")}`);
+  console.log(`  more: ${hasNextPage}`);
+}
+
+await books.refetch();
+show("first page");
+await loadMore();
+show("after a scroll");
+await loadMore();
+show("at the end");
+await loadMore(); // nothing left: no request
+stop();
+
+// The reader comes back: every page is there, no request.
+const again = observe(queryClient, list);
+const leave = again.subscribe(() => {});
+const pages = again.getSnapshot().data?.pages.length;
+console.log(`back again: ${pages} pages from the cache`);
+leave();
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+server: page from 0
+first page: Emma, Persuasion, Middlemarch
+  more: true
+server: page from 3
+after a scroll: Emma, Persuasion, Middlemarch, Villette, Shirley, Cranford
+  more: true
+server: page from 6
+at the end: Emma, Persuasion, Middlemarch, Villette, Shirley, Cranford, Belinda
+  more: false
+back again: 3 pages from the cache
+```
+
+The last `loadMore()` asked nothing: there was no next page. Coming back found all three pages in the cache, with no request.
+
+## How it works
+
+- **`q.infinite(path, options, { pageParam, next })`** builds the query. `pageParam: "after"` is the query field the page goes in, checked against the route's type. `next` reads the next value from the last page; `undefined` or `null` means there is none. `previous` pages back the same way.
+- **`observe(queryClient, list)`** watches it without a framework. Its snapshot has `data.pages`, one entry per page, and `hasNextPage` and `isFetchingNextPage`, which `loadMore()` checks so a fast scroll never asks for the same page twice.
+- **`staleTime`** says how long the pages count as fresh. Within it, coming back shows them at once. After it, TanStack Query fetches them again, every page in order, so what the reader sees stays current.
+- **A cursor, not a page number, is the safer next value.** A cursor (here the index to start after) keeps a page from repeating or skipping a book when one is added while the reader scrolls.
+
+## In a page
+
+In React, `useApiInfinite(path, options, { pageParam, next })` from `@bunnery/client/react` gives the same `data.pages`, `fetchNextPage()` and `hasNextPage`. Put an empty element after the list and watch it with an `IntersectionObserver`: when it comes into view, call `fetchNextPage()` unless a page is already loading. [Call a Bun API from React with typed hooks](/client/react/) sets up the hooks.
+
+## Next
+
+[Use TanStack Query with a typed API client](/client/query-layer/) covers keys, tags and invalidation. [Call a Bun API from React with typed hooks](/client/react/) puts the list on a page.

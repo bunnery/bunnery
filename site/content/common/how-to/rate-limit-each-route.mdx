@@ -1,0 +1,149 @@
+---
+title: Set a different rate limit per route in Bun
+navTitle: Limits per route
+description: Give a login route a tight limit and the rest of a Bun API a loose one, count signed-in users by account rather than address, and skip limits for health checks.
+related:
+  - /common/rate-limits/
+  - /common/how-to/limit-concurrent-work/
+  - /security/quick-start/
+---
+
+One rate limit rarely fits a whole API. A login route should allow a few tries a minute, a search a short burst, and a health check every call a load balancer makes. With @bunnery/common's `throttle`, you set one limit for the whole app and change it on the routes that need something else, by the limit's name. This page does that for four routes. [Add a throttle middleware to a Bun server](/common/rate-limits/) explains the throttle itself.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir limits
+cd limits
+bun init -y
+bun add @bunnery/common
+```
+
+## Write the routes
+
+Save this as `server.ts`. The limits are small, so you can see them refuse:
+
+```ts title="server.ts" from="examples/docs/common/how-to/rate-limit-each-route/server.ts"
+import type { BunRequest } from "@bunnery/common";
+import { BunHttpAdapter, skipThrottle, throttle } from "@bunnery/common";
+
+// Every route: 5 a minute for each client and route.
+export const app = new BunHttpAdapter(0, {
+  throttle: { limit: 5, window: "1m", scope: "route" },
+});
+
+// Same name (default), so this replaces the app's limit.
+const tight = throttle({ limit: 2, window: "1m" });
+app.post("/login", tight, (_req, res) => {
+  res.json({ signedIn: true });
+});
+
+// Another name adds a limit: both count, either refuses.
+const burst = throttle({
+  limits: { burst: { limit: 3, window: "1s" } },
+});
+app.get("/search", burst, (_req, res) => {
+  res.json({ results: [] });
+});
+
+// Signed-in users are counted by account, not address.
+// (x-user stands in for your session's user id.)
+function account(req: BunRequest) {
+  return req.get("x-user") ?? req.clientAddress;
+}
+const perAccount = throttle({
+  limit: 3,
+  window: "1m",
+  key: account,
+});
+app.get("/me", perAccount, (req, res) => {
+  res.json({ user: req.get("x-user") });
+});
+
+// A load balancer's check is never refused.
+app.get("/health", skipThrottle(), (_req, res) => {
+  res.send("ok");
+});
+
+if (import.meta.main) {
+  await app.listen(3000);
+  console.log(`Listening on ${app.url}`);
+}
+```
+
+## Ask too often
+
+Save this as `try.ts`. It calls each route several times from one address, without a server:
+
+```ts title="try.ts" from="examples/docs/common/how-to/rate-limit-each-route/try.ts"
+import { app } from "./server";
+
+// Ask n times from one address and list the statuses.
+async function ask(
+  path: string,
+  n: number,
+  init: RequestInit = {},
+  label = path,
+) {
+  const from = { ...init, remoteAddress: "203.0.113.7" };
+  const statuses: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const answer = await app.fetch(path, from);
+    statuses.push(answer.status);
+  }
+  console.log(label.padEnd(14), statuses.join(" "));
+}
+
+const post = { method: "POST" };
+const ada = { headers: { "x-user": "ada" } };
+const grace = { headers: { "x-user": "grace" } };
+
+await ask("/login", 4, post);
+await ask("/search", 5);
+await ask("/me", 4, ada, "/me as ada");
+await ask("/me", 2, grace, "/me as grace");
+await ask("/health", 8);
+
+const refused = await app.fetch("/login", {
+  method: "POST",
+  remoteAddress: "203.0.113.7",
+});
+const wait = refused.headers.get("retry-after");
+console.log(refused.status, "retry after", Number(wait) > 0);
+console.log(refused.headers.get("content-type"));
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+/login         200 200 429 429
+/search        200 200 200 429 429
+/me as ada     200 200 200 429
+/me as grace   200 200
+/health        200 200 200 200 200 200 200 200
+429 retry after true
+application/problem+json; charset=utf-8
+```
+
+The login allowed two tries, the search a burst of three, and each account its own three. The health check was never refused. A refusal is a `429` with a `Retry-After` header and a problem body that names no limit, key or count.
+
+## What the important lines do
+
+- **The adapter's `throttle` option** covers every route, ahead of all your middleware, so even requests no route answers are counted. `scope: "route"` gives each route its own count; without it, one client's requests to all routes share one.
+- **A limit has a name, `default` unless you give one.** `throttle({ limit: 2, window: "1m" })` on the login is named `default` too, so it replaces the app's limit there.
+- **`limits: { burst: … }`** has another name, so it adds to the app's limit: both count, and either one refuses. The search's fourth call broke the burst of three a second, while the app's five a minute still had room.
+- **`key`** says who a request counts against. The default is the client's address, so everyone behind one office network shares a count. Counting by account gives each person their own. Behind a proxy, set the adapter's `trustProxy`, or every client counts as the proxy.
+- **`skipThrottle()`** turns the app's limits off for one route. `skipThrottle("burst")` turns off only the limit of that name.
+- **A refused request counts too**, so a client that keeps asking stays refused until it slows down.
+
+## Not working?
+
+- **Every request counts against `"unknown"`.** A request sent with `app.fetch()` has no address. Pass `remoteAddress`, as `try.ts` does, or count by something else with `key`.
+- **`skipThrottle()` skips nothing.** Put it among a route's callbacks, as `/health` has it. Registered with `app.use()`, it does nothing, and the router warns.
+- **Each copy of the API counts on its own.** The counts live in the process. To share them across servers, store them in Redis or SQL with `cacheThrottleStore` from @bunnery/cache.
+
+## Next
+
+[Add a throttle middleware to a Bun server](/common/rate-limits/) starts from one limit and shows the parts of a limit, such as its window and its key. To turn away whole networks and known abusers before any route runs, see [@bunnery/security](/security/quick-start/).

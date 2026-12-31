@@ -1,0 +1,63 @@
+---
+title: bunnery compared with Express, Hono and Elysia
+navTitle: Compared
+description: How @bunnery/common differs from Express, Hono and Elysia in what it keeps and adds, and how each measured in our own dated benchmarks, with every version.
+related:
+  - /common/how-to/move-from-express/
+  - /common/how-to/mount-a-fetch-handler/
+  - /common/fast-under-aot/
+---
+
+Express, Hono and Elysia are all good ways to write an HTTP server, and many teams already know one of them. This page says what @bunnery/common does differently, so you can tell whether it fits your app, and shows the figures from our own benchmarks, each with its date and every library's version. It does not crown a winner: which one is quicker depends on the route, and the figures show that too.
+
+## What each one is
+
+|                         | @bunnery/common                                                        | Express 5                       | Hono                                              | Elysia           |
+| ----------------------- | ---------------------------------------------------------------------- | ------------------------------- | ------------------------------------------------- | ---------------- |
+| Runs on                 | Bun                                                                    | Node.js, and Bun                | Bun, Node.js, Deno, Cloudflare Workers and others | Bun first        |
+| How you write a route   | Express 5's `(req, res, next)`                                         | `(req, res, next)`              | `(c) => Response`                                 | `(ctx) => value` |
+| Request validation      | built in, with any Standard Schema library: zod, valibot, arktype, yup | a middleware package you choose | its validator middleware                          | built in         |
+| OpenAPI from the routes | built in                                                               | a package you choose            | a middleware package                              | a plugin         |
+
+@bunnery/common keeps Express 5's routing rules and its request and response methods, so code written for Express mostly moves over unchanged: [Move an Express app to Bun](/common/how-to/move-from-express/) shows what changes. A Hono app, or any handler written for the Fetch API, can be mounted inside a @bunnery/common app: [Mount a Hono or Fetch handler in a Bun API](/common/how-to/mount-a-fetch-handler/).
+
+## Requests per second, served
+
+These figures come from `benchmarks/wrk.ts` in the bunnery repository, run on **2026-10-04** and committed as `benchmarks/results/scenarios-wrk.md` in commit `85c45fb55`: wrk with 2 threads and 64 connections against a fresh server process per cell, pinned to one CPU of a 4-CPU machine, on **Bun 1.4.2**; three rounds of 5 seconds after a 2-second warm-up, the median shown. Versions: @bunnery/common 2.2.0 (then named `@kingsleyweb/bun-common`), Express 5.2.1, Hono 4.12.21, Elysia 1.4.28.
+
+| Requests per second           | @bunnery/common | Express 5 on Bun |   Hono | Elysia 1.4 |
+| ----------------------------- | --------------: | ---------------: | -----: | ---------: |
+| `GET /static`                 |          41,355 |           15,865 | 48,880 |     40,920 |
+| `GET /user/42`, one parameter |          42,238 |           15,001 | 21,274 |     32,856 |
+| behind 3 middleware           |          40,911 |           13,596 | 30,002 |     23,138 |
+| the last of 1,000 routes      |          39,937 |            3,652 | 21,875 |     23,192 |
+| `POST /json`, JSON reply      |          19,476 |            8,957 | 23,022 |     25,262 |
+| a handler that awaits once    |          33,277 |           14,692 | 43,018 |     37,207 |
+| 3 response headers set        |          29,677 |           15,605 | 35,424 |     31,129 |
+
+Bun's own `Bun.serve` routes, with no framework at all, did 59,218 on `/static` in the same run. The absolute numbers depend on the machine, so compare within a row, not with figures from elsewhere.
+
+## Time per request, without a socket
+
+These come from `benchmarks/router-guard.ts`, recorded on **2026-10-20** in `benchmarks/baselines/router.json`, measuring commit `0d826e3c5`, on Bun 1.4.4-canary.1 (an 11th Gen Intel Core i9-11900H): each framework's own request handler, called with a `Request` in the same process, so no network is measured. Five rounds, the best shown, in microseconds per request. Versions: @bunnery/common 2.2.0, Hono 4.12.21.
+
+| Microseconds per request | @bunnery/common | Hono |
+| ------------------------ | --------------: | ---: |
+| a static path            |            1.70 | 0.97 |
+| one parameter            |            1.70 | 6.14 |
+| a deep path              |            1.81 | 5.05 |
+| the last of 1,000 routes |            1.83 | 6.22 |
+| a path no route matches  |            1.31 | 2.56 |
+| behind middleware        |            1.92 | 2.33 |
+
+On a static path, Hono took 57% of @bunnery/common's time; on every other row here, @bunnery/common took between 28% and 82% of Hono's time.
+
+## When to pick which
+
+- **Your app runs on Bun, and your team knows Express**: @bunnery/common keeps what they know, and adds validation, typed routes and OpenAPI.
+- **Your app must also run on Cloudflare Workers, Deno or another runtime**: Hono runs on all of them. You can still mount it inside a @bunnery/common app on Bun.
+- **You need Node.js**: Express, or Hono. @bunnery/common needs Bun.
+
+## Next
+
+[Move an Express app to Bun](/common/how-to/move-from-express/) takes an Express app across, one step at a time.

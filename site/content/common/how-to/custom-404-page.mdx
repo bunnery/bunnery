@@ -1,0 +1,114 @@
+---
+title: Show a custom 404 page in a Bun server
+navTitle: Custom 404 page
+description: Answer an address no route matches with your own HTML page, or with JSON under /api, and send a 500 page that never shows the error's details to a visitor.
+related:
+  - /common/errors/
+  - /common/how-to/serve-static-files/
+  - /security/mistakes/
+---
+
+When a visitor types an address your app has no route for, @bunnery/common answers `404` with an empty page. When a route throws, it answers `500` with a plain "Internal Server Error". Both are safe, and both look broken. This page replaces them: a friendly HTML page for people, a JSON answer for programs calling `/api/`, and an error page that keeps the error's details in your log, out of sight.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir my-shop
+cd my-shop
+bun init -y
+bun add @bunnery/common
+```
+
+## Write the pages
+
+Save this as `server.ts`. Its `/broken` route throws an error with a secret in its message, as a database driver might:
+
+```ts title="server.ts" from="examples/docs/common/how-to/custom-404-page/server.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+
+const app = new BunHttpAdapter();
+
+const notFoundPage = `<!doctype html>
+<title>Page not found</title>
+<h1>We could not find that page</h1>
+<p><a href="/">Back to the shop</a></p>`;
+
+const errorPage = `<!doctype html>
+<title>Something went wrong</title>
+<h1>Something went wrong on our side</h1>`;
+
+app.get("/", (req, res) => {
+  res.send("Welcome to the shop");
+});
+
+app.get("/broken", () => {
+  throw new Error("database password is hunter2");
+});
+
+app.setNotFoundHandler((req, res) => {
+  res.status(404);
+  if (req.path.startsWith("/api/")) {
+    res.json({ error: "not_found", path: req.path });
+  } else {
+    res.type("html").send(notFoundPage);
+  }
+});
+
+app.setErrorHandler((err, req, res) => {
+  console.error(`${req.method} ${req.path} failed:`, err);
+  res.status(500).type("html").send(errorPage);
+});
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+## Ask for pages that do not exist
+
+Save this as `try.ts`. It prints each answer's status and the page's heading:
+
+```ts title="try.ts" from="examples/docs/common/how-to/custom-404-page/try.ts"
+const base = "http://127.0.0.1:3000";
+const heading = /<h1>(.*)<\/h1>/;
+
+for (const path of ["/", "/missing", "/api/orders/7", "/broken"]) {
+  const answer = await fetch(base + path);
+  const text = await answer.text();
+  console.log(path, answer.status, heading.exec(text)?.[1] ?? text);
+}
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+/ 200 Welcome to the shop
+/missing 404 We could not find that page
+/api/orders/7 404 {"error":"not_found","path":"/api/orders/7"}
+/broken 500 Something went wrong on our side
+```
+
+The visitor saw "Something went wrong on our side". The first terminal, where the server runs, shows the whole error, with `hunter2` and the stack, for you.
+
+## What the important lines do
+
+- **`app.setNotFoundHandler(…)`** runs when no route answered. Keep `res.status(404)`: a page that says "not found" with status `200` tells search engines the address exists.
+- **`req.path.startsWith("/api/")`** picks the answer by who is asking. A program reading `/api/` wants JSON it can parse; a person wants a page with a way back.
+- **`app.setErrorHandler((err, req, res) => …)`** runs for any error your routes and their own error handlers did not answer. Its `err` is what the route threw.
+- **`console.error(…)` and `errorPage`** split the error in two. The details go to your log, where you can read them. The visitor gets a fixed page, because an error's message can hold a password, a file path or a database query.
+- **Both pages are made once**, outside the handlers, so a burst of bad addresses costs no more than one.
+
+If a not-found handler or an error handler itself throws, @bunnery/common still answers, with its own plain page that shows only the status.
+
+## Next
+
+[Handle errors in a Bun API](/common/errors/) shows errors that carry their own status, such as `new HttpError(404, "No such book")`, and how one error handler answers them all.

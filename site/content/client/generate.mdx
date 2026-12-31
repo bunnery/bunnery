@@ -161,19 +161,26 @@ and run `bun run check:client` in your CI. It exits `1` when someone changed the
 While you work on the server, a watcher can rewrite the map each time a route changes, so you never run the command yourself. The server serves its documents to the watcher through @bunnery/common's `devTypes()`, only in development. Create `dev-server.ts`:
 
 ```ts title="dev-server.ts" from="examples/docs/client/generate/dev-server.ts"
+import process from "node:process";
 import { devTypes } from "@bunnery/common/lib/docs";
 import { app } from "./app";
 
 // Serves the API's documents to the watcher, in development only.
 app.use(devTypes(app, { enabled: Bun.env.NODE_ENV !== "production" }));
 
+// bun --watch sends SIGTERM before each restart: close
+// the server and exit, and Bun starts it again.
+process.on("SIGTERM", () => {
+  void app.close().then(() => process.exit(0));
+});
+
 await app.listen(3000);
 console.log(`Listening on ${app.url}`);
 ```
 
-Start it with `bun --watch dev-server.ts`, which restarts the server when you save a file. Then, in a second terminal, leave the watcher running: `bunx bun-client watch --out api.gen.ts`.
+Start it with `bun --watch dev-server.ts`, which restarts the server when you save a file: the `SIGTERM` listener closes the old server first, so the restart can listen on the same port. Then, in a second terminal, leave the watcher running: `bunx bun-client watch --out api.gen.ts`.
 
-It finds the running server by itself, writes the map, and writes it again whenever a route changes, with one line each time, such as `bun-client watch: wrote api.gen.ts (typesHash …, 16 ms)`. Stop it with Ctrl-C.
+It finds the running server by itself, writes the map, and writes it again whenever a route changes, with one line each time, such as `bun-client watch: wrote api.gen.ts (typesHash …, 16 ms)`. Stop it with Ctrl-C. [Keep a typed client in step as you code](/client/how-to/regenerate-while-you-work/) walks through it.
 
 ## Two media types, and kinds of body
 

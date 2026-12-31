@@ -1,0 +1,163 @@
+---
+title: Send live events across several Bun servers
+navTitle: Broadcast across servers
+description: Deliver one server-sent event to every visitor, whichever copy of a Bun app they are connected to, by passing events between servers through Redis or Postgres.
+related:
+  - /common/live-updates/
+  - /common/how-to/resume-a-dropped-stream/
+  - /common/how-to/deploy-with-docker/
+---
+
+One copy of an app keeps its live visitors in memory, so a server-sent event reaches everyone. Run two copies behind a load balancer and it reaches half of them: news posted to the first copy goes to the visitors connected to the first copy, and the rest hear nothing. The fix is a message bus between the copies. Each copy publishes what it sends, and delivers what the others publish. `createSseChannel()` takes the bus as its `transport`, two small functions; this page writes them for Redis.
+
+**You will need** a Redis server. On a computer with Docker, `docker run -p 6379:6379 redis` starts one, and `REDIS_URL` points the app at another.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir bakery-news
+cd bakery-news
+bun init -y
+bun add @bunnery/common zod
+```
+
+## The channel and its bus
+
+Save this as `server.ts`. It uses Bun's own Redis client, so nothing else is installed:
+
+```ts title="server.ts" from="examples/docs/common/how-to/broadcast-across-servers/server.ts"
+import type { SseChannelTransport } from "@bunnery/common/sse";
+import process from "node:process";
+import { BunHttpAdapter, createSseChannel, validate } from "@bunnery/common";
+import { RedisClient } from "bun";
+import { z } from "zod";
+
+const local = "redis://127.0.0.1:6379";
+const url = process.env.REDIS_URL ?? local;
+const port = Number(process.env.PORT ?? 3000);
+const topic = "bakery-news";
+
+// One connection publishes; a second one only listens,
+// since a subscribed Redis connection can do nothing else.
+const publisher = new RedisClient(url);
+const listener = new RedisClient(url);
+
+// One piece of news, and the envelope another copy sends it in.
+const News = z.object({ text: z.string().min(1).max(500) });
+const Envelope = z.object({
+  origin: z.string(),
+  topic: z.string().optional(),
+  message: z.object({
+    event: z.literal("news"),
+    data: News,
+    id: z.union([z.string(), z.number()]).optional(),
+  }),
+});
+
+// Text from the bus is checked before it is delivered.
+function envelope(text: string) {
+  try {
+    return Envelope.safeParse(JSON.parse(text)).data;
+  } catch {
+    return undefined;
+  }
+}
+
+// Carries each event to every other copy of the app.
+const redis: SseChannelTransport = {
+  publish: async (envelope) => {
+    const text = JSON.stringify(envelope);
+    await publisher.publish(topic, text);
+  },
+  subscribe: (deliver) => {
+    const read = (text: string) => {
+      const checked = envelope(text);
+      if (checked) deliver(checked);
+    };
+    void listener.subscribe(topic, read);
+    return () => void listener.unsubscribe(topic, read);
+  },
+};
+
+// replay: a visitor who reconnects to any copy gets what
+// it missed, from the last 100 events.
+const news = createSseChannel({
+  replay: 100,
+  transport: redis,
+});
+
+const app = new BunHttpAdapter();
+app.get("/news", news.handler());
+app.post("/news", validate({ body: News }), (req, res) => {
+  void news.send({ event: "news", data: req.body });
+  return res.status(202).end();
+});
+
+await app.listen(port);
+console.log(`Listening on ${app.url}`);
+```
+
+- **`publish(envelope)`** sends one event to the other copies. The envelope holds the event, its topic and which copy sent it, and turns into JSON and back.
+- **`subscribe(deliver)`** passes every event from the bus to `deliver`, and returns a function that stops it. A copy hears its own events come back too; the channel recognises them and ignores them.
+- **What arrives from the bus is checked** with the `Envelope` schema before `deliver` sees it, as any message from outside the program should be. Text that is not JSON, or an envelope of the wrong shape, is dropped.
+- **`validate({ body: News })`** checks what is posted, so only news of the same shape goes on the bus. An empty `text` is refused with `400`.
+- **Two connections**, because a Redis connection that has subscribed can only listen.
+- **`replay: 100`** keeps the last 100 events in each copy, the ones from other copies included, so a visitor who reconnects to a different copy still gets what it missed.
+
+## Run two copies
+
+Start one copy in each of two terminals, on two ports:
+
+```sh title="Terminal" needs="Redis"
+bun server.ts
+```
+
+```sh title="Terminal" needs="Redis"
+PORT=4000 bun server.ts
+```
+
+Save this as `try.ts`, and run it in a third. It listens on the second copy and posts to the first:
+
+```ts title="try.ts" from="examples/docs/common/how-to/broadcast-across-servers/try.ts"
+import { readSse } from "@bunnery/common/sse";
+
+// Two copies of the app, as a load balancer would have.
+const first = "http://localhost:3000/news";
+const second = "http://localhost:4000/news";
+
+// A visitor connected to the second copy.
+const answer = await fetch(second);
+const events = readSse(answer.body!);
+
+// News posted to the first copy.
+await Bun.sleep(200);
+await fetch(first, {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ text: "Rye is back" }),
+});
+
+for await (const item of events) {
+  if (item.kind !== "event") continue;
+  console.log(`port 4000 got: ${item.event} ${item.data}`);
+  break;
+}
+```
+
+```sh title="Terminal" needs="Redis"
+bun try.ts
+```
+
+```text title="You should see" needs="Redis"
+port 4000 got: news {"text":"Rye is back"}
+```
+
+The news was posted to port 3000 and reached a visitor of port 4000.
+
+## Other buses
+
+Any bus that can publish a text and deliver it to every subscriber fits the same two functions: Postgres `LISTEN` and `NOTIFY`, NATS, or a cloud pub/sub service. Events arrive at each copy in the order the bus delivers them. A `publish` that fails is passed to the channel's `onError` and logged by default; the copy's own visitors have their event already.
+
+## Next
+
+[Resume server-sent events after a drop](/common/how-to/resume-a-dropped-stream/) explains the ids that let a visitor reconnect without missing anything.

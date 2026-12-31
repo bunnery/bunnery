@@ -1,0 +1,193 @@
+---
+title: Validate Bun requests with class-validator
+navTitle: class-validator
+description: Use the DTO classes you already have, written with class-validator decorators, to check a Bun request's body, and set up the decorators Bun needs to read them.
+related:
+  - /common/validation-libraries/
+  - /common/how-to/validate-with-valibot/
+  - /nest/validation/
+---
+
+If your team writes its data as classes with decorators, as NestJS apps often do, you do not have to write those rules again as schemas to use them outside Nest. @bunnery/common's `validate()` takes a class-validator class wherever it takes a schema, once you hand it class-validator and class-transformer at start-up. The handler then gets a real instance of the class. This page checks an order with a nested address and a query string, and shows the two settings Bun needs before decorators work at all. [Use zod, valibot, arktype or yup in Bun](/common/validation-libraries/) compares classes with the schema libraries.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir bakery-orders
+cd bakery-orders
+bun init -y
+bun add @bunnery/common class-validator class-transformer reflect-metadata
+```
+
+## Turn on decorators
+
+class-validator uses TypeScript's older decorators, and their type information. Replace `tsconfig.json` with:
+
+```json title="tsconfig.json" from="examples/docs/common/how-to/validate-with-class-validator/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+`experimentalDecorators` turns them on, and `emitDecoratorMetadata` records each property's type, which class-transformer reads to turn the text of a query string into a number.
+
+## Write the classes
+
+Save this as `dto.ts`:
+
+```ts title="dto.ts" from="examples/docs/common/how-to/validate-with-class-validator/dto.ts"
+import { Type } from "class-transformer";
+import {
+  ArrayNotEmpty,
+  IsInt,
+  IsOptional,
+  IsString,
+  Length,
+  Matches,
+  Max,
+  Min,
+  ValidateNested,
+} from "class-validator";
+
+export class AddressDto {
+  @IsString()
+  @Length(1, 80)
+  street!: string;
+
+  @Matches(/^\d{5}$/, { message: "Send a five-digit postcode" })
+  postcode!: string;
+}
+
+export class CreateOrderDto {
+  @ArrayNotEmpty({ message: "Order at least one loaf" })
+  @IsString({ each: true })
+  loaves!: string[];
+
+  // A class inside a class: checked field by field too.
+  @ValidateNested()
+  @Type(() => AddressDto)
+  address!: AddressDto;
+
+  @IsOptional()
+  @Length(1, 200)
+  note?: string;
+}
+
+// Query values arrive as text; page becomes a number.
+export class ListQuery {
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  page: number = 1;
+}
+```
+
+## Use them in routes
+
+Save this as `server.ts`:
+
+```ts title="server.ts" from="examples/docs/common/how-to/validate-with-class-validator/server.ts"
+// First, before any class with decorators is loaded.
+import "reflect-metadata";
+import { BunHttpAdapter, useClassDtos, validate } from "@bunnery/common";
+import { plainToInstance } from "class-transformer";
+import { validate as check } from "class-validator";
+import { CreateOrderDto, ListQuery } from "./dto";
+
+// Once, before any validator that takes a class is built.
+useClassDtos({ plainToInstance, validate: check });
+
+const respond = { onFailure: "respond" } as const;
+const checkBody = validate({ body: CreateOrderDto }, respond);
+const checkQuery = validate({ query: ListQuery }, respond);
+
+const orders: CreateOrderDto[] = [];
+export const app = new BunHttpAdapter();
+
+app.post("/orders", checkBody, (req, res) => {
+  // req.body is a CreateOrderDto, made by class-transformer
+  // Fields the class does not declare, such as coupon, are
+  // already gone.
+  orders.push(req.body);
+  res.status(201).json(req.body);
+});
+
+app.get("/orders", checkQuery, (req, res) => {
+  // req.query.page is a number
+  res.json({ page: req.query.page, count: orders.length });
+});
+
+if (import.meta.main) {
+  await app.listen(3000);
+  console.log(`Listening on ${app.url}`);
+}
+```
+
+## Send good and bad requests
+
+Save this as `try.ts`. It sends the requests through the app, without a server:
+
+```ts title="try.ts" from="examples/docs/common/how-to/validate-with-class-validator/try.ts"
+import { app } from "./server";
+
+const json = { "Content-Type": "application/json" };
+async function order(fields: object) {
+  const body = JSON.stringify(fields);
+  const init = { method: "POST", headers: json, body };
+  const answer = await app.fetch("/orders", init);
+  console.log(answer.status, await answer.text());
+}
+async function list(query: string) {
+  const answer = await app.fetch(`/orders${query}`);
+  console.log(answer.status, await answer.text());
+}
+
+const address = { street: "1 Mill Lane", postcode: "01234" };
+await order({ loaves: ["rye"], address, coupon: "FREE" });
+await order({ loaves: [], address: { street: "", postcode: "12" } });
+await list("?page=2");
+await list("?page=0");
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+201 {"loaves":["rye"],"address":{"street":"1 Mill Lane","postcode":"01234"}}
+400 {"error":"Validation failed","issues":[{"target":"body","message":"Order at least one loaf","path":"loaves"},{"target":"body","message":"street must be longer than or equal to 1 characters","path":"address.street"},{"target":"body","message":"Send a five-digit postcode","path":"address.postcode"}]}
+200 {"page":2,"count":1}
+400 {"error":"Validation failed","issues":[{"target":"query","message":"page must not be less than 1","path":"page"}]}
+```
+
+## What the important lines do
+
+- **`import "reflect-metadata"` comes first** in `server.ts`, before `dto.ts` is loaded. class-transformer reads the recorded types through it.
+- **`useClassDtos({ plainToInstance, validate: check })`** hands @bunnery/common the two libraries, once. After that, `validate({ body: CreateOrderDto })` takes the class as it would a schema, and `req.body` is a `CreateOrderDto`.
+- **Fields the class does not declare are dropped**, as `coupon` was. To keep them, pass `useClassDtos(libraries, { validate: { whitelist: false } })`.
+- **`@ValidateNested()` with `@Type(() => AddressDto)`** checks the address field by field, and each issue's `path` names the nested field, such as `address.postcode`.
+- **`page: number = 1`** needs its type written out. The recorded type is what lets `"2"` from the query string become the number `2`; with `page = 1` alone, no type is recorded, and every page a client sends is refused.
+- **A rule's `message` option** replaces class-validator's own wording, as on the postcode.
+
+## Not working?
+
+- **`TypeError: undefined is not an object (evaluating 'object.constructor')`** when the app starts. Bun did not see `experimentalDecorators`. Bun reads it from the `tsconfig.json` of the folder you run `bun` from, so start the app from the folder that holds it.
+- **`Reflect.getMetadata is not a function`.** `import "reflect-metadata"` is missing, or comes after a file with decorators.
+- **A query number is always refused.** Write the property's type, as `page: number` is, so it is recorded.
+- **A WebSocket message or upgrade cannot use a class.** class-validator always checks asynchronously, and those checks must answer at once. Use a schema there.
+
+## Next
+
+[Validate NestJS request bodies with zod](/nest/validation/) goes the other way, turning a schema into a class for Nest. For an API document from your classes, `useClassDtos` takes a `toJsonSchema` option: see the [validation reference](/common/reference/validation/).

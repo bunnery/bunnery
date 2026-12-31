@@ -1,0 +1,256 @@
+---
+title: Validate messages on any transport in Bun
+navTitle: Any transport
+description: Check messages that arrive over UDP, a queue or any other transport against a contract in Bun. Parse each as it comes in, and check each reply before it goes.
+related:
+  - /contract/quick-start/
+  - /contract/channel-contracts/
+  - /contract/how-to/check-a-file-of-messages/
+---
+
+HTTP and WebSockets come with checks in @bunnery/common, but plenty of messages travel another way: UDP datagrams, a queue, a pipe between two programs. @bunnery/contract checks those too. You describe what each message carries, then put a **receiver** where messages arrive and a **sender** where they leave. This page builds a small stock service over UDP, with both ends checked. [Check messages against a contract in Bun](/contract/quick-start/) explains receivers and senders, if you have not used them yet.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir stock-udp
+cd stock-udp
+bun init -y
+bun add @bunnery/contract zod
+```
+
+## Describe the messages
+
+Save this as `transport.ts`:
+
+```ts title="transport.ts" from="examples/docs/contract/how-to/check-messages-on-any-transport/transport.ts"
+import { defineTransport } from "@bunnery/contract";
+import { z } from "zod";
+
+// One JSON object per datagram, picked by its `type`.
+const udp = defineTransport({
+  name: "udp-stock",
+  inbound: { key: "type", parts: ["payload"] },
+  outbound: { key: "type", parts: ["payload"] },
+});
+
+const Item = z.string().min(1).max(40);
+
+export const stock = udp.contract({
+  // What the server receives.
+  inbound: {
+    "stock.ask": { payload: z.object({ item: Item }) },
+  },
+  // What the server sends back.
+  outbound: {
+    "stock.left": {
+      payload: z.object({
+        item: Item,
+        left: z.number().int().min(0),
+      }),
+    },
+  },
+});
+```
+
+- **`defineTransport`** names the parts a message carries on each side. Here a message has a `payload`.
+- **`key: "type"`** says that the field `type` picks the message's rules, as `"stock.ask"` does. A message whose `type` the contract does not list is refused.
+- **`udp.contract({ … })`** gives each message type its schema. `inbound` is what the server receives, `outbound` what it sends.
+
+## Check what the server receives and sends
+
+Save this as `server.ts`:
+
+```ts title="server.ts" from="examples/docs/contract/how-to/check-messages-on-any-transport/server.ts"
+import { ContractError, createReceiver, createSender } from "@bunnery/contract";
+import { z } from "zod";
+import { stock } from "./transport";
+
+// Built once, used for every datagram.
+const receive = createReceiver(stock, "inbound");
+const check = createSender(stock, "outbound");
+const Tagged = z.object({ id: z.string().min(1).max(40) });
+const shelf = new Map([
+  ["rye", 4],
+  ["sourdough", 0],
+]);
+
+// One datagram: its id, and its message checked by the contract.
+async function read(value: unknown) {
+  const id = Tagged.safeParse(value).data?.id;
+  return { id, asked: await receive(value) };
+}
+
+const decoder = new TextDecoder();
+function parse(bytes: Uint8Array) {
+  try {
+    return read(JSON.parse(decoder.decode(bytes)));
+  } catch {
+    // Text that is not JSON: the receiver refuses it.
+    return read(null);
+  }
+}
+
+await Bun.udpSocket({
+  hostname: "127.0.0.1",
+  port: 3000,
+  socket: {
+    async data(socket, bytes, port, address) {
+      const answer = (frame: object) =>
+        socket.send(JSON.stringify(frame), port, address);
+      const { id, asked } = await parse(bytes);
+
+      // Parse what arrives.
+      if (asked instanceof ContractError) {
+        answer({ id, type: "error", issues: asked.issues });
+        return;
+      }
+
+      // Check what goes back.
+      const item = asked.payload.item;
+      const left = shelf.get(item) ?? 0;
+      const reply = await check({
+        type: "stock.left",
+        payload: { item, left },
+      });
+      if (reply instanceof ContractError) {
+        answer({ id, type: "error", issues: [] });
+        return;
+      }
+      answer({ id, ...reply });
+    },
+  },
+});
+
+console.log("Listening on udp://127.0.0.1:3000");
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on udp://127.0.0.1:3000
+```
+
+- **`createReceiver(stock, "inbound")`** checks each datagram, and hands on its parsed parts. A message that breaks the rules comes back as a `ContractError` and is never thrown, so the server answers it with an `error` frame and carries on.
+- **`createSender(stock, "outbound")`** checks each reply before it goes. A reply your own code got wrong never reaches the other end.
+- **The `id` has a schema of its own.** It belongs to the way this transport matches answers to questions, not to the message, so a small zod schema reads it beside the contract's check, and the server puts it back on the answer.
+- **The parsed JSON goes straight into the checks.** Nothing reads a field of it before a schema has, and text that is not JSON is refused like any other bad message.
+- **Both guards are built once**, outside `data`, so a datagram costs a check and nothing more.
+
+## Check the other end too
+
+The other end uses the same contract the other way round: a sender on the `inbound` side before it sends, and a receiver on the `outbound` side for the answers. A refusal is not a contract message, so a zod schema reads it. Save this as `try.ts`, and run it in a second terminal:
+
+```ts title="try.ts" from="examples/docs/contract/how-to/check-messages-on-any-transport/try.ts"
+import { ContractError, createReceiver, createSender } from "@bunnery/contract";
+import { z } from "zod";
+import { stock } from "./transport";
+
+const ask = createSender(stock, "inbound");
+const read = createReceiver(stock, "outbound");
+
+// What can come back: the server's refusal, or a reply.
+const Tagged = z.object({ id: z.string() });
+const Issue = z.object({
+  target: z.string(),
+  message: z.string(),
+  path: z.string(),
+});
+const Refusal = z.object({
+  type: z.literal("error"),
+  issues: z.array(Issue),
+});
+async function check(value: unknown) {
+  const refusal = Refusal.safeParse(value);
+  return refusal.success ? refusal.data : read(value);
+}
+type Answer = Awaited<ReturnType<typeof check>>;
+
+// Each answer settles the request with the same id.
+const decoder = new TextDecoder();
+const waiting = new Map<string, (answer: Answer) => void>();
+async function settle(value: unknown) {
+  const tagged = Tagged.safeParse(value);
+  if (tagged.success) {
+    waiting.get(tagged.data.id)?.(await check(value));
+  }
+}
+const client = await Bun.udpSocket({
+  socket: {
+    data(_socket, bytes) {
+      void settle(JSON.parse(decoder.decode(bytes)));
+    },
+  },
+});
+
+function send(id: string, message: object) {
+  const frame = JSON.stringify({ id, ...message });
+  const answer = new Promise<Answer>((resolve) => {
+    waiting.set(id, resolve);
+  });
+  client.send(frame, 3000, "127.0.0.1");
+  return answer;
+}
+
+function show(id: string, answer: Answer) {
+  if (answer instanceof ContractError) {
+    console.log(id, "bad answer");
+  } else if (answer.type === "error") {
+    const issues = JSON.stringify(answer.issues);
+    console.log(id, "refused:", issues);
+  } else {
+    const { item, left } = answer.payload;
+    console.log(id, `${item}: ${left} left`);
+  }
+}
+
+// 1. Checked before it goes, then answered.
+const good = await ask({
+  type: "stock.ask",
+  payload: { item: "rye" },
+});
+if (!(good instanceof ContractError)) {
+  show("a1", await send("a1", good));
+}
+
+// 2. Refused here: nothing is sent.
+const empty = await ask({
+  type: "stock.ask",
+  payload: { item: "" },
+});
+if (empty instanceof ContractError) {
+  console.log("a2 not sent:", empty.issues[0]?.message);
+}
+
+// 3. Sent without a check: the server refuses it.
+const raw = { type: "stock.order", payload: {} };
+show("a3", await send("a3", raw));
+
+client.close();
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+a1 rye: 4 left
+a2 not sent: Too small: expected string to have >=1 characters
+a3 refused: [{"target":"type","message":"This type is not declared (stock.ask)","path":""}]
+```
+
+The empty item never left `try.ts`, and the message of a type the server does not know was refused there. Each issue names the part that failed (`target`) and never repeats the value that was sent.
+
+## Other transports
+
+The same four calls fit any way messages travel:
+
+- **A queue**: a receiver where a consumer takes a message, a sender where a producer adds one. [Check background job data with a contract](/contract/how-to/check-job-data/) shows it with @bunnery/jobs.
+- **A Worker**: a receiver on each `message` event. [Check messages between threads in Bun](/contract/how-to/check-worker-messages/) shows it.
+- **A file**: a receiver on each line. [Check each line of a JSON Lines file in Bun](/contract/how-to/check-a-file-of-messages/) shows it.
+
+## Next
+
+[Log or refuse messages that break a contract](/contract/policies/) lets a new contract log bad messages before it refuses them.

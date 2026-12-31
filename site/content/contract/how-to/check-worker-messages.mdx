@@ -1,0 +1,158 @@
+---
+title: Check messages between threads in Bun
+navTitle: Worker messages
+description: Check the messages a Bun Worker or a browser Web Worker gets with postMessage against a contract, so one bad message cannot break the thread that reads it.
+related:
+  - /contract/how-to/check-messages-on-any-transport/
+  - /contract/quick-start/
+  - /jobs/runner/
+---
+
+A Worker is a second thread: your program hands it work with `postMessage`, and it answers the same way. Nothing checks what crosses. A message with a missing field reaches the worker's code as it is, and the worker fails halfway through, or answers with nonsense. A **receiver** from @bunnery/contract at the top of the worker checks every message first, and answers a bad one with its problems instead. This works the same in a Bun Worker and in a browser's Web Worker.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir thumbnails
+cd thumbnails
+bun init -y
+bun add @bunnery/contract zod
+```
+
+## Describe the messages
+
+Save this as `contract.ts`. A message to the worker carries the size of a picture, and its answer carries the number of pixels:
+
+```ts title="contract.ts" from="examples/docs/contract/how-to/check-worker-messages/contract.ts"
+import { defineTransport } from "@bunnery/contract";
+import { z } from "zod";
+
+// A message to the worker carries `data`; its answer
+// carries `result`.
+const thread = defineTransport({
+  name: "thumbnails",
+  inbound: { parts: ["data"] },
+  outbound: { parts: ["result"] },
+});
+
+const Side = z.number().int().positive().max(8000);
+
+export const thumbnail = thread.contract({
+  inbound: {
+    data: z.object({ width: Side, height: Side }),
+  },
+  outbound: { result: z.object({ pixels: z.number() }) },
+});
+```
+
+## Check them in the worker
+
+Save this as `worker.ts`:
+
+```ts title="worker.ts" from="examples/docs/contract/how-to/check-worker-messages/worker.ts"
+import { ContractError, createReceiver, createSender } from "@bunnery/contract";
+import { thumbnail } from "./contract";
+
+declare const self: Worker;
+
+const receive = createReceiver(thumbnail, "inbound");
+const reply = createSender(thumbnail, "outbound");
+
+self.onmessage = async (event: MessageEvent<unknown>) => {
+  // Whatever was posted, the worker reads it here.
+  const job = await receive(event.data);
+  if (job instanceof ContractError) {
+    self.postMessage({ issues: job.issues });
+    return;
+  }
+  const { width, height } = job.data;
+  const answer = await reply({
+    result: { pixels: width * height },
+  });
+  self.postMessage(answer);
+};
+```
+
+- **`receive(event.data)`** checks whatever was posted. A message that breaks the contract comes back as a `ContractError`, never as a throw, so the worker answers with its issues and waits for the next one.
+- **`reply(…)`** checks the worker's own answer before it posts it.
+- **Both guards are built once**, when the worker starts, not for each message.
+
+## Send it good and bad work
+
+Save this as `main.ts`. It sends a negative width, a string, and then a real job:
+
+```ts title="main.ts" from="examples/docs/contract/how-to/check-worker-messages/main.ts"
+import { ContractError, createReceiver } from "@bunnery/contract";
+import { z } from "zod";
+import { thumbnail } from "./contract";
+
+const file = new URL("./worker.ts", import.meta.url);
+const worker = new Worker(file.href);
+
+// The worker's answers: a result the contract checks, or
+// a refusal, which a schema of its own reads.
+const read = createReceiver(thumbnail, "outbound");
+const Issue = z.object({
+  target: z.string(),
+  message: z.string(),
+  path: z.string(),
+});
+const Refusal = z.object({
+  issues: z.array(Issue),
+});
+async function check(value: unknown) {
+  const refusal = Refusal.safeParse(value);
+  return refusal.success ? refusal.data : read(value);
+}
+type Answer = Awaited<ReturnType<typeof check>>;
+
+// Posts one message and waits for the worker's answer.
+function ask(message: object | string): Promise<Answer> {
+  return new Promise((resolve) => {
+    function answered(event: MessageEvent<unknown>) {
+      resolve(check(event.data));
+    }
+    const once = { once: true };
+    worker.addEventListener("message", answered, once);
+    worker.postMessage(message);
+  });
+}
+
+function show(answer: Answer) {
+  if (answer instanceof ContractError) console.log("bad answer");
+  else console.log(JSON.stringify(answer));
+}
+
+show(await ask({ data: { width: -1, height: 600 } }));
+show(await ask("not a job at all"));
+show(await ask({ data: { width: 800, height: 600 } }));
+
+worker.terminate();
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+{"issues":[{"target":"data","message":"Too small: expected number to be >0","path":"width"}]}
+{"issues":[{"target":"data","message":"Invalid input: expected object, received undefined","path":""}]}
+{"result":{"pixels":480000}}
+```
+
+The worker refused the first two and still answered the third. Each issue names the part (`target`) and the field (`path`) that failed, and never the value that was sent.
+
+The main thread checks the answers too. `createReceiver(thumbnail, "outbound")` checks a result, and a refusal, which the contract does not describe, is read by a zod schema of its own. Nothing in `main.ts` reads an answer before one of them has checked it.
+
+## In a browser
+
+`worker.ts` and `contract.ts` run in a browser's Web Worker as they are, because @bunnery/contract uses no Bun or Node API. Start the worker as a module, and bundle it with your page:
+
+```ts
+const file = new URL("./worker.ts", import.meta.url);
+const worker = new Worker(file, { type: "module" });
+```
+
+## Next
+
+[Validate messages on any transport in Bun](/contract/how-to/check-messages-on-any-transport/) checks messages that travel over UDP, with both ends checked.

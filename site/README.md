@@ -235,3 +235,15 @@ committed `bun.lock`, and a `tsconfig.json` extending the base. List it in
 `scripts/typecheck.ts`, leave it out of `examples/docs/tsconfig.json`, and add
 it to the frozen-install lists (`CLAUDE.md`, `docs/agentic-setup.md`). Its
 `package.json`, `bun.lock` and `tsconfig.json` need no page.
+
+**A "Move from another library" guide** keeps its files in
+`examples/docs/move-from/<section>/<page>/`, a project of that shape shared by
+every such guide: the libraries a reader moves from (cache-manager, Keyv,
+lru-cache, BentoCache, cacheable, …) are its dependencies, pinned exactly,
+never the repository's. A library a new guide needs is added there, with its
+`bun.lock`, and asked for first like any dependency. Its `bunfig.toml` turns
+off peer installs: a peer such as `@nestjs/common` resolves from the
+repository's `node_modules`, since a second copy would be a second type to
+TypeScript. Its `libraries.ts`
+imports one type from each, so a library that stops resolving fails the type
+check before a page does.

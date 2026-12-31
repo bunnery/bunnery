@@ -1,0 +1,105 @@
+---
+title: Keep a malformed request body out of your logs
+navTitle: Bodies out of logs
+description: When a JSON body does not parse, a Bun API answers 400 and logs it. See what that log line holds in production and development, and why the body is not in it.
+related:
+  - /common/logging/
+  - /common/errors/
+  - /common/how-to/refuse-before-reading-the-body/
+---
+
+A request whose JSON body does not parse is the client's mistake: a body cut short on the way, a field left unquoted. @bunnery/common answers it with `400 Bad Request` before your route runs, and logs a warning so you can see it happen. That warning must not carry the body itself. A broken sign-in is still a sign-in, and its body holds a password, which a log copies to every place the log goes. So the log line names the error and the request, never the body. In production it goes further: it leaves out the stack and the parser's own reason, because a reason such as `Unexpected identifier "…"` quotes part of the body back. This page sends two broken sign-ins and shows what is logged. [Add structured logging to a Bun server](/common/logging/) sets up the logger.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir sign-in
+cd sign-in
+bun init -y
+bun add @bunnery/common
+```
+
+## The server
+
+Save this as `server.ts`. It logs JSON lines, as a log service reads them:
+
+```ts title="server.ts" from="examples/docs/common/how-to/keep-bodies-out-of-logs/server.ts"
+import { BunHttpAdapter, consoleSink, createLogger } from "@bunnery/common";
+
+export const app = new BunHttpAdapter();
+// JSON lines, as a log service reads them. The fixed time keeps
+// this page's output the same on every run.
+app.setLogger(
+  createLogger({
+    sink: consoleSink({ format: "json" }),
+    time: () => 0,
+  }),
+);
+
+app.post("/sign-in", (req, res) => {
+  res.json({ ok: true });
+});
+```
+
+## Send two broken sign-ins
+
+Save this as `try.ts`. Both bodies hold a password-shaped placeholder:
+
+```ts title="try.ts" from="examples/docs/common/how-to/keep-bodies-out-of-logs/try.ts"
+import { app } from "./server";
+
+// A placeholder, never a real secret.
+const password = "demo-password-not-a-real-secret";
+
+const broken = [
+  // A sign-in that lost its closing brace on the way.
+  `{"user":"ada","password":"${password}"`,
+  // One whose password is not quoted: a parser quotes it back.
+  `{"user":"ada","password":${password}}`,
+];
+for (const body of broken) {
+  const res = await app.fetch("/sign-in", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body,
+  });
+  console.log("answer:", res.status);
+}
+```
+
+Run it as production does:
+
+```sh title="Terminal"
+NODE_ENV=production bun try.ts
+```
+
+```text title="You should see"
+{"level":"warn","time":"1970-01-01T00:00:00.000Z","msg":"Unhandled error while handling a request","status":400,"method":"POST","path":"/sign-in","err":{"name":"SyntaxError","message":"the request body does not parse","stack":"SyntaxError: the request body does not parse"}}
+answer: 400
+{"level":"warn","time":"1970-01-01T00:00:00.000Z","msg":"Unhandled error while handling a request","status":400,"method":"POST","path":"/sign-in","err":{"name":"SyntaxError","message":"the request body does not parse","stack":"SyntaxError: the request body does not parse"}}
+answer: 400
+```
+
+Both lines say the same thing: which request, which status, and that its body did not parse. Neither holds the password, the parser's reason or a stack.
+
+## In development
+
+Without `NODE_ENV=production`, the warning keeps the parser's reason and the stack, so you can see what went wrong while you work. The body is still left out. The second request's reason quotes the start of the unquoted value, which is why production drops it:
+
+```text
+"message":"JSON Parse error: Expected '}'"
+"message":"JSON Parse error: Unexpected identifier \"demo\""
+```
+
+Under `NODE_ENV=test`, nothing is logged at all.
+
+## How it works
+
+- **A body that does not parse as the type it declares** (JSON or XML) is refused with `400` before the route runs. The route never sees it.
+- **The log is a warning**, because a 4xx is the client's doing. A 5xx, your code's doing, keeps its stack and message in every environment.
+- **The error itself is left whole.** An error handler of your own still finds the text in `err.body`, as Express's body-parser puts it there. If you log it there, log its length, not its text.
+- **Every sink gets the same.** The default console logger, a JSON sink, or pino or winston through the logger option all receive the error without its body.
+
+## Next
+
+[Handle errors in a Bun API](/common/errors/) shows error handlers that shape the `400`. [Refuse a request before reading its body](/common/how-to/refuse-before-reading-the-body/) refuses one before it is read at all.

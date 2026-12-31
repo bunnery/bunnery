@@ -1,0 +1,136 @@
+---
+title: Render HTML templates from a Bun server
+navTitle: Views
+description: "Render HTML pages from templates in a Bun server with res.render and ejs: a folder of views, values shared by every page, and text escaped so it adds no HTML."
+related:
+  - /common/responses/
+  - /common/how-to/serve-static-files/
+  - /common/how-to/custom-404-page/
+---
+
+Some servers answer with whole HTML pages rather than JSON: an admin page, an email, a site with no frontend app. Writing HTML in strings gets messy fast. A **template** is an HTML file with gaps in it, such as `<%= title %>`, and a **template engine** fills the gaps with your values. @bunnery/common's `res.render()` works as Express's does, so any engine written for Express plugs in. This page uses ejs.
+
+## The everyday version
+
+A template is a printed form letter with blanks: "Dear \_\_\_\_". The engine is the person who writes a name into each blank, and the same letter goes out to everyone, each with their own name.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir my-shop
+cd my-shop
+bun init -y
+bun add @bunnery/common ejs
+bun add -d @types/ejs
+```
+
+## Write the template
+
+Make a `views` folder, and save this in it as `products.ejs`:
+
+```html title="views/products.ejs" from="examples/docs/common/views/views/products.ejs"
+<!doctype html>
+<html lang="en">
+  <head>
+    <title><%= title %> · <%= site %></title>
+  </head>
+  <body>
+    <h1><%= title %></h1>
+    <ul>
+      <%_ for (const product of products) { _%>
+      <li><%= product.name %>: <%= product.price %></li>
+      <%_ } _%>
+    </ul>
+  </body>
+</html>
+```
+
+- **`<%= title %>`** writes a value, with `<`, `>` and `&` escaped, so a product named `<script>` shows as text instead of running.
+- **`<%_ … _%>`** runs JavaScript, here a loop, and writes nothing. The underscores remove the blank lines the tags would leave.
+
+## Render it
+
+Save this as `server.ts`, beside the `views` folder:
+
+```ts title="server.ts" from="examples/docs/common/views/server.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+import ejs from "ejs";
+
+const app = new BunHttpAdapter();
+
+// Where the templates are, and which engine reads .ejs files.
+app.setBaseViewsDir(`${import.meta.dir}/views`);
+app.engine("ejs", (path, data, done) => {
+  ejs.renderFile(path, data, done);
+});
+app.setViewEngine("ejs");
+// Shared by every page.
+app.setLocal("site", "My Shop");
+
+const products = [
+  { name: "Bread", price: "€2.50" },
+  { name: "<Milk & honey>", price: "€4.10" },
+];
+
+app.get("/products", (req, res) => {
+  res.render("products", { title: "Products", products });
+});
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Save this as `try.ts`, and run it in a second terminal:
+
+```ts title="try.ts" from="examples/docs/common/views/try.ts"
+const answer = await fetch("http://127.0.0.1:3000/products");
+console.log(answer.status, answer.headers.get("Content-Type"));
+console.log(await answer.text());
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+200 text/html; charset=utf-8
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Products · My Shop</title>
+  </head>
+  <body>
+    <h1>Products</h1>
+    <ul>
+      <li>Bread: €2.50</li>
+      <li>&lt;Milk &amp; honey&gt;: €4.10</li>
+    </ul>
+  </body>
+</html>
+```
+
+Open `http://127.0.0.1:3000/products` in your browser to see the page. The second product's name was escaped, as it should be.
+
+## What the important lines do
+
+- **`app.setBaseViewsDir(…)`** says where the templates are. `import.meta.dir` is the folder `server.ts` is in, so it works from wherever you start the server.
+- **`app.engine("ejs", …)`** tells the app which function reads `.ejs` files: here ejs's own `renderFile`, given the callback. Any engine written for Express's `(path, options, callback)` works the same way, such as pug's `renderFile`.
+- **`app.setViewEngine("ejs")`** lets you write `res.render("products")` without the `.ejs`.
+- **`app.setLocal("site", …)`** shares a value with every template. A value in `res.locals`, set by a middleware for one request, comes next, and the values passed to `res.render()` win over both.
+- **`res.render("products", { … })`** fills the template and sends it as `text/html`. If the template fails, the error goes to your error handler.
+
+## Keep pages fast
+
+With the view cache on, each template is found and compiled once, and every later request reuses it; with it off, a saved change to a template shows on the next request. It is on when `NODE_ENV` is `production`, and off otherwise. `app.set("view cache", true)` turns it on yourself.
+
+## Next
+
+[Send JSON, files and redirects from Bun](/common/responses/) shows the other ways a route can answer.

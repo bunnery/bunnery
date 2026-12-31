@@ -1,0 +1,129 @@
+---
+title: Fix 413 Payload Too Large in a Bun API
+navTitle: Raise the body limit
+description: A Bun API answers 413 when a request body passes its limit. See where each limit comes from, raise it for one route such as an import, and keep the rest small.
+related:
+  - /common/requests/
+  - /common/uploads/
+  - /security/request-rules/
+---
+
+`413 Payload Too Large` means the request's body, the data it sends, was bigger than the server accepts. A limit is worth having: without one, anybody can send your API a gigabyte and make it read every byte. But one route often needs more than the rest, such as an import of a big spreadsheet. This page keeps a small limit for every route and raises it for that one.
+
+## Where a 413 comes from
+
+| Limit                                                      | Default                                                                                       | How to change it                                      |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| @bunnery/common's body limit, `parseBody.maxContentLength` | none with `parseBody: true`; 100 KB once you pass `parseBody` as an object; 10 MB for uploads | `request: { parseBody: { maxContentLength: "1mb" } }` |
+| Bun's own limit, `maxRequestBodySize`                      | 128 MB                                                                                        | `server: { maxRequestBodySize: 512 * 1024 * 1024 }`   |
+| A proxy in front, such as nginx                            | 1 MB in nginx (`client_max_body_size`)                                                        | The proxy's own setting                               |
+
+A 413 from @bunnery/common has the HTML page "Payload Too Large". A 413 from Bun's own limit has an empty body. A 413 that never reaches your app's log came from the proxy.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir my-api
+cd my-api
+bun init -y
+bun add @bunnery/common
+```
+
+## Keep 100 KB, allow 20 MB on one route
+
+Save this as `server.ts`:
+
+```ts title="server.ts" from="examples/docs/common/how-to/raise-the-body-size-limit/server.ts"
+import { BunHttpAdapter, requestParsing } from "@bunnery/common";
+
+const app = new BunHttpAdapter(0, {
+  request: {
+    parseBody: { maxContentLength: "100kb" },
+    deferBody: true,
+  },
+});
+
+app.use("/import", requestParsing({ parseBody: { maxContentLength: "20mb" } }));
+
+app.post("/notes", (req, res) => {
+  res.json({ saved: true });
+});
+
+app.post("/import", (req, res) => {
+  const rows = (req.body as { rows: unknown[] }).rows;
+  res.json({ imported: rows.length });
+});
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Save this as `try.ts`. It sends the same 164 KB of products to both routes:
+
+```ts title="try.ts" from="examples/docs/common/how-to/raise-the-body-size-limit/try.ts"
+const base = "http://127.0.0.1:3000";
+const rows = Array.from({ length: 5000 }, (_, id) => ({
+  id,
+  name: `Product ${id}`,
+}));
+const body = JSON.stringify({ rows });
+const kb = Math.round(body.length / 1024);
+console.log(`Sending ${kb} KB`);
+
+for (const path of ["/notes", "/import"]) {
+  const answer = await fetch(base + path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body,
+  });
+  console.log(path, answer.status, answer.statusText);
+}
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Sending 164 KB
+/notes 413 Payload Too Large
+/import 200 OK
+```
+
+## What the important lines do
+
+- **`maxContentLength: "100kb"`** is the limit for every route. It takes bytes or a size such as `"5mb"`, and counts the body after it is unpacked, so a small compressed body that unpacks to a huge one is refused too.
+- **`deferBody: true`** leaves the body unread until a route needs it. Without it, @bunnery/common reads the body as soon as the request arrives, under the 100 KB limit, before any route can say otherwise. A route could then only lower the limit, never raise it.
+- **`app.use("/import", requestParsing(…))`** sets the 20 MB limit for requests to `/import`, and reads the body under it. Other routes, and other requests, keep 100 KB.
+
+Put `requestParsing()` in `app.use()`, ahead of the route, as above. Today, passing it as the route's own first function, `app.post("/import", requestParsing(…), handler)`, does not raise the limit: the body is read under the app's 100 KB before that function runs, and the request still gets the 413.
+
+## Raise Bun's limit too
+
+Above 128 MB, Bun refuses the body before @bunnery/common sees it, whatever the route allows. Raise Bun's limit beside your own:
+
+```ts
+import { BunHttpAdapter } from "@bunnery/common";
+
+const app = new BunHttpAdapter(0, {
+  request: {
+    parseBody: { maxContentLength: "100kb" },
+    deferBody: true,
+  },
+  server: { maxRequestBodySize: 512 * 1024 * 1024 },
+});
+```
+
+For files that large, a direct upload to storage is usually better: [Upload files straight to S3 from Bun](/common/how-to/upload-files-to-s3/).
+
+## Next
+
+[Read the request in Bun: params, query, body](/common/requests/) shows what `req.body` holds once a body is read.

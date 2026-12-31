@@ -1,0 +1,212 @@
+---
+title: Add tags and error answers to OpenAPI docs
+navTitle: Tags and error answers
+description: Group a Bun API's routes under tags in its OpenAPI document, give each one a summary, and list the errors it can answer, so its reference page reads well.
+related:
+  - /common/api-docs/
+  - /common/how-to/serve-swagger-ui/
+  - /common/how-to/declare-response-statuses/
+  - /client/generate/
+---
+
+A generated API document lists every route, but on its own it reads like a table of addresses: no headings, no sentence about what a route does, and only the answers that go well. The readers of your docs page need to know what a `404` from `/users/7` means and what to do about it. With @bunnery/common, a route's `.describe()` adds that: a summary, the tags it is listed under, and the error answers it can give. This page writes a small shop API with all three, and reads the document back. [Generate OpenAPI docs for a Bun API](/common/api-docs/) shows where the document comes from, if you have not made one yet.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir shop-docs
+cd shop-docs
+bun init -y
+bun add @bunnery/common zod
+```
+
+## Describe the routes
+
+Save this as `server.ts`:
+
+```ts title="server.ts" from="examples/docs/common/how-to/describe-errors-and-tags/server.ts"
+import { BunHttpAdapter, validate } from "@bunnery/common";
+import { generateOpenApi } from "@bunnery/common/lib/docs";
+import { z } from "zod";
+
+const User = z.object({ id: z.string(), name: z.string() });
+const Order = z.object({ id: z.string(), total: z.number() });
+const Problem = z.object({
+  code: z.string(),
+  error: z.string(),
+});
+const ById = z.object({ id: z.string().min(1) });
+
+const users = new Map([["7", { id: "7", name: "Ada" }]]);
+
+export const app = new BunHttpAdapter();
+
+app
+  .get(
+    "/users/:id",
+    validate({ params: ById }, { responses: { 200: User, 404: Problem } }),
+    (req, res) => {
+      const user = users.get(req.params.id);
+      if (user) return res.json(user);
+      const problem = { code: "NOT_FOUND", error: "No such user" };
+      return res.status(404).json(problem);
+    },
+  )
+  .describe({
+    summary: "Read one user",
+    description: "Reads the user with this `id`.",
+    tags: ["Users"],
+    responses: {
+      404: {
+        description: "No user has this id",
+        schema: Problem,
+      },
+    },
+    errors: ["NOT_FOUND"],
+  });
+
+app
+  .get("/orders", (req, res) => res.json([]))
+  .describe({
+    summary: "List the orders",
+    tags: ["Orders"],
+    responses: {
+      200: z.array(Order),
+      401: { description: "Not signed in", schema: Problem },
+    },
+    errors: ["SIGN_IN_FIRST"],
+  });
+
+app
+  .get("/health", (req, res) => res.send("ok"))
+  .describe({
+    summary: "Is the API up?",
+    tags: ["Health"],
+    responses: {
+      200: {
+        description: "The API is up",
+        mediaType: "text/plain",
+        schema: z.literal("ok"),
+      },
+    },
+  });
+
+// Each tag's description, and the sections above the tags.
+const info = {
+  title: "Shop",
+  version: "1.0.0",
+  tags: {
+    Users: { description: "People who buy" },
+    Orders: { description: "What they bought" },
+  },
+  tagGroups: [{ name: "Store", tags: ["Users", "Orders"] }],
+};
+export const openapi = () => generateOpenApi(app, info);
+
+if (import.meta.main) {
+  await app.listen(3000);
+  console.log(`Listening on ${app.url}`);
+}
+```
+
+## Read the document
+
+Save this as `try.ts`. It builds the document and prints its sections, then each route's answers:
+
+```ts title="try.ts" from="examples/docs/common/how-to/describe-errors-and-tags/try.ts"
+import { z } from "zod";
+import { openapi } from "./server";
+
+// Read the parts of the document this file prints.
+const Answer = z.object({ description: z.string() });
+const Operation = z.object({
+  summary: z.string(),
+  tags: z.array(z.string()),
+  responses: z.record(z.string(), Answer),
+  "x-bun-errors": z.array(z.string()).optional(),
+});
+const Tag = z.object({
+  name: z.string(),
+  description: z.string().optional(),
+});
+const Group = z.object({
+  name: z.string(),
+  tags: z.array(z.string()),
+});
+const Verbs = z.record(z.string(), Operation);
+const Doc = z.object({
+  tags: z.array(Tag),
+  "x-tagGroups": z.array(Group),
+  paths: z.record(z.string(), Verbs),
+});
+
+const { document, warnings } = openapi();
+const doc = Doc.parse(document);
+
+for (const group of doc["x-tagGroups"]) {
+  console.log(`${group.name}: ${group.tags.join(", ")}`);
+}
+for (const tag of doc.tags) {
+  const about = tag.description ?? "(none)";
+  console.log(`  ${tag.name}: ${about}`);
+}
+for (const [path, verbs] of Object.entries(doc.paths)) {
+  for (const [verb, op] of Object.entries(verbs)) {
+    const route = `${verb.toUpperCase()} ${path}`;
+    console.log(`${route}: ${op.summary}`);
+    const answers = Object.entries(op.responses);
+    for (const [status, { description }] of answers) {
+      console.log(`  ${status} ${description}`);
+    }
+    const codes = op["x-bun-errors"]?.join(", ");
+    if (codes) console.log(`  error codes: ${codes}`);
+  }
+}
+console.log(`${warnings.length} warnings`);
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Store: Users, Orders
+Other: Health
+  Users: People who buy
+  Orders: What they bought
+  Health: (none)
+GET /users/{id}: Read one user
+  200 OK
+  404 No user has this id
+  error codes: NOT_FOUND
+GET /orders: List the orders
+  200 OK
+  401 Not signed in
+  error codes: SIGN_IN_FIRST
+GET /health: Is the API up?
+  200 The API is up
+0 warnings
+```
+
+## What the important lines do
+
+- **`.describe({ … })`** documents the route registered just before it. Call it straight after `get()`, `post()` and the rest; after `use()` or a mount it throws.
+- **`summary`** is the route's title in the docs page's sidebar, and `description` the paragraph under it, in Markdown.
+- **`tags`** are the sections a route is listed under. `generateOpenApi`'s `tags` option gives each one a description, and `tagGroups` adds the level above them: here "Store" holds Users and Orders.
+- **A tag no group names goes in "Other"**, as Health does. Some viewers, Redoc among them, hide a tag that is in no group, so none is left out.
+- **`responses`** gives each answer its own description, error answers included, and its schema. On `/users/:id`, the `404` is declared on the validator too, which makes `res.status(404)` part of the route's type, so the handler cannot send a status the docs leave out. `.describe()` then only words it.
+- **`errors`** lists the error codes a route can send, as the `x-bun-errors` field of its operation. A typed client generated from the document narrows its error codes to that list. It is documentation: nothing checks it at run time.
+- **`0 warnings`**: every route names its answers. Without the `responses` on `/health`, its only answer would read `default Unspecified`, with a warning saying so.
+
+## Show it
+
+Serve the document on a page with `docsRouter`, as [Serve Swagger UI, Redoc or Scalar from Bun](/common/how-to/serve-swagger-ui/) shows. Scalar and Redoc show the groups as headings in their sidebars, and each error answer under its route.
+
+## Not working?
+
+- **A route is missing from Redoc.** Give it a tag. When the document has groups, Redoc shows only the routes in one, and a route with no tag can be in none; the generator warns about it.
+- **`.describe()` throws a `TypeError`.** It came after `use()`, `group()` or a mount. Put it straight after the route.
+
+## Next
+
+[Declare every status a Bun route can return](/common/how-to/declare-response-statuses/) checks each answer against its schema as well as documenting it.

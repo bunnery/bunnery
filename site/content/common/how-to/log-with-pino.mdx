@@ -1,0 +1,142 @@
+---
+title: Use pino or winston with a Bun server
+navTitle: pino or winston
+description: Send a Bun server's logs through the pino or winston logger you already use, with one request id on every line, and keep your logger's levels and outputs.
+related:
+  - /common/logging/
+  - /common/behind-a-proxy/
+  - /jobs/events/
+---
+
+Your company may already ship every log line through pino or winston, to a file, a log service or a terminal formatter. @bunnery/common writes its own logs, and yours, through that same logger: you pass it in, and every line comes out in its format. This page connects one, and adds a request id so you can find every line one request wrote.
+
+## Make the project
+
+Pick your logger. The rest of the page follows your choice.
+
+<Tabs>
+<Tab title="pino">
+
+```sh title="Terminal"
+mkdir my-api
+cd my-api
+bun init -y
+bun add @bunnery/common pino
+```
+
+Save this as `server.ts`:
+
+```ts title="server.ts" from="examples/docs/common/how-to/log-with-pino/pino.ts"
+import { BunHttpAdapter, requestId } from "@bunnery/common";
+import pino from "pino";
+
+// timestamp and base are off so the output matches this page.
+// Leave both out in your own app.
+const logger = pino({ timestamp: false, base: null });
+
+const app = new BunHttpAdapter(0, {
+  logger,
+  trustProxy: "loopback",
+});
+app.use(requestId());
+
+app.get("/orders/:id", (req, res) => {
+  req.log.info("Order viewed", { order: req.params.id });
+  res.json({ id: req.params.id });
+});
+
+const answer = await app.fetch("/orders/42", {
+  headers: { "x-request-id": "edge-7f3a" },
+  remoteAddress: "127.0.0.1",
+});
+console.log("x-request-id:", answer.headers.get("x-request-id"));
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+{"level":30,"requestId":"edge-7f3a","order":"42","msg":"Order viewed"}
+x-request-id: edge-7f3a
+```
+
+</Tab>
+<Tab title="winston">
+
+```sh title="Terminal"
+mkdir my-api
+cd my-api
+bun init -y
+bun add @bunnery/common winston
+```
+
+Save this as `server.ts`:
+
+```ts title="server.ts" from="examples/docs/common/how-to/log-with-pino/winston.ts"
+import { BunHttpAdapter, requestId } from "@bunnery/common";
+import winston from "winston";
+
+const logger = winston.createLogger({
+  format: winston.format.json(),
+  transports: [new winston.transports.Console()],
+});
+
+const app = new BunHttpAdapter(0, {
+  logger,
+  trustProxy: "loopback",
+});
+app.use(requestId());
+
+app.get("/orders/:id", (req, res) => {
+  req.log.info("Order viewed", { order: req.params.id });
+  res.json({ id: req.params.id });
+});
+
+const answer = await app.fetch("/orders/42", {
+  headers: { "x-request-id": "edge-7f3a" },
+  remoteAddress: "127.0.0.1",
+});
+console.log("x-request-id:", answer.headers.get("x-request-id"));
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+{"level":"info","message":"Order viewed","order":"42","requestId":"edge-7f3a"}
+x-request-id: edge-7f3a
+```
+
+</Tab>
+</Tabs>
+
+The file sends one request with `app.fetch()`, which runs it through the app without opening a port, and prints the line your logger wrote for it.
+
+## What the important lines do
+
+- **`new BunHttpAdapter(0, { logger })`** takes your pino or winston logger as it is. @bunnery/common recognises which library it is from its shape, and writes through it. Your logger keeps its own level: with pino at `"warn"`, an `info` line is dropped, as before.
+- **`app.use(requestId())`** gives each request an id, as `req.id`, sends it back in the `x-request-id` header, and adds it to every line written through `req.log`. Register it first, so every later middleware sees it.
+- **`req.log.info("Order viewed", { order })`** writes one line with its fields. The message comes first and the fields second, whichever library is underneath. That is the reverse of pino's own `logger.info({ order }, "Order viewed")`.
+- **`trustProxy: "loopback"`** lets `requestId()` keep the id a proxy on the same machine sent, here `edge-7f3a`, so the proxy's log and yours share it. From anyone else, it makes a new id, so a caller cannot write into your log through the header. [Find the visitor's real IP address in Bun](/common/behind-a-proxy/) sets this for a real host.
+
+The errors @bunnery/common logs itself, such as an error no handler caught, go through the same logger.
+
+## Name the library yourself
+
+@bunnery/common checks the shapes in a fixed order: pino, bunyan, winston, consola, log4js, tslog, NestJS's logger, then `console`. A logger wrapped by your own code may look like another one. Name the adapter to skip the guess:
+
+```ts
+import { BunHttpAdapter, fromPino } from "@bunnery/common";
+import pino from "pino";
+
+const logger = fromPino(pino(), { name: "shop" });
+const app = new BunHttpAdapter(0, { logger });
+```
+
+`fromWinston`, `fromBunyan`, `fromConsola`, `fromLog4js`, `fromTslog`, `fromNestLogger` and `fromConsole` work the same way.
+
+## Next
+
+[Add structured logging to a Bun server](/common/logging/) shows @bunnery/common's own logger, its levels, and how to read the log in a test without a mock.

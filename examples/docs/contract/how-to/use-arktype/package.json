@@ -1,0 +1,11 @@
+{
+  "name": "bun-node-docs-contract-use-arktype",
+  "type": "module",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The files of the guide \"Write a @bunnery/contract contract with arktype\": a project of its own, because a reader's install gets arktype 3 and the repository's arktype is 2. @bunnery/contract resolves from the repository's node_modules, as every examples/docs file does.",
+  "dependencies": {
+    "arktype": "3.0.11"
+  },
+  "trustedDependencies": []
+}

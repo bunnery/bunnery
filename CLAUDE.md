@@ -938,10 +938,13 @@ blocked and not needed, since `node_modules/.bin/deno`, a Node script, links
 the platform package's binary in on its first run; `bun run smoke` serves
 `createHttpHandler()` with `Deno.serve` and holds it to
 `conformRemoteExecutor`, with a wrong-secret control), in
-`tools/vscode-bun-lint/` (the editor extension, for `@types/vscode`) and in
+`tools/vscode-bun-lint/` (the editor extension, for `@types/vscode`), in
 `examples/docs/client/how-to/bundle-arktype-schemas/` (a guide's files, a
 project of their own: arktype 3 and the `@ark/aot` that pins it, beside the
-repo's arktype 2; `examples/docs/tsconfig.json` leaves it out), before `scripts/typecheck.ts`, or their
+repo's arktype 2; `examples/docs/tsconfig.json` leaves it out) and in
+`examples/docs/move-from/` (the "Move from another library" guides' files, a
+project of its own for the libraries a reader moves from, such as
+cache-manager and Keyv; left out the same way), before `scripts/typecheck.ts`, or their
 projects fail on missing modules. **Frozen, not plain**: a plain `bun install`
 re-resolves against the registry and rewrites the lock, so the gate checks
 whatever was published that day. Measured 2026-10-17: on Bun 1.4.4-canary a

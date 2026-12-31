@@ -1,0 +1,13 @@
+{
+  // The "Move from another library" guides' files: a project of its own, with
+  // its own node_modules (the libraries a reader moves from), so
+  // examples/docs/tsconfig.json leaves it out. The @bunnery packages resolve
+  // from the repository's node_modules, above. Its pages keep their files in
+  // <section>/<page>/ here.
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "typeRoots": ["../../../node_modules/@types"]
+  },
+  "include": ["./**/*.ts"],
+  "exclude": ["node_modules"]
+}

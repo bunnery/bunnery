@@ -1,0 +1,116 @@
+---
+title: Check messages with yup's async schemas
+navTitle: Use yup
+description: Use yup schemas in a contract, await each check because yup answers asynchronously, and see why guard.sync() refuses a schema that returns a Promise.
+related:
+  - /contract/how-to/use-arktype/
+  - /contract/how-to/use-valibot/
+  - /contract/quick-start/
+---
+
+yup is a schema library many forms already use, and its rules can run asynchronously, such as a test that asks a database whether a name is free. @bunnery/contract reads yup's schemas as they are, because yup follows the [Standard Schema](https://standardschema.dev) format. The one difference from zod, valibot or arktype is that yup always answers with a Promise, so every check needs an `await`. In this recipe you write a sign-up contract with an async rule, check three sign-ups, and see what `guard.sync()` does with yup.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir signups
+cd signups
+bun init -y
+bun add @bunnery/contract yup
+```
+
+## Write the contract
+
+Save this as `contract.ts`. Its `name` rule includes a test that waits, as a database query would:
+
+```ts title="contract.ts" from="examples/docs/contract/how-to/use-yup/contract.ts"
+import { defineTransport } from "@bunnery/contract";
+import * as yup from "yup";
+
+const signups = defineTransport({
+  name: "signups",
+  inbound: { parts: ["data"] },
+});
+
+// Names already taken. A real app asks its database.
+const taken = new Set(["ada", "grace"]);
+async function isFree(name: string | undefined) {
+  await Bun.sleep(5);
+  return name === undefined || !taken.has(name);
+}
+
+export const signUp = signups.contract({
+  inbound: {
+    data: yup.object({
+      name: yup
+        .string()
+        .required()
+        .min(3)
+        .test("free", "This name is taken", isFree),
+      email: yup.string().required().email(),
+    }),
+  },
+});
+```
+
+`.test("free", "This name is taken", isFree)` adds a rule of your own: `isFree` gets the value and returns `true` to accept it. It may return a Promise, as it does here.
+
+## Check three sign-ups
+
+Save this as `try.ts`:
+
+```ts title="try.ts" from="examples/docs/contract/how-to/use-yup/try.ts"
+import { ContractError, createReceiver } from "@bunnery/contract";
+import { signUp } from "./contract";
+
+const receive = createReceiver(signUp, "inbound");
+
+const messages = [
+  { data: { name: "hedy", email: "hedy@example.com" } },
+  { data: { name: "ada", email: "ada@example.com" } },
+  { data: { name: "al", email: "not an email" } },
+];
+
+for (const message of messages) {
+  // yup answers with a Promise: await every check.
+  const signup = await receive(message);
+  if (signup instanceof ContractError) {
+    for (const { path, message: text } of signup.issues) {
+      console.log("refused:", path, "-", text);
+    }
+  } else {
+    console.log("welcome:", signup.data.name);
+  }
+}
+
+// sync() has no Promise to wait for, so it refuses.
+try {
+  receive.sync(messages[0]);
+} catch (error) {
+  console.log(String(error));
+}
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+welcome: hedy
+refused: name - This name is taken
+refused: name - name must be at least 3 characters
+refused: email - email must be a valid email
+TypeError: signups inbound: a schema answered with a Promise, so guard.sync() cannot return its result; call the guard and await it instead
+```
+
+- **`await receive(message)`** waits for yup, async test included, and resolves to the parsed message or a `ContractError`. It never rejects for a bad message.
+- **yup reports every problem it finds**: the third sign-up has two.
+- **`receive.sync(message)`** throws a `TypeError` with yup. `sync()` returns its answer at once, and yup has only a Promise to give. Use `sync()` with zod, valibot or arktype, whose checks answer at once, and plain `await` everywhere else.
+
+## Write it for any library
+
+TypeScript types every guard's answer as "the result, or a Promise of it", whatever the library. Code that always writes `await receive(message)` works with every library, and switching from zod to yup later changes nothing but the contract file.
+
+## Next
+
+[Write a @bunnery/contract contract with arktype](/contract/how-to/use-arktype/) uses a library that answers at once, where `sync()` works.

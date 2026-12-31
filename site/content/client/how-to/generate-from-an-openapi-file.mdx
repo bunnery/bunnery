@@ -1,0 +1,206 @@
+---
+title: Generate a TypeScript client from OpenAPI
+navTitle: From an OpenAPI file
+description: Turn an OpenAPI 3.1 file, JSON or YAML, into a typed TypeScript client with bun-client generate, for your own API or a partner's, and keep it checked in CI.
+related:
+  - /client/generate/
+  - /client/results-and-errors/
+  - /common/api-docs/
+---
+
+Many APIs you call are not yours: a payment provider, a partner, another team's service. Most publish an OpenAPI document, and that document already says every path, parameter and answer. This page turns one such file, written in YAML, into a typed client with `bun-client generate`, calls it, and then makes CI fail when the file and the client drift apart.
+
+When the API is your own @bunnery/common server, generate from its code instead: [Generate a typed client from your Bun API](/client/generate/).
+
+## Make the project
+
+```sh title="Terminal"
+mkdir bookshop-client
+cd bookshop-client
+bun init -y
+bun add @bunnery/client
+```
+
+## Save the document
+
+Save the API's document as `openapi.yaml`. This one describes a small bookshop: a list of books you can filter by author, and one book by its ISBN, which answers `404` when there is none.
+
+```yaml title="openapi.yaml" from="examples/docs/client/how-to/generate-from-an-openapi-file/openapi.yaml"
+openapi: 3.1.0
+info:
+  title: Bookshop
+  version: "1.0"
+paths:
+  /books:
+    get:
+      operationId: listBooks
+      parameters:
+        - name: author
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: The books, newest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Book" }
+  /books/{isbn}:
+    get:
+      operationId: getBook
+      parameters:
+        - name: isbn
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: The book.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Book" }
+        "404":
+          description: No book has that ISBN.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Problem" }
+components:
+  schemas:
+    Book:
+      type: object
+      required: [isbn, title, author]
+      properties:
+        isbn: { type: string }
+        title: { type: string }
+        author: { type: string }
+        year: { type: integer }
+    Problem:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string }
+```
+
+A JSON file works the same way: `bun-client` reads YAML when the name ends in `.yaml` or `.yml`.
+
+## Generate the client
+
+```sh title="Terminal"
+bunx bun-client generate --openapi openapi.yaml --out api.gen.ts
+```
+
+```text title="You should see"
+bun-client generate: wrote api.gen.ts (typesHash 90934fc18378969d)
+```
+
+`api.gen.ts` holds a type for each schema under `components` (`Book`, `Problem`), the `Routes` map with one entry per operation, and the `manifest` the client reads at run time. Paths are written the way @bunnery/client writes them, so `/books/{isbn}` becomes `GET /books/:isbn`. Commit the file beside `openapi.yaml`.
+
+## Call the API
+
+To try it without the real bookshop, save this stand-in as `mock.ts`. It answers the two routes the document describes:
+
+```ts title="mock.ts" from="examples/docs/client/how-to/generate-from-an-openapi-file/mock.ts"
+// A stand-in for the bookshop's API, to try the client
+// on your own computer.
+const book = {
+  isbn: "9780141439518",
+  title: "Pride and Prejudice",
+  author: "Jane Austen",
+  year: 1813,
+};
+
+const server = Bun.serve({
+  port: 3000,
+  routes: {
+    "/books": () => Response.json([book]),
+    "/books/:isbn": (req) =>
+      req.params.isbn === book.isbn
+        ? Response.json(book)
+        : Response.json({ title: "Not found" }, { status: 404 }),
+  },
+});
+console.log(`Mock bookshop on ${server.url}`);
+```
+
+```sh title="Terminal"
+bun mock.ts
+```
+
+```text title="You should see"
+Mock bookshop on http://localhost:3000/
+```
+
+Save this as `try.ts`, and run it in a second terminal:
+
+```ts title="try.ts" from="examples/docs/client/how-to/generate-from-an-openapi-file/try.ts"
+import { createClient } from "@bunnery/client";
+import { manifest } from "./api.gen";
+import type { Routes } from "./api.gen";
+
+const api = createClient<Routes>({
+  baseUrl: "http://localhost:3000",
+  manifest,
+});
+
+const list = await api.get("/books", {
+  query: { author: "Jane Austen" },
+});
+if (list.ok) console.log("Books:", list.data.length);
+
+const book = await api.get("/books/:isbn", {
+  params: { isbn: "9780141439518" },
+});
+if (book.ok) console.log(book.data.title, book.data.year);
+
+const missing = await api.get("/books/:isbn", {
+  params: { isbn: "0000000000" },
+});
+if (missing.status === 404) {
+  console.log("404:", missing.error.title);
+}
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Books: 1
+Pride and Prejudice 1813
+404: Not found
+```
+
+- **`query: { author }`** is typed from the document's query parameter, and `params: { isbn }` from its path parameter.
+- **`book.data.year`** is a `number | undefined`, because the schema lists `year` but does not require it.
+- **`missing.error.title`** is the `Problem` the document gives for `404`. A status the document does not list comes back as an [unexpected status](/client/results-and-errors/), never as a typed answer.
+
+For the real API, change `baseUrl` to its address.
+
+## Check it in CI
+
+When the provider publishes a new version of the document, save it over `openapi.yaml` and run the same command again. To make CI catch a document saved without the client, run it with `--check`:
+
+```sh
+bunx bun-client generate --openapi openapi.yaml --out api.gen.ts --check
+```
+
+It writes nothing. It exits `0` with `api.gen.ts is up to date` while the two agree, and `1` when they do not:
+
+```text
+bun-client generate: api.gen.ts is stale (it records typesHash 90934fc18378969d, the documents hash c6bf6c2f46040d52); run the same command without --check
+```
+
+To fetch the document from where the provider serves it, rather than from a saved file, use `--url https://api.example.com/openapi.json` in place of `--openapi`. A saved file is usually better for someone else's API: the change arrives in a pull request you can read, rather than on the day CI runs.
+
+## Not working?
+
+**A route is missing from `api.gen.ts`**: the generator writes the operations under `paths`. Check that the path is there and that each operation has a `responses` object.
+
+**A date is typed `string`**: OpenAPI writes a date as a string with `format: date-time`, and a `format` checks a value without changing its type. It arrives in JSON as a string, so turn it into a `Date` where you read it.
+
+**The generator warns about a `default` response or a `2XX` status**: neither is typed. A status the document does not list by number comes back as an unexpected status. Ask the provider to list each status, or add them to your copy of the document.
+
+## Next
+
+[Results and errors](/client/results-and-errors/) shows every kind of result a call can give back, and how to retry or time out a call to an API you do not control.

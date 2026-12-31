@@ -1,0 +1,149 @@
+---
+title: Parse XML in Bun without another library
+navTitle: Parse XML
+description: Read an XML document or an RSS feed in Bun with @bunnery/common's own parser, pick out elements and attributes, and send XML answers from a route.
+related:
+  - /common/requests/
+  - /common/responses/
+  - /common/how-to/answer-json-or-csv/
+---
+
+Plenty of the world still speaks XML: RSS feeds, payment providers, invoices, old partner systems. @bunnery/common has its own XML parser, the one that reads an XML request body, and you can call it on any text. It turns a document into a plain object: one key per element, attributes beside them, repeated elements as a list. This page reads a small RSS feed with it, shows the two surprises it has, and answers XML from a route.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir feeds
+cd feeds
+bun init -y
+bun add @bunnery/common zod
+```
+
+## Read a feed
+
+Save this as `parse.ts`:
+
+```ts title="parse.ts" from="examples/docs/common/how-to/parse-xml/parse.ts"
+import type { XmlElement, XmlNode } from "@bunnery/common";
+import { BunRouter, parseXmlToObject, validate } from "@bunnery/common";
+import { z } from "zod";
+
+const feed = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Corner Bakery news</title>
+    <item>
+      <title>Rye is back</title>
+      <link>https://example.com/rye</link>
+      <category domain="menu">bread</category>
+    </item>
+    <item>
+      <title>Open on Sunday &amp; Monday</title>
+      <link>https://example.com/hours</link>
+    </item>
+  </channel>
+</rss>`;
+
+type Node = XmlNode<string> | undefined;
+type Element = XmlElement<string>;
+
+// An element's own text, or "".
+function text(node: Node) {
+  return typeof node === "string" ? node : "";
+}
+// An element, not text and not a list of siblings.
+function isElement(node: Node): node is Element {
+  return typeof node === "object" && !Array.isArray(node);
+}
+const element = (node: Node) => (isElement(node) ? node : {});
+// One element, or several of the same name: always a list.
+const list = (node: Node) =>
+  (node === undefined ? [] : [node].flat()).filter(isElement);
+
+// Keep every value as text: "2.0" stays "2.0".
+const strings = { parsePrimitives: false } as const;
+const doc = parseXmlToObject(feed, strings);
+const rss = element(doc.rss);
+const channel = element(rss.channel);
+const title = text(channel.title);
+const version = text(rss["@_version"]);
+console.log(`${title} (RSS ${version})`);
+
+for (const item of list(channel.item)) {
+  console.log(`- ${text(item.title)}: ${text(item.link)}`);
+  for (const category of list(item.category)) {
+    const name = text(category["#text"]);
+    const domain = text(category["@_domain"]);
+    console.log(`  in ${name}, from ${domain}`);
+  }
+}
+
+// By default, text that looks like a number becomes one.
+const parcel = "<parcel><zip>01234</zip></parcel>";
+const coerced = parseXmlToObject(parcel);
+const kept = parseXmlToObject(parcel, strings);
+console.log(JSON.stringify(coerced));
+console.log(JSON.stringify(kept));
+
+// Escape text before you put it in XML of your own.
+const escape = (value: string) =>
+  value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll('"', "&quot;");
+
+// A route that reads XML, checks it, and answers XML.
+const Item = z.object({ item: z.string() });
+const Order = z.object({ order: Item });
+const app = new BunRouter();
+app.post("/orders", validate({ body: Order }), (req, res) => {
+  const item = escape(req.body.order.item);
+  res.type("xml").send(`<received item="${item}"/>`);
+});
+
+const answer = await app.fetch("/orders", {
+  method: "POST",
+  headers: { "content-type": "application/xml" },
+  body: "<order><item>rye &amp; seeds</item></order>",
+});
+const type = answer.headers.get("content-type");
+console.log(answer.status, type);
+console.log(await answer.text());
+```
+
+```sh title="Terminal"
+bun parse.ts
+```
+
+```text title="You should see"
+Corner Bakery news (RSS 2.0)
+- Rye is back: https://example.com/rye
+  in bread, from menu
+- Open on Sunday & Monday: https://example.com/hours
+{"parcel":{"zip":1234}}
+{"parcel":{"zip":"01234"}}
+200 application/xml; charset=utf-8
+<received item="rye &amp; seeds"/>
+```
+
+## How the object is shaped
+
+- **Each element is a key** under its parent: `rss.channel.title`. The document's root is the one key of the result.
+- **An attribute is a key with `@_` in front**: `version="2.0"` on `<rss>` is `rss["@_version"]`. `attributeNamePrefix` changes the prefix, and `ignoreAttributes: true` drops them.
+- **An element with only text is its text.** One that also has attributes keeps its text under `#text`, as `<category domain="menu">bread</category>` does (`textNodeName` changes that name).
+- **Entities are decoded**: `&amp;` in the feed is `&` in the title.
+
+## Two surprises
+
+- **One element is a value, two are a list.** This feed has two `<item>`s, so `channel.item` is a list; with one it would be the item itself, and a loop over it would go wrong. The `list()` helper above makes both a list (`isElement()` tells an element from text without a cast), so code written for a busy feed still works on a quiet day.
+- **Text that looks like a number becomes one, by default.** `01234` arrives as `1234`, and the feed's `version="2.0"` as `2`. For anything you did not write yourself, pass `{ parsePrimitives: false }` and every value stays the text it was. Its types say so too: every leaf is a `string`.
+
+## Read and answer XML in a route
+
+A request sent with `Content-Type: application/xml` (or `text/xml`, or a type ending in `+xml`) arrives in `req.body` already parsed, with the default options. XML that does not parse is refused with `400` before your route runs. A parsed body is only a shape, so check it before you read it: `validate({ body: Order })` refuses one without an `<item>` with `400`, and types `req.body` from the zod schema. To answer XML, set the type with `res.type("xml")` and send the text.
+
+Escape what you put in your own XML. The item came in as `rye &amp; seeds`, was decoded to `rye & seeds`, and must be escaped again on the way out; without that, a value holding `"` or `<` would break your answer or change what it says.
+
+## Next
+
+[Send JSON, files and redirects from Bun](/common/responses/) covers the other ways a route can answer.

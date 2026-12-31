@@ -1,0 +1,145 @@
+---
+title: Download a file with a typed API client
+navTitle: Download a file
+description: Download a file from a Bun API with a typed client, get its name from the answer, and read it as a Blob, a stream or bytes, without loading it all at once.
+related:
+  - /client/how-to/upload-a-file/
+  - /client/results-and-errors/
+  - /client/generate/
+---
+
+Not every answer is JSON. An invoice comes back as a PDF, an export as a large file of bytes. @bunnery/client reads such an answer by what it is: a body that is neither JSON nor text arrives as a `Blob`, named from the answer's `Content-Disposition` header, and a route can ask for the unread stream instead, or have its bytes handed over piece by piece. So a file is never read into memory twice, and a large one never has to be held whole. This page downloads an invoice as a `Blob`, saves one straight to disk, and counts a large export as it streams. [Upload a file from a typed API client](/client/how-to/upload-a-file/) sends files the other way.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir invoices
+cd invoices
+bun init -y
+bun add @bunnery/common @bunnery/client
+```
+
+## Serve the files
+
+Save this as `server.ts`. `res.attachment()` names the file in `Content-Disposition`:
+
+```ts title="server.ts" from="examples/docs/client/how-to/download-a-file/server.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+
+export const app = new BunHttpAdapter();
+
+// Stands in for a PDF your app makes.
+const invoice = new TextEncoder().encode("%PDF-1.7 invoice 42");
+
+// A file the reader saves: the name is in Content-Disposition.
+app.get("/invoices/:id", (req, res) => {
+  res.attachment(`invoice ${req.params.id}.pdf`);
+  res.type("application/pdf").send(invoice);
+});
+
+// A large file, sent in pieces as it is made.
+app.get("/exports/photos", (_req, res) => {
+  async function* pieces() {
+    for (let n = 0; n < 4; n++) {
+      await Bun.sleep(5); // the work for one piece
+      yield new Uint8Array(256 * 1024);
+    }
+  }
+  res.type("application/octet-stream").send(pieces());
+});
+
+if (import.meta.main) {
+  await app.listen(3000);
+  console.log(`Listening on ${app.url}`);
+}
+```
+
+## Download them
+
+Save this as `try.ts`. Its client runs the requests through the app in this process, with no port; against a running server, give `baseUrl` alone:
+
+```ts title="try.ts" from="examples/docs/client/how-to/download-a-file/try.ts"
+import type { RouteManifest } from "@bunnery/client";
+import { createClient } from "@bunnery/client";
+import { app } from "./server";
+
+// What each route answers. A generated client writes this.
+interface Routes {
+  "GET /invoices/:id": {
+    params: { id: string };
+    responses: { 200: Blob };
+  };
+  "GET /exports/photos": {
+    responses: { 200: AsyncIterable<Uint8Array> };
+  };
+}
+// The export arrives in pieces, as raw bytes.
+const manifest = {
+  "GET /exports/photos": { chunks: { 200: "raw" } },
+} as const satisfies RouteManifest<Routes>;
+
+const api = createClient<Routes>({
+  baseUrl: "http://localhost",
+  fetch: (request) => app.fetch(request),
+  manifest,
+});
+
+// 1. A Blob, named from the answer's Content-Disposition.
+const invoice = await api.get("/invoices/:id", {
+  params: { id: "42" },
+});
+if (invoice.ok) {
+  console.log("name:", invoice.filename);
+  console.log("type:", invoice.data.type);
+  console.log("size:", invoice.data.size, "bytes");
+}
+
+// 2. Piece by piece, never holding the whole file.
+const photos = await api.get("/exports/photos");
+if (photos.ok) {
+  let bytes = 0;
+  for await (const piece of photos.data) bytes += piece.length;
+  console.log("export:", bytes, "bytes");
+}
+
+// 3. Straight to a file, as a stream: as: "stream".
+const saved = await api.get("/invoices/:id", {
+  params: { id: "43" },
+  as: "stream",
+});
+if (saved.ok) {
+  await Bun.write("invoice-43.pdf", new Response(saved.data));
+  console.log("saved:", Bun.file("invoice-43.pdf").size, "bytes");
+  await Bun.file("invoice-43.pdf").delete();
+}
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+name: invoice 42.pdf
+type: application/pdf
+size: 19 bytes
+export: 1048576 bytes
+saved: 19 bytes
+```
+
+## How it works
+
+- **`200: Blob`** in the route's type says the answer is a file. The client reads any body that is neither JSON nor text that way, and when `Content-Disposition` gives a name, the `Blob` is a `File` with that name and the result carries it as `filename`, from `filename*` first.
+- **`as: "stream"`** on a call hands over the unread `ReadableStream` instead, so the file goes to disk, or onward to another request, without being held in memory. `as: "arrayBuffer"` gives the bytes.
+- **`chunks: { 200: "raw" }`** in the manifest says a status streams, and its data is an `AsyncIterable` of `Uint8Array`s, read as you iterate. Breaking out of the loop early cancels the download.
+- **A generated client writes the types and the manifest for you**, from the API document: a `format: binary` body is a `Blob`, and a body declared with `chunks()` is a stream. [Generate a typed client from your Bun API](/client/generate/) makes one.
+- **An error is still JSON.** A `404` with a problem body is read as it always is, so `if (invoice.ok)` tells the two apart. [Handle errors from a typed Bun API client](/client/results-and-errors/) covers the rest.
+
+## Not working?
+
+- **A CSV or a text file arrives as a string, not a `Blob`.** A text body is read as text. Type that status as `string`, or ask for `as: "stream"` to save it as it is.
+- **`filename` is `undefined`.** The answer has no `Content-Disposition` with a name. On the server, call `res.attachment(name)` or `res.download(path)`.
+- **In the browser, the download needs a link to save.** Make one from the `Blob` with `URL.createObjectURL(invoice.data)`, set the link's `download` to `invoice.filename`, click it, then revoke the URL.
+
+## Next
+
+[Upload a file from a typed API client](/client/how-to/upload-a-file/) sends a file with its form. [Generate a typed client from your Bun API](/client/generate/) writes the route types this page wrote by hand.

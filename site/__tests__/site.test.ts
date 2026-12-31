@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { $ } from "bun";
 import {
   audit,
+  decode,
   LLMS_NOTE_BYTES,
   llmsSizes,
   REDIRECT_RULES_LIMIT,
@@ -1220,8 +1221,12 @@ describe("deploy", () => {
 
   describe("the build", () => {
     test("never reads deploy/", () => {
+      // The folder, not a page whose address starts with deploy-.
       const reads = (source: string) =>
-        /["'`/]deploy\b|\bdeploy\//.test(source);
+        /["'`/]deploy(?:["'`/]|$)|\bdeploy\//m.test(source);
+      expect(reads('"how-to/deploy-to-railway"')).toBe(false);
+      expect(reads('join(home, "deploy")')).toBe(true);
+      expect(reads("`deploy/cloudflare.ts`")).toBe(true);
       for (const name of readdirSync(join(home, "src")))
         if (/\.tsx?$/.test(name))
           expect(reads(readFileSync(join(home, "src", name), "utf8"))).toBe(
@@ -1235,5 +1240,14 @@ describe("deploy", () => {
         reads(`await Bun.file(join(home, "deploy", "serve.ts")).text()`),
       ).toBe(true);
     });
+  });
+});
+
+describe("the audit's decode", () => {
+  test("undoes each character reference once", () => {
+    // How the highlighter writes an escaped answer: & as &#x26;.
+    expect(decode("&#x26;lt;b&#x26;gt;")).toBe("&lt;b&gt;");
+    expect(decode("&amp;lt; &#60; &lt;&quot;&gt;")).toBe('&lt; < <">');
+    expect(decode("&nbsp; &copy;")).toBe("&nbsp; &copy;");
   });
 });

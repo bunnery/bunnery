@@ -1,0 +1,139 @@
+---
+title: Shut down a Bun server without dropping requests
+navTitle: Shut down gracefully
+description: "Stop a Bun server on SIGTERM without cutting anyone off: refuse new connections, let the requests in progress finish, then close the rest after a time limit."
+related:
+  - /common/how-to/add-a-health-check/
+  - /jobs/workers/
+  - /common/live-updates/
+---
+
+When Docker, Kubernetes or a host such as Railway replaces your app with a new version, it sends the old process a signal called `SIGTERM`: "please stop". A process that exits at once cuts off every visitor whose request was still running. A graceful shutdown waits for those requests to finish first. This page adds one to a @bunnery/common app, and checks that it works by sending the signal yourself.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir my-api
+cd my-api
+bun init -y
+bun add @bunnery/common
+```
+
+## Stop on the signal
+
+Save this as `server.ts`. Its `/report` route takes a second to answer, like a slow database query:
+
+```ts title="server.ts" from="examples/docs/common/how-to/shut-down-gracefully/server.ts"
+import process from "node:process";
+import { BunHttpAdapter } from "@bunnery/common";
+
+const app = new BunHttpAdapter(0, {
+  closeDrainTimeout: 10_000,
+});
+
+app.get("/report", async (req, res) => {
+  await Bun.sleep(1000);
+  res.json({ rows: 3 });
+});
+
+let stopping = false;
+
+async function stop(signal: string) {
+  if (stopping) return;
+  stopping = true;
+  console.log(`${signal}: finishing what is in progress`);
+  await app.close();
+  console.log("Stopped");
+  process.exit(0);
+}
+
+process.on("SIGTERM", () => void stop("SIGTERM"));
+process.on("SIGINT", () => void stop("SIGINT"));
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+## Send the signal mid-request
+
+Save this as `try.ts`. It starts the server, asks for a report, and sends `SIGTERM` while the report is still being made, the way Docker does on a deploy:
+
+```ts title="try.ts" from="examples/docs/common/how-to/shut-down-gracefully/try.ts"
+const url = "http://127.0.0.1:3000/report";
+const server = Bun.spawn(["bun", "server.ts"], {
+  stdout: "pipe",
+});
+const lines = server.stdout.getReader();
+const decoder = new TextDecoder();
+const first = await lines.read();
+console.log(decoder.decode(first.value).trim());
+
+const report = fetch(url);
+await Bun.sleep(200);
+server.kill("SIGTERM");
+
+const answer = await report;
+console.log("Report:", answer.status, await answer.text());
+
+let said = "";
+let chunk = await lines.read();
+while (!chunk.done) {
+  said += decoder.decode(chunk.value);
+  chunk = await lines.read();
+}
+console.log(said.trim());
+console.log("Exit code:", await server.exited);
+
+const late = await fetch(url).then(
+  (r) => r.status,
+  () => "refused",
+);
+console.log("A request after:", late);
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+Report: 200 {"rows":3}
+SIGTERM: finishing what is in progress
+Stopped
+Exit code: 0
+A request after: refused
+```
+
+The report arrived whole, although the signal came in the middle of it. Once the server had stopped, a new request found nobody listening.
+
+## What `close()` does
+
+`app.close()` stops the server in three steps:
+
+1. **It stops taking new connections**, and closes the idle ones a browser keeps open between requests.
+2. **It waits for the requests in progress to finish**, for at most `closeDrainTimeout` milliseconds: 10 seconds unless you set it.
+3. **It cuts whatever is still open.** Nothing of the old server answers on its port after that.
+
+The rest of the code:
+
+- **`process.on("SIGTERM", …)`** catches the signal. Without a handler, Bun exits at once, mid-request.
+- **`SIGINT`** is what Ctrl+C sends in a terminal, so the same code runs when you stop the server by hand.
+- **`stopping`** makes a second signal harmless: some platforms send one again while the first shutdown is still running.
+- **`process.exit(0)`** ends the process once the server is closed. Exit code `0` tells the platform the stop went well.
+
+## Pick the time limit
+
+Set `closeDrainTimeout` below the time your platform waits before it kills the process outright:
+
+| Platform               | How long it waits after `SIGTERM`              |
+| ---------------------- | ---------------------------------------------- |
+| Docker (`docker stop`) | 10 seconds, or `--time`                        |
+| Kubernetes             | 30 seconds, or `terminationGracePeriodSeconds` |
+
+A stream counts as in progress until it ends. A server-sent events stream that never ends holds `close()` for the whole time limit, then is cut. End your streams in the `SIGTERM` handler before you call `close()`, or lower the limit. WebSockets are not waited for: the last step closes them.
+
+Tell your load balancer first, so it stops sending new visitors while the old ones finish: [Add a health check endpoint to a Bun API](/common/how-to/add-a-health-check/) shows a `/ready` route that turns itself off on `SIGTERM`.
+
+## Next
+
+[Run a Bun API in a Docker container](/common/how-to/deploy-with-docker/) makes sure the signal reaches your app in the first place.

@@ -1,0 +1,152 @@
+---
+title: Refuse a request before reading its body
+navTitle: Refuse before reading
+description: Turn a request away in Bun before a byte of its body is read. Block an address, refuse an oversized upload early, and keep parsing for the requests you accept.
+related:
+  - /common/how-to/raise-the-body-size-limit/
+  - /security/allow-and-deny/
+  - /common/requests/
+---
+
+Reading a request's body costs time and memory, and a 5 MB upload from an address you have blocked is 5 MB wasted. @bunnery/common reads and parses a body before your routes run, so by the time a route refuses the request, the work is done. A **before-read hook** runs earlier, as Bun hands the request over: no body read, no cookie or query parsed, no route run. What it refuses costs almost nothing, and every request it lets through is read and parsed as usual.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir notes
+cd notes
+bun init -y
+bun add @bunnery/common zod
+```
+
+## Add the hook
+
+Save this as `server.ts`. The hook refuses a banned address with `403`, and a body that says it is over 1 MB with `413`:
+
+```ts title="server.ts" from="examples/docs/common/how-to/refuse-before-reading-the-body/server.ts"
+import { BunHttpAdapter, validate } from "@bunnery/common";
+import { z } from "zod";
+
+const banned = new Set(["203.0.113.9"]);
+const MAX_BYTES = 1_000_000;
+
+export const app = new BunHttpAdapter(0, {
+  request: { parseBody: { maxContentLength: MAX_BYTES } },
+});
+
+// Runs before anything of the request is read.
+app.addBeforeReadHook((request, server) => {
+  const address = server.requestIP(request)?.address ?? "";
+  if (banned.has(address)) {
+    return new Response("Blocked\n", { status: 403 });
+  }
+  const size = request.headers.get("content-length");
+  const length = Number(size);
+  if (length > MAX_BYTES) {
+    return new Response("Too large\n", { status: 413 });
+  }
+});
+
+// Requests that pass are read, parsed and checked as usual.
+const Note = z.object({ text: z.string().min(1).max(1000) });
+app.post("/notes", validate({ body: Note }), (req, res) => {
+  res.json({ saved: req.body });
+});
+
+if (import.meta.main) {
+  await app.listen(3000);
+  console.log(`Listening on ${app.url}`);
+}
+```
+
+- **`addBeforeReadHook((request, server) => …)`** gets the request as Bun received it, and the server, whose `requestIP(request)` gives the caller's address.
+- **Return a `Response`** to answer at once. The body is never read, and nothing after the hook runs.
+- **Return nothing** to let the request through. The adapter then reads it, parses it and routes it.
+- **`Content-Length`** is what the caller says the body weighs. A caller that sends no length, or a wrong one, still meets `maxContentLength` when the body is read, so keep both.
+
+## Try it
+
+Save this as `try.ts`. It calls the app without opening a port, and names an address for each call. Its bodies print a line when something reads them:
+
+```ts title="try.ts" from="examples/docs/common/how-to/refuse-before-reading-the-body/try.ts"
+import type { FetchInit } from "@bunnery/common";
+import { app } from "./server";
+
+const encoder = new TextEncoder();
+
+// A body that says so when something reads it. With
+// highWaterMark 0, nothing is pulled until it is read.
+function watchedBody(text: string) {
+  return new ReadableStream(
+    {
+      pull(controller) {
+        console.log("  (body read)");
+        controller.enqueue(encoder.encode(text));
+        controller.close();
+      },
+    },
+    { highWaterMark: 0 },
+  );
+}
+
+async function post(label: string, init: FetchInit) {
+  const answer = await app.fetch("/notes", {
+    method: "POST",
+    ...init,
+  });
+  const text = (await answer.text()).trim();
+  console.log(label, answer.status, text);
+}
+
+const note = '{"text":"Buy flour"}';
+const type = "application/json";
+
+// 1. From a banned address.
+await post("banned:", {
+  remoteAddress: "203.0.113.9",
+  headers: { "content-type": type },
+  body: watchedBody(note),
+});
+
+// 2. Says it is 5 MB.
+await post("too large:", {
+  remoteAddress: "198.51.100.4",
+  headers: {
+    "content-type": type,
+    "content-length": "5000000",
+  },
+  body: watchedBody(note),
+});
+
+// 3. Anyone else.
+await post("accepted:", {
+  remoteAddress: "198.51.100.4",
+  headers: { "content-type": type },
+  body: watchedBody(note),
+});
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+banned: 403 Blocked
+too large: 413 Too large
+  (body read)
+accepted: 200 {"saved":{"text":"Buy flour"}}
+```
+
+Only the accepted request's body was read. `app.fetch()` runs a request through the same path a real server does, hooks included, and `remoteAddress` stands in for the caller's address. Run `bun server.ts` to serve the same app on port 3000.
+
+## Other things a hook can do
+
+- **Hold a request** by returning a promise, such as a short delay for a caller that is sending too much. A hold longer than the adapter's `requestTimeout` fails with `Request Timedout`.
+- **Drop a connection** with no answer at all, by returning a `Response` whose body fails before its first byte.
+- **Pass what it learned to your routes** through a `WeakMap` keyed by the request. The route sees the same object at `req.request`.
+
+For a full defence layer, with allow and deny lists, rate limits and a policy you can change while the server runs, @bunnery/security installs itself through this hook. [Block or allow an IP address in Bun](/security/allow-and-deny/) shows it.
+
+## Next
+
+[Fix 413 Payload Too Large in a Bun API](/common/how-to/raise-the-body-size-limit/) sets a larger cap for one route, and reads its body only when it gets there.

@@ -1,0 +1,151 @@
+---
+title: Validate a Bun request with valibot
+navTitle: valibot
+description: Check a Bun request's body and query with a valibot schema, get the parsed values with their types in the handler, and answer bad requests with a clear 400.
+related:
+  - /common/validation-libraries/
+  - /common/how-to/validate-query-strings/
+  - /common/validation/
+---
+
+valibot writes each rule as a small function of its own, so an app, and a browser bundle that shares its schemas, carries only the rules it uses. @bunnery/common's `validate()` takes a valibot schema as it is: it checks the request before your handler runs, hands the handler the parsed values with their types, and answers a bad request with a `400` that lists what is wrong. This page checks a to-do list's query string and a new to-do's body, with messages of your own. [Use zod, valibot, arktype or yup in Bun](/common/validation-libraries/) compares valibot with the other libraries.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir todos-valibot
+cd todos-valibot
+bun init -y
+bun add @bunnery/common valibot@1
+```
+
+## Write the schemas and routes
+
+Save this as `server.ts`:
+
+```ts title="server.ts" from="examples/docs/common/how-to/validate-with-valibot/server.ts"
+import { BunHttpAdapter, validate } from "@bunnery/common";
+import * as v from "valibot";
+
+// A query string is text: turn it into the number you want.
+const Limit = v.pipe(
+  v.string(),
+  v.digits("Send the limit as a whole number"),
+  v.transform(Number),
+  v.minValue(1, "The limit is 1 to 50"),
+  v.maxValue(50, "The limit is 1 to 50"),
+);
+const YesOrNo = 'Send "yes" or "no"';
+const ListQuery = v.object({
+  limit: v.optional(Limit, "10"),
+  done: v.optional(v.picklist(["yes", "no"], YesOrNo)),
+});
+
+// Your own messages, beside each rule.
+const NewTodo = v.object({
+  title: v.pipe(
+    v.string(),
+    v.trim(),
+    v.minLength(1, "Give the to-do a title"),
+    v.maxLength(80, "Keep the title under 80 characters"),
+  ),
+  priority: v.pipe(
+    v.number(),
+    v.integer(),
+    v.minValue(1, "Priority is 1 to 5"),
+    v.maxValue(5, "Priority is 1 to 5"),
+  ),
+});
+export type TodoInput = v.InferOutput<typeof NewTodo>;
+
+interface Todo extends TodoInput {
+  id: number;
+  done: boolean;
+}
+const todos: Todo[] = [];
+const respond = { onFailure: "respond" } as const;
+const checkQuery = validate({ query: ListQuery }, respond);
+const checkBody = validate({ body: NewTodo }, respond);
+
+export const app = new BunHttpAdapter();
+
+app.get("/todos", checkQuery, (req, res) => {
+  // req.query is { limit: number; done?: "yes" | "no" }
+  const { limit, done } = req.query;
+  const isDone = done === "yes";
+  const wanted = todos.filter(
+    (todo) => done === undefined || todo.done === isDone,
+  );
+  res.json(wanted.slice(0, limit));
+});
+
+app.post("/todos", checkBody, (req, res) => {
+  // req.body is { title: string; priority: number }
+  const id = todos.length + 1;
+  const todo = { id, done: false, ...req.body };
+  todos.push(todo);
+  res.status(201).json(todo);
+});
+
+if (import.meta.main) {
+  await app.listen(3000);
+  console.log(`Listening on ${app.url}`);
+}
+```
+
+## Send good and bad requests
+
+Save this as `try.ts`. It sends the requests through the app, without a server:
+
+```ts title="try.ts" from="examples/docs/common/how-to/validate-with-valibot/try.ts"
+import { app } from "./server";
+
+const json = { "Content-Type": "application/json" };
+async function add(todo: object) {
+  const body = JSON.stringify(todo);
+  const init = { method: "POST", headers: json, body };
+  const answer = await app.fetch("/todos", init);
+  console.log(answer.status, await answer.text());
+}
+async function list(query: string) {
+  const answer = await app.fetch(`/todos${query}`);
+  console.log(answer.status, await answer.text());
+}
+
+await add({ title: "  Buy bread  ", priority: 2 });
+await add({ title: "", priority: 9 });
+await list("?limit=5");
+await list("?limit=lots");
+await list("?limit=99");
+await list("?done=maybe");
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+201 {"id":1,"done":false,"title":"Buy bread","priority":2}
+400 {"error":"Validation failed","issues":[{"target":"body","message":"Give the to-do a title","path":"title"},{"target":"body","message":"Priority is 1 to 5","path":"priority"}]}
+200 [{"id":1,"done":false,"title":"Buy bread","priority":2}]
+400 {"error":"Validation failed","issues":[{"target":"query","message":"Send the limit as a whole number","path":"limit"}]}
+400 {"error":"Validation failed","issues":[{"target":"query","message":"The limit is 1 to 50","path":"limit"}]}
+400 {"error":"Validation failed","issues":[{"target":"query","message":"Send \"yes\" or \"no\"","path":"done"}]}
+```
+
+The title came back trimmed, and each bad request got a `400` naming the part (`target`) and the field (`path`) that failed, in your own words.
+
+## What the important lines do
+
+- **`validate({ query: ListQuery }, respond)`** checks the query string before the handler runs, and `req.query` is then valibot's output: `limit` is a `number`, and `done` is `"yes"`, `"no"` or absent. `validate({ body: NewTodo })` does the same for the body.
+- **A query string is always text.** `v.digits()` checks that `limit` is made of digits, and only then does `v.transform(Number)` turn it into a number for `v.minValue()` and `v.maxValue()`. Checking first gives one clear message for `?limit=lots`, instead of three about `NaN`.
+- **`v.optional(Limit, "10")`** fills in a missing `limit`. The default goes through the same pipe, so it arrives as the number `10`.
+- **The last argument of a rule is its message**, as in `v.minLength(1, "Give the to-do a title")`. Without one, valibot's own wording is used, such as `Invalid length: Expected >=1 but received 0`.
+- **`v.trim()`** changes the value as it checks it, so the handler gets `"Buy bread"`, and a title of spaces is refused as empty.
+- **`onFailure: "respond"`** answers a bad request with the `400` above. Without it, the failure goes to your error handlers, which answer it in your app's own shape.
+- **`v.InferOutput<typeof NewTodo>`** is the type the schema produces. Export it, and the rest of your code, or a browser app, uses the same type without writing it again.
+- **The validators are built once**, outside the routes, so a request costs a check and nothing more.
+
+## Next
+
+[Validate query strings and headers in Bun](/common/how-to/validate-query-strings/) checks headers too, and [Validate a Bun request with arktype](/common/how-to/validate-with-arktype/) does the same as this page with arktype.
