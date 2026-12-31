@@ -289,7 +289,9 @@ await withLockRetry(() => sql.unsafe("UPDATE …"));
 - A connection is a URL or fields (`{ connection: { host, port, user,
   password, database, tls, params, hosts } }`); a URL wins when both are given.
 - **SQLite** takes every form `detectAdapter` calls SQLite: a bare path
-  (`/data/app.sqlite`, `./app.sqlite`), `sqlite://`, `file:` and
+  (`/data/app.sqlite`, `./app.sqlite`, and Windows' `C:\data\app.sqlite`,
+  `C:/data/app.sqlite`, `\\server\share\app.sqlite`, `.\app.sqlite` and
+  `..\app.sqlite`, read the same on every system), `sqlite://`, `file:` and
   `:memory:`. `sqlClientOptions` names the adapter for it (`{ adapter:
   "sqlite", url, filename }`), since Bun reads a URL with no scheme as
   Postgres. `filename` is the same value as `url`: with the adapter named,

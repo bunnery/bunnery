@@ -58,7 +58,7 @@ A JSON column is TEXT
 
 With no `DATABASE_URL`, the script uses `./app.sqlite`, a file it creates. Set `DATABASE_URL` to a server and the same script uses it, with that server's types. On Postgres, a JSON column is `JSON`.
 
-- **`detectAdapter(url)`** reads the database from the URL: `postgres:` or `postgresql:`, `mysql:`, `mariadb:`, and for SQLite `sqlite:`, `file:`, `:memory:` or a path that starts with `/` or `./`.
+- **`detectAdapter(url)`** reads the database from the URL: `postgres:` or `postgresql:`, `mysql:`, `mariadb:`, and for SQLite `sqlite:`, `file:`, `:memory:` or a path that starts with `/` or `./`, or a Windows path (`C:\data\app.sqlite`, `C:/data/app.sqlite`, `\\server\share\app.sqlite`, `.\app.sqlite`).
 - **`openSqlClient(adapter, { url }, what, limits)`** opens Bun's own SQL client. `what` names the database in error messages. `max` caps how many connections it opens at once.
 - **`withLockRetry`** runs the statement again when the database says the timing was wrong: a deadlock, a lock that was held too long, or SQLite's "database is busy". It waits a little longer each time, up to 12 tries. Any other error comes straight back.
 

@@ -63,6 +63,8 @@ Most apps meet it only through the drivers' `syncSchema` option: jobs'
 
 - The scheme picks the engine: `postgres://` or `postgresql://`, `mysql://`,
   `mariadb://`, `sqlite://`, `file:`, a path with `./` or `/`, or `:memory:`.
+- A Windows path is SQLite on every system: `C:\data\app.sqlite`,
+  `C:/data/app.sqlite`, `\\server\share\app.sqlite`, `.\app.sqlite`.
 - A bare `app.sqlite` throws, because it has no scheme.
 - An unset URL throws `ConfigError` (`A SQL driver needs a url…`).
 - Errors name the scheme, never the URL.
