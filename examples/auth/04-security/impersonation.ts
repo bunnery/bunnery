@@ -22,12 +22,15 @@
  *   finds what the admin did while impersonating.
  * - `onBehalfOf: "read-only"` lets an impersonating admin read, and answers
  *   every change `403 acting_on_behalf`.
+ * - `authorizeSecurityApi(auth, rules)` (role rules in place of `owners`)
+ *   records the same `realActor`, so the same refusal holds on that path.
  * - A chain (admin X impersonates admin Y, then a user) names only Y, so
  *   @bunnery/auth warns at mount (`impersonation-chain`) when the admin plugin
  *   allows impersonating admins.
  */
 import { generateKeyPairSync } from "node:crypto";
 import { mountAuth } from "@bunnery/auth";
+import { authorizeSecurityApi, roleRules } from "@bunnery/auth/authorize";
 import { authOperator } from "@bunnery/auth/security";
 import { BunHttpAdapter, createTestLogger, noopLogger } from "@bunnery/common";
 import type { SecurityApiOptions } from "@bunnery/security/control";
@@ -149,6 +152,16 @@ const api = createSecurityApi({
   basePath: "/admin/security-api",
 });
 app.use(api.basePath, api.router);
+
+/** A third, authorised by role rules in place of `owners`: every signed-in user may do everything. */
+const { authenticate: _authenticate, owners: _owners, ...settings } = common;
+const byRules = createSecurityApi({
+  ...settings,
+  ...authorizeSecurityApi(auth, roleRules({ admin: ["*"], user: ["*"] })),
+  store: memoryStore(),
+  basePath: "/admin/rules-api",
+});
+app.use(byRules.basePath, byRules.router);
 
 /** A second one where an impersonating admin may only read. */
 const readOnly = createSecurityApi({
@@ -345,6 +358,46 @@ checkEqual(
     )
   ).status,
   201,
+);
+
+/* ------------------------------------------------------------------ */
+step("authorizeSecurityApi: role rules record the real actor too");
+const rulesMe = (
+  await call("GET", "/operators/me", asAdaAgain, undefined, byRules.basePath)
+).body;
+checkEqual("the operator's realActor is Xavier", rulesMe.realActor, {
+  id: xavier.id,
+  name: "Xavier",
+});
+const opened = await call(
+  "POST",
+  "/role-bindings",
+  xavierAgain,
+  { operator: "contractor-rules", role: "viewer", scope: "global" },
+  byRules.basePath,
+);
+checkEqual("Xavier proposes as himself: 202", opened.status, 202);
+const rulesRefused = await call(
+  "POST",
+  `/approvals/${opened.body.id}/approve`,
+  asAdaAgain,
+  { revision: 1 },
+  byRules.basePath,
+);
+show("approve, Xavier as Ada", rulesRefused);
+checkEqual("403 self_approval", rulesRefused.body.code, "self_approval");
+checkEqual(
+  "control: Bea herself approves it",
+  (
+    await call(
+      "POST",
+      `/approvals/${opened.body.id}/approve`,
+      bea.cookie,
+      { revision: 1 },
+      byRules.basePath,
+    )
+  ).status,
+  200,
 );
 
 /* ------------------------------------------------------------------ */

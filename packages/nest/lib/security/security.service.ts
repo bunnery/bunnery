@@ -81,6 +81,7 @@ import { BaseExceptionFilter, HttpAdapterHost } from "@nestjs/core";
 import { ExecutionContextHost } from "@nestjs/core/helpers/execution-context-host.js";
 import { whenAdapter } from "../adapterHost";
 import { challengeRefusal } from "./security.challenge";
+import { isRouteStage } from "./security.constants";
 import {
   SecurityCaptchaException,
   SecurityRefusalException,
@@ -511,27 +512,7 @@ export class SecurityService {
 
     // The head middleware: registered now, while Nest builds the module, so
     // it runs ahead of Nest's body parsers, middleware and routes.
-    adapter.use((req: BunRequest, res: BunResponse, next: () => void) => {
-      if (!this.#active) return next();
-      const state = stateOf(req.request);
-      const trace = state?.selfTest;
-      if (trace !== undefined) {
-        trace.route = true;
-        res.status(204).setHeader(SELF_TEST_HEADER, "ok");
-        void res.end();
-        return undefined;
-      }
-      if (state !== undefined) {
-        state.routeMatched = routeOf(this.#router, req) !== undefined;
-      }
-      if (this.#headers !== undefined || this.#scrub) {
-        res.addResponseTransform({
-          transform: (native, { body }) =>
-            this.#transform(req, res, native, body),
-        });
-      }
-      return next();
-    });
+    adapter.use(this.#head);
 
     this.#removers.push(
       adapter.addBeforeWriteHook((context) => {
@@ -553,6 +534,45 @@ export class SecurityService {
       }),
     );
   }
+
+  /**
+   * The head middleware: registered while Nest builds the module, so it runs
+   * ahead of Nest's body parsers, middleware and routes. It answers the
+   * self-test, marks route-not-found, puts the response stage on the
+   * response, and runs the route stage for a router mounted on the adapter.
+   */
+  readonly #head: RouterMiddlewareHandler = (req, res, next) => {
+    if (!this.#active) {
+      next();
+      return undefined;
+    }
+    const state = stateOf(req.request);
+    const trace = state?.selfTest;
+    if (trace !== undefined) {
+      trace.route = true;
+      res.status(204).setHeader(SELF_TEST_HEADER, "ok");
+      void res.end();
+      return undefined;
+    }
+    if (state !== undefined) {
+      state.routeMatched = routeOf(this.#router, req) !== undefined;
+    }
+    if (this.#headers !== undefined || this.#scrub) {
+      res.addResponseTransform({
+        transform: (native, { body }) =>
+          this.#transform(req, res, native, body),
+      });
+    }
+    // Nest's guards never see a route of a router mounted on the adapter
+    // (the jobs API, a UI, the app's own routers), so its route stage
+    // runs here; a controller's route is left to SecurityGuard, and a
+    // request is decided once either way.
+    if (servedByMountedRouter(this.#router, req)) {
+      return this.#mountStage(req, res, next);
+    }
+    next();
+    return undefined;
+  };
 
   /** The response stage on one native response: scrubbing, then the headers. */
   #transform(
@@ -859,12 +879,48 @@ export class SecurityService {
     if (trace?.error !== undefined) {
       missing.push("the engine threw while explaining it");
     }
+    const ahead = this.#mountedAhead();
+    if (ahead.length > 0) {
+      missing.push(
+        `the routes of a router mounted before SecurityModule was built skip its route stage (${ahead.join(", ")}): mount the router after NestFactory.create()`,
+      );
+    }
     if (missing.length > 0) {
       throw new ConfigError(
         `SecurityModule: the boot self-test failed: ${missing.join("; ")}`,
         trace?.error === undefined ? undefined : { error: trace.error },
       );
     }
+  }
+
+  /**
+   * The mounts whose routes sit ahead of the head middleware: a router
+   * mounted on the adapter before this service was built, whose requests
+   * no route stage sees.
+   */
+  #mountedAhead(): string[] {
+    const routes = this.#router.routes();
+    const head = routes.findIndex((route) =>
+      route.callbacks.includes(this.#head),
+    );
+    // The paths under a mount that runs the stage itself (better-auth's).
+    const staged = routes
+      .filter((route) => route.callbacks.some(isRouteStage))
+      .map((route) => route.group)
+      .filter((group) => typeof group === "string");
+    const mounts = new Set<string>();
+    for (const route of head < 0 ? [] : routes.slice(0, head)) {
+      const path = route.path;
+      if (
+        route.isEndpoint === true &&
+        (route.mountDepth ?? 0) > 0 &&
+        typeof path === "string" &&
+        !staged.some((prefix) => under(path, prefix))
+      ) {
+        mounts.add(`${methodLabel(route.method)} ${path}`);
+      }
+    }
+    return [...mounts].slice(0, 5);
   }
 
   /** Takes the engine off the adapter, and closes it if this service made it. */
@@ -874,6 +930,46 @@ export class SecurityService {
     for (const remove of this.#removers.splice(0)) remove();
     if (this.#owned) this.security.close();
   }
+}
+
+/**
+ * Whether the first route handler matching `req` comes from a router mounted
+ * on the adapter: Nest registers a controller's routes on the adapter
+ * itself, while a mounted router's are flattened in through its mount.
+ */
+function servedByMountedRouter(router: BunRouter, req: BunRequest): boolean {
+  const layers = router.getMatchedLayers({
+    requestHost: req.host,
+    requestMethod: req.method,
+    requestUrl: req.originalUrl,
+    requestPath: req.path,
+  });
+  const routes = router.routes();
+  for (const layer of layers) {
+    // A mount that runs the stage itself (better-auth's) decides there,
+    // after its own handlers.
+    if (isRouteStage(layer.callback)) return false;
+  }
+  for (const layer of layers) {
+    if (!layer.isRouteHandler || layer.isErrorHandler) continue;
+    return (routes[layer.routeIndex]?.mountDepth ?? 0) > 0;
+  }
+  return false;
+}
+
+/** Whether `path` is `prefix` or a path under it. */
+/** A route's method or methods as a refusal names them, upper case; `ALL` for any. */
+function methodLabel(
+  method: string | readonly string[] | null | undefined,
+): string {
+  const named = typeof method === "string" ? method : (method ?? []).join(",");
+  return named.toUpperCase() || "ALL";
+}
+
+function under(path: string, prefix: string): boolean {
+  if (prefix === "" || prefix === "/") return true;
+  const base = prefix.endsWith("/") ? prefix.slice(0, -1) : prefix;
+  return path === base || path.startsWith(`${base}/`);
 }
 
 /** Whether every refusing hit of `decision` is one of the rules the route skips. */

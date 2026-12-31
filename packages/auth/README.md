@@ -395,7 +395,9 @@ const security = createSecurityApi({
   `{ authenticate, authorize, operatorNames }` to spread into
   `createSecurityApi`: its `authorize` is given the operator, not the
   request, so `authenticate` reads the session and keeps it with the
-  operator it returns. A rule naming an organisation grants only on the
+  operator it returns. On an impersonation session that operator carries
+  the admin as its `realActor`, as `authOperator`'s does (see
+  "Impersonation and two-person approval"). A rule naming an organisation grants only on the
   scopes `scopes` maps it to (by id or slug; `global` covers every scope);
   without `scopes`, everywhere. `operatorNames` names other operators from
   better-auth's users, by their name, else their e-mail address, in one
@@ -733,7 +735,8 @@ createSecurityApi({
 ```
 
 **Impersonation and two-person approval.** On a session the admin plugin
-made to impersonate the operator, `authOperator` adds `realActor`: the
+made to impersonate the operator, `authOperator` and
+`authorizeSecurityApi`'s `authenticate` both add `realActor`: the
 admin's user id, and their name by the same rule as the operator's (left out
 when the admin's user is not found; looked up only on such a session, so an
 ordinary request costs nothing more). @bunnery/security 3.4.0 records it on every

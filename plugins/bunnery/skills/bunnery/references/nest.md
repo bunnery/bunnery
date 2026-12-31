@@ -442,6 +442,16 @@ The silent ones come first, then the loud ones.
     `ArgumentMetadata`, so on 11 the decorator throws a `TypeError` as the
     app loads. For an app that must run on 11, check the value in a pipe of
     its own (`pipes: [CheckPipe]`) rather than by `schema`.
+38. **A router mounted before `NestFactory.create()` under `SecurityModule`.**
+    The app refuses to start: the router's routes would answer ahead of the
+    module's middleware, which runs the route stage (limits by caller or
+    route, the lists, the CSRF check) for mounted routers, since Nest's guards
+    never see them. Mount routers after `create()` (or in a module's
+    `onModuleInit`). Don't put a route on the adapter directly
+    (`adapter.get(…)`) outside a controller: nothing runs the route stage for
+    it; put it on a router and mount that. A `securityMiddleware()` inside a
+    mounted router passes a request already decided, so it is not counted
+    twice.
 
 ## Testing
 

@@ -5,7 +5,9 @@
  * user's, with `impersonatedBy` the admin; `authOperator` names the admin as
  * the operator's `realActor`, so @bunnery/security's two-person check refuses an
  * admin on both sides (forward, reverse, twice), while two real people pass.
- * And the start-up warning for chained impersonation.
+ * `authorizeSecurityApi`'s `authenticate` records the same `realActor`, so
+ * the same checks hold on that path. And the start-up warning for chained
+ * impersonation.
  */
 import { generateKeyPairSync } from "node:crypto";
 import { describe, expect, it } from "bun:test";
@@ -16,10 +18,14 @@ import { admin } from "better-auth/plugins";
 import { createAccessControl } from "better-auth/plugins/access";
 import { defaultStatements, adminAc } from "better-auth/plugins/admin/access";
 import { mountAuth } from "../../lib";
+import { authorizeSecurityApi, roleRules } from "../../lib/authorize";
 import type { AuthOperatorOptions } from "../../lib/security";
 import { authOperator } from "../../lib/security";
 import { jsonPost, makePlainAuth, ORIGIN, warningsIn } from "../helpers";
 import { makeAuthWithDb, signUp } from "./fixtures";
+
+/** The two ways an app authenticates the security API from a better-auth session. */
+type Via = "authOperator" | "authorizeSecurityApi";
 
 /** The last value a response set for each cookie, as a browser keeps it, merged over `previous`. */
 function browserCookies(response: Response, previous = ""): string {
@@ -42,11 +48,13 @@ function browserCookies(response: Response, previous = ""): string {
 /**
  * better-auth with the admin plugin; Ada and Bea (operators), Xavier (an
  * admin who can impersonate); a security API in two-person approvals mode
- * authenticated by `authOperator`, with all three owners, so a role binding
- * opens an approval.
+ * authenticated by `authOperator`, with all three owners, or by
+ * `authorizeSecurityApi`'s rules granting every role everything, so a role
+ * binding opens an approval.
  */
 async function host(
   options: AuthOperatorOptions<ReturnType<typeof makeAuthWithDb>["auth"]> = {},
+  via: Via = "authOperator",
 ) {
   const { auth, db } = makeAuthWithDb({ plugins: [admin()] });
   const app = new BunHttpAdapter(0, { logger: () => {} });
@@ -57,10 +65,16 @@ async function host(
   const row = db.user?.find((user) => user.id === xavier.id);
   if (row === undefined) throw new Error("the admin's user row is missing");
   row.role = "admin";
+  const access =
+    via === "authOperator"
+      ? {
+          authenticate: authOperator(auth, options),
+          owners: [ada.id, bea.id, xavier.id],
+        }
+      : authorizeSecurityApi(auth, roleRules({ admin: ["*"], user: ["*"] }));
   const api = createSecurityApi({
     store: memoryStore(),
-    authenticate: authOperator(auth, options),
-    owners: [ada.id, bea.id, xavier.id],
+    ...access,
     approvals: "two-person",
     bans: { apiKeys: false, users: false },
     signing: { keyId: "k", sign: () => new Uint8Array(64) },
@@ -142,82 +156,104 @@ async function host(
   };
 }
 
-describe("authOperator's realActor", () => {
-  it("names the impersonating admin (id and name) on an impersonation session, and nothing on an ordinary one", async () => {
-    const { call, ada, xavier, impersonate, stop } = await host();
-    const asAda = await impersonate(ada.id);
-    expect((await call("GET", "/operators/me", asAda)).body).toMatchObject({
-      id: ada.id,
-      name: "Ada",
-      realActor: { id: xavier.id, name: "Xavier" },
-    });
-    expect((await call("GET", "/operators/me", ada.cookie)).body).toMatchObject(
-      {
+for (const via of ["authOperator", "authorizeSecurityApi"] as const)
+  describe(`${via}'s realActor`, () => {
+    it("names the impersonating admin (id and name) on an impersonation session, and nothing on an ordinary one", async () => {
+      const { call, ada, xavier, impersonate, stop } = await host({}, via);
+      const asAda = await impersonate(ada.id);
+      expect((await call("GET", "/operators/me", asAda)).body).toMatchObject({
+        id: ada.id,
+        name: "Ada",
+        realActor: { id: xavier.id, name: "Xavier" },
+      });
+      expect(
+        (await call("GET", "/operators/me", ada.cookie)).body,
+      ).toMatchObject({
         id: ada.id,
         realActor: null,
+      });
+      // stop-impersonating deletes that session: the admin is himself again.
+      const back = await stop(asAda);
+      expect((await call("GET", "/operators/me", back)).body).toMatchObject({
+        id: xavier.id,
+        realActor: null,
+      });
+    });
+
+    it.if(via === "authOperator")(
+      "names the admin with the name option",
+      async () => {
+        const named = await host({ name: (user) => `op:${user.email}` });
+        const asAda = await named.impersonate(named.ada.id);
+        expect(
+          (await named.call("GET", "/operators/me", asAda)).body.realActor,
+        ).toEqual({ id: named.xavier.id, name: `op:${named.xavier.email}` });
       },
     );
-    // stop-impersonating deletes that session: the admin is himself again.
-    const back = await stop(asAda);
-    expect((await call("GET", "/operators/me", back)).body).toMatchObject({
-      id: xavier.id,
-      realActor: null,
+
+    it("leaves the name out when the admin's user is gone", async () => {
+      const plain = await host({}, via);
+      const asBea = await plain.impersonate(plain.bea.id);
+      plain.db.user = plain.db.user?.filter(
+        (user) => user.id !== plain.xavier.id,
+      );
+      expect(
+        (await plain.call("GET", "/operators/me", asBea)).body.realActor,
+      ).toEqual({ id: plain.xavier.id });
+    });
+
+    it("forward: Xavier proposes as himself and approves while impersonating Bea: refused", async () => {
+      const { xavier, bea, impersonate, propose, approve } = await host(
+        {},
+        via,
+      );
+      const approval = await propose(xavier.cookie);
+      const refused = await approve(approval.id, await impersonate(bea.id));
+      expect([refused.status, refused.body.code]).toEqual([
+        403,
+        "self_approval",
+      ]);
+    });
+
+    it("reverse: Xavier proposes while impersonating Ada, stops, and approves as himself: refused, from what the approval recorded", async () => {
+      const { xavier, ada, impersonate, stop, propose, approve } = await host(
+        {},
+        via,
+      );
+      const asAda = await impersonate(ada.id);
+      const approval = await propose(asAda);
+      expect(approval).toMatchObject({
+        author: ada.id,
+        authorRealActor: { id: xavier.id, name: "Xavier" },
+      });
+      const refused = await approve(approval.id, await stop(asAda));
+      expect([refused.status, refused.body.code]).toEqual([
+        403,
+        "self_approval",
+      ]);
+    });
+
+    it("twice: Xavier impersonates Ada to propose and Bea to approve: refused", async () => {
+      const { ada, bea, impersonate, propose, approve } = await host({}, via);
+      const approval = await propose(await impersonate(ada.id));
+      const refused = await approve(approval.id, await impersonate(bea.id));
+      expect([refused.status, refused.body.code]).toEqual([
+        403,
+        "self_approval",
+      ]);
+    });
+
+    it("the control: Ada proposes and Bea approves, each as themselves", async () => {
+      const { ada, bea, propose, approve } = await host({}, via);
+      const approval = await propose(ada.cookie);
+      const approved = await approve(approval.id, bea.cookie);
+      expect(approved.status).toBe(200);
+      expect(approved.body.approval).toMatchObject({
+        authorRealActor: null,
+        decidedByRealActor: null,
+      });
     });
   });
-
-  it("names the admin with the name option, and leaves the name out when the admin's user is gone", async () => {
-    const named = await host({ name: (user) => `op:${user.email}` });
-    const asAda = await named.impersonate(named.ada.id);
-    expect(
-      (await named.call("GET", "/operators/me", asAda)).body.realActor,
-    ).toEqual({ id: named.xavier.id, name: `op:${named.xavier.email}` });
-    const plain = await host();
-    const asBea = await plain.impersonate(plain.bea.id);
-    plain.db.user = plain.db.user?.filter(
-      (user) => user.id !== plain.xavier.id,
-    );
-    expect(
-      (await plain.call("GET", "/operators/me", asBea)).body.realActor,
-    ).toEqual({ id: plain.xavier.id });
-  });
-
-  it("forward: Xavier proposes as himself and approves while impersonating Bea: refused", async () => {
-    const { xavier, bea, impersonate, propose, approve } = await host();
-    const approval = await propose(xavier.cookie);
-    const refused = await approve(approval.id, await impersonate(bea.id));
-    expect([refused.status, refused.body.code]).toEqual([403, "self_approval"]);
-  });
-
-  it("reverse: Xavier proposes while impersonating Ada, stops, and approves as himself: refused, from what the approval recorded", async () => {
-    const { xavier, ada, impersonate, stop, propose, approve } = await host();
-    const asAda = await impersonate(ada.id);
-    const approval = await propose(asAda);
-    expect(approval).toMatchObject({
-      author: ada.id,
-      authorRealActor: { id: xavier.id, name: "Xavier" },
-    });
-    const refused = await approve(approval.id, await stop(asAda));
-    expect([refused.status, refused.body.code]).toEqual([403, "self_approval"]);
-  });
-
-  it("twice: Xavier impersonates Ada to propose and Bea to approve: refused", async () => {
-    const { ada, bea, impersonate, propose, approve } = await host();
-    const approval = await propose(await impersonate(ada.id));
-    const refused = await approve(approval.id, await impersonate(bea.id));
-    expect([refused.status, refused.body.code]).toEqual([403, "self_approval"]);
-  });
-
-  it("the control: Ada proposes and Bea approves, each as themselves", async () => {
-    const { ada, bea, propose, approve } = await host();
-    const approval = await propose(ada.cookie);
-    const approved = await approve(approval.id, bea.cookie);
-    expect(approved.status).toBe(200);
-    expect(approved.body.approval).toMatchObject({
-      authorRealActor: null,
-      decidedByRealActor: null,
-    });
-  });
-});
 
 describe("what the warning is about (case 8)", () => {
   it("with allowImpersonatingAdmins, Xavier impersonates admin Yan, then Bea: Bea's operator names only Yan", async () => {

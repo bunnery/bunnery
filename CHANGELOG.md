@@ -67,6 +67,115 @@ Three things deserve a look before you upgrade:
 - **@bunnery/security's audit takes a client's own `x-request-id` only through `requestId()`'s rules**: a trusted proxy's id, or a fresh one. It is never recorded as the client sent it.
 - **@bunnery/security reseals with a codec equal to the store's own, and refuses an unlike one.** Before, `resealStore()` with a separately built codec silently resealed nothing ([#1446](https://github.com/bunnery/bunnery/issues/1446), [#1467](https://github.com/bunnery/bunnery/pull/1467)).
 
+### Security
+
+- **@bunnery/auth's `authorizeSecurityApi()` records the admin behind an
+  impersonation session**, as `authOperator()` does. @bunnery/security's
+  two-person approvals, `onBehalfOf` and the audit's `realActor` see the
+  same person whichever of the two an app uses. An ordinary session costs
+  no extra query.
+- **@bunnery/nest's `SecurityModule` decides the requests of a router mounted
+  on the adapter**, such as `BunJobsApiModule`, `jobsUi()` or an app's own
+  router. Before, only controller methods were decided. Its lists,
+  per-user limits and CSRF check now apply to those routes. Each request is
+  still decided once, and `AuthModule`'s routes still go through their own
+  stage after decryption.
+  - **New boot check:** a router mounted before `SecurityModule` was built
+    answers ahead of the module, so the boot self-test fails with a
+    `ConfigError`. The message reads: "the routes of a router mounted
+    before SecurityModule was built skip its route stage (<routes>): mount
+    the router after NestFactory.create()". `selfTest: false` turns the
+    check off.
+  - **@bunnery/security:** `securityMiddleware()` passes on a request that
+    the same engine's route stage has already decided.
+
+- **@bunnery/common gives each request its own `req.params`**, as Express
+  does. A change a guard, interceptor or middleware makes in place
+  (`req.params.tenant = …`) stays with that request; before, it stayed on
+  the router's cached match for the route. A wildcard's array is copied too,
+  so `req.params.rest.shift()` works as on Express ([#1203](https://github.com/bunnery/bunnery/pull/1203)).
+- **@bunnery/common's `res.send(Response)`**, and a returned `Response`, send
+  a copy. The given object is never changed, so compression's `Vary`,
+  before-write hooks and the headers set on `res` don't land on it, and every
+  `Set-Cookie` set on `res` goes out. A `Response` whose body was already
+  used is a `TypeError` that the error handlers receive ([#1207](https://github.com/bunnery/bunnery/pull/1207)).
+  - Plain objects and arrays in `webSocketUpgradeData` are copied for each
+    upgrade; class instances, `Map`s and functions stay shared.
+  - `err.req` is the request being answered inside a router's own error
+    handlers too, and assigning it changes only that request.
+  - `req.configuredCookieSecrets` returns a copy.
+  - @bunnery/nest: the before-write hook's empty and stream body
+    descriptors are frozen, and for a sent `Response`, `body.value` is the
+    response being written.
+- **@bunnery/common's route cache has a byte budget** of 8 MiB, each entry
+  counted as 768 bytes plus its path. A path over 1,024 characters is not
+  cached, and once the cache is half full a path is cached on its second
+  request ([#1224](https://github.com/bunnery/bunnery/pull/1224)). The same change loads the optional parsers on first
+  use and makes route nodes smaller, so an idle server takes less memory
+  (36.0 MB to 33.7 MB compiled, 65 MB to about 56 MB on the JIT).
+- **@bunnery/common reads array indexes in a query string or a urlencoded
+  body as Express 5.3 and body-parser 2.4 do** ([#1248](https://github.com/bunnery/bunnery/pull/1248)).
+  - In a query, an index from 0 to 19 builds an array, and a larger one is
+    an object key: `?ids[0]=a&ids[25]=b` gives `{ "0": "a", "25": "b" }`.
+  - In a urlencoded body the limit is the larger of 100 and the number of
+    pairs.
+  - A numeric key that is not a plain index (`01`, `1e3`, `-1`) is an
+    object key. It used to become an array property that JSON dropped.
+  - In a multipart field name, four index spellings are held to the
+    existing array-index limit (`LIMIT_FIELD_ARRAY_INDEX`).
+  - Repeated keys (`ids=a&ids=b`) and `ids[]=` still build arrays of any
+    length.
+- **@bunnery/cache treats a request's `Cookie` as identity**, as it treats
+  `Authorization` (`cacheResponse()`, and @bunnery/nest's
+  `BunCacheInterceptor`; [#1204](https://github.com/bunnery/bunnery/pull/1204)). A request that carries a cookie does
+  not store its answer or join another request's miss, unless `varyBy`
+  names `cookie`, a key is given (`key`, `@CacheKey`), or the response says
+  `public`, `s-maxage` or `must-revalidate`. It still reads what a request
+  without a cookie stored.
+  - **`Vary: Cookie` counts as permission to store** a cookie request's
+    answer, once per cookie value, as `varyBy: ["cookie"]` does. Another
+    value misses and runs the handler, and requests with the same value
+    coalesce into one run. `Vary: Authorization` does not lift the
+    `Authorization` rule ([#1208](https://github.com/bunnery/bunnery/pull/1208)).
+  - **New `ignoreCookies`** on `cacheResponse()`,
+    `BunCacheInterceptor.with()` and `coalesceRequests()`: cookie names, as
+    strings or `RegExp`s. A request whose only cookies are listed is
+    handled like one without a cookie. A key that varies on the cookie, the
+    coalescing comparison and a replay read the `Cookie` header without the
+    listed cookies. A bad value is a `TypeError` at setup ([#1208](https://github.com/bunnery/bunnery/pull/1208)).
+  - **What to do:** if fewer answers are cached after the upgrade because
+    every request carries an analytics or consent cookie, list those
+    cookies in `ignoreCookies`.
+  - `coalesceRequests()` hands a response with `Vary` only to the requests
+    that send the first request's values for every header it names.
+    `Vary: *` is never shared ([#1204](https://github.com/bunnery/bunnery/pull/1204)).
+  - With codec `"raw"`, each read returns its own `Uint8Array`
+    ([#1204](https://github.com/bunnery/bunnery/pull/1204)).
+- **@bunnery/jobs copies what it hands out** ([#1205](https://github.com/bunnery/bunnery/pull/1205)).
+  - Its serialize hooks (job, repeatable, run, runner, event) each get
+    their own copy. An in-place edit stays with that call, and never reaches
+    the stored record, another request or another WebSocket session. With
+    no hook set, nothing is copied.
+  - The memory driver returns copies of what it stores, as the file, Redis
+    and SQL drivers already did. A job read back is the read-only view the
+    README describes, and a retry starts from the stored data.
+- **@bunnery/sql: on SQLite, statements wait for an open transaction**
+  ([#1206](https://github.com/bunnery/bunnery/pull/1206)). Statements other callers sent on the same client used to run
+  inside it: they read its uncommitted rows, and their writes were rolled
+  back with it. Now they wait until it ends, and statements from inside the
+  transaction run at once. @bunnery/jobs' SQL driver and @bunnery/security's
+  `sqliteStore()` get this with no change. Bun's SQLite adapter shares the
+  connection by design, so the wait stays ([#1209](https://github.com/bunnery/bunnery/pull/1209), [#1210](https://github.com/bunnery/bunnery/pull/1210)).
+- **@bunnery/security's `secureAdmin()` counts client certificates only when
+  they are required** ([#1215](https://github.com/bunnery/bunnery/pull/1215)): `requestCert: true`, a `ca` of the app's
+  own, and `rejectUnauthorized` not `false`. A public or wildcard bind with
+  `allowPublicBind` and neither required client certificates nor a trusted
+  proxy is refused with a `ConfigError` before binding. An unset
+  `rejectUnauthorized` is passed to the server as `true`.
+  - **What to do:** if a control plane bound publicly with `requestCert:
+    true` alone now refuses to start, give it the `ca` that signs your
+    clients' certificates.
+
 ### Reworded messages
 
 These are worded differently. Match on the error's code or class, not its text, where you can.
@@ -274,7 +383,11 @@ The site gained 585 pages, among them:
 - "with other packages" pages;
 - moves from other libraries;
 - running remote jobs in other languages and on other platforms;
-- Start a new app, for `bun create bunnery`.
+- Start a new app, for `bun create bunnery`;
+- a guide to impersonating users with an audit trail
+  (`/auth/how-to/impersonate-users-safely/`);
+- two NestJS guides: applying `SecurityModule` to mounted routers, and
+  mounting routers after `NestFactory.create()`.
 
 Each guide's code is a checked project under `examples/docs/`. Runnable examples under `examples/` cover the new options and refusals. The skill's references and the llms files follow the site ([#1424](https://github.com/bunnery/bunnery/pull/1424), [#1468](https://github.com/bunnery/bunnery/pull/1468), [#1477](https://github.com/bunnery/bunnery/pull/1477), [#1478](https://github.com/bunnery/bunnery/pull/1478), [#1479](https://github.com/bunnery/bunnery/pull/1479), [#1480](https://github.com/bunnery/bunnery/pull/1480), [#1481](https://github.com/bunnery/bunnery/pull/1481), [#1482](https://github.com/bunnery/bunnery/pull/1482)).
 

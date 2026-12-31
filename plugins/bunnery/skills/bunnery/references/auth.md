@@ -276,6 +276,13 @@ The silent ones come first, then the loud ones.
     method (`authSessions(): better-auth has no listSessions() here`), rather
     than reading nothing. A value of another kind than better-auth's (a
     non-string id or token) reads as absent. (`lib/read.ts`)
+23. **An impersonation session is one person to the control plane.**
+    `authOperator` and `authorizeSecurityApi`'s `authenticate` both record
+    the admin behind a better-auth impersonation session (`impersonatedBy`)
+    as the operator's `realActor`, so `approvals: "two-person"` refuses that
+    admin a decision on their own proposal (`403 self_approval`) and
+    `onBehalfOf` applies. A hand-written `authenticate` must set `realActor`
+    from the session's `impersonatedBy` itself. (`lib/security/realActor.ts`)
 
 ## Testing
 

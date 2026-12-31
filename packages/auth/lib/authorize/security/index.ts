@@ -15,11 +15,12 @@ import type {
 import type { AuthorizeAuth, AuthRule, AuthSubject } from "../rules";
 import { ConfigError } from "@bunnery/common/lib/errors";
 import { namesOfUsers } from "../../security/names";
+import { realActorOf } from "../../security/realActor";
 import {
   allows,
   checkRules,
   needsMemberships,
-  resolveSubject,
+  resolveSubjectSession,
   ruleApplies,
 } from "../rules";
 
@@ -63,7 +64,9 @@ export interface SecurityApiAuth {
  * reads the session (and memberships, when a rule names an organisation) and
  * keeps it with the operator it returns; `authorize` decides from that. An
  * operator this `authenticate` did not make is refused. The operator is the
- * user (`id`, `name`) and the session's id, and `operatorNames` names other
+ * user (`id`, `name`) and the session's id, with the impersonating admin as
+ * its `realActor` on an impersonation session (as `authOperator` records
+ * it), and `operatorNames` names other
  * operators from better-auth's users the same way. A rule naming no organisation
  * grants on every scope; one naming an organisation, on the scopes
  * `options.scopes` gives that organisation (every scope when unset).
@@ -129,14 +132,23 @@ export function authorizeSecurityApi(
     operatorNames: async (ids) =>
       await namesOfUsers(auth.$context, ids, nameOf),
     authenticate: async (req) => {
-      const subject = await resolveSubject(auth, req, memberships);
-      if (!subject) {
+      const resolved = await resolveSubjectSession(auth, req, memberships);
+      if (!resolved) {
         return null;
       }
+      const { subject } = resolved;
+      // As authOperator does: the admin acting through an impersonation
+      // session is recorded, and refused a decision on their own proposal.
+      const realActor = await realActorOf(
+        auth.$context,
+        resolved.impersonatedBy,
+        nameOf,
+      );
       const operator = {
         id: subject.userId,
         name: subject.name,
         sessionId: subject.sessionId,
+        ...(realActor === undefined ? {} : { realActor }),
       };
       subjects.set(operator, subject);
       return operator;

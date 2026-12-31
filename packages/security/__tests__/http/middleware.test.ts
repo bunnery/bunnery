@@ -120,6 +120,23 @@ describe("securityMiddleware()", () => {
     expect((await router.fetch("/x", from("198.51.100.6"))).status).toBe(200);
     expect(security.status().state.inFlight).toBe(0);
   });
+
+  it("decides a request once when a second securityMiddleware of the same engine sees it", async () => {
+    const { router, security } = guarded({
+      limits: [{ id: "user", limit: 2, window: "1m", key: "user" }],
+    });
+    const inner = new BunRouter();
+    inner.use(securityMiddleware(security, { logger: () => {}, router }));
+    inner.get("/x", (_req, res) => res.send("x"));
+    router.use("/inner", inner);
+    const as = from("198.51.100.9", { headers: { "x-user": "twice" } });
+    const seen: number[] = [];
+    for (let i = 0; i < 3; i++) {
+      seen.push((await router.fetch("/inner/x", as)).status);
+    }
+    // Counted twice, the second request would be the one refused.
+    expect(seen).toEqual([200, 200, 429]);
+  });
 });
 
 describe("the request's state, kept against req.request", () => {
