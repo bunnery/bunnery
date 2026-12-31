@@ -1,7 +1,7 @@
 ---
 title: Limit requests by API key in Bun
 navTitle: Limit by API key
-description: Give each API key the same rate limit wherever its requests come from, and refuse unknown keys, with @bunnery/security on a Bun server.
+description: Count every request an API key makes in one Bun rate limit, from whichever address it calls, refuse the fourth in a minute, and answer a missing key with a 401.
 ---
 
 An **API key** is a secret string a program sends with each request to say who it is. A limit per address cannot hold a customer who calls from many servers at once. In this recipe each key gets three requests a minute, counted together from every address it uses.
@@ -131,4 +131,4 @@ A request with no key is not counted by a limit on keys at all. That is why the 
 
 ## Next
 
-[Rate limit an API per API key in Bun](/security/api-keys/) gives each plan its own limit, and spots a key that has leaked.
+[Tiered API rate limits and leaked keys in Bun](/security/api-keys/) gives each plan its own limit, and spots a key that has leaked.

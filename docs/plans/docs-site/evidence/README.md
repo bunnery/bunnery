@@ -16,6 +16,7 @@ build times are only good for comparing tools with each other.
 | [`run-page.ts`](run-page.ts) | Prototype of the gate's check: follows a page as a reader would and compares the output |
 | [`screens/`](screens/) | The first spike: [wide](screens/wide.webp), [phone](screens/phone.webp), [dark](screens/dark.webp) |
 | [`../sample/`](../sample/) | The two pages all three spikes built |
+| [`guides-extended/`](guides-extended/) | The inventories behind [`../guides-extended.md`](../guides-extended.md): each package's exports, pages, uncovered examples and use cases, and a full row per proposed page (2026-12-26) |
 
 To run the first spike again, copy this plan's folder somewhere under
 `_scratch/`, run `bun install --ignore-scripts` in `evidence/own`, copy the two

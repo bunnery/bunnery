@@ -69,10 +69,14 @@ Write so that they can read the page once and act on it.
 ## Pages
 
 16. **The title is what someone would type into a search engine**: "Limit
-    login attempts in Bun", not "The limits layer". The build allows 60
-    characters, and a section's pages carry " | @bunnery/security" (or their
-    package) after the title, so keep a guide's own title to about 45. The
-    description is one or two sentences, up to 160.
+    login attempts in Bun", not "The limits layer". The build adds
+    " | bunnery" (10 characters) to every title that does not already say
+    "bunnery", and allows 60 characters in all, so a guide's own title has
+    50. A title that names its package, such as "@bunnery/security errors
+    and common mistakes", gets no suffix and may use all 60. The
+    description is one or two sentences, 140 to 160 characters: say what
+    the page shows and who it is for, and never repeat the title with
+    words added.
 17. **Name the trap before the reader meets it.** @bunnery/security trusts your
     own computer, so a first limit seems not to work: say so beside the line
     that fixes it.
@@ -92,6 +96,46 @@ Write so that they can read the page once and act on it.
 | Go live | What to change for a real server | quick starts, and any page with a placeholder |
 | Not working | The exact message, then the fix | quick starts |
 | Next | One link, sometimes two | every page |
+
+20. **The front matter** is `title`, `navTitle` and `description`, with
+    `heading` when the `h1` should read differently from the title, and
+    `related` when other pages belong beside this one. Any other key fails
+    the build.
+
+    ```yaml
+    ---
+    title: Find the visitor's real IP address in Bun
+    navTitle: Behind a proxy
+    description: Read the address of the person calling your Bun server when a proxy or a load balancer sits in front of it, and stop trusting a header anyone can send.
+    related:
+      - /security/behind-a-proxy/
+      - /auth/how-to/real-ip-behind-a-proxy/
+    ---
+    ```
+
+    `navTitle` is short, and no other page of the section's guides has it
+    (a reference page may share its guide's). `related` names two to four
+    pages, six at most, by address: the build draws them under "Related
+    guides" at the foot of the page, each with its title and description,
+    and checks each one is a page. A page not written yet goes in the text,
+    where `planned.json` makes it plain text, not in `related`. Pages in
+    other packages are the ones worth naming there.
+21. **Every guide ends with `## Next`** and at least one link under it. The
+    build refuses a guide without one. (A package's own page, its mistakes
+    page and its reference pages need none.)
+22. **A page sits with its package.** A guide whose code imports
+    @bunnery/jobs and not its section's package belongs in the jobs
+    section, or in its section's "With other packages" group. A page in a
+    "With other packages" group links, in its text or its `related`, to a
+    page of every package its code imports, so a reader can find where each
+    part comes from.
+
+23. **A page that needs an outside service** (a Google account, a CAPTCHA
+    key, a paid API) says so straight after its opening, in a line that
+    starts `**You will need**` and names each account and key and where to
+    get it. Its code reads the keys from the environment, with obvious
+    placeholders, and still compiles. The blocks that need the service
+    carry `needs="<what>"`, which the run check skips ([`README.md`](README.md)).
 
 ## Before you hand a page in
 

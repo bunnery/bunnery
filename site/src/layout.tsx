@@ -19,6 +19,10 @@ export interface Page {
   description: string;
   /** The last change to the page or the code it quotes, `YYYY-MM-DD`. */
   modified: string;
+  /** The day the page was first committed, `YYYY-MM-DD`. Only a written page has one. */
+  published?: string;
+  /** Other pages to read, by address, from its `related:` list. */
+  related?: string[];
   section?: Section;
   /** The text, rendered. A page without any lists its section's pages instead. */
   html: string;
@@ -38,6 +42,8 @@ export interface Build {
   production: boolean;
   /** A package's version, such as `3.4`. */
   version: (name: string) => string;
+  /** The oldest Bun every package runs on, such as `1.4.2`. */
+  bun: string;
 }
 
 /** The address of the search page. */
@@ -81,37 +87,97 @@ const isArticle = (page: Page) =>
 const cardOf = (page: Page) =>
   `${SITE.url}/cards/${page.section?.slug ?? SITE.name}.png`;
 
+/** The id search engines know the whole site by. */
+const WEBSITE_ID = `${SITE.url}/#website`;
+
+/** The id of a package, as the thing its section's pages are about. */
+const packageId = (section: Section) => `${SITE.url}/${section.slug}/#package`;
+
+/** How hard a page is: a first step, or a reference to look things up in. */
+const levelOf = (page: Page) =>
+  /\/(?:quick-start|course\/[^/]+)\/$/.test(page.url)
+    ? "Beginner"
+    : page.url.includes("/reference/")
+      ? "Expert"
+      : undefined;
+
+/** A section's pages as a list, in its menu's order, for its own page. */
+const guidesList = (section: Section, build: Build) => ({
+  "@type": "ItemList",
+  "@id": `${SITE.url}/${section.slug}/#guides`,
+  name: `Guides to ${section.package}`,
+  itemListElement: pagesOf(section, build)
+    .flatMap((group) => group.pages)
+    .map((one, index) => ({
+      "@type": "ListItem",
+      position: index + 1,
+      url: SITE.url + one.url,
+      name: one.title,
+    })),
+});
+
 /** What the page is, for search engines. */
-function facts(page: Page): object[] {
+function facts(page: Page, build: Build): object[] {
   const url = SITE.url + page.url;
   if (!page.section && page.url === "/")
     return [
       {
         "@type": "WebSite",
+        "@id": WEBSITE_ID,
         name: SITE.name,
         url,
         description: page.description,
       },
     ];
   const article = isArticle(page);
+  const { section } = page;
+  const own = section && page.url === `/${section.slug}/`;
+  const level = levelOf(page);
   return [
     {
       "@type": article
         ? ["TechArticle", "Article"]
-        : page.section
+        : section
           ? "CollectionPage"
           : "WebPage",
       ...(article
         ? {
             headline: page.title,
+            ...(page.published && { datePublished: page.published }),
             dateModified: page.modified,
             image: [cardOf(page)],
+            ...(level && { proficiencyLevel: level }),
+            dependencies: `Bun ${build.bun} or later`,
           }
         : { name: page.title }),
       description: page.description,
       url,
       author: { "@type": "Person", name: SITE.author, url: SITE.repo },
+      isPartOf: { "@id": WEBSITE_ID },
+      ...(section && { about: { "@id": packageId(section) } }),
+      ...(own && !article && { mainEntity: { "@id": `${url}#guides` } }),
     },
+    {
+      "@type": "WebSite",
+      "@id": WEBSITE_ID,
+      name: SITE.name,
+      url: `${SITE.url}/`,
+    },
+    ...(section
+      ? [
+          {
+            "@type": "SoftwareSourceCode",
+            "@id": packageId(section),
+            name: section.package,
+            description: section.about,
+            codeRepository: `${SITE.repo}/tree/develop/${packageFolder(section)}`,
+            programmingLanguage: "TypeScript",
+            runtimePlatform: "Bun",
+            url: `https://www.npmjs.com/package/${section.package}`,
+          },
+        ]
+      : []),
+    ...(own ? [guidesList(section, build)] : []),
     {
       "@type": "BreadcrumbList",
       itemListElement: crumbsOf(page).map(([name, path], index) => ({
@@ -243,8 +309,30 @@ function Head({
           />
           <meta
             property="og:image:alt"
-            content={`${page.section?.package ?? SITE.name}: ${page.section?.job ?? "build a server with Bun"}`}
+            content={
+              page.section
+                ? `${page.section.package} guide: ${page.title}`
+                : `${SITE.name}: ${page.title}`
+            }
           />
+          {isArticle(page) && (
+            <>
+              {page.published && (
+                <meta
+                  property="article:published_time"
+                  content={page.published}
+                />
+              )}
+              <meta
+                property="article:modified_time"
+                content={page.modified}
+              />
+              <meta
+                property="article:section"
+                content={page.section!.package}
+              />
+            </>
+          )}
           <meta
             name="twitter:card"
             content="summary_large_image"
@@ -299,7 +387,7 @@ function Head({
           dangerouslySetInnerHTML={{
             __html: JSON.stringify({
               "@context": "https://schema.org",
-              "@graph": facts(page),
+              "@graph": facts(page, build),
             }).replaceAll("<", "\\u003c"),
           }}
         />
@@ -412,7 +500,13 @@ export interface MenuItem {
   items?: MenuItem[];
   /** Whether it is a caption over its items, which then always show, rather than a branch that opens. */
   caption?: boolean;
+  /** Whether the branch starts closed on a page it does not hold, as another package's does. */
+  folded?: boolean;
 }
+
+/** Whether an entry is the page, or holds it at any depth. */
+const holds = (item: MenuItem, here: string): boolean =>
+  item.url === here || (item.items ?? []).some((one) => holds(one, here));
 
 /** A package's entry: its own page, then each group of its menu, or its README until it has pages. */
 const packageItem = (section: Section, build: Build): MenuItem =>
@@ -420,6 +514,7 @@ const packageItem = (section: Section, build: Build): MenuItem =>
     ? {
         title: section.package,
         note: section.job,
+        folded: true,
         items: [
           { title: "Overview", url: `/${section.slug}/` },
           ...pagesOf(section, build).map((group) => ({
@@ -478,8 +573,11 @@ const Title = ({ item }: { item: MenuItem }) =>
   );
 
 /**
- * One level of the menu, and every level under it. Every branch starts open,
- * and closes from its summary; the branches holding the page are marked.
+ * One level of the menu, and every level under it. A branch starts open,
+ * unless it is folded and does not hold the page: another package's starts
+ * closed, so the menu shows the reader's own package and the others' names.
+ * Every branch opens and closes from its summary, and every link is in the
+ * HTML either way. The branches holding the page are marked.
  */
 export const Branch = ({
   items,
@@ -500,7 +598,7 @@ export const Branch = ({
             />
           </>
         ) : item.items ? (
-          <details open>
+          <details open={!item.folded || holds(item, here)}>
             <summary>
               <Title item={item} />
             </summary>
@@ -627,8 +725,8 @@ const Jobs = ({ build }: { build: Build }) => (
   >
     <h2 id="jobs">Pick a job</h2>
     <p className="jobs-lede">
-      Eleven packages that fit together. Install the ones you need: each brings
-      the packages it is built on.
+      Thirteen packages that fit together. Install the ones you need: each
+      brings the packages it is built on.
     </p>
     <div className="areas">
       {AREAS.map((area) => (
@@ -905,6 +1003,98 @@ const Contents = ({
   </div>
 );
 
+/** The id of a guide's "Related guides" heading. */
+export const RELATED_ID = "related-guides";
+
+/** The id of the "Used with other packages" heading on a package's own page. */
+export const USED_WITH_ID = "used-with-other-packages";
+
+/** The guides a page's `related:` list names, each with what it is for. */
+const Related = ({ page, build }: { page: Page; build: Build }) =>
+  page.related ? (
+    <section
+      className="prose related"
+      aria-labelledby={RELATED_ID}
+      data-pagefind-ignore=""
+    >
+      <h2 id={RELATED_ID}>Related guides</h2>
+      <ul className="contents">
+        {page.related.map((url) => {
+          const other = build.pages.get(url)!;
+          return (
+            <li key={url}>
+              <a href={url}>{other.title}</a>
+              <p>{other.description}</p>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  ) : null;
+
+/** A written guide in a section: not its own page, its mistakes or its reference. */
+const isGuide = (page: Page) =>
+  page.source !== undefined &&
+  page.section !== undefined &&
+  page.url !== `/${page.section.slug}/` &&
+  !/\/(?:mistakes|reference\/.*|ai-agents)\/$/.test(page.url);
+
+/**
+ * The guides of other packages that use this one: each links to one of its
+ * pages, in its text or its `related:` list. By package, in the menu's order.
+ */
+export const usedWith = (section: Section, build: Build) => {
+  const here = `/${section.slug}/`;
+  return sections
+    .filter((other) => other !== section)
+    .map((other) => ({
+      section: other,
+      pages: build.pages.has(`/${other.slug}/`)
+        ? pagesOf(other, build)
+            .flatMap((group) => group.pages)
+            .filter(
+              (page) =>
+                isGuide(page) &&
+                (page.html.includes(`href="${here}`) ||
+                  page.related?.some((url) => url.startsWith(here))),
+            )
+        : [],
+    }))
+    .filter((group) => group.pages.length > 0);
+};
+
+/** On a package's own page: where other packages' guides use it. */
+const UsedWith = ({ section, build }: { section: Section; build: Build }) => {
+  const groups = usedWith(section, build);
+  return groups.length > 0 ? (
+    <section
+      className="prose used-with"
+      aria-labelledby={USED_WITH_ID}
+      data-pagefind-ignore=""
+    >
+      <h2 id={USED_WITH_ID}>Used with other packages</h2>
+      <p>
+        Other packages' guides that use {section.package} or point to its pages,
+        by package.
+      </p>
+      {groups.map((group) => (
+        <Fragment key={group.section.slug}>
+          <h3>
+            <a href={`/${group.section.slug}/`}>{group.section.package}</a>
+          </h3>
+          <ul>
+            {group.pages.map((one) => (
+              <li key={one.url}>
+                <a href={one.url}>{one.title}</a>
+              </li>
+            ))}
+          </ul>
+        </Fragment>
+      ))}
+    </section>
+  ) : null;
+};
+
 const Guide = ({ page, build }: { page: Page; build: Build }) => {
   const section = page.section!;
   return (
@@ -958,6 +1148,16 @@ const Guide = ({ page, build }: { page: Page; build: Build }) => {
         <Contents
           section={section}
           page={page}
+          build={build}
+        />
+      )}
+      <Related
+        page={page}
+        build={build}
+      />
+      {page.url === `/${section.slug}/` && (
+        <UsedWith
+          section={section}
           build={build}
         />
       )}

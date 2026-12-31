@@ -134,7 +134,8 @@ export const sections: Section[] = [
     slug: "jobs",
     package: "@bunnery/jobs",
     job: "Run work later, or every night",
-    about: "Queues, schedules and workers for Bun.",
+    about:
+      "Guides to @bunnery/jobs, which runs work outside the request that asked for it: queues, workers, schedules and retries for a Bun app, on memory, files, Redis or SQL.",
     area: "work",
     gives: [
       "Queues, workers, retries and flows",
@@ -268,7 +269,8 @@ export const sections: Section[] = [
     slug: "auth",
     package: "@bunnery/auth",
     job: "Let people sign in",
-    about: "Sessions, roles and passwords on Bun.",
+    about:
+      "Guides to @bunnery/auth, which runs better-auth on a Bun server: sign-up and sign-in, sessions on every route, roles and passwords hashed with Bun.password.",
     area: "door",
     gives: [
       "better-auth, mounted on your Bun app",
@@ -322,7 +324,8 @@ export const sections: Section[] = [
     slug: "cache",
     package: "@bunnery/cache",
     job: "Remember slow results",
-    about: "One cache for memory, files, Redis and SQL.",
+    about:
+      "Guides to @bunnery/cache, which remembers slow or costly answers for a Bun app in memory, a file, SQLite, Redis or SQL, so the next request gets them at once.",
     area: "work",
     gives: [
       "Memory, files, Redis and SQL behind one API",
@@ -378,7 +381,8 @@ export const sections: Section[] = [
     slug: "nest",
     package: "@bunnery/nest",
     job: "Run a NestJS app on Bun",
-    about: "NestJS on Bun's own server.",
+    about:
+      "Guides to @bunnery/nest, which runs a NestJS app on Bun's own server instead of Express, with uploads, WebSockets, validation, jobs, caching, security and sign-in.",
     area: "requests",
     gives: [
       "NestJS 11 and 12 on Bun's own server",

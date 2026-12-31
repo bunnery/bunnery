@@ -1,7 +1,7 @@
 ---
-title: "Bun security course 8: a security dashboard"
+title: Add a security dashboard to Bun (course 8)
 navTitle: 8. Control plane
-description: Step 8 of 9 of the @bunnery/security course. Start a control plane with a dashboard, send it my-app's rules, and watch an attack on it.
+description: Step 8 of 9 of the @bunnery/security course. Start a control plane that holds my-app's rules and sends them signed, then watch an attack reach the dashboard.
 ---
 
 So far `my-app` keeps its rules in its own code, and nobody sees what it refuses. In this step you start a control plane: a second server that holds the rules, sends them to `my-app` signed, and collects what `my-app` refused. It serves a dashboard too, and you watch an attack arrive on it.

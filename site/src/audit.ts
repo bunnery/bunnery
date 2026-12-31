@@ -2,6 +2,8 @@
 import { planCitations } from "../../scripts/docsCheck";
 import type { Files } from "./build";
 import { SITE, sections } from "./sections";
+import type { PageRecord } from "./standards";
+import { standardsProblems } from "./standards";
 
 /** Script each page may load, in bytes after gzip. Search comes later, and is not counted. */
 const SCRIPT_LIMIT = 2048;
@@ -119,8 +121,12 @@ function read(html: string): Facts {
         tag.onEndTag(() => void (skip = false));
       },
     })
+    // A block starts and ends a word: a link followed by its paragraph reads as two.
     .on("p, li, td, th, div, pre, h1, h2, h3, h4", {
-      element: (tag) => void tag.onEndTag(() => void (facts.text += " ")),
+      element(tag) {
+        facts.text += " ";
+        tag.onEndTag(() => void (facts.text += " "));
+      },
     })
     .on("body *", {
       text({ text }) {
@@ -186,6 +192,7 @@ export async function audit(
   };
 
   const titles = new Map<string, string>();
+  const records: PageRecord[] = [];
   for (const [url, page] of [...pages, ["/404.html", missing] as const]) {
     const say = (problem: string) => problems.push(`${url}: ${problem}`);
     const live = page !== missing;
@@ -278,6 +285,9 @@ export async function audit(
                 "dateModified",
                 "author",
                 "image",
+                "about",
+                "isPartOf",
+                "dependencies",
               ],
             }),
           };
@@ -285,6 +295,24 @@ export async function audit(
       for (const field of fields)
         if (!fact(type)?.[field])
           say(`its structured data has no ${type} with a ${field}`);
+    const article = fact("TechArticle");
+    if (
+      article &&
+      typeof article.datePublished === "string" &&
+      typeof article.dateModified === "string" &&
+      article.datePublished > article.dateModified
+    )
+      say("its structured data has it published after it changed");
+    const crumbs = fact("BreadcrumbList")?.itemListElement as
+      { name: string }[] | undefined;
+    const copy = files.get(url === "/" ? "index.md" : `${url.slice(1, -1)}.md`);
+    records.push({
+      url,
+      title: meta("og:title"),
+      description: meta("description"),
+      navTitle: crumbs?.length === 3 ? crumbs[2].name : undefined,
+      copy: typeof copy === "string" ? copy : undefined,
+    });
 
     // The Markdown copy holds everything the writer wrote. All of it must be in the HTML.
     let drawing = false;
@@ -310,6 +338,8 @@ export async function audit(
         say(`its HTML lacks the text: ${line}`);
     }
   }
+
+  problems.push(...standardsProblems(records));
 
   const reached = new Set(["/"]);
   for (const url of reached)

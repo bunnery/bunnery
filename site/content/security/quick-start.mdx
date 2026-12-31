@@ -1,7 +1,7 @@
 ---
 title: Limit login attempts in Bun
 navTitle: Quick start
-description: Protect a Bun server from password guessing. Copy one file, run it, and watch the fourth login attempt in a minute get refused.
+description: Protect a Bun server from password guessing with @bunnery/security. Copy one file, run it, and watch the fourth login attempt in a minute get a 429 answer.
 ---
 
 Someone who wants to break into an account tries thousands of passwords, one after another. In this guide you build a small Bun server that refuses them. Each visitor gets three login attempts a minute, and the fourth is turned away.

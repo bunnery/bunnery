@@ -1,5 +1,5 @@
 ---
-title: Rate limit an API in Bun
+title: Rate limit an API in Bun with @bunnery/security
 navTitle: Rate limits
 description: What a rate limit is, how @bunnery/security counts requests, and how to add one to Bun.serve, @bunnery/common or NestJS, with code you can copy.
 ---
@@ -7,6 +7,8 @@ description: What a rate limit is, how @bunnery/security counts requests, and ho
 A rate limit says how often one visitor may do something. Think of a ticket machine that gives each person three tickets a minute: the fourth press gives nothing until some time has passed.
 
 Use one wherever a program could do harm by asking again and again: logging in, sending a text message, or searching. You do not need one on pages that cost you nothing to serve.
+
+This page uses @bunnery/security, which adds bans, lists and counts shared between servers. For a few limits in one @bunnery/common app, [Add a throttle middleware to a Bun server](/common/rate-limits/) needs no other package. [Rate limit a NestJS app on Bun](/nest/security/) shows the NestJS side.
 
 ## How a request is counted
 

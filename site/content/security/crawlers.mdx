@@ -14,6 +14,8 @@ You need it when you want people to find your site through search engines, and y
 
 You do not need it for an API or an admin area that search engines should never read. Leave those out with `paths: { exclude: ["/api/**"] }`.
 
+To ban scanners that ask for missing pages while Googlebot, which follows old links, crawls on, read [Ban scanners without banning Googlebot](/security/how-to/let-googlebot-through/).
+
 ## How @bunnery/security checks a crawler
 
 Every program says what it is in the `User-Agent` header, and anyone can write anything there. So @bunnery/security checks the address too:

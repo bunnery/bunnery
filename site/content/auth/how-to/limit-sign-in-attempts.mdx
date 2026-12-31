@@ -1,7 +1,7 @@
 ---
 title: Limit better-auth sign-in attempts in Bun
 navTitle: Limit sign-in attempts
-description: Refuse the fourth wrong password for one account with @bunnery/security, while other people keep signing in. better-auth answers the rest.
+description: Count better-auth sign-ins per account and address with @bunnery/security on Bun, and refuse the fourth wrong password in an hour before better-auth sees it.
 ---
 
 Someone who guesses passwords tries one account again and again. In this recipe @bunnery/security counts the sign-ins for each account from each address, and refuses the fourth in an hour. better-auth still checks every password that gets through.
@@ -159,7 +159,7 @@ better-auth refused the first three guesses: the password was wrong. @bunnery/se
 
 ## In a NestJS app
 
-With @bunnery/nest, the same policy goes in `SecurityModule.forRoot()`, with `identify` reading `signIn.identify(req)`, and better-auth in `AuthModule.forRoot()`. Put `signIn.router` on the adapter with `adapter.use(signIn.router)` before `NestFactory.create`. `AuthModule` then runs the checks on better-auth's routes itself, before better-auth answers, so there is no order of lines to get right. With `encrypted: true`, it runs them after the decryption. [Sign-in for a NestJS app on Bun](/nest/auth/) shows the module.
+With @bunnery/nest, the same policy goes in `SecurityModule.forRoot()`, with `identify` reading `signIn.identify(req)`, and better-auth in `AuthModule.forRoot()`. Put `signIn.router` on the adapter with `adapter.use(signIn.router)` before `NestFactory.create`. `AuthModule` then runs the checks on better-auth's routes itself, before better-auth answers, so there is no order of lines to get right. With `encrypted: true`, it runs them after the decryption. [Add better-auth sign-in to a NestJS app on Bun](/auth/nestjs/) shows the module.
 
 ## Before you go live
 
@@ -169,4 +169,4 @@ Remove `internal: false`, so your own servers and health checks are never refuse
 
 ## Next
 
-[Protect a login page from password guessing](/security/sign-in/) shows the other defences @bunnery/security turns on for a login route.
+[Protect a Bun login from brute-force attacks](/security/sign-in/) shows the other defences @bunnery/security turns on for a login route.

@@ -329,6 +329,15 @@ blindly.
     plain `Bun.serve` (page weight, script, text in the HTML, SEO tags), a
     prototype that runs a page's examples and compares their output, and a
     sourced survey of frameworks and libraries.
+  - [`guides-extended.md`](docs-site/guides-extended.md) — a page of its own
+    for every use case of every package (written 2026-12-26, for batch 5):
+    522 new pages with search titles and descriptions, the SEO review of the
+    live pages, 54 parts in four waves, and the site-wide changes and
+    questions for the user.
+    - Evidence: [`docs-site/evidence/guides-extended/`](docs-site/evidence/guides-extended/)
+      — five research agents' inventories of the thirteen packages (exports,
+      pages, uncovered examples and README use cases), with a full row for
+      each proposed page.
 - **[`rename-bunnery/`](rename-bunnery/README.md)** — renaming the product to
   bunnery (plan written 2026-12-05, every question decided): from 4.0.0 the
   packages are `@bunnery/<x>`, in `packages/<x>` and `examples/<x>`, published

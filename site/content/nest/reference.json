@@ -4,7 +4,7 @@
     "title": "Install @bunnery/nest: NestJS 11 and 12 support",
     "navTitle": "Install and versions",
     "description": "How to install @bunnery/nest, its quick start, and what changes between NestJS 11 and 12 on Bun: upgrading and the compatibility table.",
-    "intro": "How to install @bunnery/nest, and which NestJS versions it runs. For a first app, start with [Run a NestJS app on Bun](/nest/quick-start/).",
+    "intro": "How to install @bunnery/nest, and which NestJS versions it runs. For a first app, start with [Build a NestJS API on Bun in five minutes](/nest/quick-start/).",
     "from": [
       "packages/nest/README.md#table-of-contents",
       "packages/nest/README.md#installation",
@@ -44,7 +44,7 @@
     "url": "/nest/reference/express-differences/",
     "title": "Differences from @nestjs/platform-express",
     "navTitle": "Express differences",
-    "description": "Where @bunnery/nest's adapter behaves differently from @nestjs/platform-express, and why.",
+    "description": "Where @bunnery/nest's adapter answers differently from @nestjs/platform-express: default types, body parsing and limits, query nesting, cookies and files.",
     "intro": "What changes when a NestJS app moves from Express to @bunnery/nest. For the steps, read [Move a NestJS app from Express to Bun](/nest/how-to/move-from-express/).",
     "from": [
       "packages/nest/README.md#known-differences-from-nestjsplatform-express"
@@ -114,7 +114,7 @@
     "title": "NestJS throttling, request defence and auth",
     "navTitle": "Throttling and auth",
     "description": "@bunnery/nest's throttler module and guard, @Throttle and @SkipThrottle, moving from @nestjs/throttler, SecurityModule and AuthModule.",
-    "intro": "How @bunnery/nest limits, defends and signs in a NestJS app. For guided examples, read [Rate limit a NestJS app on Bun](/nest/security/) and [Sign-in for a NestJS app on Bun](/nest/auth/).",
+    "intro": "How @bunnery/nest limits, defends and signs in a NestJS app. For guided examples, read [Rate limit a NestJS app on Bun](/nest/security/) and [Guard NestJS routes with better-auth on Bun](/nest/auth/).",
     "from": [
       "packages/nest/README.md#throttling",
       "packages/nest/README.md#request-defence-securitymodule",
@@ -134,12 +134,12 @@
     "title": "NestJS client certificates: mTLS options",
     "navTitle": "Client certificates",
     "description": "@bunnery/nest/mtls: @ClientCertificate(), ClientCertificateGuard and its 401 codes, certificates forwarded by a proxy, mtls() on the adapter, rotation.",
-    "intro": "How a NestJS app on Bun reads and requires a client certificate. For a guided example, read [Accept a partner's certificate in NestJS on Bun](/nest/client-certificates/).",
+    "intro": "How a NestJS app on Bun reads and requires a client certificate. For a guided example, read [Use mTLS client certificates in NestJS on Bun](/nest/client-certificates/).",
     "from": ["packages/nest/README.md#client-certificates-bunnerynestmtls"]
   },
   {
     "url": "/nest/reference/i18n/",
-    "title": "NestJS languages: I18nModule",
+    "title": "Translate a NestJS app on Bun: I18nModule",
     "navTitle": "Languages",
     "description": "@bunnery/nest's I18nModule, @Locale and @Text: each request's language from a cookie and Accept-Language, error answers translated by code, and forRootAsync.",
     "intro": "How a NestJS app on @bunnery/nest answers in its reader's language with @bunnery/i18n.",
@@ -149,7 +149,7 @@
     "url": "/nest/reference/exports/",
     "title": "@bunnery/nest exports, examples and packages",
     "navTitle": "Exports and examples",
-    "description": "Everything @bunnery/nest exports and from which subpath, its example programs, the packages it works with, and its licence.",
+    "description": "Everything @bunnery/nest exports and from which subpath, its runnable example programs, the libraries it works with beside NestJS on Bun, and the licence.",
     "intro": "What @bunnery/nest exports, and where its example programs are.",
     "from": [
       "packages/nest/README.md#exported-api",

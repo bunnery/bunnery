@@ -59,6 +59,60 @@ const HELLO = [
   fence('text title="You should see"', "Hello,\nworld"),
 ].join("\n\n");
 
+describe("a block that needs an outside service", () => {
+  // The service's command fails here: nothing answers on port 9.
+  const page = (mark: string) =>
+    [
+      HELLO,
+      "**You will need** a key from a service.",
+      fence(
+        `sh title="Terminal"${mark}`,
+        "bun -e 'await fetch(\"http://127.0.0.1:9/\")'",
+      ),
+      fence(`text title="You should see"${mark}`, "Signed in as ada"),
+    ].join("\n\n");
+
+  test("is skipped and counted, and the rest of the page still runs", async () => {
+    const { steps, skipped, problems } = readSteps(
+      "page.mdx",
+      page(' needs="a key from a service"'),
+    );
+    expect(problems).toEqual([]);
+    expect(skipped).toEqual([
+      { line: 19, needs: "a key from a service" },
+      { line: 23, needs: "a key from a service" },
+    ]);
+    expect(steps.map(({ kind }) => kind)).toEqual([
+      "file",
+      "commands",
+      "result",
+    ]);
+    const [result] = await run(page(' needs="a key from a service"'));
+    expect(result).toEqual({
+      lines: ["ok    bun hello.ts  (line 8)"],
+      checked: 1,
+      failed: 0,
+    });
+  });
+
+  test("unmarked, the same blocks run and fail", async () => {
+    const [result] = await run(page(""));
+    expect(result.failed).toBe(1);
+    expect(result.checked).toBe(2);
+  });
+
+  test("needs= on a file, or with nothing in it, is refused", () => {
+    const file = [
+      fence('ts title="a.ts" needs="a key"', "export {};"),
+      fence('sh title="Terminal" needs=""', "bun a.ts"),
+    ].join("\n\n");
+    expect(readSteps("page.mdx", file).problems).toEqual([
+      'page.mdx:1: needs= is for a Terminal block and its "You should see", not a file',
+      "page.mdx:5: needs= must say what the block needs",
+    ]);
+  });
+});
+
 describe("a page that tells the truth", () => {
   test("passes: its file is written, its command run, its output compared", async () => {
     const [result] = await run(HELLO);

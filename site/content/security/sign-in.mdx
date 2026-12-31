@@ -1,7 +1,7 @@
 ---
-title: Protect a login page from password guessing
+title: Protect a Bun login from brute-force attacks
 navTitle: Sign-in
-description: Mark your Bun login route, and @bunnery/security slows down, then stops, anyone guessing one account's password, while the owner can still sign in.
+description: Mark your Bun login route, and @bunnery/security slows, then stops, guesses at one account from many addresses, while a device cookie lets its owner sign in.
 ---
 
 Someone who wants into an account tries one password after another, often from many addresses at once so that no single address looks busy. In this guide you mark your login route, and @bunnery/security watches the account being guessed rather than only the address. After five wrong guesses each new one is slowed down, and after ten they stop.

@@ -72,7 +72,7 @@
     "url": "/encryption/reference/errors/",
     "title": "@bunnery/encryption errors and their codes",
     "navTitle": "Errors",
-    "description": "Every error @bunnery/encryption throws, with each code and reason, whose mistake it is, and what to answer.",
+    "description": "Every error @bunnery/encryption throws, with each code and reason, whose mistake it is, the sender's or the server's, and what your Bun API should answer.",
     "intro": "Every error and code. For the fix to a message you are looking at, read [@bunnery/encryption errors and how to fix them](/encryption/mistakes/).",
     "from": ["packages/encryption/README.md#errors"]
   },

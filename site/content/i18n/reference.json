@@ -3,8 +3,8 @@
     "url": "/i18n/reference/install/",
     "title": "Install @bunnery/i18n for a Bun server and a browser",
     "navTitle": "Install",
-    "description": "What @bunnery/i18n needs, how to install it, every entry it exports, and how it keeps a browser bundle small.",
-    "intro": "What it needs, what each entry exports, and what a browser bundle carries. For a guided first run, start with [Answer in each visitor's language from Bun](/i18n/quick-start/).",
+    "description": "What @bunnery/i18n needs and how to add it to an app, every entry it exports and where each one runs, and how it keeps a browser bundle to what you import.",
+    "intro": "What it needs, what each entry exports, and what a browser bundle carries. For a guided first run, start with [Translate a Bun server into several languages](/i18n/quick-start/).",
     "from": [
       "packages/i18n/README.md#contents",
       "packages/i18n/README.md#requirements",
@@ -18,7 +18,7 @@
     "title": "Write messages and translations with createI18n",
     "navTitle": "Messages",
     "description": "Every option of defineMessages and createI18n, how a key is looked up when a language lacks it, checking translations, and reading Accept-Language.",
-    "intro": "Catalogues, translations, the order a key is looked up in, and the checks. For a guided example, read [Answer in each visitor's language from Bun](/i18n/quick-start/).",
+    "intro": "Catalogues, translations, the order a key is looked up in, and the checks. For a guided example, read [Translate a Bun server into several languages](/i18n/quick-start/).",
     "from": [
       "packages/i18n/README.md#messages",
       "packages/i18n/README.md#checking-translations",
@@ -53,7 +53,7 @@
     "title": "Choose each request's language on a Bun server",
     "navTitle": "On a server",
     "description": "i18nMiddleware picks a request's language from its cookie and Accept-Language, i18nRoutes serves a page its translations; and translated errors.",
-    "intro": "The middleware, the routes a page loads its translations from, and error answers in the reader's language. For a guided example, read [Answer in each visitor's language from Bun](/i18n/quick-start/).",
+    "intro": "The middleware, the routes a page loads its translations from, and error answers in the reader's language. For a guided example, read [Translate a Bun server into several languages](/i18n/quick-start/).",
     "from": [
       "packages/i18n/README.md#on-a-server",
       "packages/i18n/README.md#languages-for-a-page",

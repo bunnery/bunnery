@@ -2,10 +2,10 @@
 title: "bunnery: typed packages for building servers with Bun"
 heading: Everything your Bun server needs
 navTitle: Home
-description: Routes, NestJS, background jobs, caching, sign-in, security, SQL and a typed client for Bun, with every request typed from your code.
+description: Routes, NestJS, background jobs, caching, sign-in, security, SQL, encryption, translations and a typed client for Bun, with every request typed from your code.
 ---
 
-bunnery is eleven packages for building servers with [Bun](https://bun.com/docs/installation): routes the Express way, NestJS, background jobs, caching, sign-in, security, database tables, a typed client and dashboards. Your editor knows what every request holds, from the path and the schemas you already wrote.
+bunnery is thirteen packages for building servers with [Bun](https://bun.com/docs/installation): routes the Express way, NestJS, background jobs, caching, sign-in, security, encryption, database tables, translations, signed requests, a typed client and dashboards. Your editor knows what every request holds, from the path and the schemas you already wrote.
 
 ```ts title="server.ts" from="examples/docs/home/hero/server.ts" twoslash
 import { BunHttpAdapter, validate } from "@bunnery/common";
@@ -69,7 +69,7 @@ That output is the end of [Limit login attempts in Bun](/security/quick-start/),
 ## Coming from Express or NestJS
 
 - **From Express**, the names are the ones you know: `app.get`, `req.params`, `res.json` and `next()`. Middleware and error handlers run in the order Express 5 runs them, on Bun's own server. [Build a REST API in Bun the Express way](/common/quick-start/) starts there.
-- **From NestJS**, your controllers, pipes and guards stay as they are. @bunnery/nest swaps the server underneath for Bun's, on NestJS 11 or 12. [Run a NestJS app on Bun](/nest/quick-start/) takes about five minutes.
+- **From NestJS**, your controllers, pipes and guards stay as they are. @bunnery/nest swaps the server underneath for Bun's, on NestJS 11 or 12. [Build a NestJS API on Bun in five minutes](/nest/quick-start/) takes about five minutes.
 - **Tests need no server.** `app.fetch()` sends a request through your whole app and gives back the answer, with no port to open or close: [Test a Bun API with bun test, no server needed](/common/how-to/test-without-a-server/).
 
 ## Working with an AI agent

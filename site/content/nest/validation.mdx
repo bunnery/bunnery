@@ -1,7 +1,7 @@
 ---
 title: Validate NestJS request bodies with zod
 navTitle: Validation
-description: Check what callers send to a NestJS app on Bun with a zod schema, get the body typed from it, and answer 400 with every problem listed.
+description: Check what callers send to a NestJS app on Bun with a zod schema, get the body typed from it, and answer 400 with every problem listed, one per field.
 ---
 
 A caller can send anything: a missing field, a word where you expect a number, an email address with no `@`. **Validation** checks a request's data against a description of what you accept before your code runs. In this page a zod **schema**, a description of the data you accept, checks a sign-up form. Your method receives the data already checked and typed, and a bad request gets `400` with every problem listed.

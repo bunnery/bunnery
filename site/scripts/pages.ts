@@ -37,7 +37,9 @@ if (results.length === 0) {
   console.error(`No page matches ${positionals.join(", ")}.`);
   process.exit(1);
 }
+const skipped = results.reduce((sum, result) => sum + result.skipped, 0);
+const outside = results.filter((result) => result.skipped > 0).length;
 console.log(
-  `\n${results.length} pages, ${failed} failed, ${results.reduce((sum, result) => sum + result.checked, 0)} results checked (${took})`,
+  `\n${results.length} pages, ${failed} failed, ${results.reduce((sum, result) => sum + result.checked, 0)} results checked, ${skipped} blocks skipped for outside services on ${outside} pages (${took})`,
 );
 process.exit(failed > 0 ? 1 : 0);

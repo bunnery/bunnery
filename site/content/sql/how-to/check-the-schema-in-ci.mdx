@@ -6,7 +6,7 @@ description: Stop a deploy when the database is behind your code. A @bunnery/sql
 
 You added a column in code, and the deploy went out before anyone ran the sync. The app starts, and its first query fails on a column that is not there. A check in your pipeline catches this first: it asks @bunnery/sql what a sync would change, changes nothing, and fails while the answer is not "nothing".
 
-This uses the table from [Create database tables that work on four databases](/sql/quick-start/). [Add a column to a live database](/sql/schema-sync/) explains the sync itself.
+This uses the table from [Define a table once for SQLite, Postgres and MySQL](/sql/quick-start/). [Add a column to a live database](/sql/schema-sync/) explains the sync itself.
 
 ## 1. Make a database to check
 
