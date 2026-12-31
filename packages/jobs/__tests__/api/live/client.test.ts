@@ -705,7 +705,7 @@ describe("reconnect and resume", () => {
     expect(both.events.at(-1)!.id).toBe("7");
   });
 
-  it("treats a new epoch as a gap for every holder and subscribes without resume", async () => {
+  it("treats a new epoch as a gap for every holder, once the new server acks, and subscribes without resume", async () => {
     const { client, socket } = await connected();
     const holder = recorder();
     client.hold({ channels: ["queue/emails"], ...holder.callbacks });
@@ -717,15 +717,71 @@ describe("reconnect and resume", () => {
     const second = FakeSocket.last;
     second.open();
     second.receive(hello({ epoch: "e2", seq: 1 }));
+    // Not yet: until the new server holds the subscription, it sends nothing
+    // it publishes, so a gap now would come before events it never sends.
+    expect(holder.gaps).toEqual([]);
+    expect(second.ops("subscribe")[0].resume).toBeUndefined();
+    second.ackAll();
     expect(holder.gaps).toEqual([
       expect.objectContaining({ reason: "epoch-changed", epoch: "e2" }),
     ]);
-    expect(second.ops("subscribe")[0].resume).toBeUndefined();
     // seq 3 of the new epoch is a different event: not a duplicate.
     second.receive(
       queueEvent(3, ["queue/emails"], "completed", { epoch: "e2" }),
     );
     expect(holder.events).toHaveLength(2);
+  });
+
+  it("announces a new epoch's gap when its subscribe is refused, not only once it is held", async () => {
+    const { client, socket } = await connected();
+    const holder = recorder();
+    client.hold({ channels: ["queue/emails"], ...holder.callbacks });
+    await settle();
+    socket.ackAll();
+    socket.drop(1001);
+    timers.advance(250);
+    const second = FakeSocket.last;
+    second.open();
+    second.receive(hello({ epoch: "e2", seq: 1 }));
+    expect(holder.gaps).toEqual([]);
+    const [frame] = second.ops("subscribe");
+    second.receive({
+      type: "error",
+      id: frame.id,
+      code: "EVENTS_UNAVAILABLE",
+      status: 503,
+      detail: "Live events are unavailable; retry later",
+    });
+    expect(holder.gaps).toEqual([
+      expect.objectContaining({ reason: "epoch-changed", epoch: "e2" }),
+    ]);
+    // Once only: the retried subscribe's ack adds none.
+    timers.advance(timers.pending()[0]);
+    second.ackAll();
+    expect(holder.gaps).toHaveLength(1);
+  });
+
+  it("keeps a new epoch's gap across a drop before the ack, and announces it once", async () => {
+    const { client, socket } = await connected();
+    const holder = recorder();
+    client.hold({ channels: ["queue/emails"], ...holder.callbacks });
+    await settle();
+    socket.ackAll();
+    socket.drop(1001);
+    timers.advance(250);
+    const second = FakeSocket.last;
+    second.open();
+    second.receive(hello({ epoch: "e2", seq: 1 }));
+    second.drop(1006);
+    timers.advance(timers.pending()[0]);
+    const third = FakeSocket.last;
+    third.open();
+    third.receive(hello({ epoch: "e2", seq: 4 }));
+    expect(holder.gaps).toEqual([]);
+    third.ackAll({ resumed: true });
+    expect(holder.gaps).toEqual([
+      expect.objectContaining({ reason: "epoch-changed", epoch: "e2" }),
+    ]);
   });
 
   it("backs off exponentially up to the ceiling, and resets once live", async () => {

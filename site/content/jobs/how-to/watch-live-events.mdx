@@ -197,7 +197,7 @@ A job failed: The mail server refused the message
 A job failed: The mail server refused the message
 ```
 
-The second run starts with the failures of the seconds it was not running, all at once: the server keeps the last 1000 events, up to 5 minutes (`websocket.replay` on the server), and sends the ones after the saved position. Down for longer, or after the server restarted, the run is told of a gap instead (`resume-expired` or `epoch-changed`): read the queue again then. An event handled after the last save comes again, so handle each one so that twice does no harm. The client never saves the position itself; a file is enough for a script, a database row suits a service. Subscribe in the same tick as `connectJobsLive()`, as here, so the resume covers the subscription.
+The second run starts with the failures of the seconds it was not running, all at once: the server keeps the last 1000 events, up to 5 minutes (`websocket.replay` on the server), and sends the ones after the saved position. Down for longer, or after the server restarted, the run is told of a gap instead (`resume-expired` or `epoch-changed`): read the queue again then. A restarted server's `epoch-changed` gap comes once it holds the subscription again, so what fails from then on arrives as an event, and the read covers what came before. An event handled after the last save comes again, so handle each one so that twice does no harm. The client never saves the position itself; a file is enough for a script, a database row suits a service. Subscribe in the same tick as `connectJobsLive()`, as here, so the resume covers the subscription.
 
 ## When the server says no
 

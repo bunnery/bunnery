@@ -103,6 +103,7 @@ describe("JobsLive.position()", () => {
     FakeSocket.last.open();
     FakeSocket.last.receive(hello({ epoch: "e2", seq: 0, sessionId: "s2" }));
     await settle();
+    FakeSocket.last.ackAll();
     expect(live.position()).toEqual({ epoch: "e1", seq: 5 });
     await iterator.next();
     const gap = await iterator.next();
@@ -144,8 +145,11 @@ describe("resumeFrom", () => {
     socket.open();
     socket.receive(hello({ epoch: "e9", seq: 3 }));
     await settle();
-    expect(gaps).toEqual(["epoch-changed"]);
+    // Announced once the server holds the subscription.
+    expect(gaps).toEqual([]);
     expect(socket.ops("subscribe")[0]?.resume).toBeUndefined();
+    socket.ackAll();
+    expect(gaps).toEqual(["epoch-changed"]);
     expect(live.position()).toEqual({ epoch: "e9", seq: 3 });
   });
 

@@ -334,6 +334,90 @@ describe("connectJobsLive, plain", () => {
     expect(decided.reason).toBe("going-away");
   });
 
+  it("reports a restart's epoch-changed gap once the new server holds the subscription", async () => {
+    // A new API instance follows the driver only from its first subscription,
+    // and replays nothing of an older epoch: what it publishes before the
+    // client's subscribe arrives is never sent. So the gap, which tells an app
+    // to read the state again, must come after the subscription is held, or a
+    // job that fails between the two is neither delivered nor covered.
+    const jobs = new BunJobs({
+      namespace: testNamespace("live-restart"),
+      driver: new MemoryDriver(),
+      logger: noopLogger,
+      publishEvents: true,
+    });
+    cleanups.push(() => jobs.close());
+    /** An API instance over `jobs`, listening on `port` (0 for a free one). */
+    const start = async (port = 0) => {
+      const api = createJobsApi({
+        jobs,
+        basePath: "/admin/jobs",
+        authorize: () => true,
+        logger: noopLogger,
+      });
+      const adapter = new BunHttpAdapter(port, { logger: noopLogger });
+      api.websocket!.attach(adapter);
+      adapter.use(api.basePath, api.router);
+      const server = await adapter.listen(port);
+      const stop = async () => {
+        await api.close();
+        await adapter.close();
+      };
+      cleanups.push(stop);
+      return { port: server.port!, stop };
+    };
+    const first = await start();
+    const proxy = proxyTo(first.port);
+    cleanups.push(() => proxy.stop());
+    const client = live({ url: `ws://127.0.0.1:${proxy.port}/admin/jobs/ws` });
+    const { seen, gaps } = await tail(
+      client,
+      [jobsLiveChannels.queue("emails")],
+      ["added"],
+    );
+    const emails = jobs.queue("emails");
+    await emails.add("send", {}, { jobId: "before" });
+    await waitFor(() => seen.length === 1);
+
+    // The restarted API's subscribe is held at the proxy until released.
+    const held: (() => void)[] = [];
+    let holding = true;
+    proxy.change = (message, _index, inject) => {
+      if (
+        holding &&
+        message.to === "server" &&
+        typeof message.data === "string" &&
+        message.data.includes('"op":"subscribe"')
+      ) {
+        const { data } = message;
+        held.push(() => inject({ to: "server", data }));
+        return [];
+      }
+      return [message.data];
+    };
+    await first.stop();
+    await start(first.port);
+    await until(client, (s) => s.state === "live", "live on the new API");
+    await waitFor(() => held.length > 0, {
+      message: () => "the subscribe of the new connection",
+    });
+    expect(gaps).toEqual([]);
+
+    // Published while the subscribe is on its way: this server never sends it.
+    await emails.add("send", {}, { jobId: "between" });
+    holding = false;
+    for (const release of held.splice(0)) release();
+    await waitFor(() => gaps.length === 1, {
+      message: () => `the gap; got ${JSON.stringify(gaps)}`,
+    });
+    expect(gaps[0]).toMatchObject({ reason: "epoch-changed" });
+    // The gap came after it, so an app reading the state then finds it.
+    expect(await emails.getJob("between")).toBeDefined();
+    await emails.add("send", {}, { jobId: "after" });
+    await waitFor(() => seen.some((event) => event.id === "after"));
+    expect(seen.map((event) => event.id)).toEqual(["before", "after"]);
+  });
+
   it("ends at the first close with reconnect: false", async () => {
     const h = await served();
     const client = connectJobsLive({ url: h.url(h.port), reconnect: false });

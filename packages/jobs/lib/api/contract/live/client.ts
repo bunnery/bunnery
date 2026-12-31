@@ -520,6 +520,14 @@ export class LiveClient {
 
   /** A gap to announce to every holder once live again (after a 4008 close). */
   #pendingGap: JobsApiGapMessage["reason"] | undefined;
+  /**
+   * An `epoch-changed` gap held until the new server has answered every
+   * subscribe (an ack, or an error frame): a new instance follows the driver only from its first
+   * subscription and replays nothing of an older epoch, so a gap announced at
+   * its hello would come before events it never sends. Kept across a drop
+   * before the acks; a later epoch change replaces it.
+   */
+  #epochGap: JobsApiGapMessage | undefined;
   /** Set by `resumed: false`: the server's gap right after it was already announced. */
   #swallowGap = false;
 
@@ -1442,13 +1450,13 @@ export class LiveClient {
       this.#seen.clear();
       this.#resuming = undefined;
       this.#pendingGap = undefined;
-      this.#gap(this.#holders, {
+      this.#epochGap = {
         type: "gap",
         epoch: hello.epoch,
         fromSeq: 0,
         toSeq: hello.seq,
         reason: "epoch-changed",
-      });
+      };
     } else if (this.#holders.size > 0) {
       // An interrupted split resume is resumed from where it started.
       const interrupted =
@@ -1475,6 +1483,22 @@ export class LiveClient {
     }
     this.#reconnectTimer?.();
     this.#flush();
+    this.#announceEpochGap();
+  }
+
+  /** Announces a held `epoch-changed` gap once no subscribe awaits its answer. */
+  #announceEpochGap(): void {
+    const gap = this.#epochGap;
+    if (gap === undefined) {
+      return;
+    }
+    for (const pending of this.#pending.values()) {
+      if (pending.op === "subscribe") {
+        return;
+      }
+    }
+    this.#epochGap = undefined;
+    this.#gap(this.#holders, gap);
   }
 
   /** An answer to a subscribe or unsubscribe. */
@@ -1542,6 +1566,7 @@ export class LiveClient {
         this.#refreshRejected(holder);
       }
     }
+    this.#announceEpochGap();
     this.#settleAllReady();
     for (const rejection of rejected) {
       this.#reportAuthFailure(rejection.status);
@@ -1685,6 +1710,8 @@ export class LiveClient {
         detail: EVENTS_UNAVAILABLE,
       });
     }
+    // A refused subscribe is answered too: the gap is not held for its retry.
+    this.#announceEpochGap();
     this.#reportAuthFailure(error.status);
   }
 

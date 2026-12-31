@@ -455,7 +455,11 @@ The silent ones come first, then the loud ones.
     as `resumeFrom`, subscribing in the same tick as `connectJobsLive()`;
     the client never stores it. Expect duplicates (at least once) and gaps
     `resume-expired` (past `websocket.replay`) and `epoch-changed` (another
-    server) rather than a silent loss. (`lib/api/contract/live/connect.ts`,
+    server) rather than a silent loss. After an API restart, wait for the
+    `epoch-changed` gap, not for `snapshot().state === "live"`: `live` comes
+    at the new server's greeting, before it holds the subscription again,
+    and it sends nothing published before then; the gap comes once it holds
+    it. (`lib/api/contract/live/connect.ts`,
     `lib/api/contract/live/events.ts`)
 25. **A summon policy that must not run untrusted code on a shared host.**
     Nothing checks it unless the policy says so: set `requireIsolation`
