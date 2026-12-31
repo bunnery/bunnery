@@ -83,7 +83,7 @@ export interface JobBuilderOptions<TData = unknown> {
   tz?: string;
   /** Run every occurrence missed while nothing was consuming. */
   catchUp?: boolean;
-  /** Run the first occurrence at once, then follow the schedule. */
+  /** Run the first occurrence at once, then follow the schedule; not again when the series already exists. */
   immediately?: boolean;
   /** Name the repeat series yourself instead of deriving it from its schedule. */
   repeatKey?: string;

@@ -19,10 +19,17 @@
  * - XML that does not parse (cut off inside a start tag, or no element at
  *   all) is refused with a `400` before the route; on Express it would reach
  *   the route. Elements left open at the end are closed there, not refused.
+ * - HTTPS from Nest's own `httpsOptions`, as on `@nestjs/platform-express`,
+ *   or from the adapter's `server: { tls }`, and `app.getUrl()` saying
+ *   `https://` (on Nest 12.3 and later for `server: { tls }`; earlier Nest
+ *   reads `httpsOptions` alone). What `Bun.serve` cannot take (`pfx`,
+ *   `ciphers`, …), or both at once, is a `ConfigError` from `app.listen()`.
  */
 import type { BunRequest, BunResponse } from "@bunnery/common";
 import type { BunBeforeWriteContext } from "@bunnery/nest";
+import { Buffer } from "node:buffer";
 import process from "node:process";
+import { testCa } from "@bunnery/common/mtls/testing";
 import { BunHttpAdapter } from "@bunnery/nest";
 import {
   Body,
@@ -195,6 +202,79 @@ checkEqual(
   [open.status, xmlReached],
   [201, 2],
 );
+
+/* ------------------------------------------------------------------ */
+step("HTTPS: Nest's httpsOptions, or the adapter's server: { tls }");
+
+const ca = testCa({ name: "Example CA" });
+const certificate = ca.server(); // for localhost and 127.0.0.1
+/** A GET of /native on `url` over TLS, trusting the example CA. */
+const overTls = async (url: string) =>
+  (await fetch(`${url}/native`, { tls: { ca: ca.cert } })).text();
+try {
+  const viaNest = await NestFactory.create(AppModule, new BunHttpAdapter(), {
+    logger: false,
+    httpsOptions: { key: certificate.key, cert: certificate.cert },
+  });
+  await viaNest.listen(0);
+  const nestUrl = await viaNest.getUrl();
+  show("httpsOptions: app.getUrl()", nestUrl);
+  checkEqual(
+    "httpsOptions serves HTTPS, and getUrl() says so",
+    [nestUrl.startsWith("https://"), await overTls(nestUrl)],
+    [true, "from the route"],
+  );
+  await viaNest.close();
+
+  const viaAdapter = await NestFactory.create(
+    AppModule,
+    new BunHttpAdapter(0, {
+      server: { tls: { key: certificate.key, cert: certificate.cert } },
+    }),
+    { logger: false },
+  );
+  await viaAdapter.listen(0);
+  const adapterUrl = await viaAdapter.getUrl();
+  show("server: { tls }: app.getUrl()", adapterUrl);
+  // Nest 12.3 and later ask the server for getUrl()'s scheme; 11.x and 12
+  // before 12.3 read httpsOptions alone, so there it stays http://.
+  const nestVersion = (
+    (await import("@nestjs/core/package.json", { with: { type: "json" } }))
+      .default as { version: string }
+  ).version;
+  const readsServer = Bun.semver.satisfies(nestVersion, ">=12.3.0");
+  checkEqual(
+    `server: { tls } serves HTTPS; getUrl() says ${readsServer ? "https" : "http"} on Nest ${nestVersion}`,
+    [
+      adapterUrl.startsWith("https://"),
+      await overTls(`https://127.0.0.1:${new URL(adapterUrl).port}`),
+    ],
+    [readsServer, "from the route"],
+  );
+  await viaAdapter.close();
+
+  const refused = await NestFactory.create(AppModule, new BunHttpAdapter(), {
+    logger: false,
+    httpsOptions: {
+      pfx: Buffer.from("a PKCS#12 bundle"),
+      passphrase: "change-me",
+    },
+  });
+  const why = await refused.listen(0).then(
+    () => "listening",
+    (error: unknown) => (error as Error).message,
+  );
+  show("httpsOptions with pfx", why);
+  check(
+    "what Bun.serve cannot take is refused, naming server: { tls }",
+    why.startsWith("httpsOptions: pfx cannot be passed to Bun.serve") &&
+      why.includes("server: { tls }"),
+    why,
+  );
+  await refused.close();
+} finally {
+  ca.cleanup();
+}
 
 await first.app.close();
 summary();

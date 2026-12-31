@@ -104,7 +104,7 @@ await app.listen(3000);
 console.log(`Listening on ${await app.getUrl()}`);
 ```
 
-- **`10_000`**, the first argument, is the request timeout in milliseconds. A request your app has not answered in ten seconds gets an error instead of waiting for ever. `0`, the default, waits for ever.
+- **`10_000`**, the first argument, is the request timeout in milliseconds. A request your app has not answered in ten seconds gets an error instead of waiting for ever: Nest's `RequestTimeoutException`, so the client gets Nest's `408` JSON, and a global exception filter of yours can answer it in your own shape instead. `0`, the default, waits for ever.
 - **`maxContentLength: "16kb"`** refuses a request body over 16 KB with `413 Payload Too Large`, before your code runs. There is no limit unless you set one.
 - **`etag: true`** labels each answer with an **ETag**, a short fingerprint of its body. A browser that already has that answer sends the fingerprint back, and gets `304 Not Modified` with no body.
 

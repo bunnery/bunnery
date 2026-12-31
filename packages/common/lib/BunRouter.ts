@@ -84,6 +84,7 @@ import {
   lastIndexOf,
   orderBy,
 } from "./utils/native";
+import { isDeferredBodyReader } from "./utils/deferredBody";
 import { copyParams, markWildcards, NO_PARAMS } from "./utils/params";
 import { loadNet } from "./utils/lazyDeps";
 import { FifoCache } from "./utils/routeIndex";
@@ -10129,7 +10130,14 @@ export class BunRouter<
       // A body left unread by `deferBody` is read before the first route
       // handler, with the options any middleware set for the request; a read
       // that fails enters error mode here, as body-parser's next(err) does.
-      if (layer.isRouteHandler && request.hasDeferredBody === true) {
+      // A `requestParsing()` among the route's callbacks reads it itself,
+      // under the options it sets, so the read waits for the first callback
+      // after it.
+      if (
+        layer.isRouteHandler &&
+        request.hasDeferredBody === true &&
+        !isDeferredBodyReader(layer.callback)
+      ) {
         const reading = request.readDeferredBody();
         if (reading !== undefined) {
           this.#ensureAsync(state);

@@ -666,8 +666,10 @@ deception: {
   canary, which tells you where the leak came from.
 - **Trap form fields**: `trapField()` renders a field people never see
   (`html`, to put in your form); `isTrapFilled(submission)` says whether a
-  bot filled it; then call `security.signal(facts, "trap.filled")` (weight
-  10) and refuse the submission.
+  bot filled it, from a parsed body, a `URLSearchParams` or what
+  `await request.formData()` gives a plain `Bun.serve` handler; then call
+  `security.signal(facts, "trap.filled")` (weight 10) and refuse the
+  submission.
 
 ## Shared state across processes
 
@@ -1139,9 +1141,11 @@ on a provider of your own that speaks one of those protocols.
 **Bot signals** (off unless the policy has a `botSignals` section) add to
 a request's `risk`: `noUserAgent`, `libraryUserAgent` (curl, python-requests,
 Go's, Java's, okhttp, axios, …), `headlessUserAgent`, `missingFetchMetadata`
-(a browser's page request without `Sec-Fetch-Mode`, or any request on a
-`browserPaths` route) and `clientHintsMismatch` (`Sec-CH-UA` beside a
-User-Agent that is not Chromium's), each 1 point (`weights`, `0` for off).
+(a browser's `User-Agent` without the `Sec-Fetch-Mode` every current
+browser sends, on a page request or on any request to a `browserPaths`
+route; a client that does not claim to be a browser is never counted)
+and `clientHintsMismatch` (`Sec-CH-UA` beside a User-Agent that is not
+Chromium's), each 1 point (`weights`, `0` for off).
 None refuses alone; `challengeAt` challenges a request whose signals reach
 it, and `mode: "dryRun"` only logs that. They read headers alone, so they
 run in the early stage.

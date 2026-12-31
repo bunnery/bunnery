@@ -123,7 +123,9 @@ belongs in `target: "worker-thread"` or `"child-process"`. (`lib/queue/BunQueueW
 Without `tz`, cron runs in the server's time zone. Without `key`, the series
 key is made from the schedule, so changing the cron adds a second series
 instead of replacing the first. A `jobId` on a repeating job is ignored.
-(`lib/queue/BunQueue.ts`)
+`immediately: true` runs a series once when it is created; adding an existing
+keyed series again (on every start) does not run it again, so adding the
+schedules at start-up is safe. (`lib/queue/BunQueue.ts`)
 
 **Worker events** (`worker.on(event, listener)`; the same names qualified by
 a job's name also exist, such as `completed:sendEmail`). (`lib/queue/types.ts`)
@@ -507,8 +509,12 @@ The silent ones come first, then the loud ones.
     sends `ctx.headers` on its upgrade. A wrong key opens the worker's
     breaker at the first refused upgrade, naming `SIGNATURE_INVALID`; jobs
     wait in their claims rather than fail. A job above the server's
-    `maxMessageBytes` fails `TOO_LARGE` before it is sent.
-    (`lib/remote/serve/websocket.ts`, `docs/remote/transports/websocket.md`)
+    `maxMessageBytes` fails `TOO_LARGE` before it is sent. `tls.serverName`
+    on a `wss:` url needs Bun 1.4.4 or later: below it the worker refuses it
+    with a `ConfigError` (Bun 1.4.2 and 1.4.3's WebSocket client would check
+    the URL's host instead); `bun upgrade`, or give a url whose host the
+    certificate names. (`lib/remote/serve/websocket.ts`,
+    `lib/providers/ws/facet.ts`, `docs/remote/transports/websocket.md`)
 31. **A TCP executor that never answers, or answers in the clear.** A
     `tcp+tls:`, `tcp:` or `unix:` url (or `tcpExecute({ url, tls })` from
     `@bunnery/jobs/providers/tcp`) needs the executor on `serveTcp()`
@@ -535,6 +541,19 @@ The silent ones come first, then the loud ones.
     with `definition.visit((entry) => …)`. Add one through a registry queue
     view typed by its schema, `jobs.queue<z.input<typeof Schema>,
     TResult>("jobs").add(name, data)`. (`lib/BunJobs.ts`)
+33. **A worker in a container killed mid-job on `docker stop`.** Docker
+    sends the image's `STOPSIGNAL` (SIGTERM unless set), then SIGKILL after
+    the stop timeout, 10 s unless `-t`, `--stop-timeout` or Compose's
+    `stop_grace_period` says otherwise. Give `runSummoned` that timeout as
+    `grace` (e.g. `STOP_GRACE_MS` beside `stop_grace_period`), or keep your
+    own `worker.close({ timeout })` well inside it, and start the worker in
+    exec form, `CMD ["bun", "worker.ts"]`, since a shell as PID 1 may not
+    pass the signal on. (`lib/summon/worker.ts`)
+34. **Probing the backend before `jobs.start()`.** Not needed: `await
+    jobs.start()` resolves once its worker is connected and rejects with the
+    driver's `DriverError` when it cannot connect, leaving nothing running.
+    Await it before serving, and exit on the rejection; a later `start()`
+    tries again. (`lib/BunJobs.ts`)
 
 ## Testing
 

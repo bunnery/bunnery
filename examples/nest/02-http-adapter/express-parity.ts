@@ -20,7 +20,9 @@
  *   I/O callback, as callback-style Express middleware does: the request
  *   waits for it. One that never calls it — or an `async` controller method
  *   that never settles — is cut short by the adapter's request timeout
- *   (`new BunHttpAdapter(ms)`), as a 500.
+ *   (`new BunHttpAdapter(ms)`), with Nest's 408: the timeout reaches Nest's
+ *   exception layer as a `RequestTimeoutException`, which an exception
+ *   filter can shape (`request-timeout.ts`).
  * - `server.routes` is passed to `Bun.serve`: a constant `Response` there
  *   answers every method with no middleware, guard or interceptor, gets an
  *   `ETag`, and wins over a Nest route on the same path. It exists only on
@@ -320,16 +322,16 @@ show(
   `GET /stuck answered after ${waited.toFixed(0)}ms`,
   `${stuck.status} ${stuck.statusText}`,
 );
-checkEqual("a middleware that never calls next() is a 500", stuck.status, 500);
+checkEqual("a middleware that never calls next() is a 408", stuck.status, 408);
 check("…once the 300ms request timeout ran out", waited >= 290, waited);
 
 const controllerFrom = performance.now();
 const stuckController = await fetch(`${base}/stuck-controller`);
 const controllerWaited = performance.now() - controllerFrom;
 checkEqual(
-  "an async controller method that never settles is a 500",
+  "an async controller method that never settles is a 408",
   stuckController.status,
-  500,
+  408,
 );
 check(
   "…once the 300ms request timeout ran out",

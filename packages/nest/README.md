@@ -389,6 +389,7 @@ What differs by release, and what the adapter reads to tell:
 | A WS exception whose `cause` cannot be serialised | dropped | sent without it from 11.2.8 | an `ERROR` packet | sent without it | `emitErrorPayload` on Nest's filter |
 | A `StreamableFile` failing mid-body | ends the body | ends it, resets from 11.2.8 | ends the body | ends it, resets from 12.3.0 | what the file's own `errorHandler` did |
 | A returned web `Response`, `ReadableStream`, generator or `Readable` | streamed by the adapter | streamed by the adapter | streamed by the adapter | by the adapter, by the core from 12.4.0 | — |
+| `app.getUrl()`'s scheme with the adapter's `server: { tls }` | `http` | `http` | `http` | `http`, `https` from 12.3.0 | the server, `instanceof tls.Server`; before 12.3.0 `httpsOptions` alone (see [HTTPS](#listen-and-close)) |
 | WS exception frame | ours | ours | ours | ours | `emitMessage` on Nest's filter |
 | `handleDisconnect` 2nd argument | none | none | close code | close code | — |
 | Express's redirect page, filenames | 5.2.1's | 5.2.1's | 5.2.1's | 5.3.0's | — |
@@ -446,14 +447,14 @@ class under a second name. Its constructor is
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| `requestTimeout` (1st argument) | `number` | `0` | Milliseconds allowed to finalise a response once routing is done. `0` means no timeout. Also settable with `setTimeout()`. |
+| `requestTimeout` (1st argument) | `number` | `0` | Milliseconds allowed to finalise a response once routing is done. `0` means no timeout. Also settable with `setTimeout()`. In a Nest application a request it cuts short reaches Nest's exception layer as a `RequestTimeoutException` (Nest's `408` JSON by default), which your exception filters can shape; see [The request timeout](#the-request-timeout). |
 | `request` | `Partial<BunRequestOptions>` | `{ parseBody: true, parseCookies: true }` | Request parsing forwarded to every `BunRequest`: body, cookie and query parsing, size caps (`parseBody.maxContentLength`, `parseBody.contentTypes`, …) and the cookie secret (`parseCookies: { secret }`). Merged over the default object (`mergeBunRequestOptions`, nested `parseBody`, `parseQuery` and `parseCookies` objects included), so `{ parseCookies: { secret } }` alone keeps body parsing on; set a default explicitly to turn it off (`{ parseBody: false }`). |
 | `router` | `BunRouterOptions` | `{ caseSensitive: false, debug: false }` | Options for the `BunRouter`, merged over the default. Paths match case-insensitively, as on `@nestjs/platform-express`; `{ caseSensitive: true }` opts in to exact case. |
 | `routeCacheMax` | `number` | `50_000` (`DEFAULT_ROUTE_CACHE_MAX`) | Upper bound on the router's matched-pipeline cache before FIFO eviction. `0` disables it. The cache is keyed by resolved path, so size it above the number of distinct paths in flight, or use `0`. |
 | `etag` | `boolean \| "weak" \| "strong" \| (body) => string \| undefined` | `false` | How every response is tagged with an `ETag`, so a matching `If-None-Match` is answered `304`: `true`/`"strong"`, `"weak"`, or a function returning the tag. A controller overrules it for its own response with `@Res({ passthrough: true }) res` and `res.setEtag(false)` (or `res.etag = "weak"`); see @bunnery/common's `setEtag`. |
 | `logger` | NestJS `Logger` | `new Logger()` | Logger for adapter diagnostics: bind failures and unhandled errors. |
 | `closeDrainTimeout` | `number` (ms) | `10_000` | The longest `close()` (and `app.close()`) waits for in-flight requests before cutting them. `0` waits for nothing; `forceCloseConnections: true` skips the wait whatever it says. A negative or non-finite value throws a `RangeError` at construction. See [`listen()` and `close()`](#listen-and-close). |
-| `server` | `BunServeNormalOptions` | `{}` | Base `Bun.serve` options (TLS, `idleTimeout`, `maxRequestBodySize`, …). `port`, `hostname`, `fetch`, `websocket`, `error` and `development` are set by the adapter and override these. `routes` serves constants (a health check, `robots.txt`) natively, ahead of Nest: every method, no middleware, guards or interceptors; see @bunnery/common's [Native static routes](https://github.com/bunnery/bunnery/blob/develop/packages/common/README.md#native-static-routes-serverroutes). |
+| `server` | `BunServeNormalOptions` | `{}` | Base `Bun.serve` options (TLS, `idleTimeout`, `maxRequestBodySize`, …); Nest's `httpsOptions` works too, but not beside `server.tls` (see [HTTPS](#listen-and-close)). `port`, `hostname`, `fetch`, `websocket`, `error` and `development` are set by the adapter and override these. `routes` serves constants (a health check, `robots.txt`) natively, ahead of Nest: every method, no middleware, guards or interceptors; see @bunnery/common's [Native static routes](https://github.com/bunnery/bunnery/blob/develop/packages/common/README.md#native-static-routes-serverroutes). |
 | `websocket` | `Partial<WebsocketOptions>` | bound to this adapter | Overrides for the built-in WebSocket adapter. See [the `websocket` option](#the-websocket-option). |
 | `trustProxy` | `boolean \| number \| string \| string[] \| (addr, i) => boolean` | `false` | Which proxies to believe about the client, as Express's `trust proxy`; `app.set("trust proxy", value)` sets it too. See [Client IP behind proxies](#client-ip-behind-proxies-trust-proxy). |
 | `clientIpHeader` | `string` | none | A header carrying the client address as one value (`"cf-connecting-ip"`), believed only when `trustProxy` trusts the whole chain. @bunnery/common's `behindCloudflare()` sets both. |
@@ -1231,6 +1232,50 @@ See
 [`pipeline.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/nest/02-http-adapter/pipeline.ts),
 [`undecodable-bodies.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/nest/02-http-adapter/undecodable-bodies.ts).
 
+#### The request timeout
+
+A request whose handler has not answered when the adapter's `requestTimeout`
+runs out (`new BunHttpAdapter(30_000)`, or `setTimeout()`) goes to the second
+layer above as Nest's `RequestTimeoutException`. With no filter of yours, Nest
+answers it as any `HttpException`: a `408` with
+`{"message":"Request Timeout","statusCode":408}`. A global exception filter
+(`app.useGlobalFilters()` before `listen()` or `init()`, or an `APP_FILTER`
+provider) can answer it in your API's own shape, or with another status such
+as a `503` with `Retry-After`:
+
+```ts
+import { isRequestTimeoutError } from "@bunnery/common";
+import { Catch, RequestTimeoutException } from "@nestjs/common";
+import type { ArgumentsHost, ExceptionFilter } from "@nestjs/common";
+
+@Catch(RequestTimeoutException)
+class SlowRequestFilter implements ExceptionFilter {
+  catch(exception: RequestTimeoutException, host: ArgumentsHost) {
+    // `cause` is the adapter's own timeout; a controller's throw has none.
+    const fromAdapter = isRequestTimeoutError(exception.cause);
+    const res = host.switchToHttp().getResponse();
+    res.setHeader("Retry-After", "5");
+    res.status(fromAdapter ? 503 : 408).json({ error: "busy" });
+  }
+}
+```
+
+- **Only global filters see it.** A filter scoped with `@UseFilters()` on the
+  controller or the method does not: that handler is still running when the
+  timeout answers.
+- **The first answer stands.** A handler that finishes after the timeout has
+  its answer dropped, and the adapter logs a warning naming the request.
+- **A before-write hook's hold** that outlasts the timeout is answered the
+  same way (see [Instrumentation hooks and response
+  checks](#instrumentation-hooks-and-response-checks)). A before-read hook's
+  is answered with a `500`, since no request exists yet.
+- **Outside a Nest application** (the adapter used on its own, with no error
+  handler), a timeout is answered with a `500`, as @bunnery/common's adapter
+  answers it.
+
+Before 4.4.0 a timed-out request was answered with an HTML `500` that no
+exception filter saw.
+
 ### Instrumentation hooks and response checks
 
 Three hooks on the adapter, each costing one field read per request while
@@ -1429,6 +1474,25 @@ it.
   `app.getUrl()` gives `http+unix://%2Frun%2Fapp.sock`. Bun removes the
   socket file when the server stops; a file already at the path is
   `EADDRINUSE`, as on Node.
+- **HTTPS.** Give the certificate either way, not both:
+  - Nest's own `httpsOptions`, as on `@nestjs/platform-express`:
+    `NestFactory.create(AppModule, new BunHttpAdapter(), { httpsOptions: { key, cert } })`.
+    `key`, `cert`, `ca`, `passphrase`, `requestCert` and
+    `rejectUnauthorized` become `Bun.serve`'s `tls` (`key`, `cert` and `ca`
+    as PEM strings, Buffers or lists of them). Anything else (`pfx`,
+    `ciphers`, `SNICallback`, a `{ pem, passphrase }` key, …), or
+    `httpsOptions` beside the adapter's `server: { tls }`, is a
+    `ConfigError` that `app.listen()` rejects with, rather than a plain-HTTP
+    server.
+  - The adapter's `server: { tls }`: `new BunHttpAdapter(0, { server: { tls } })`
+    takes all of `Bun.serve`'s TLS options, `mtls()` from
+    `@bunnery/common/mtls` among them.
+
+  `app.getUrl()` reports `https://` for both on Nest 12.3 and later, which
+  ask the server. Nest 11, and 12 before 12.3, decide from `httpsOptions`
+  alone, so there `server: { tls }` still reports `http://`: use
+  `httpsOptions` when something reads `getUrl()`. See
+  [`listen-and-bodies.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/nest/02-http-adapter/listen-and-bodies.ts).
 - **Already listening.** On the same address (or port `0`), `listen` resolves
   the running server. On a different address, it stops that server and binds
   the new one.
@@ -5266,7 +5330,7 @@ export class MeController {
 }
 ```
 
-- **`AuthModule.forRoot({ auth, global? })`** mounts better-auth on its base
+- **`AuthModule.forRoot({ auth, global?, refusals? })`** mounts better-auth on its base
   path with @bunnery/auth's `mountAuth`, on the adapter's router while Nest builds
   the application. It runs ahead of Nest's body parsers, middleware, guards
   and routes, with the body and the client's address handed over intact.
@@ -5371,6 +5435,23 @@ export class MeController {
   or on every route as `APP_GUARD`, with `@AllowAnonymous()` opening a public
   route. better-auth's own routes need no exemption: they are answered
   before Nest's guards run.
+- **`refusals`** on `AuthModule.forRoot()` (or returned by
+  `forRootAsync()`'s factory) chooses the body of those refusals. `"nest"`,
+  the default, is Nest's own: `{ message, error, statusCode }` as
+  `application/json`. `"problem"` is what @bunnery/auth's `requireSession()`
+  answers, as `application/problem+json` with `Cache-Control: no-store`, so a
+  Nest app and a @bunnery/common app answer alike:
+
+  ```json
+  {"type":"urn:bun-auth:error:UNAUTHORIZED","title":"Unauthorized","status":401,"code":"UNAUTHORIZED","detail":"A session is required."}
+  ```
+
+  The guard throws an `UnauthorizedException` or `ForbiddenException` either
+  way, so an exception filter of your own still catches it; with `"problem"`
+  its `getResponse()` is that body, and Nest's default filter sends it under
+  that type. Any other value fails the boot with a `ConfigError`. A
+  gateway's refusal is the same for both. See
+  [`21-auth/refusals.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/nest/21-auth/refusals.ts).
 - **`@Session()` and `@CurrentUser()`** read the session `AuthGuard` looked
   up: `{ session, user }` and the user, which you type with
   `AuthSession<typeof auth>`. On an `@AllowAnonymous()` handler they are

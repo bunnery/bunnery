@@ -3555,7 +3555,11 @@ export class BunQueue<
       ? { ...series, count: existing.count, createdAt: existing.createdAt }
       : series;
 
-    const firstRunAt = repeat.immediately ? now : nextOccurrence(merged, now);
+    // `immediately` is the series' first run, when it is created: a series
+    // already stored (added again, as an app that adds its schedules on
+    // every start does) keeps its schedule instead of running once more.
+    const firstRunAt =
+      repeat.immediately && !existing ? now : nextOccurrence(merged, now);
 
     if (firstRunAt === null) {
       await this.driver.upsertRepeat(this.ref, {

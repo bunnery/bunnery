@@ -1627,6 +1627,11 @@ export class BunJobs<
    * definitions live in one place. Calling it twice is a no-op rather than a
    * second consumer.
    *
+   * Resolves once the worker is ready: connected to the backend, its queue
+   * created, its jobs about to be claimed. When it cannot connect, it rejects
+   * with the driver's error (a `DriverError`) and nothing keeps running, so
+   * a later call tries again.
+   *
    * @throws {JobsClosedError} once `close()` has reached the workers.
    */
   async start(
@@ -1683,7 +1688,32 @@ export class BunJobs<
     // dispatches every name, is the untyped side of the same object.
     const registryWorker = worker as unknown as RegistryWorker<TJobs>;
     this.#registryWorker = registryWorker;
-    void worker.run();
+
+    // Resolved once the worker is ready (connected, its queue created), or
+    // when a close overtakes its startup; a failed connect rejects here
+    // rather than as a rejection nobody holds.
+    let onReady: (() => void) | undefined;
+    const ready = new Promise<void>((resolve) => {
+      onReady = resolve;
+      worker.once("ready", resolve);
+    });
+    const running = worker.run();
+    try {
+      await Promise.race([ready, running]);
+    } catch (error) {
+      worker.off("ready", onReady!);
+      // A later start() tries again, with a worker of its own.
+      if (this.#registryWorker === registryWorker) {
+        this.#registryWorker = undefined;
+      }
+      await worker.close().catch(() => {});
+      throw error;
+    }
+    running.catch((error: unknown) => {
+      this.logger.error("The registry worker stopped with an error", {
+        error,
+      });
+    });
     return registryWorker;
   }
 

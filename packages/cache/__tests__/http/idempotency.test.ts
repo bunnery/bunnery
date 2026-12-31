@@ -824,3 +824,149 @@ describe("options are checked when the middleware is built", () => {
     ).toThrow(new ConfigError(message));
   });
 });
+
+/** The `paymentId` field of a JSON body a parser read, as a `key` option answers it. */
+const paymentIdOf = (req: BunRequest): string | undefined => {
+  const body = req.body;
+  if (
+    typeof body !== "object" ||
+    body === null ||
+    Array.isArray(body) ||
+    ArrayBuffer.isView(body)
+  ) {
+    return undefined;
+  }
+  const id = body.paymentId;
+  return typeof id === "string" ? id : undefined;
+};
+
+/** A payment with its id in the body, where `key: paymentIdOf` reads it. */
+const payment = (paymentId: string | undefined) =>
+  JSON.stringify(
+    paymentId === undefined ? { amount: 100 } : { paymentId, amount: 100 },
+  );
+
+describe("the key option", () => {
+  test("reads the key from the body: a retry is replayed, the header ignored", async () => {
+    const t = setup({ key: paymentIdOf });
+    const first = await t.send(undefined, { body: payment("pay-1") });
+    expect(first.status).toBe(201);
+    await t.settled();
+    // A different header and the same body key: the same operation.
+    const again = await t.send("some-header-key", { body: payment("pay-1") });
+    expect(again.status).toBe(201);
+    expect(again.headers.get("idempotent-replayed")).toBe("true");
+    expect(t.runs()).toBe(1);
+    // The control: another body key runs again, whatever the header says.
+    await t.settled();
+    await t.send("some-header-key", { body: payment("pay-2") });
+    expect(t.runs()).toBe(2);
+  });
+
+  test("the control: without the option the header is the key, and the body is not read", async () => {
+    const t = setup();
+    await t.send("h-1", { body: payment("pay-1") });
+    await t.settled();
+    await t.send("h-2", { body: payment("pay-1") });
+    expect(t.runs()).toBe(2);
+  });
+
+  test("no key passes through, and required answers 400 without naming a header", async () => {
+    const t = setup({ key: paymentIdOf });
+    await t.send(undefined, { body: payment(undefined) });
+    await t.send(undefined, { body: payment(undefined) });
+    expect(t.runs()).toBe(2);
+    const strict = setup({ key: paymentIdOf, required: true });
+    const response = await strict.send("ignored", {
+      body: payment(undefined),
+    });
+    expect(response.status).toBe(400);
+    const text = await response.text();
+    expect(text).toContain('"code":"idempotency-key-missing"');
+    expect(text).not.toContain("header");
+    expect(strict.runs()).toBe(0);
+  });
+
+  test.each([
+    ["empty", ""],
+    ["too long", "k".repeat(256)],
+    ["a control character", "a\u0001b"],
+    ["non-ASCII", "é"],
+  ])("a key that is %s is 400 idempotency-key-invalid", async (_name, key) => {
+    const t = setup({ key: () => key });
+    const response = await t.send(undefined, { body: PAYMENT });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      code: "idempotency-key-invalid",
+    });
+    expect(t.runs()).toBe(0);
+  });
+
+  test("a key function answering something other than a string reaches the error handler", async () => {
+    // A number where its type says string: as untyped JavaScript would answer.
+    const answers: (string | undefined)[] = [];
+    Reflect.apply(Array.prototype.push, answers, [7]);
+    const t = setup({ key: () => answers[0] });
+    const response = await t.send(undefined, { body: PAYMENT });
+    expect(response.status).toBe(500);
+    expect(await response.text()).toContain(
+      "idempotency(): key must answer a string or undefined, got number",
+    );
+    expect(t.runs()).toBe(0);
+  });
+
+  test("a key function that throws hands its error on, a non-Error as an Error's cause", async () => {
+    const thrown = setup({
+      key: () => {
+        throw new Error("no key here");
+      },
+    });
+    const response = await thrown.send(undefined, { body: PAYMENT });
+    expect(response.status).toBe(500);
+    expect(await response.text()).toContain("no key here");
+    const router = new BunRouter();
+    let handed: Error | undefined;
+    router.post(
+      "/pay",
+      idempotency(makeHttpCache(), {
+        scope: "global",
+        key: () => {
+          // eslint-disable-next-line no-throw-literal, @typescript-eslint/only-throw-error -- the case under test: something other than an Error thrown
+          throw "a string";
+        },
+      }),
+      (_req: BunRequest, res: BunResponse) => {
+        res.json({ ran: true });
+      },
+    );
+    router.use(((error, _req, res, _next) => {
+      handed = error instanceof Error ? error : undefined;
+      res.status(500).send(String(error));
+    }) satisfies RouterErrorMiddlewareHandler);
+    const answered = await router.fetch("/pay", {
+      method: "POST",
+      body: PAYMENT,
+    });
+    expect(answered.status).toBe(500);
+    expect(handed).toBeInstanceOf(Error);
+    expect(handed?.cause).toBe("a string");
+  });
+
+  test("key and header together, and a key that is not a function, are refused when built", () => {
+    const cache = makeHttpCache();
+    expect(() =>
+      idempotency(cache, {
+        scope: "global",
+        key: paymentIdOf,
+        header: "x-key",
+      }),
+    ).toThrow(
+      "idempotency(): give header or key, not both: key replaces the header lookup",
+    );
+    const notAFunction: IdempotencyOptions = { scope: "global" };
+    Reflect.set(notAFunction, "key", "paymentId");
+    expect(() => idempotency(cache, notAFunction)).toThrow(
+      "idempotency(): key must be a function answering the request's idempotency key, or undefined for none",
+    );
+  });
+});

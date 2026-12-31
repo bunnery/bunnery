@@ -826,11 +826,68 @@ function winstonLevelFor(logger: WinstonLike, level: LogLevel): string {
   return WINSTON_LEVELS[level];
 }
 
+/** An `Error` as plain data, for {@link fromWinston}'s `meta.error`. */
+interface WinstonErrorFields {
+  /** The error's `name`. */
+  name: string;
+  /** The error's `message`. */
+  message: string;
+  /** The error's `stack`, when it has one. */
+  stack?: string;
+  /** The error's `code`, when it is a string or a number. */
+  code?: string | number;
+  /** The error's `cause`, itself as plain data when it is an `Error`. */
+  cause?: LogValue;
+  /** Any other own enumerable property of the error, as it was. */
+  [key: string]: LogValue;
+}
+
+/** How many `cause` levels {@link winstonErrorFields} follows. */
+const WINSTON_CAUSE_DEPTH = 5;
+
+/**
+ * An `Error` as a plain object winston's formats can print. Its `name`,
+ * `message` and `stack` are not own enumerable properties, so winston's
+ * `json` (and `logstash`, `prettyPrint`) format printed an `Error` in the
+ * meta as `{}` (bunnery/bunnery#1423). Local rather than `serializeError`,
+ * which would bring `node:buffer` into this browser-safe module.
+ */
+function winstonErrorFields(error: Error, depth = 0): WinstonErrorFields {
+  const own: Record<string, LogValue> = {};
+  for (const key of Object.keys(error)) {
+    own[key] = readLogValue(Reflect.get(error, key));
+  }
+  const fields: WinstonErrorFields = {
+    ...own,
+    name: error.name || "Error",
+    message: error.message,
+  };
+  if (error.stack) {
+    fields.stack = error.stack;
+  }
+  const code = readLogValue(Reflect.get(error, "code"));
+  const cause = readLogValue(error.cause);
+  if (typeof code === "string" || typeof code === "number") {
+    fields.code = code;
+  }
+  if (cause !== undefined) {
+    fields.cause =
+      cause instanceof Error && depth < WINSTON_CAUSE_DEPTH
+        ? winstonErrorFields(cause, depth + 1)
+        : cause;
+  }
+  return fields;
+}
+
 /**
  * Adapts a winston logger through its `log(level, message, meta)` entry
  * point. With the default npm levels `trace` goes out as `silly` and `fatal`
  * as `error` (flagged `fatal: true` in the meta); a custom level set that
  * defines `trace`/`fatal` receives them under their own names.
+ *
+ * An `Error` goes in `meta.error` as plain data (`name`, `message`, `stack`,
+ * `code`, `cause` and its own properties, see {@link WinstonErrorFields}), so
+ * winston's `json` format prints it rather than `{}`.
  */
 export function fromWinston(
   logger: WinstonLike,
@@ -847,7 +904,7 @@ export function fromWinston(
     sink: (event) => {
       const meta = mergeLogFields(event);
       if (event.error) {
-        meta.error = event.error;
+        meta.error = winstonErrorFields(event.error);
       }
       const level = winstonLevelFor(logger, event.level);
       if (event.level === "fatal" && level !== "fatal") {
@@ -1024,18 +1081,37 @@ function nestMethodFor(
 }
 
 /**
+ * Whether a Nest logger has a context of its own (`new Logger("App")`), which
+ * it adds after the arguments it is given: a context passed as well would
+ * then be printed as one more message.
+ */
+function hasOwnNestContext(logger: NestLoggerLike): boolean {
+  const context = readLogValue(Reflect.get(logger, "context"));
+  return typeof context === "string" && context !== "";
+}
+
+/**
  * Adapts a NestJS logger. `info` maps to Nest's `log` and `trace` to its
  * `verbose`; the logger's name is passed as Nest's trailing context string,
- * and an `Error`'s stack goes in the `stack` position of `error`.
+ * and an `Error`'s stack goes in the `stack` position of `error`. A Nest
+ * logger with a context of its own (`new Logger("App")`) keeps it, and the
+ * name goes in the fields as `name` instead.
  */
 export function fromNestLogger(
   logger: NestLoggerLike,
   options?: AdapterOptions,
 ): Logger {
+  const ownContext = hasOwnNestContext(logger);
   return createLogger({
     ...adapterBase(options),
     sink: (event) => {
-      const fields = mergeLogFields(event);
+      const merged = mergeLogFields(event);
+      // With a context of its own, Nest appends it after what it is given,
+      // so the name rides in the fields (a field of that name wins).
+      const fields =
+        ownContext && event.name !== undefined && !("name" in merged)
+          ? { ...merged, name: event.name }
+          : merged;
       // Nest's optional params: a stack or error, the fields, the context name.
       const params: (string | Error | LogFields)[] = [];
 
@@ -1050,7 +1126,7 @@ export function fromNestLogger(
       if (Object.keys(fields).length > 0) {
         params.push(fields);
       }
-      if (event.name !== undefined) {
+      if (event.name !== undefined && !ownContext) {
         params.push(event.name);
       }
 

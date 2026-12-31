@@ -15,7 +15,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "bun:test";
 import { BunJobs, MemoryDriver } from "../../lib/index";
+import type { ExecuteOpenContext } from "../../lib/provider/execute";
+import { ProviderError } from "../../lib/provider/index";
 import { wsExecute } from "../../lib/providers/ws";
+import { wsFacet, wssServerNameProblem } from "../../lib/providers/ws/facet";
 import {
   WS_CLOSE,
   wsCloseCode,
@@ -485,4 +488,68 @@ describe("the options", () => {
       ),
     ).toContain("maxBufferedBytes must be a whole number from 16384");
   });
+});
+
+describe("tls.serverName on a wss: url", () => {
+  // Bun 1.4.2 and 1.4.3's WebSocket client ignores serverName and checks
+  // the URL's host: docs/bun-bugs/websocket-ignores-tls-server-name.md.
+  const PROBLEM = wssServerNameProblem();
+
+  it("is refused below Bun 1.4.4, by the version and not a probe", () => {
+    expect(wssServerNameProblem("1.4.2")).toBe(
+      "tls.serverName on a wss: url needs Bun 1.4.4 or later, whose WebSocket client checks the executor's certificate against it, and this is Bun 1.4.2",
+    );
+    expect(wssServerNameProblem("1.4.3")).toContain("this is Bun 1.4.3");
+    expect(wssServerNameProblem("1.4.3-canary.2+abc")).toContain(
+      "1.4.3-canary.2+abc",
+    );
+    // The controls: the releases that check the name.
+    expect(wssServerNameProblem("1.4.4")).toBeUndefined();
+    expect(wssServerNameProblem("1.4.5-canary.1+abc")).toBeUndefined();
+    expect(wssServerNameProblem("1.5.0")).toBeUndefined();
+  });
+
+  it("a target with it is refused at setup on such a Bun, and accepted on a later one; without it, or on https:, always accepted", () => {
+    const jobs = context();
+    const outcome = (url: string, serverName?: string): string => {
+      try {
+        jobs.remoteWorker(`media-${Math.random()}`, {
+          url,
+          secret: SECRET,
+          tls: serverName === undefined ? { ca: "x" } : { serverName },
+        });
+        return "accepted";
+      } catch (error) {
+        expect(error).toBeInstanceOf(ConfigError);
+        return (error as Error).message;
+      }
+    };
+    expect(outcome("wss://10.0.0.5/jobs", "media.internal")).toBe(
+      PROBLEM === undefined
+        ? "accepted"
+        : `target { kind: "endpoint" } ${PROBLEM}`,
+    );
+    expect(outcome("wss://10.0.0.5/jobs")).toBe("accepted");
+    expect(outcome("https://10.0.0.5/jobs", "media.internal")).toBe("accepted");
+  });
+
+  it.if(PROBLEM !== undefined)(
+    "a url a provider located is refused when the socket opens, as misconfigured",
+    async () => {
+      const facet = wsFacet({ url: new URL("wss://10.0.0.5/jobs") });
+      const ctx = {
+        kind: "job",
+        endpoint: { url: "wss://10.0.0.5/jobs" },
+        headers: {},
+        tls: { serverName: "media.internal" },
+        signal: new AbortController().signal,
+      } as unknown as ExecuteOpenContext;
+      const error = await facet.open!(ctx).then(
+        () => undefined,
+        (reason: unknown) => reason,
+      );
+      expect(error).toBeInstanceOf(ProviderError);
+      expect(error).toMatchObject({ kind: "misconfigured", message: PROBLEM });
+    },
+  );
 });

@@ -164,6 +164,8 @@ const viaWinston = fromWinston({
   },
 });
 viaWinston.trace("a trace is winston's silly");
+// As plain data (name, message, stack), which winston's json format prints:
+// an Error itself has no enumerable properties and printed as {}.
 viaWinston.error("an error in meta.error", { error: failure });
 viaWinston.fatal("fatal is error, flagged in meta", { code: 9 });
 flush("winston received", winstonCalls.calls);

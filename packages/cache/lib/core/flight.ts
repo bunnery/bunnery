@@ -13,7 +13,10 @@
  *   core (it checks the flight is still current before storing).
  * - **Cancellation is collective**: the loader's `AbortSignal` aborts only
  *   when *every* waiter has aborted, so one impatient caller cannot cancel
- *   work others wait on (HybridCache's rule).
+ *   work others wait on (HybridCache's rule). A caller whose signal has
+ *   already aborted neither leads nor joins, and a flight every waiter left
+ *   is never joined (`joinable`): a caller arriving after it, such as one
+ *   still in the shared read when the last waiter aborted, leads a new one.
  * - **A rejection is shared, never cached**: every waiter rejects with the
  *   one error, and the next call runs the loader again.
  * - **The read before a load is shared too** (`shareRead`): the callers that
@@ -44,6 +47,8 @@ export interface Flight<T> {
   settled: boolean;
   /** A background refresh (stale-while-revalidate, eager refresh): a caller is served the stale value rather than joining it. */
   background: boolean;
+  /** Set when every waiter aborted and the loader's signal fired for it: nobody joins it again, and the next caller leads a new flight. */
+  abandoned: boolean;
 }
 
 /** One driver read shared by the callers that asked for its key while it ran. */
@@ -60,14 +65,24 @@ export class FlightMap {
   /** The reads running, by flight key plus the read's tier suffix. */
   readonly #reads = new Map<string, SharedRead>();
 
-  /** The flight for `key`, when one is running. */
+  /** The flight for `key`, when one is running (an abandoned one included: its leader asks whether it is still current). */
   get<T>(key: string): Flight<T> | undefined {
     return this.#flights.get(key) as Flight<T> | undefined;
   }
 
-  /** Registers a new flight led by this caller; `undefined` when one already runs for `key`. */
+  /** The flight for `key` a caller may join: one running that its waiters have not all left. */
+  joinable<T>(key: string): Flight<T> | undefined {
+    const flight = this.get<T>(key);
+    return flight === undefined || flight.abandoned ? undefined : flight;
+  }
+
+  /**
+   * Registers a new flight led by this caller; `undefined` when a joinable
+   * one already runs for `key`. An abandoned flight is replaced: its leader
+   * then finds it is no longer current, and its write is dropped.
+   */
   lead<T>(key: string, background = false): Flight<T> | undefined {
-    if (this.#flights.has(key)) {
+    if (this.joinable(key) !== undefined) {
       return undefined;
     }
     const controller = new AbortController();
@@ -79,6 +94,7 @@ export class FlightMap {
       aborted: 0,
       settled: false,
       background,
+      abandoned: false,
     };
     this.#flights.set(key, flight as Flight<unknown>);
     return flight;
@@ -180,6 +196,7 @@ export class FlightMap {
   #aborted(flight: Flight<unknown>): void {
     flight.aborted++;
     if (flight.aborted >= flight.waiters && !flight.settled) {
+      flight.abandoned = true;
       flight.abort();
     }
   }

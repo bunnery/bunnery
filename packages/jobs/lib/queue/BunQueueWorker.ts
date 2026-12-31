@@ -1717,7 +1717,11 @@ export class BunQueueWorker<
 
   /**
    * Consumes until closed. Resolves when the loop has stopped and every job
-   * in flight has settled, so a supervising process can simply await it.
+   * in flight has settled, so a supervising process can simply await it: it
+   * resolves once the `close()` that stopped it has finished. A graceful close
+   * waits for the jobs in flight; a forced one, or one whose `timeout` ran
+   * out, aborts the jobs still running and stops waiting for them (see
+   * {@link BunQueueWorker.close}), and `run()` resolves when it does.
    *
    * A `close()` that lands while this is still starting — connecting,
    * creating the queue, reading its control entries — ends it there, and it
@@ -1727,7 +1731,7 @@ export class BunQueueWorker<
    */
   async run(): Promise<void> {
     if (this.#running) {
-      return await this.#stopped.promise;
+      return await this.#untilClosed();
     }
     // A closed worker stays closed (`#closing` is never reset), so running it
     // again would only open a connection for the startup checks to abandon.
@@ -1781,7 +1785,8 @@ export class BunQueueWorker<
     }
 
     if (this.#closing) {
-      return await this.#abandonStart();
+      await this.#abandonStart();
+      return await this.#untilClosed();
     }
 
     this.#armMaintenance();
@@ -1806,7 +1811,8 @@ export class BunQueueWorker<
     if (this.#closing) {
       // What startup armed above, `close()` has cleared; this goes no
       // further, so no `ready`, no announced state and no hold on the process.
-      return await this.#abandonStart();
+      await this.#abandonStart();
+      return await this.#untilClosed();
     }
     this.#armControl();
     // The first announcement, once startup has settled what the worker is —
@@ -1823,7 +1829,25 @@ export class BunQueueWorker<
     // connect must not leave the process unable to exit.
     this.#holdProcess();
     void this.#loop();
-    return await this.#stopped.promise;
+    return await this.#untilClosed();
+  }
+
+  /**
+   * What `run()` waits for: the claim loop to stop, then the close that
+   * stopped it to finish. `#stopped` alone resolves the moment `close()` sets
+   * `#closing`, before a single job in flight has settled, so `run()` returned
+   * while they were still running (bunnery/bunnery#1420). The close is the
+   * part that waits for them — or, forced or out of time, abandons them — and
+   * it waits for `#stopped` itself, so `#stopped` stays the loop's own signal
+   * and only `run()` waits on the close.
+   */
+  async #untilClosed(): Promise<void> {
+    await this.#stopped.promise;
+    // The loop ends only once `#closing` is set, which only `#close()` does,
+    // and every `#close()` resolves `#closeDone` however it ends.
+    if (this.#closing) {
+      await this.#closeDone.promise;
+    }
   }
 
   /**

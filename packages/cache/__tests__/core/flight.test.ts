@@ -122,6 +122,78 @@ describe("getOrSet: the single-flight (§3.4)", () => {
     await cache.close();
   });
 
+  test("a caller aborting in the same tick another asks for the key does not cancel the other's load (#1426)", async () => {
+    const { cache } = makeCache();
+    let calls = 0;
+    const seen: boolean[] = [];
+    // A loader that honours its signal at once, as fetch(url, { signal }) does.
+    const loader = async ({ signal }: { signal: AbortSignal }) => {
+      calls++;
+      seen.push(signal.aborted);
+      signal.throwIfAborted();
+      await sleep(20);
+      signal.throwIfAborted();
+      return "value";
+    };
+    const first = new AbortController();
+    const second = new AbortController();
+    const one = cache.getOrSet("k", loader, { signal: first.signal });
+    const two = cache.getOrSet("k", loader, { signal: second.signal });
+    first.abort();
+    await expect(one).rejects.toThrow();
+    expect(await two).toBe("value");
+    // One load, never started aborted: the caller that left led nothing.
+    expect([calls, seen]).toEqual([1, [false]]);
+    await cache.close();
+  });
+
+  test("a caller arriving at a flight every waiter left leads a new load instead of joining it", async () => {
+    const { cache } = makeCache();
+    let calls = 0;
+    // A loader that takes 40 ms to give up once its signal aborts.
+    const loader = ({ signal }: { signal: AbortSignal }) => {
+      calls++;
+      return new Promise<string>((resolve, reject) => {
+        const done = setTimeout(() => resolve(`load ${calls}`), 60);
+        signal.addEventListener(
+          "abort",
+          () => {
+            clearTimeout(done);
+            setTimeout(() => reject(signal.reason as Error), 40);
+          },
+          { once: true },
+        );
+      });
+    };
+    const first = new AbortController();
+    const one = cache.getOrSet("k", loader, { signal: first.signal });
+    await sleep(10);
+    first.abort();
+    await expect(one).rejects.toThrow();
+    // The first load is still giving up: this caller must not join it.
+    const two = await cache.getOrSet("k", loader);
+    expect([two, calls]).toEqual(["load 2", 2]);
+    await cache.close();
+  });
+
+  test("an already aborted caller rejects with its reason and runs no loader", async () => {
+    const { cache } = makeCache();
+    let calls = 0;
+    const reason = new Error("gone");
+    await expect(
+      cache.getOrSet(
+        "k",
+        () => {
+          calls++;
+          return "value";
+        },
+        { signal: AbortSignal.abort(reason) },
+      ),
+    ).rejects.toBe(reason);
+    expect(calls).toBe(0);
+    await cache.close();
+  });
+
   test("wrap shares fn's parameters with the key builder", async () => {
     const { cache } = makeCache();
     let calls = 0;

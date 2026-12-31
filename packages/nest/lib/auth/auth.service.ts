@@ -144,6 +144,8 @@ export class AuthService {
   readonly auth: AuthInstance;
   /** The route stage of the application's `SecurityModule`, once found. */
   #routeStage: RouterHandler | undefined;
+  /** How `AuthGuard` refuses an HTTP request: the module's `refusals` option. */
+  readonly refusals: "nest" | "problem";
 
   constructor(
     /** The module's options: the instance and @bunnery/auth's mount options. */
@@ -170,8 +172,15 @@ export class AuthService {
       global: _global,
       encrypted,
       before = [],
+      refusals = "nest",
       ...mount
     } = options;
+    if (refusals !== "nest" && refusals !== "problem") {
+      throw new ConfigError(`${where}: refusals must be "nest" or "problem"`, {
+        refusals,
+      });
+    }
+    this.refusals = refusals;
     if (!Array.isArray(before)) {
       throw new ConfigError(
         `${where}: before must be an array of middleware functions`,

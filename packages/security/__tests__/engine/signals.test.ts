@@ -110,7 +110,7 @@ describe("reading the signals", () => {
     ).toEqual(["headlessUserAgent"]);
   });
 
-  it("missingFetchMetadata: a browser's page request without Sec-Fetch-Mode, or any request on a browser-only route", () => {
+  it("missingFetchMetadata: a browser's User-Agent without Sec-Fetch-Mode, on a page request or a browser-only route", () => {
     const {
       "sec-fetch-mode": _mode,
       "sec-fetch-site": _site,
@@ -131,6 +131,21 @@ describe("reading the signals", () => {
     expect(
       signalsOf(api, { botSignals: { browserPaths: ["/app/**"] } }, "/api/x"),
     ).toEqual([]);
+    // A client that does not claim to be a browser is never counted, even on
+    // a browser-only route: curl gets its own signal, an unknown one none.
+    for (const [ua, want] of [
+      ["curl/8.5.0", ["libraryUserAgent"]],
+      ["acme-sync/2.1", []],
+    ] as const) {
+      expect(
+        signalsOf(
+          { "user-agent": ua, accept: "text/html" },
+          { botSignals: { browserPaths: ["/app/**"] } },
+          "/app/settings",
+        ),
+        ua,
+      ).toEqual([...want]);
+    }
   });
 
   it("clientHintsMismatch: Sec-CH-UA beside a User-Agent that is not Chromium's", () => {

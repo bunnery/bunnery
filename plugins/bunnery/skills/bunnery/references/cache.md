@@ -40,6 +40,11 @@ shutdown.
 
 - It is single-flight in the process: concurrent misses run the loader once
   and share the same value object. (`lib/core/flight.ts`)
+- Cancellation is collective: with `{ signal }`, an aborting caller rejects
+  alone, and the loader's own `signal` aborts only when every caller sharing
+  the load has aborted, however close together the calls come. A caller whose
+  signal is already aborted runs no loader. Pass the loader's `signal` on to
+  `fetch` or the database call. (`lib/core/flight.ts`, `lib/core/cache.ts`)
 - A loader that throws rejects every waiter, and nothing is cached.
 - A loader that resolves **`undefined` caches nothing**, so the next call loads
   again. `null` is a value and is cached; `cacheUndefined: true` stores
@@ -269,6 +274,11 @@ The silent ones come first, then the loud ones.
     fingerprints ciphertext, which is sealed afresh on every retry, so each
     retry is a 422 and nothing is replayed. Register `encryptedRoute` first,
     then `idempotency`: it keeps the plaintext and the replay is sealed again.
+21. **A key in the body read with `header`.** When the client's key is a
+    body field (a payment id), pass `key: (req) => …` reading `req.body`,
+    not a custom `header`: the two are refused together, and with `key`
+    the generated OpenAPI document names no key header for the route.
+    (`lib/http/idempotency.ts`)
 
 ## Testing
 

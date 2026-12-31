@@ -1446,7 +1446,7 @@ The context has these members:
 | `processEvery(interval)` | Sets how often the registry worker looks for due work. See [Registry polling](#registry-polling). |
 | `processEveryMs` | That interval in milliseconds, or `undefined` when it was never set. Readable before `start()`. |
 | `publishesEvents` | Whether what the context creates publishes its events: the resolved `publishEvents` option, `false` when unset. The management API reports it as `publishing` on `GET /meta`. |
-| `start(workerOpts?)` | Starts consuming the defined jobs. |
+| `start(workerOpts?)` | Starts consuming the defined jobs, and resolves the registry worker once it is ready: connected, its queue created. A backend it cannot reach makes it reject with the driver's `DriverError`, leaving nothing running; a later `start()` tries again. |
 | `stop({ force?, timeout? })` | Stops consuming, letting in-flight jobs finish. |
 | `drain({ delayed? })` | Drops pending jobs from the registry's queue. |
 | `notifier(opts?)` | Opens a [`JobsNotifier`](#events-and-jobsnotifier). |
@@ -1473,6 +1473,11 @@ await jobs.now("sendEmail", { to });
 The options given to `define` are defaults for every job of that name, wherever
 it is added from. `concurrency` is stored as the name's limit when you call
 `start()`.
+
+`await jobs.start()` resolves once the worker is ready, so a backend it
+cannot reach (a wrong URL, a server that is down) fails start-up there, with
+the driver's `DriverError`, instead of later. See
+[`backend-unreachable.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/06-failures/backend-unreachable.ts).
 
 Defining a name again replaces the earlier definition. Adding a name that
 was never defined throws `ConfigError`; to send one to another queue, see
@@ -2154,7 +2159,7 @@ await queue.add("report", {}, { repeat: { every: "1 hour", startAt: "tomorrow at
 | `startAt` / `endAt` | `Date \| number \| string` | | The window, as a date, epoch ms, or words. |
 | `limit` | `number` | | Stop after this many occurrences. Adding a series with none left throws `RepeatExhaustedError` (code `REPEAT_EXHAUSTED`, a `ConfigError`), as does an `endAt` already passed. |
 | `key` | `string` | derived from the options | Identifies the series. Set it when re-adding a series must update it rather than create a new one. |
-| `immediately` | `boolean` | | Run once as soon as the series is created. |
+| `immediately` | `boolean` | | Run once as soon as the series is created. Adding the series again (the same key, as an app that adds its schedules on every start does) follows its schedule and does not run it again; see [`schedules-on-every-start.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/04-scheduling/schedules-on-every-start.ts). |
 | `catchUp` | `boolean` | `false` | If the series fell behind while nothing was consuming, replay every missed occurrence, one per completion. When off, the series skips to the next real occurrence. |
 
 How a phrase in `every` is read:
@@ -3884,7 +3889,7 @@ from `@bunnery/nest/jobs` registers the same worker in the application, and
 | `batchWindow` | `0` | How long, in ms, the worker waits to fill a batch once one attempt is ready. `0` sends what is ready at once. |
 | `heartbeat` | `{ acceptTimeoutMs: 5000 }` | `acceptTimeoutMs`: how long the executor has to confirm that it started a job. Asked through its attempt status once that much has passed with no answer; a job it has not started is sent again. Applies only to an executor that keeps outcomes (it advertises attempt status), or to a streamed answer. |
 | `binding` | chosen | How the executor answers: `"http-stream"`, a stream of signed frames as the job runs, or `"http"`, one answer at its end. Unset, the worker streams when the executor's handshake says it can and nothing on the way holds the stream back; see [Streamed answers](#streamed-answers-binding). |
-| `tls` | the system's trust store | `{ ca?, serverName?, cert?, key? }`: `ca` trusts a private CA (PEM, or a list), `serverName` is the name the executor's certificate is checked against, and `cert` with `key` is a client certificate for an executor that requires mutual TLS. For an `https:` or `tcp+tls:` url only. |
+| `tls` | the system's trust store | `{ ca?, serverName?, cert?, key? }`: `ca` trusts a private CA (PEM, or a list), `serverName` is the name the executor's certificate is checked against, and `cert` with `key` is a client certificate for an executor that requires mutual TLS. For an `https:`, `wss:` or `tcp+tls:` url only; `serverName` on `wss:` needs Bun 1.4.4 or later. |
 
 How each answer is handled:
 
@@ -4175,7 +4180,12 @@ const worker = jobs.remoteWorker("media", {
 - **`wss:` everywhere but this machine.** `ws:` is accepted only to a
   loopback address, and `ws+unix:///path/to.sock` reaches an executor on a
   Unix socket. The target's `tls` (`ca`, `serverName`, `cert`, `key`) applies
-  to `wss:`.
+  to `wss:`. **`serverName` on a `wss:` url needs Bun 1.4.4 or later**: the
+  WebSocket client of Bun 1.4.2 and 1.4.3 checks the certificate against the
+  URL's host and ignores `serverName`, so on those a target that sets it is
+  refused when the worker is created (a `ConfigError` naming the Bun it
+  needs), and a url a provider finds is refused when the socket opens
+  (`misconfigured`). `ca`, `cert` and `key` work on any Bun.
 - **A dropped socket is resumed** on a new one (see the session points
   above), which needs the new socket to reach the same executor: one
   instance, or a sticky route in front of several. Without one, the
@@ -9219,8 +9229,13 @@ flight get: the budget is `grace − 250` ms, of which a `"child-process"` or
 `"worker-thread"` target reserves 4,500 ms and every target `tailReserve`
 (1,000 ms). What remains goes to the jobs, as the close's `timeout` (at
 exactly zero left, a graceful close with `timeout: 0`); only when those
-reserves exceed the budget is the close forced. The platforms' default graces,
-from their docs (September 2026):
+reserves exceed the budget is the close forced. A worker a summoner started
+(with `--bun-jobs-summon-id=`) first keeps, out of the same budget, up to
+1,000 ms (never more than a quarter of it) for writing its exit mark, so its
+jobs get that much less than the table says: 7.75 s of a 10 s grace in
+process, 2.75 s of Fly's 5 s. The figures below are for a worker the platform
+starts itself. The platforms' default graces, from their docs (September 2026;
+Docker's from its CLI and Compose references):
 
 | Platform | Stop signal | Grace | Child-process target | In-process target |
 |---|---|---|---|---|
@@ -9228,6 +9243,7 @@ from their docs (September 2026):
 | Fly Machines | SIGINT | 5 s | `force` | jobs get 3.75 s |
 | Cloud Run jobs, worker pools | SIGTERM | 10 s | jobs get 4.25 s | jobs get 8.75 s |
 | Heroku, AWS Batch | SIGTERM | 30 s | jobs get 24.25 s | jobs get 28.75 s |
+| Docker (`docker stop`, Compose) | the image's `STOPSIGNAL`, SIGTERM unless set | 10 s | jobs get 4.25 s | jobs get 8.75 s |
 | Kubernetes pod | SIGTERM | 30 s | jobs get 24.25 s | jobs get 28.75 s |
 | ECS, Fargate | SIGTERM | 30 s | jobs get 24.25 s | jobs get 28.75 s |
 | Render | SIGTERM | 30 s | jobs get 24.25 s | jobs get 28.75 s |
@@ -9242,8 +9258,22 @@ from their docs (September 2026):
   `RAILWAY_DEPLOYMENT_DRAINING_SECONDS`, a pod's
   `terminationGracePeriodSeconds`, ECS's `stopTimeout` (up to 120 s), Render's
   up to 300 s for services (whether a one-off job's cancellation honours it is
-  unverified). A 5 s grace against a 5-minute job abandons it: it is
-  recovered as stalled and runs twice.
+  unverified), Docker's `docker stop -t` / `docker run --stop-timeout` and
+  Compose's `stop_grace_period` (each in seconds). A 5 s grace against a
+  5-minute job abandons it: it is recovered as stalled and runs twice.
+- **On Docker**, `docker stop` (and `docker compose down` or `stop`) sends the
+  image's `STOPSIGNAL` (SIGTERM unless the Dockerfile or Compose's
+  `stop_signal` sets another), waits the stop timeout, 10 s by default, then
+  sends SIGKILL. Set `grace` to that timeout in ms: `STOP_GRACE_MS=30000`
+  beside `stop_grace_period: 30s`. A worker you close yourself, with no
+  `runSummoned`, fits its `worker.close({ timeout })` inside the same budget
+  the table gives: about 8.75 s of a 10 s stop for an in-process target,
+  4.25 s for a child-process one. Start the worker in exec form,
+  `CMD ["bun", "worker.ts"]`: in shell form (`CMD bun worker.ts`) a shell
+  can be PID 1 and not pass the signal on (that depends on the image's
+  `/bin/sh`), and then the worker never hears it and is killed at the
+  timeout. `docker kill` sends SIGKILL at once, with no
+  grace.
 - **A custom target** reserves 5,000 ms either way, since it may ignore
   `force`: on Fly's default it needs 6 s even forced, and the hard backstop
   ends it first — never sooner than 1 s after the close began.

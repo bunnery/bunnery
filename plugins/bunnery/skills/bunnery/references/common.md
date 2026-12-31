@@ -123,8 +123,11 @@ middleware. `parseBody: true` (the default) has **no size limit**; set one
 with `new BunHttpAdapter(30_000, { request: { parseBody: { maxContentLength: "1mb" } } })`.
 `req.body` is `undefined` when nothing was sent. On the adapter, invalid JSON
 is refused with a 400 before routing. `req.webRequest()` gives a Fetch
-`Request` with the body as received, for Fetch-API libraries.
-(`lib/BunRequest.ts`, `lib/requestParsing.ts`)
+`Request` with the body as received, for Fetch-API libraries. To give one
+route a higher cap, set the adapter's `deferBody: true` and add
+`requestParsing({ parseBody: { maxContentLength } })`, mounted with
+`app.use(path, …)` or as the route's first callback, as `express.json({ limit
+})` is written. (`lib/BunRequest.ts`, `lib/requestParsing.ts`)
 
 **The client address.** `trustProxy` is Express's `trust proxy` setting (a
 boolean, a hop count, CIDRs or a function), `false` by default. `req.ip` is the
@@ -147,7 +150,13 @@ limits and @bunnery/security key on. Presets spread into the options:
   `lib/channel.ts`)
 - Server-sent events: `res.sse()` and `createSseChannel()`. (`lib/sse/index.ts`)
 - Structured logging: `createLogger`. Every `logger` option takes pino,
-  winston, consola, Nest's or a console logger. (`lib/logging.ts`)
+  winston, consola, Nest's or a console logger. Log an error as
+  `logger.error("message", { error })`: pino gets it under `err`, winston
+  under `meta.error` as plain `{ name, message, stack, … }` (an `Error`
+  itself would print as `{}` in winston's `json` format). (`lib/logging.ts`)
+  winston, consola, Nest's or a console logger. A Nest `new Logger("App")`
+  keeps its own context, with a child's name in the fields as `name`.
+  (`lib/logging.ts`)
 - The API documents: `generateOpenApi` and `docsRouter` come from
   `@bunnery/common/lib/docs`, not the root. Its `"self-hosted"` viewer
   takes `{ name: "self-hosted", theme?, layout?, extensions?, csrfHeader?,

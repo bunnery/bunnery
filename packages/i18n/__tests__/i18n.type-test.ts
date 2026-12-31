@@ -92,6 +92,20 @@ export const withSources = createI18n({
   limits: { concurrency: 2, charactersPerDay: 100_000 },
 });
 
+// Sources may answer directly too, as a synchronous `bun:sqlite` query does.
+export const withSyncSources = createI18n({
+  catalogues: [CHECKOUT],
+  messages: {
+    fr: () => ({ "checkout.total": "Total : {amount, number}" }),
+    es: () => '{"checkout.hello": "Hola"}',
+    pt: () => ({ notModified: true }) as const,
+    // @ts-expect-error a synchronous source's key no catalogue has
+    nl: () => ({ "checkout.totl": "x" }),
+    // @ts-expect-error a source answers messages, JSON, a Response or notModified
+    de: () => 1,
+  },
+});
+
 // @ts-expect-error a translator answers a string
 createI18n({ translate: async () => 1 });
 

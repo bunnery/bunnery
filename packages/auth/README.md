@@ -940,7 +940,9 @@ Only the routes the instance serves (its plugins) are marked; `routes` adds,
 changes or removes one (`{ "/phone-number/request-password-reset": "reset", "/sign-in/username": false }`),
 and `basePath` follows `mountAuth`'s. It returns `{ router, identify, routes }`:
 mount `router` on the router @bunnery/security is installed on (marker routes that
-only call `next()`; better-auth still answers), and give `identify` to
+only call `next()`, so better-auth still answers; they are hidden, like a
+route given `.describe({ hidden: true })`, so the app's OpenAPI document and
+a typed client generated from it leave them out), and give `identify` to
 `createSecurity`. It reads the body through `req.webRequest()`, so
 better-auth still gets it. better-auth answers a wrong password and a missing
 account alike (`401`), which @bunnery/security counts as a failure with nothing

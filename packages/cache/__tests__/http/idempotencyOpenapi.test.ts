@@ -105,6 +105,20 @@ describe("idempotency() in a generated OpenAPI document", () => {
     expect(JSON.stringify(bad)).toContain("idempotency-key-missing");
   });
 
+  it("with the key option, no header is documented: none is read", () => {
+    const post = op(
+      documented({ key: (req) => req.headersObj.get("x-order") ?? undefined }),
+      "/orders",
+      "post",
+    );
+    expect(post).not.toHaveProperty("x-bunnery-idempotency");
+    expect(JSON.stringify(post)).not.toContain("idempotency-key");
+    // The control: the same router with the header documents it.
+    expect(JSON.stringify(op(documented(), "/orders", "post"))).toContain(
+      "idempotency-key",
+    );
+  });
+
   it("the control: a route without it has none of this", () => {
     const router = new BunRouter();
     router.post("/orders", (_req, res) => {

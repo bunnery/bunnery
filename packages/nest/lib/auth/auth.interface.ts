@@ -70,6 +70,25 @@ export interface AuthModuleOptions<
           | false;
       };
   /**
+   * How `AuthGuard` refuses an HTTP request without a session (`401`) or
+   * without a role `@RequireRoles()` asks for (`403`):
+   *
+   * - `"nest"`: Nest's own body, `{ message, error, statusCode }` as
+   *   `application/json` (`UnauthorizedException`, `ForbiddenException`);
+   * - `"problem"`: the Problem Details body @bunnery/auth's
+   *   `requireSession()` answers, as `application/problem+json` with
+   *   `Cache-Control: no-store`, such as
+   *   `{ type: "urn:bun-auth:error:UNAUTHORIZED", title: "Unauthorized", status: 401, code: "UNAUTHORIZED", detail: "A session is required." }`,
+   *   so a Nest app and a @bunnery/common one answer alike.
+   *
+   * Either way the guard throws an `UnauthorizedException` or a
+   * `ForbiddenException`, so exception filters still catch it; with
+   * `"problem"` its `getResponse()` is that body, and Nest's default filter
+   * sends it. A gateway's refusal (`WsException`) is the same for both.
+   * Default `"nest"`.
+   */
+  readonly refusals?: "nest" | "problem";
+  /**
    * Whether the module is global (Nest's `DynamicModule.global`), so `AUTH`,
    * `AuthGuard` and `@InjectAuth()` resolve in every module without
    * importing it. Default `true`.

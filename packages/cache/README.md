@@ -248,7 +248,12 @@ the same, in place of its `refresh` event.
   value object, a hit's as a load's.
 - **Cancellation is collective.** `getOrSet(key, loader, { signal })` rejects
   the caller that aborted; the loader's own `signal` aborts only when *every*
-  waiter has aborted, so one impatient caller cannot cancel shared work.
+  waiter has aborted, so one impatient caller cannot cancel shared work. That
+  holds however close together the calls come: a caller that aborts in the
+  same tick another asks for the key rejects alone, and one whose signal is
+  already aborted rejects at once and runs no loader. A caller that arrives
+  after every waiter has left starts a new load rather than joining the one
+  being cancelled.
 - **A cross-process lock** is opt-in per call: `{ lock: true }` (or
   `{ lock: { ttl, wait: { interval, timeout } } }`) on drivers with
   `capabilities.lock`. The leader loads while other processes poll for the
@@ -3225,6 +3230,7 @@ throws a `ConfigError`):
 |---|---|---|
 | `scope` | required | `(req) => string \| undefined`, maybe async: the caller's key space (a user or account id). `"global"` shares one key space between every caller, and warns. |
 | `header` | `"idempotency-key"` | The request header. |
+| `key` | | `(req) => string \| undefined`: where the key is read instead of a header, such as a body field a parser read before the middleware (`(req) => req.body.paymentId`, a deferred body read first). `undefined` is no key: passed through, or 400 with `required`. A key must be 1 to `maxKeyLength` printable ASCII characters, or it is 400; an answer that is not a string or `undefined` is a `TypeError` for the error handlers. Not with `header`. The OpenAPI document then names no key header for the route. |
 | `methods` | `["POST", "PATCH"]` | The methods a key is honoured on. |
 | `required` | `false` | A listed method without a key is 400. |
 | `maxKeyLength` | `255` | A longer key is 400. |

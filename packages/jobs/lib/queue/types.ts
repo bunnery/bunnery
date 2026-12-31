@@ -79,7 +79,11 @@ export interface RepeatOptions {
   limit?: number;
   /** Identifies the series. Defaults to one derived from the other options. */
   key?: string;
-  /** Run once as soon as the series is created, then follow the schedule. */
+  /**
+   * Run once as soon as the series is created, then follow the schedule.
+   * Adding a series that already exists again (the same key) does not run
+   * it again.
+   */
   immediately?: boolean;
   /**
    * Run every occurrence that was missed while nothing was consuming, rather

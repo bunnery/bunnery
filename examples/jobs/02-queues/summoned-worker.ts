@@ -22,6 +22,12 @@
  *   Ctrl-C twice.
  * - **SIGTERM drains**: with the platform's grace to spare, a job in flight
  *   finishes before the process exits.
+ * - **`docker stop` is SIGTERM, then SIGKILL** after its stop timeout (10 s
+ *   unless `-t`, `--stop-timeout` or Compose's `stop_grace_period` says
+ *   otherwise). With `grace` set to that timeout, a job longer than the
+ *   budget is let go in time and the process exits 0 before the kill. A
+ *   summoned worker like this one keeps up to a quarter of the budget for
+ *   its exit mark first, so of `-t 3` its jobs get about 1 s.
  * - **SIGTSTP stops claiming, SIGCONT resumes** — the same process, paused,
  *   not stopped.
  * - **A parked worker exits** after `idleFor`, whatever is waiting: an
@@ -218,6 +224,42 @@ checkEqual(
     (await drainQueue.getJob(slow.id))?.state,
   ],
   [0, true, "signal", "SIGTERM", 1, "completed"],
+);
+
+/* ------------------------------------------------------------------ */
+step(
+  "docker stop -t 3: SIGTERM, then SIGKILL 3 s later, with grace set to match",
+);
+
+// What `docker stop -t 3` does to a container's main process: the stop
+// signal, then SIGKILL once the timeout passes if it is still running.
+const STOP_TIMEOUT = 3_000;
+const dockerQueue = jobs.queue("docker");
+const long = await dockerQueue.add("slow", { ms: 6_000 });
+const container = summonChild("docker", [
+  `--bun-jobs-summon-grace-ms=${STOP_TIMEOUT}`,
+]);
+await activeJob("docker", long.id);
+const stopAt = Date.now();
+container.child.kill("SIGTERM");
+const killer = setTimeout(() => container.child.kill("SIGKILL"), STOP_TIMEOUT);
+const containerCode = await container.exited();
+clearTimeout(killer);
+const stoppedAfter = Date.now() - stopAt;
+show("exited after", `${stoppedAfter} ms of a ${STOP_TIMEOUT} ms stop timeout`);
+show("how it closed", container.decisions.at(-2)?.fields);
+const given = container.decisions.at(-2)?.fields.timeout;
+checkEqual(
+  `the 6 s job did not fit the ${String(given)} ms the close gave it: let go, and exit 0 before the SIGKILL`,
+  [
+    containerCode,
+    container.child.signalCode,
+    stoppedAfter < STOP_TIMEOUT,
+    container.stopped()?.reason,
+    container.stopped()?.completed,
+    (await dockerQueue.getJob(long.id))?.state === "completed",
+  ],
+  [0, null, true, "signal", 0, false],
 );
 
 /* ------------------------------------------------------------------ */

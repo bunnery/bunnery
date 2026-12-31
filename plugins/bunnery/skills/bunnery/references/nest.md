@@ -112,6 +112,12 @@ run **below** Nest: no guards, interceptors, global prefix or Swagger.
   - `AuthModule.forRoot({ auth })` mounts better-auth ahead of Nest.
   - `AuthGuard` answers 401 with no session and 403 for a missing role, with
     `@Session()`, `@CurrentUser()`, `@RequireRoles()` and `@AllowAnonymous()`.
+  - `AuthModule.forRoot({ auth, refusals: "problem" })` makes those refusals
+    the Problem Details body `requireSession()` answers
+    (`application/problem+json`, `code` `UNAUTHORIZED` or `FORBIDDEN`), so a
+    client written for a @bunnery/common app reads a Nest one too; the
+    default `"nest"` is Nest's own body. Exception filters still catch the
+    same exceptions. (`lib/auth/auth.guard.ts`)
 - **`@bunnery/nest/encryption`** (`lib/encryption/index.ts`):
   - `EncryptionModule.forRoot({ keys })` and `@Encrypted()` on a handler or a
     controller: pipes and the handler see the opened request, and every answer
@@ -381,6 +387,23 @@ The silent ones come first, then the loud ones.
     cast the job inside the method. The untyped `@DefineJob` and `@Process`
     stay plain `MethodDecorator`s for `applyDecorators()`; their typed forms,
     and every `@OnWorkerEvent`, do not fit it.
+32. **HTTPS given twice, or in Node's form only.** Give the certificate as
+    Nest's `httpsOptions` (`key`, `cert`, `ca`, `passphrase`, `requestCert`,
+    `rejectUnauthorized` are served by `Bun.serve`) or as the adapter's
+    `server: { tls }`, never both; `pfx`, `ciphers`, `SNICallback` or a
+    `{ pem, passphrase }` key in `httpsOptions` make `app.listen()` reject
+    with a `ConfigError`. Use `server: { tls }` for Bun-only options
+    (`mtls()`). On Nest 11 and 12 before 12.3, `app.getUrl()` says `https`
+    only for `httpsOptions`. (`lib/httpsOptions.ts`, `lib/BunHttpAdapter.ts`)
+33. **Shaping a request timeout with a controller-scoped filter.** A request
+    `new BunHttpAdapter(ms)` cuts short reaches Nest's exception layer as a
+    `RequestTimeoutException` (Nest's `408` JSON by default; before 4.4.0 an
+    HTML `500` no filter saw). Only global filters see it
+    (`app.useGlobalFilters()` before `listen()`/`init()`, or `APP_FILTER`):
+    the handler's own `@UseFilters()` does not, since it is still running.
+    Tell it from a controller's own throw with
+    `isRequestTimeoutError(exception.cause)` (@bunnery/common). A handler
+    answering after the timeout has its answer dropped with a warning.
 
 ## Testing
 

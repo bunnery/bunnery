@@ -5077,21 +5077,74 @@ export class BunResponse<
    * `Content-Disposition` names the basename of `filename` (of `path` when
    * `filename` is unset or empty), as Express 5.3.0: `filename=report.csv`
    * for a token, quoted otherwise.
+   *
+   * Takes Express 5's forms: `download(path)`, `download(path, cb)`,
+   * `download(path, filename[, cb])`, `download(path, options[, cb])` and
+   * `download(path, filename, options[, cb])`. Without `root`, a relative
+   * `path` is resolved against the working directory, as Express resolves it;
+   * with `root`, it is resolved under `root`, as {@link sendFile} does.
    */
+  download(path: string, cb?: () => void): Promise<this>;
+  download(
+    path: string,
+    filename: string | null | undefined,
+    cb?: () => void,
+  ): Promise<this>;
+  download(
+    path: string,
+    options: SendFileCallOptions,
+    cb?: () => void,
+  ): Promise<this>;
+  download(
+    path: string,
+    filename: string | null | undefined,
+    options: SendFileCallOptions | null | undefined,
+    cb?: () => void,
+  ): Promise<this>;
   async download(
     path: string,
-    filename?: string,
-    options?: SendFileCallOptions,
+    filename?: string | SendFileCallOptions | (() => void) | null,
+    options?: SendFileCallOptions | (() => void) | null,
     cb?: () => void,
-  ) {
-    await this.sendFile(path, {
-      ...(options || {}),
+  ): Promise<this> {
+    // Express 5's argument shuffle (`res.download`), step for step
+    // (bunnery/bunnery#1421): a function
+    // in second or third place is the callback, and an object in second place
+    // is the options when nothing but a callback follows it.
+    let done = cb;
+    let name: string | undefined;
+    let opts: SendFileCallOptions | undefined;
+    if (typeof filename === "function") {
+      done = filename;
+    } else if (typeof options === "function") {
+      done = options;
+      name = typeof filename === "string" ? filename : undefined;
+    } else {
+      name = typeof filename === "string" ? filename : undefined;
+      opts = options ?? undefined;
+    }
+    if (
+      typeof filename === "object" &&
+      filename !== null &&
+      (typeof options === "function" || options === undefined)
+    ) {
+      opts = filename;
+    }
+
+    // Express resolves a relative path against the working directory when
+    // there is no `root`, so only sendFile's own refusals (an empty path)
+    // remain.
+    const fullPath =
+      !opts?.root && isString(path) && path ? resolvePath(path) : path;
+
+    await this.sendFile(fullPath, {
+      ...(opts || {}),
       download: true,
-      filename,
+      filename: name,
     });
 
-    if (cb) {
-      cb();
+    if (done) {
+      done();
     }
 
     return this;

@@ -478,6 +478,42 @@ describe("logging: adapters", () => {
     expect(calls[1]?.[2]).toEqual({ code: 9, fatal: true });
   });
 
+  it("hands winston an Error as plain data its json format can print", () => {
+    // An `Error`'s name, message and stack are not own enumerable properties,
+    // so winston's `json` format printed `meta.error` as `{}`
+    // (bunnery/bunnery#1423).
+    const calls: unknown[][] = [];
+    const logger = fromWinston({
+      log: (...args: unknown[]) => calls.push(args),
+      error: () => {},
+      warn: () => {},
+      info: () => {},
+      silly: () => {},
+      transports: [],
+    });
+    const cause = new Error("socket closed");
+    const failure = Object.assign(new Error("timed out", { cause }), {
+      code: "ETIMEDOUT",
+      attempt: 3,
+    });
+    logger.error("payment failed", { error: failure, orderId: "o-1" });
+
+    const meta = calls[0]?.[2] as Record<string, unknown>;
+    expect(meta.orderId).toBe("o-1");
+    const printed = JSON.parse(JSON.stringify(meta.error)) as Record<
+      string,
+      unknown
+    >;
+    expect(printed).toMatchObject({
+      name: "Error",
+      message: "timed out",
+      code: "ETIMEDOUT",
+      attempt: 3,
+      cause: { name: "Error", message: "socket closed" },
+    });
+    expect(String(printed.stack)).toContain("Error: timed out");
+  });
+
   it("maps consola and respects its numeric verbosity", () => {
     const { calls, method } = recorder();
     const consola = {
@@ -563,6 +599,43 @@ describe("logging: adapters", () => {
     expect(calls[2]?.args[0]).toBe("could not start");
     expect(calls[2]?.args[1]).toBe(failure.stack);
     expect(calls[2]?.args.at(-1)).toBe("JobsService");
+  });
+
+  it("keeps a Nest logger's own context, the name in the fields, so a record prints once", () => {
+    // Nest's `Logger` with a context (`new Logger("App")`) appends it after
+    // the arguments; a name passed too would print as a second message.
+    const { calls, method } = recorder();
+    const appending =
+      (name: string) =>
+      (message: unknown, ...rest: unknown[]) =>
+        method(name)(message, ...rest, "App");
+    const nest = {
+      context: "App",
+      log: appending("log"),
+      error: appending("error"),
+      warn: appending("warn"),
+      debug: appending("debug"),
+      verbose: appending("verbose"),
+    };
+
+    const logger = fromNestLogger(nest);
+    logger.warn("one: no name", { a: 1 });
+    logger.child({}, { name: "jobs" }).warn("two: named", { a: 1 });
+    logger.child({}, { name: "jobs" }).warn("three", { name: "mine" });
+    const failure = new Error("bad");
+    logger.child({}, { name: "jobs" }).error("four", { error: failure });
+
+    expect(calls[0]?.args).toEqual(["one: no name", { a: 1 }, "App"]);
+    expect(calls[1]?.args).toEqual([
+      "two: named",
+      { a: 1, name: "jobs" },
+      "App",
+    ]);
+    // A field of that name is the caller's, and wins.
+    expect(calls[2]?.args).toEqual(["three", { name: "mine" }, "App"]);
+    expect(calls[3]?.args[1]).toBe(failure.stack);
+    expect(calls[3]?.args.at(-1)).toBe("App");
+    expect(calls[3]?.args.filter((arg) => arg === "jobs")).toEqual([]);
   });
 
   it("adapts a console-like object", () => {

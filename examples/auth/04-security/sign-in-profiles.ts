@@ -9,7 +9,8 @@
  * ```
  *
  * - The order: `installSecurity` first, then `signIn.router` (marker routes
- *   that only call `next()`), then `mountAuth`.
+ *   that only call `next()`, left out of the app's OpenAPI document and
+ *   typed client), then `mountAuth`.
  * - The policy's limit counts per address and attempted account on `login`
  *   routes: the third wrong password for one account is refused with a
  *   `429` before better-auth sees it, while another account from the same
@@ -24,6 +25,7 @@ import type { SecurityPolicy } from "@bunnery/security";
 import { mountAuth } from "@bunnery/auth";
 import { authSignInProfiles } from "@bunnery/auth/security";
 import { BunHttpAdapter, noopLogger } from "@bunnery/common";
+import { generateOpenApi } from "@bunnery/common/lib/docs";
 import { createSecurity } from "@bunnery/security";
 import { installSecurity } from "@bunnery/security/http";
 import { betterAuth } from "better-auth";
@@ -80,17 +82,33 @@ async function host(markers = true) {
         remoteAddress: "203.0.113.7",
       })
     ).status;
-  return { signIn, attempt };
+  return { app, signIn, attempt };
 }
 
 /* ------------------------------------------------------------------ */
 step("the marked routes");
-const { signIn, attempt } = await host();
+const { app, signIn, attempt } = await host();
 show("routes", [...signIn.routes]);
 checkEqual(
   "better-auth's sign-in is a login route",
   signIn.routes.get("POST /api/auth/sign-in/email"),
   "login",
+);
+// Markers, not endpoints: the app's OpenAPI document (and a typed client
+// generated from it) leaves them out, with no warning for them.
+const { document, warnings } = generateOpenApi(app, {
+  title: "API",
+  version: "1",
+});
+checkEqual(
+  "the markers are not in the app's OpenAPI document",
+  [
+    Object.keys(document.paths ?? {}).filter((path) =>
+      signIn.routes.has(`POST ${path}`),
+    ),
+    warnings.filter((warning) => warning.message.includes("no responses")),
+  ],
+  [[], []],
 );
 
 /* ------------------------------------------------------------------ */

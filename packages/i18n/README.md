@@ -152,7 +152,9 @@ const i18n = createI18n({
   reloads now, and `cache.refreshInterval` on a timer.
 - **It answers** an object, JSON text, a `fetch` `Response` (its ETag is
   kept and handed back as `etag`, and a `304` keeps the copy), or
-  `{ notModified: true }` to keep the copy it has.
+  `{ notModified: true }` to keep the copy it has. It may answer directly,
+  as a synchronous `bun:sqlite` query or `readFileSync` does, or with a
+  promise.
 - **Until it has loaded, the text falls back** along the lookup order, so no
   request waits on it. `i18n.subscribe(listener)` is told each locale whose
   text changed.

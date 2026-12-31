@@ -199,7 +199,7 @@ A proxy in front of your app often sets the id already, so the proxy's log and y
 
 ## Already using pino or winston?
 
-Every `logger` option in @bunnery/common also takes a logger from another library: pino, bunyan, winston, consola, log4js, tslog, NestJS's logger, or `console`. @bunnery/common recognises its shape and writes through it, so `new BunHttpAdapter(0, { logger: pino() })` sends the app's own records to your pino. Your library keeps its own level and format.
+Every `logger` option in @bunnery/common also takes a logger from another library: pino, bunyan, winston, consola, log4js, tslog, NestJS's logger, or `console`. @bunnery/common recognises its shape and writes through it, so `new BunHttpAdapter(0, { logger: pino() })` sends the app's own records to your pino. Your library keeps its own level and format, and an error you log reaches it where it expects one: pino's `err` field, or winston's `error` field with the error's name, message and stack.
 
 ## Next
 

@@ -223,7 +223,9 @@ export function authSignInProfiles(
   };
   for (const [path, name] of wanted) {
     const full = `${base}${path}`;
-    router.post(full, securityProfile(name), pass);
+    // A marker, not an endpoint: better-auth answers the request, so it
+    // stays out of the OpenAPI document and the typed client.
+    router.post(full, securityProfile(name), pass).describe({ hidden: true });
     routes.set(`POST ${full}`, name);
     byPath.set(full, name);
   }

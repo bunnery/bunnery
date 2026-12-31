@@ -56,6 +56,7 @@ import type {
 } from "./BunWebSocketAdapter";
 import { EventEmitter } from "node:events";
 import { STATUS_CODES } from "node:http";
+import { Server as TlsServer } from "node:tls";
 import {
   applyErrorTransforms,
   assertExpressPath,
@@ -100,6 +101,7 @@ import {
   InternalServerErrorException,
   Logger,
   RequestMethod,
+  RequestTimeoutException,
   StreamableFile,
   VERSION_NEUTRAL,
   VersioningType,
@@ -128,7 +130,9 @@ import { BaseExceptionFilter } from "@nestjs/core/exceptions/base-exception-filt
 import { MiddlewareModule } from "@nestjs/core/middleware/middleware-module.js";
 import { LegacyRouteConverter } from "@nestjs/core/router/legacy-route-converter.js";
 import { BunNestWebsocketAdapter } from "./BunWebSocketAdapter";
+import { isProblemBody } from "./problemBody";
 import { withDefaultCharset } from "./defaultCharset";
+import { readHttpsOptions } from "./httpsOptions";
 import { RAW_BODY_ON } from "./rawBody";
 
 export type VersionedRoute = (
@@ -802,8 +806,12 @@ function noteTimedOutRequest(
 /**
  * `error`, raised while `req` was handled, as the pipeline throws it: with the
  * request beside it, for the error handlers. A pipeline parked past the
- * request timeout is passed on as is: it is answered as a timed-out response
- * wait always was, without the request.
+ * request timeout goes to them as Nest's `RequestTimeoutException` (408),
+ * whose `cause` is the timeout itself (`isRequestTimeoutError(cause)`), so
+ * Nest's exception layer, and the application's exception filters, answer it
+ * as they answer any other exception. With no error handler registered (the
+ * adapter outside a Nest application) it is passed on as is, and answered as
+ * @bunnery/common's adapter answers it, without the request.
  *
  * `res`, when given, is the response the pipeline was building, which goes
  * along too: the error handlers then answer on it, as Express's error
@@ -813,11 +821,26 @@ function noteTimedOutRequest(
 function pipelineError(
   error: unknown,
   req: BunRequest,
-  res?: BunResponse,
+  res: BunResponse | undefined,
+  /** Whether an error handler (Nest's exception layer) is registered. */
+  handled: boolean,
 ): unknown {
   if (isRequestTimeoutError(error)) {
     noteTimedOutRequest(error, req.method, req.path);
-    return error;
+    if (!handled) {
+      return error;
+    }
+    return failRequest(
+      // The description goes in the options beside the cause: given an
+      // options object, Nest 11 builds the body with no default message,
+      // `{ statusCode: 408 }` alone, where Nest 12 adds "Request Timeout".
+      new RequestTimeoutException(undefined, {
+        cause: error,
+        description: "Request Timeout",
+      }),
+      req,
+      res,
+    );
   }
   return failRequest(error, req, res);
 }
@@ -1316,6 +1339,13 @@ export class BunHttpAdapter<
   #closingGuardRegistered = false;
 
   /**
+   * Nest's `httpsOptions` from {@link initHttpServer}, read into the server's
+   * `tls` by the first {@link listen} (refused there if `Bun.serve` cannot
+   * take them), then cleared.
+   */
+  #httpsOptions: NestApplicationOptions["httpsOptions"] = undefined;
+
+  /**
    * The longest {@link close} waits for in-flight requests to finish before
    * cutting them, in milliseconds: the constructor's `closeDrainTimeout`
    * option, default `10_000`.
@@ -1413,6 +1443,13 @@ export class BunHttpAdapter<
     /**
      * Per-request timeout in milliseconds applied when finalising a response
      * (passed to {@link BunResponse.getNativeResponse}). `0` means no timeout.
+     * In a Nest application, a request whose handler (or a before-write
+     * hook's hold) has not answered when it runs out goes to Nest's exception
+     * layer as a `RequestTimeoutException`, Nest's `408` JSON by default,
+     * which the application's global exception filters can shape; its `cause`
+     * is the timeout, which `isRequestTimeoutError()` recognises. A
+     * before-read hook that outlasts it is answered with a `500`, as there is
+     * no request yet.
      */
     protected requestTimeout = 0,
     options?: {
@@ -1944,7 +1981,7 @@ export class BunHttpAdapter<
             ? this.#produceResponse(res, nativeRequest, server)
             : this.#dispatch(options, nativeRequest, server),
         (error: unknown) => {
-          throw pipelineError(error, req, res);
+          throw pipelineError(error, req, res, this._errorHandlers.length > 0);
         },
       );
     }
@@ -1979,7 +2016,7 @@ export class BunHttpAdapter<
         this.#serveHooks.lateError(options, error);
       });
     } catch (error) {
-      throw pipelineError(error, req, res);
+      throw pipelineError(error, req, res, this._errorHandlers.length > 0);
     }
     return routed.then(
       (outcome) => {
@@ -1991,7 +2028,7 @@ export class BunHttpAdapter<
           : this.#beforeWrite(res, produced, outcome.stream !== undefined);
       },
       (error: unknown) => {
-        throw pipelineError(error, req, res);
+        throw pipelineError(error, req, res, this._errorHandlers.length > 0);
       },
     );
   }
@@ -2028,7 +2065,12 @@ export class BunHttpAdapter<
             true,
           ) as unknown as Response),
     error: (options, error) =>
-      pipelineError(error, options.request, options.response),
+      pipelineError(
+        error,
+        options.request,
+        options.response,
+        this._errorHandlers.length > 0,
+      ),
     lateError: (options, error) => {
       // Headers are gone, so nothing but the stream's end can answer it,
       // as Express's finalhandler does once headers were sent.
@@ -2454,9 +2496,9 @@ export class BunHttpAdapter<
   /**
    * Discards a refused response — its body cancelled (which destroys a
    * piped source), a `StreamableFile`'s source destroyed, an open stream
-   * destroyed — and rejects with `error` for the error handling: with the
-   * request, unless it is a hold's timeout, which is answered as a timed-out
-   * handler is, without it.
+   * destroyed — and rejects with `error` for the error handling, with the
+   * request. A hold's timeout is answered as a timed-out handler is (see
+   * `pipelineError`).
    */
   #refuseBeforeWrite(
     res: BunResponse,
@@ -2470,13 +2512,6 @@ export class BunHttpAdapter<
     this.#beforeWriteState?.files.get(res)?.getStream().destroy();
     if (res.isStreamOpen) {
       res.destroy();
-    }
-    // A hold's timeout (@bunnery/common's `createRequestTimeoutError()`) is
-    // answered as the router's own: without the request. Every error the
-    // check recognises is an `Error`; `instanceof` only says so to the types.
-    if (error instanceof Error && isRequestTimeoutError(error)) {
-      noteTimedOutRequest(error, res.req.method, res.req.path);
-      return Promise.reject(error);
     }
     // The error is answered on a fresh response carrying the refused one's
     // request-wide headers (CORS, `Vary`, a security hook's), never its own.
@@ -2492,7 +2527,9 @@ export class BunHttpAdapter<
       }
     }
     // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- passes on whatever the hook threw, unchanged, so Nest's filters see the hook's own value
-    return Promise.reject(pipelineError(error, res.req, fresh));
+    return Promise.reject(
+      pipelineError(error, res.req, fresh, this._errorHandlers.length > 0),
+    );
   }
 
   /**
@@ -3293,6 +3330,24 @@ export class BunHttpAdapter<
       this.isServerListening = false;
     }
 
+    if (this.#httpsOptions !== undefined) {
+      // Refused here rather than in `initHttpServer()`, which Nest does not
+      // await: `app.listen()` rejects with it, as with a bad port.
+      let tls: ReturnType<typeof readHttpsOptions>;
+      try {
+        tls = readHttpsOptions(this.#httpsOptions, this.serverOptions?.tls);
+      } catch (error) {
+        return this.#reportListenError(error);
+      }
+      this.#httpsOptions = undefined;
+      if (tls !== undefined) {
+        this.serverOptions = {
+          ...this.serverOptions,
+          tls,
+        };
+      }
+    }
+
     let httpServer: BunWebSocketServerType<customWebsocketDataType>;
     try {
       httpServer = this.#bind(
@@ -3652,6 +3707,16 @@ export class BunHttpAdapter<
         statusCode: response.statusCode,
         message: STATUS_CODES[response.statusCode] ?? "Error",
       };
+    }
+
+    // A Problem Details body a guard of this package refused with
+    // (`AuthModule`'s `refusals: "problem"`), replied by Nest's exception
+    // layer: sent under its own type, as @bunnery/auth's `requireSession()`
+    // sends it.
+    if (isProblemBody(body)) {
+      response.setHeader("Content-Type", "application/problem+json");
+      response.setHeader("Cache-Control", "no-store");
+      return response.send(JSON.stringify(body));
     }
 
     // As @nestjs/platform-express 12.2: an error body under a Content-Type
@@ -4317,6 +4382,14 @@ export class BunHttpAdapter<
     this.httpServer = new Proxy(
       {} as BunWebSocketServerType<customWebsocketDataType>,
       {
+        // Nest 12.3 and later decide `app.getUrl()`'s scheme with
+        // `httpServer instanceof tls.Server`: answer as one while the server
+        // speaks TLS (the target is extensible, so any prototype is allowed).
+        getPrototypeOf: () =>
+          this.serverOptions?.tls === undefined ||
+          this.serverOptions.tls === null
+            ? Object.prototype
+            : TlsServer.prototype,
         get: (_, prop) => {
           switch (true) {
             case [
@@ -4426,6 +4499,7 @@ export class BunHttpAdapter<
    * is read by name: Nest 11's `NestApplicationOptions` has no such key.
    */
   #applyApplicationOptions(options: NestApplicationOptions | undefined): void {
+    this.#httpsOptions = options?.httpsOptions;
     if (options?.forceCloseConnections) {
       this.#forceCloseConnections = true;
     }

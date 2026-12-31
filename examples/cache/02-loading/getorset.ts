@@ -12,6 +12,9 @@
  * - Inside `staleIfError`, a failing loader serves the stale value instead of
  *   throwing.
  * - A loader's `undefined` is not cached unless `cacheUndefined` asks for it.
+ * - Cancellation is collective: a caller that aborts, even in the same tick
+ *   another caller asks for the key, rejects alone, and the load the other
+ *   shares goes on; the loader's signal aborts only once every caller left.
  */
 import { createCache, memoryDriver } from "@bunnery/cache";
 import { check, checkEqual, summary } from "../shared/check";
@@ -111,7 +114,49 @@ check(
   (await negatives.has("missing")) === true,
 );
 
+/* ------------------------------------------------------------------ */
+step("cancellation is collective, even in the same tick");
+
+const pages = createCache({ driver: memoryDriver(), ttl: 10_000 });
+let pageLoads = 0;
+let startedAborted = false;
+// A loader that honours its signal at once, as fetch(url, { signal }) does.
+const loadPage = async ({ signal }: { signal: AbortSignal }) => {
+  pageLoads++;
+  startedAborted ||= signal.aborted;
+  signal.throwIfAborted();
+  await Bun.sleep(50);
+  signal.throwIfAborted();
+  return "<html>…</html>";
+};
+const impatient = new AbortController();
+const patient = new AbortController();
+const left = pages.getOrSet("page:/", loadPage, { signal: impatient.signal });
+const stayed = pages.getOrSet("page:/", loadPage, { signal: patient.signal });
+impatient.abort(); // in the same tick the second caller asked
+const [leftResult, stayedResult] = await Promise.allSettled([left, stayed]);
+show("the caller that aborted", leftResult.status);
+show("the caller that stayed", stayedResult.status);
+checkEqual(
+  "only the caller that aborted rejects",
+  leftResult.status,
+  "rejected",
+);
+checkEqual(
+  "the other is answered by the one shared load",
+  stayedResult.status === "fulfilled"
+    ? stayedResult.value
+    : stayedResult.reason,
+  "<html>…</html>",
+);
+checkEqual(
+  "the loader ran once, its signal never aborted at the start",
+  [pageLoads, startedAborted],
+  [1, false],
+);
+
 summary();
 await cache.close();
 await plain.close();
 await negatives.close();
+await pages.close();

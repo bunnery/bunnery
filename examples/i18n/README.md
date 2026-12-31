@@ -42,7 +42,7 @@ sent out.
 
 | File | Shows |
 |---|---|
-| [`loading.ts`](./03-sources/loading.ts) | A source that fetches a language from a translation service: the English until it loads, `ready()` and `subscribe()`, a reload that sends the `ETag` back and keeps the copy on a `304`, and a failed load that keeps the last copy with one warning |
+| [`loading.ts`](./03-sources/loading.ts) | A source that fetches a language from a translation service: the English until it loads, `ready()` and `subscribe()`, a reload that sends the `ETag` back and keeps the copy on a `304`, a failed load that keeps the last copy with one warning, and a synchronous source reading a `bun:sqlite` table |
 | [`freshness.ts`](./03-sources/freshness.ts) | `cache.ttl`: a stale copy shown while one reload runs; `{ notModified: true }` keeping the copy; a load past `cache.timeoutMs` keeping the last good copy with one warning; a message that does not parse left out with one warning and the rest used; the messages in code winning over the source; `cache.refreshInterval` reloading on a timer until `close()`; the cache options' refusals |
 
 ### 04 — Machine translation

@@ -151,22 +151,20 @@ for (const backend of BACKENDS) {
         });
         closers.push(async () => await queue.close());
         const loop = running.run();
-        let loopStopped = false;
-        void loop.then(() => {
-          loopStopped = true;
-        });
         await new Promise<void>((resolve) => {
           running.once("ready", () => resolve());
         });
 
         const first = running.close();
         const second = running.close().then(() => ({
-          loopStopped,
+          loopStopped: !running.isRunning,
           closed: events.closed,
         }));
 
         expect(await within(first)).not.toBe("hung");
         expect(await second).toEqual({ loopStopped: true, closed: 1 });
+        // `run()` waits for the close itself, so it has not hung either.
+        expect(await within(loop)).not.toBe("hung");
       }, 15_000);
     },
   );

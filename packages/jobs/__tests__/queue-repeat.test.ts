@@ -739,6 +739,37 @@ for (const { name: backendName, config, available } of STORAGE_BACKENDS) {
         expect(await queue.count("delayed")).toBe(1);
       });
 
+      it("immediately runs once, when the series is created, not on every add of it", async () => {
+        const { queue } = await openQueue();
+        const options = {
+          repeat: { every: 3_600_000, key: "hourly", immediately: true },
+        };
+
+        const first = await queue.add("report", { version: 1 }, options);
+        expect(first.runAt).toBeLessThanOrEqual(Date.now());
+        expect(await queue.count("waiting")).toBe(1);
+
+        // Added again, as an app that adds its schedules on every start does:
+        // the series exists, so it follows its schedule, an hour on.
+        const again = await queue.add("report", { version: 2 }, options);
+        expect(again.runAt).toBeGreaterThan(Date.now() + 3_500_000);
+        expect(await queue.count("waiting")).toBe(1);
+        // The occurrence it ran first, with the payload as it is now.
+        expect((await queue.getJob(first.id))?.data).toEqual({ version: 2 });
+
+        // A third add schedules nothing new.
+        const third = await queue.add("report", { version: 2 }, options);
+        expect(third.id).toBe(again.id);
+        expect(third.wasAdded).toBe(false);
+        expect(await queue.count("waiting")).toBe(1);
+        expect(await queue.count("delayed")).toBe(1);
+
+        // Removed and added again, it is a new series, and runs at once.
+        await queue.removeRepeatable("hourly");
+        const created = await queue.add("report", { version: 3 }, options);
+        expect(created.runAt).toBeLessThanOrEqual(Date.now());
+      });
+
       it("replaces the old pending occurrence's payload when the schedule moved", async () => {
         const { queue } = await openQueue();
 

@@ -108,7 +108,7 @@ describe("bun-nest: the request timeout covers a stuck controller", () => {
     try {
       const started = performance.now();
       const response = await timed.fetch("/stuck");
-      expect(response.status).toBe(500);
+      expect(response.status).toBe(408);
       expect(performance.now() - started).toBeLessThan(2_000);
     } finally {
       await stuckApp.close();

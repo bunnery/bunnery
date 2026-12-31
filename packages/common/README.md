@@ -1790,6 +1790,12 @@ first **route handler** runs. Middleware before that point sees
 `req.body === undefined` and `req.hasDeferredBody === true`. A request
 without a body is never deferred and stays synchronous.
 
+`requestParsing()` also works among a route's own callbacks, as
+`express.json({ limit })` is written in Express:
+`app.post("/import", requestParsing({ parseBody: { maxContentLength: "5mb" } }), handler)`.
+The router leaves the body to it there, so the body is read under the
+options it sets, by it or by the first route callback after it.
+
 The trade-off: with `deferBody`, an oversized body is refused when it is read
 (after the middleware before it has run) rather than before routing.
 
@@ -2399,8 +2405,11 @@ Example:
 
 Conditional requests are honoured: a failed precondition answers 412 and a
 fresh one 304. A missing file or a directory is answered with its status and
-an empty body. `res.download(path, filename?, options?, cb?)` is `sendFile`
-with `download: true`.
+an empty body. `res.download()` is `sendFile` with `download: true`, and
+takes Express 5's forms: `download(path[, cb])`, `download(path, filename[,
+cb])`, `download(path, options[, cb])` and `download(path, filename,
+options[, cb])`. Without `root`, it resolves a relative `path` against the
+working directory, as Express does; `sendFile` refuses one.
 
 `Content-Disposition`, from `res.attachment(filename?)` and `res.download`,
 is Express 5.3.0's (`content-disposition` 2.x): the basename of the name,
@@ -5928,7 +5937,15 @@ detection: `fromPino`, `fromBunyan`, `fromWinston`, `fromConsola`,
 `fromLog4js`, `fromTslog`, `fromNestLogger` or `fromConsole`. Each takes
 `{ level, name, bindings }`. The adapters are structural, so nothing imports
 those libraries. They default to `level: "trace"`, which leaves the wrapped
-library in charge of its own threshold.
+library in charge of its own threshold. A logged `Error` reaches each library
+where it handles one: pino's and bunyan's `err` field, an argument of its own
+for consola, log4js, tslog and `console`, the stack for NestJS's `error`, and
+for winston `meta.error` as plain data (`name`, `message`, `stack`, `code`,
+`cause` and the error's own properties), which winston's `json` format prints
+in full.
+A NestJS logger takes the name as its context, unless it has a context of
+its own (`new Logger("App")`): then the record stays under that context and
+the name goes in the fields as `name`, so each record prints once.
 
 ```ts
 import { BunHttpAdapter, createLogger } from "@bunnery/common";

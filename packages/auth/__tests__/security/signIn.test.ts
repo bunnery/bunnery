@@ -8,7 +8,9 @@
  */
 import { describe, expect, it } from "bun:test";
 import type { BunRequest } from "@bunnery/common";
-import { BunHttpAdapter, ConfigError } from "@bunnery/common";
+import { BunHttpAdapter, BunRouter, ConfigError } from "@bunnery/common";
+import { generateOpenApi } from "@bunnery/common/lib/docs";
+import { generateRoutes } from "@bunnery/client/codegen";
 import { createSecurity } from "@bunnery/security";
 import type { SecurityIdentity, SecurityPolicy } from "@bunnery/security";
 import { installSecurity } from "@bunnery/security/http";
@@ -210,6 +212,24 @@ describe("authSignInProfiles under bun-security", () => {
     expect(Object.keys(DEFAULT_SIGN_IN_PROFILES)).toContain(
       "/email-otp/send-verification-otp",
     );
+  });
+
+  it("leaves the markers out of the OpenAPI document and the typed client, with no warning for them", () => {
+    const app = new BunRouter();
+    app.use(authSignInProfiles(makeAuthWithDb().auth).router);
+    app.get("/health", (_req, res) => res.json({ ok: true }));
+    const { document, warnings } = generateOpenApi(app, {
+      title: "API",
+      version: "1",
+    });
+    expect(Object.keys(document.paths ?? {})).toEqual(["/health"]);
+    expect(
+      warnings.filter((warning) => warning.message.includes("no responses")),
+    ).toHaveLength(1);
+    // /health declares no responses either: its warning is the one left.
+    const { code } = generateRoutes(document);
+    expect(code).toContain("GET /health");
+    expect(code).not.toContain("/api/auth/");
   });
 
   it("refuses an unknown profile name, a root base path, and what is not an instance", () => {

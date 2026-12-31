@@ -79,7 +79,9 @@ a proxy use the adapter instead. In your `fetch`, call
 - `@bunnery/auth/security` (`lib/security/index.ts`):
   - `authSignInProfiles(auth)` marks better-auth's sign-in routes with
     @bunnery/security's login profiles and gives an `identify`. Mount it after
-    `installSecurity` and before `mountAuth`.
+    `installSecurity` and before `mountAuth`. Its marker routes are hidden
+    from the OpenAPI document and the typed client, so do not register them
+    again yourself.
   - `authRateLimitStorage(cache)` is better-auth's limiter on @bunnery/cache,
     for when @bunnery/security is not in front.
   - `authOperator`, `sessionStepUp`, `stepUpHandler` and `authSessions` serve
