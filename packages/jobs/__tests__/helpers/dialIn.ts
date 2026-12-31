@@ -3,11 +3,13 @@
  * so the gateway's side is what a test checks: it sends its `hello`,
  * verifies the `welcome`, answers `invoke`, `ping` and `status`, and sends
  * heartbeats and results when told to. Over any channel: an in-memory
- * pair's executor end, or a WebSocket client.
+ * pair's executor end, a WebSocket client, or (with `encoding: "binary"`)
+ * a TCP connection, whose sessions may be sealed.
  */
 
 import type { DuplexSession } from "../../lib/provider/index";
 import type { FrameMessage } from "../../lib/remote/protocol/frame";
+import { nodeAesGcm } from "../../lib/remote/host/aead";
 import { nodeHmacSha256 } from "../../lib/remote/host/mac";
 import {
   createFrameNonce,
@@ -34,6 +36,12 @@ export interface DialOptions {
   channel?: SessionChannel;
   /** Finish each job as soon as it arrives. */
   auto?: boolean;
+  /** Ask for a sealed session. */
+  seal?: boolean;
+  /** The frames: `"binary"` for a stream binding such as tcp. Default `"text"`. */
+  encoding?: "text" | "binary";
+  /** What `auto` finishes each job with. Default `"done"`. */
+  result?: unknown;
 }
 
 /** A minimal executor that dialled in: runs nothing, answers what it is told to. */
@@ -41,12 +49,17 @@ export async function dialIn(
   pair: { readonly executor: Pick<DuplexSession, "send" | "frames"> },
   options: DialOptions = {},
 ) {
+  const binary =
+    options.encoding === "binary"
+      ? { encoding: "binary" as const, aesGcm: nodeAesGcm }
+      : {};
   const channel =
     options.resume === undefined
       ? new SessionChannel({
           role: "e",
           keys: options.keys ?? DIAL_KEYS,
           mac: nodeHmacSha256,
+          ...binary,
           send: (frame) => pair.executor.send(frame),
         })
       : options.channel!;
@@ -73,6 +86,7 @@ export async function dialIn(
           features: { resume: "1" },
         }),
     ...(options.resume === undefined ? {} : { resume: options.resume }),
+    ...(options.seal === true ? { seal: true } : {}),
     at: now,
   } as unknown as FrameMessage;
   const iterator = pair.executor.frames[Symbol.asyncIterator]();
@@ -81,6 +95,7 @@ export async function dialIn(
     role: "e",
     keys: options.keys ?? DIAL_KEYS,
     mac: nodeHmacSha256,
+    ...binary,
     send: (frame) => pair.executor.send(frame),
   });
   await throwaway.handshake(hello, HELLO_SID);
@@ -94,6 +109,7 @@ export async function dialIn(
       channel,
       running,
       nonce,
+      sid: "",
       finish: async () => {},
       fail: async () => {},
       heartbeat: async () => {},
@@ -104,9 +120,14 @@ export async function dialIn(
     throw new Error(`the welcome does not verify: ${opened.detail}`);
   }
   const welcome = opened.message;
-  if (options.resume === undefined) {
-    await channel.begin(sessionId(nonce, String(welcome.nonce)));
-  } else {
+  const sid =
+    options.resume?.sid ??
+    (welcome.op === "welcome" ? sessionId(nonce, String(welcome.nonce)) : "");
+  // A refusal may come in the welcome's place (a binary binding's signed
+  // `close`): nothing to begin then.
+  if (welcome.op === "welcome" && options.resume === undefined) {
+    await channel.begin(sid, welcome.seal === true);
+  } else if (welcome.op === "welcome") {
     const resumed = welcome.resumed as { received: number } | null;
     if (resumed !== null) {
       channel.attach((frame) => pair.executor.send(frame), resumed.received);
@@ -185,7 +206,7 @@ export async function dialIn(
             at: Date.now(),
           } as unknown as FrameMessage);
           if (options.auto === true) {
-            await finish(job.id);
+            await finish(job.id, options.result ?? "done");
           }
         }
       } else if (message.op === "ping") {
@@ -199,5 +220,5 @@ export async function dialIn(
       }
     }
   })();
-  return { welcome, channel, running, nonce, finish, fail, heartbeat };
+  return { welcome, channel, running, nonce, sid, finish, fail, heartbeat };
 }

@@ -83,6 +83,7 @@ import {
   SSE_CONTENT_TYPE,
   STREAM_HEADERS,
 } from "../protocol/http-stream";
+import { SESSION_OPEN, SESSION_QUERY } from "../protocol/sse-session";
 import { createRemoteNonceCache } from "../nonce";
 import { parseRemoteRequest } from "../schemas";
 import { keysOf, REMOTE_ID_PATTERN, verifyEnvelopeWith } from "../signing";
@@ -100,7 +101,9 @@ import {
   OutcomeRetention,
 } from "./session";
 import type { ExecutorDialer } from "./dial";
+import { resetToken } from "../protocol/datagram";
 import { DIAL_EXECUTOR } from "./dial";
+import { createSseSessionHost } from "./sse";
 import { VERIFY_UPGRADE } from "./upgrade";
 import type { UpgradeVerdict } from "./upgrade";
 import { StreamLog, StreamRegistry } from "./stream";
@@ -430,6 +433,22 @@ function streamOf(request: Request): string | null {
   return value === null ? null : value;
 }
 
+/**
+ * The session a `POST` names (`?session=`), or `null` for any other `POST`.
+ * The URL is parsed only when its text names the query at all, so an
+ * ordinary `POST` costs one substring search.
+ */
+function sessionOf(request: Request): string | null {
+  if (!request.url.includes(`${SESSION_QUERY}=`)) {
+    return null;
+  }
+  try {
+    return new URL(request.url).searchParams.get(SESSION_QUERY);
+  } catch {
+    return null;
+  }
+}
+
 /** A `bun-jobs-id` worth echoing: one that matches `REMOTE_ID_PATTERN`. */
 function echoableId(value: string | null | undefined): string | null {
   return typeof value === "string" && REMOTE_ID_PATTERN.test(value)
@@ -650,7 +669,11 @@ export function createRemoteExecutorWith(
     "replay-protection": "v1",
     ...(identity.streaming === false
       ? {}
-      : { "progress-stream": "v1", "stream-resume": "v1" }),
+      : {
+          "progress-stream": "v1",
+          "stream-resume": "v1",
+          "sse-session": "v1",
+        }),
     ...(store === null
       ? {}
       : { idempotency: "v1", fencing: "v1", "attempt-status": "v1" }),
@@ -1657,39 +1680,6 @@ export function createRemoteExecutorWith(
     }
   };
 
-  const route = async (request: Request): Promise<Response> => {
-    const method = request.method.toUpperCase();
-    if (method === "GET" || method === "HEAD") {
-      const segment = lastSegment(request);
-      const sid = streamOf(request);
-      const response =
-        sid !== null
-          ? await reattach(
-              request,
-              sid,
-              negotiateStream(request.headers.get("accept")) ?? "sse",
-            )
-          : segment === "healthz"
-            ? await answer(200, { ok: true }, null)
-            : segment === "readyz"
-              ? await readyz()
-              : await handshake(request);
-      return method === "HEAD" ? headless(response) : response;
-    }
-    if (method !== "POST") {
-      return await problem(
-        405,
-        "UNSUPPORTED_OP",
-        {
-          detail: "GET answers the handshake; every other operation is a POST",
-          headers: { allow: "GET, HEAD, POST" },
-        },
-        null,
-      );
-    }
-    return await post(request);
-  };
-
   /** The session core: everything a session needs from this executor. */
   const sessionCore: ExecutorSessionCore = {
     mac,
@@ -1740,6 +1730,62 @@ export function createRemoteExecutorWith(
       };
     },
     log: (level, message, fields) => log(level, message, fields),
+  };
+
+  /** The `sse` binding's sessions, served by this fetch handler. */
+  const sse = createSseSessionHost({
+    mac,
+    secret,
+    nonces,
+    maxBodyBytes,
+    maxBufferedBytes: resumeBufferBytes,
+    retentionMs: resultRetentionMs,
+    accept: (io) =>
+      acceptExecutorSession(
+        sessionCore,
+        io,
+        (session) => sessions.add(session),
+        (session) => sessions.delete(session),
+      ),
+  });
+
+  const route = async (request: Request): Promise<Response> => {
+    const method = request.method.toUpperCase();
+    if (method === "GET" || method === "HEAD") {
+      const segment = lastSegment(request);
+      const sid = streamOf(request);
+      const response =
+        sid !== null
+          ? await reattach(
+              request,
+              sid,
+              negotiateStream(request.headers.get("accept")) ?? "sse",
+            )
+          : segment === "healthz"
+            ? await answer(200, { ok: true }, null)
+            : segment === "readyz"
+              ? await readyz()
+              : await handshake(request);
+      return method === "HEAD" ? headless(response) : response;
+    }
+    if (method !== "POST") {
+      return await problem(
+        405,
+        "UNSUPPORTED_OP",
+        {
+          detail: "GET answers the handshake; every other operation is a POST",
+          headers: { allow: "GET, HEAD, POST" },
+        },
+        null,
+      );
+    }
+    const session = sessionOf(request);
+    if (session !== null) {
+      return session === SESSION_OPEN
+        ? await sse.open(request)
+        : await sse.post(request, session);
+    }
+    return await post(request);
   };
 
   const handle = async (request: Request): Promise<Response> => {
@@ -1845,6 +1891,9 @@ export function createRemoteExecutorWith(
             (session) => sessions.delete(session),
           ),
         draining: () => draining,
+        // Under the first key: the one a rotation adds is tried first.
+        resetToken: (connId: Uint8Array) =>
+          resetToken(mac, sessionCore.keys[0]!, connId),
         log,
       } satisfies ExecutorDialer,
     },

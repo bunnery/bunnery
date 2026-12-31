@@ -133,8 +133,8 @@
       },
       "post": {
         "operationId": "operate",
-        "summary": "A signed operation: invoke, cancel, ping, health or status",
-        "description": "Verified as a request before its body is parsed, in this order: the protocol header, the size, the signature, the JSON, the schema, then the `op`. An invoke sent with `accept: text/event-stream, application/x-ndjson;q=0.5, application/json;q=0.1` to an executor advertising `progress-stream` is answered as a stream. A job's own failure is a `fail` outcome inside a 200, never an HTTP error.",
+        "summary": "A signed operation (invoke, cancel, ping, health or status), or an sse session's request",
+        "description": "Verified as a request before its body is parsed, in this order: the protocol header, the size, the signature, the JSON, the schema, then the `op`. An invoke sent with `accept: text/event-stream, application/x-ndjson;q=0.5, application/json;q=0.1` to an executor advertising `progress-stream` is answered as a stream. A job's own failure is a `fail` outcome inside a 200, never an HTTP error. With `session`, to an executor advertising `sse-session` (PROTOCOL.md, Appendix I): `session=open` opens a session, the body its `hello` text frame and the request signed over it, answered with an event stream of the executor's frames; `session=<sid>` carries the worker's frames into that session, one per line, signed over `\"BJ1-SESSION\" LF sid LF body`, answered 204.",
         "parameters": [
           {
             "name": "bun-jobs-protocol",
@@ -162,6 +162,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "session",
+            "in": "query",
+            "required": false,
+            "description": "`open` to open an sse session, or a session's id to send its frames.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -186,6 +195,12 @@
                     "$ref": "#/components/schemas/StatusEnvelope"
                   }
                 ]
+              }
+            },
+            "text/plain": {
+              "schema": {
+                "type": "string",
+                "description": "With `session`: text frames, one per line (PROTOCOL.md, §10.2)."
               }
             }
           }
@@ -243,6 +258,17 @@
               }
             }
           },
+          "204": {
+            "description": "With `session=<sid>`: the frames were taken, in order.",
+            "headers": {
+              "bun-jobs-protocol": {
+                "description": "The protocol version.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "400": {
             "description": "`UNSUPPORTED_PROTOCOL` (with `supported`), `UNSUPPORTED_OP` or `VALIDATION` (with `issues`).",
             "content": {
@@ -255,6 +281,16 @@
           },
           "401": {
             "description": "`SIGNATURE_MISSING`, `SIGNATURE_INVALID`, `SIGNATURE_TIMESTAMP` or `REPLAYED`. Never signed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`SESSION_ELSEWHERE`, signed: this instance holds no sse session with that id. The worker ends the session and falls back to `http-stream`.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4208,6 +4244,10 @@
           "resumeAt": {
             "type": "string"
           },
+          "resetToken": {
+            "type": "string",
+            "pattern": "^[\\w-]{22}$"
+          },
           "now": {
             "type": "integer",
             "minimum": 0
@@ -4271,7 +4311,8 @@
     "attempt-status",
     "stream-resume",
     "resume",
-    "run"
+    "run",
+    "sse-session"
   ],
   "x-bun-jobs-problem-codes": [
     "UNSUPPORTED_OP",
@@ -4292,6 +4333,7 @@
     "ATTEMPT_UNKNOWN",
     "COMPLETE",
     "EXECUTOR_UNKNOWN",
-    "ISOLATION_REQUIRED"
+    "ISOLATION_REQUIRED",
+    "SESSION_ELSEWHERE"
   ]
 }

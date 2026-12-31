@@ -82,7 +82,8 @@ export type RemoteOp = (typeof REMOTE_OPS)[number];
  * feature rather than all at once.
  *
  * `run` says it runs runners' runs (`createRemoteExecutor({ runs })`): an
- * executor without it is never sent one.
+ * executor without it is never sent one. `sse-session` says it serves
+ * sessions over the `sse` binding (`POST ?session=open`).
  */
 export const WORKER_PROTOCOL_FEATURES = [
   "cancel",
@@ -97,6 +98,7 @@ export const WORKER_PROTOCOL_FEATURES = [
   "stream-resume",
   "resume",
   "run",
+  "sse-session",
 ] as const;
 
 /** One feature string. */
@@ -138,6 +140,9 @@ export type WorkerProtocolFeature = (typeof WORKER_PROTOCOL_FEATURES)[number];
  *   declares less isolation than the gateway queue's `requireIsolation`
  *   (HTTP 403, WebSocket close 4403). The declaration is the executor's own
  *   claim, which the worker cannot verify.
+ * - `SESSION_ELSEWHERE`: an `sse` session's request reached an instance
+ *   that does not hold the session (HTTP 409); the worker gives the
+ *   binding up for `http-stream`.
  */
 export const REMOTE_PROBLEM_CODES = [
   "UNSUPPORTED_OP",
@@ -159,6 +164,7 @@ export const REMOTE_PROBLEM_CODES = [
   "COMPLETE",
   "EXECUTOR_UNKNOWN",
   "ISOLATION_REQUIRED",
+  "SESSION_ELSEWHERE",
 ] as const;
 
 /** One problem code. */

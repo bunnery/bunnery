@@ -19,6 +19,8 @@ import type {
 } from "../../provider/execute";
 import type { Logger } from "../../shared/logger";
 import type { RemoteTlsOptions } from "./target";
+import type { DatagramResetTokens } from "../../remote/protocol/datagram";
+import { DATAGRAM_RESET } from "../../remote/protocol/datagram";
 import { executeReadiness, providerSecrets } from "../../provider/configure";
 import { providerCallContext } from "../../provider/context";
 import { ProviderError } from "../../provider/errors";
@@ -27,9 +29,15 @@ import { warnUnmappedThrow } from "../../provider/version";
 import { httpsFacet, isLoopback } from "../../providers/https/facet";
 import { wsFacet } from "../../providers/ws/facet";
 import { tcpFacet } from "../../providers/tcp/facet";
+import { udpFacet } from "../../providers/udp/facet";
+import { isUdpUrl, parseUdpUrl } from "../../providers/udp/socket";
+import { tcpListenFacet } from "../../providers/tcp/listen";
+import { udpListenFacet } from "../../providers/udp/listen";
 import { parseTcpUrl } from "../../providers/tcp/socket";
 import { wsListenFacet } from "../../providers/ws/listen";
 import { ConfigError } from "../../shared/errors";
+import type { SseFacetOptions } from "./sse";
+import { sseFacet } from "./sse";
 
 /** How much two limits may differ before the worker says so. */
 const LIMIT_TOLERANCE = 0.1;
@@ -106,6 +114,10 @@ export function isTcpUrl(url: URL): boolean {
  * `tcp` URL (which has none) its scheme and host and port, or its path.
  */
 export function endpointOrigin(url: URL): string {
+  if (isUdpUrl(url)) {
+    const parsed = parseUdpUrl(url);
+    return parsed.ok ? parsed.endpoint.label : url.protocol;
+  }
   if (!isTcpUrl(url)) {
     return url.origin;
   }
@@ -119,6 +131,16 @@ export function endpointOrigin(url: URL): string {
  * are sealed.
  */
 function checkUrl(url: URL, from: string): void {
+  if (isUdpUrl(url)) {
+    const parsed = parseUdpUrl(url);
+    if (!parsed.ok) {
+      throw new ConfigError(
+        `${from} is not a usable udp URL: ${parsed.reason}`,
+        { target: "endpoint" },
+      );
+    }
+    return;
+  }
   if (isTcpUrl(url)) {
     const parsed = parseTcpUrl(url);
     if (!parsed.ok) {
@@ -150,21 +172,29 @@ function checkUrl(url: URL, from: string): void {
 
 /**
  * The global `fetch`, with the target's `tls` (a private CA, a server name,
- * a client certificate) added to every call. The global one alone when the
- * target sets none.
+ * a client certificate) and its HTTP version added to every call. The
+ * global one alone when the target sets neither.
  */
 function fetchWithTls(
   tls: Readonly<RemoteTlsOptions> | undefined,
+  httpVersion: "1.1" | "2" | "3" = "1.1",
 ): typeof fetch {
-  if (tls === undefined) {
+  if (tls === undefined && httpVersion === "1.1") {
     return globalThis.fetch;
   }
-  const options = {
-    ...tls,
-    ...(Array.isArray(tls.ca) ? { ca: [...tls.ca] } : {}),
-  };
+  // Built once: every call adds the same members.
+  const extra: { tls?: RemoteTlsOptions; protocol?: "http2" | "http3" } = {};
+  if (tls !== undefined) {
+    extra.tls = {
+      ...tls,
+      ...(Array.isArray(tls.ca) ? { ca: [...tls.ca] } : {}),
+    };
+  }
+  if (httpVersion !== "1.1") {
+    extra.protocol = httpVersion === "2" ? "http2" : "http3";
+  }
   const bound = (input: string | URL | Request, init?: RequestInit) =>
-    globalThis.fetch(input, { ...init, tls: options });
+    globalThis.fetch(input, { ...init, ...extra });
   return Object.assign(bound, {
     preconnect: globalThis.fetch.preconnect,
   }) as typeof fetch;
@@ -197,6 +227,12 @@ export class EndpointTransport {
   readonly #tls: Readonly<RemoteTlsOptions> | undefined;
   /** Signs the headers of a channel's opening request. */
   readonly #openHeaders: () => Promise<Record<string, string>>;
+  /** Set once the `sse` binding was given up for `http-stream`: why. */
+  #fellBack: string | undefined;
+  /** Told once the `sse` binding is given up. */
+  #onFallBack: ((reason: string) => void) | undefined;
+  /** Computes a connection id's stateless-reset token with the worker's key, for a listening datagram facet. */
+  #resetTokens: DatagramResetTokens | undefined;
 
   constructor(
     /** The target's URL, if it gave one. */
@@ -211,26 +247,45 @@ export class EndpointTransport {
     openHeaders: () => Promise<Record<string, string>> = async () => ({}),
     /** The record's name for the address, when `url` is where the worker listens rather than its origin. */
     label?: string,
-    /** Whether the worker listens for executors: a plain `url` is then the built-in WebSocket listener's address. */
+    /** Whether the worker listens for executors: a plain `url` is then the built-in WebSocket or TCP listener's address. */
     listens = false,
+    /** The `sse` binding's signer and verifier, when the target asks for that binding. */
+    sse?: Omit<SseFacetOptions, "elsewhere">,
+    /** The HTTP version of the requests the target's `fetch` makes; `"1.1"` leaves `fetch` its default. */
+    httpVersion: "1.1" | "2" | "3" = "1.1",
   ) {
     this.#openHeaders = openHeaders;
     this.#url = url;
     this.#provider = provider;
-    this.#fetch = fetchWithTls(tls);
+    this.#fetch = fetchWithTls(tls, httpVersion);
     this.#tls = tls;
     this.#logger = logger;
     if (provider === undefined) {
       // A plain url: the built-in facet of its scheme, as `httpsExecute`,
-      // `wsExecute` or `tcpExecute` builds it, or a plain `listen`'s.
-      const tcp = url === undefined ? undefined : parseTcpUrl(url);
+      // `wsExecute` or `tcpExecute` builds it; a plain listen, the built-in
+      // WebSocket or TCP listener.
+      const tcp =
+        url === undefined || !isTcpUrl(url) ? undefined : parseTcpUrl(url);
+      const udp =
+        url === undefined || !isUdpUrl(url) ? undefined : parseUdpUrl(url);
       this.#facet = listens
-        ? wsListenFacet()
-        : tcp?.ok === true
-          ? tcpFacet({ endpoint: tcp.endpoint })
-          : url !== undefined && url.protocol.startsWith("ws")
-            ? wsFacet()
-            : httpsFacet();
+        ? tcp?.ok === true
+          ? tcpListenFacet({ endpoint: tcp.endpoint })
+          : udp?.ok === true
+            ? udpListenFacet({ endpoint: udp.endpoint })
+            : wsListenFacet()
+        : sse !== undefined
+          ? sseFacet({
+              ...sse,
+              elsewhere: (reason) => this.#fallBack(reason),
+            })
+          : tcp?.ok === true
+            ? tcpFacet({ endpoint: tcp.endpoint })
+            : udp?.ok === true
+              ? udpFacet({ endpoint: udp.endpoint })
+              : url !== undefined && url.protocol.startsWith("ws")
+                ? wsFacet()
+                : httpsFacet();
     } else {
       this.#facet = executeReadiness(provider.execute!).settled();
     }
@@ -245,6 +300,43 @@ export class EndpointTransport {
       this.#located?.label ??
       (this.#url === undefined ? undefined : endpointOrigin(this.#url))
     );
+  }
+
+  /**
+   * Gives the `sse` binding up for `http-stream`, once: a session's request
+   * reached an instance that does not hold the session, so the host has
+   * several and its sessions cannot work. From here on {@link sessions} is
+   * `false`, and what the sessions carried is settled over plain HTTP.
+   */
+  #fallBack(reason: string): void {
+    if (this.#fellBack !== undefined) {
+      return;
+    }
+    this.#fellBack = reason;
+    this.#facet = httpsFacet();
+    this.#logger.warn(
+      `The remote executor at ${this.name()} cannot hold sse sessions: ${reason}. The worker uses http-stream instead. The sse binding needs one executor instance, or routing that keeps a session's requests on one`,
+      { endpoint: this.name(), binding: "sse" },
+    );
+    this.#onFallBack?.(reason);
+  }
+
+  /**
+   * Gives a listening datagram facet the worker's reset tokens: what its
+   * `welcome` carries and what it answers an unknown connection id with.
+   */
+  resetTokens(tokens: DatagramResetTokens): void {
+    this.#resetTokens = tokens;
+  }
+
+  /** Tells `listener` once the `sse` binding is given up for `http-stream`. */
+  onFallBack(listener: (reason: string) => void): void {
+    this.#onFallBack = listener;
+  }
+
+  /** Why the `sse` binding was given up, once it was. */
+  fellBack(): string | undefined {
+    return this.#fellBack;
   }
 
   /** The endpoint as messages name it: {@link label}, else the provider that will locate it. */
@@ -323,6 +415,9 @@ export class EndpointTransport {
         endpoint: { url: endpoint.url.href, label: endpoint.label },
         headers: {},
         ...(this.#tls === undefined ? {} : { tls: this.#tls }),
+        ...(this.#resetTokens === undefined
+          ? {}
+          : { [DATAGRAM_RESET]: this.#resetTokens }),
       } satisfies ExecuteOpenContext);
     } catch (error) {
       if (signal.aborted) {
@@ -550,10 +645,15 @@ export class EndpointTransport {
     );
     const below = (transport: number, remote: number): boolean =>
       transport < remote * (1 - LIMIT_TOLERANCE);
+    // On udp the transport's message bound is the worker's own
+    // `maxMessageBytes`, and serveUdp advertises its ceiling: a smaller one
+    // is the worker's choice, not a path that cannot carry it.
+    const bodyBelow =
+      capabilities.binding !== "udp" &&
+      below(capabilities.maxMessageBytes, executor.maxBodyBytes);
     if (
       !this.#warned &&
-      (below(capabilities.maxDurationMs, executor.maxDurationMs) ||
-        below(capabilities.maxMessageBytes, executor.maxBodyBytes))
+      (below(capabilities.maxDurationMs, executor.maxDurationMs) || bodyBelow)
     ) {
       this.#warned = true;
       this.#logger.warn(

@@ -86,10 +86,12 @@ knowing what it leaves to you.
 
 ## `tcp`
 
-- **A refusal has no reason on the wire.** An executor that refuses the
-  `hello` (a wrong secret, a clock more than five minutes off, a replayed
-  nonce) closes the connection, so the worker logs a session closed before
-  its `welcome` whatever the cause. The executor's log names it.
+- **A wrong secret has no reason on the wire.** A refused `hello` the
+  executor verified (a clock more than five minutes off, a replayed nonce,
+  no version in common) reaches the worker as a signed refusal naming it.
+  One it could not verify gets no answer, since the executor signs nothing
+  for a stranger, so the worker logs a session closed before its
+  `welcome`. The executor's log names the cause.
 - **A resume needs the same executor.** A dropped connection is resumed on
   a new one to the same address. Behind several executors without a sticky
   route, the new connection may reach another, which answers with a new
@@ -107,15 +109,98 @@ knowing what it leaves to you.
 - **No proxy speaks it.** Put it behind a TCP (layer 4) load balancer or
   none; an HTTP one cannot carry it.
 
+## `sse`
+
+- **One executor instance.** The executor's sessions are held in its
+  process's memory, by session id. A request of a session that reaches
+  another instance is answered `409 SESSION_ELSEWHERE`, and the worker
+  ends its sessions, settles their attempts through `status` and uses
+  `http-stream` from then on, until it restarts. Sticky routing only helps
+  when it is guaranteed for every request, not best effort.
+- **Never chosen for you.** The worker uses it only with `binding: "sse"`,
+  whatever the executor advertises, since nothing tells a worker in
+  advance whether the executor's host has one instance.
+- **A request per batch of the worker's frames.** Its invokes and
+  acknowledgements go as signed `POST`s, one at a time per session; what
+  the worker sends meanwhile waits for the next. On a fast path with many
+  tiny attempts a WebSocket costs less.
+- **A buffering path cannot carry it.** The session opens with the
+  executor's `welcome` on the stream; a host that holds streamed answers
+  back holds that too, and no session opens.
+
+## HTTP/2 and HTTP/3 (`httpVersion`)
+
+- **Experimental**, as Bun marks its HTTP/2 and HTTP/3 clients and servers.
+- **HTTP/2 needs TLS from the worker.** Bun's `fetch` does not speak HTTP/2
+  in clear, so `httpVersion: "2"` needs an `https:` url. An executor may
+  serve h2c (`serveHttp({ http2: true })` without `tls`), for an h2c front
+  end only.
+- **HTTP/3 with the target's `tls` needs Bun 1.5.0 or later on the
+  worker.** Earlier Buns' `fetch` refuse a private CA or a server name over
+  HTTP/3. Without `tls` any Bun sends it, but on Bun 1.4.x that was tested
+  only with a private certificate the process trusted
+  (`NODE_EXTRA_CA_CERTS`), never against a publicly trusted certificate.
+  HTTP/3 also needs an executor that serves it
+  (`serveHttp({ http3: true, tls })`) and a path that carries UDP to the
+  executor's port.
+- **Not for sessions.** `httpVersion` applies to `http` and `http-stream`
+  only; `sse`, the WebSocket and the TCP bindings run as before.
+- **Measured on loopback only.** Concurrent invokes shared one connection,
+  and an `http-stream` answer streamed, over HTTP/2 and HTTP/3; no real
+  network or load balancer was in the way.
+
+## `udp` (experimental)
+
+- **Experimental, and tested on loopback only.** Loss, repeats,
+  reordering, a NAT rebinding and a stateless reset were measured through
+  a misbehaving proxy on one machine; no real network, NAT or load
+  balancer was in the way.
+- **Its secure channel is this protocol's own, not DTLS**: the binary
+  frame's MAC and AES-256-GCM sealing, every frame after the handshake
+  sealed, loopback included. It wants review before it carries anything
+  that matters.
+- **No forward secrecy.** The session keys come from the shared secret
+  and the two nonces: whoever later learns the secret can read a recorded
+  session.
+- **No path-MTU discovery.** Datagrams stay at `maxDatagramBytes` (1,200
+  by default, at most 1,452), so a larger message is cut into fragments
+  and a path that carries less loses every datagram.
+- **The session's own reliability**: retransmission after a timeout of
+  200 ms to 10 s, a window of at most 256 fragments, no congestion control
+  beyond halving the window on a timeout. A message is at most 256 KiB
+  (64 KiB by default on the worker).
+- **`heartbeat.keepaliveMs` at most 25 s**, refused above: NATs forget a
+  UDP flow after about 30 s.
+- **Health over TCP.** `serveUdp` needs a `healthPort`: a platform's
+  health check cannot reach a UDP executor.
+- **One executor instance per address.** Another instance holding the
+  secret answers a session it does not hold with a stateless reset, and
+  the worker opens a new session there, but the session's attempts are
+  then asked about, not carried on.
+- **Executors that dial in (`udp-reverse`) carry their handshake in one
+  datagram.** The executor's `hello` holds its handler names, features and
+  capacity, and must fit the padded 1,200-byte datagram: about 1,120
+  bytes of JSON. An executor with more is refused at each dial (its log
+  says how large its `hello` is); split its handlers, or use
+  `tcp-reverse`. The rest is as above: experimental, loopback-tested, one
+  worker instance per address for a resume.
+
 ## Not specified yet
 
-Reverse TCP (the executor dialling the worker over TCP), UDP, HTTP/2
-specifics, a `.proto` of the messages and brokered transports are not part
-of version 1. The WebSocket bindings (`ws`: `wsExecute` and
-`serveWebSocket`; `ws-reverse`: a worker's `listen` or `wsListen`, and
-`dialWebSocket` on the executor) and the TCP binding (`tcp`: `tcpExecute`
-and `serveTcp`, over TCP, TLS or a Unix socket) are, and a session over a
-channel you open yourself works as well.
+Brokered transports are not part of version 1. The `udp` binding is,
+experimental ([`PROTOCOL.md` Appendix E](PROTOCOL.md#appendix-e-the-udp-binding-experimental)). HTTP/2 and HTTP/3
+under the HTTP bindings are ([`PROTOCOL.md` Appendix F](PROTOCOL.md#appendix-f-http2-and-http3)),
+and an informative `.proto` of the messages is
+[Appendix G](PROTOCOL.md#appendix-g-an-informative-proto-of-the-messages). The WebSocket bindings (`ws`:
+`wsExecute` and `serveWebSocket`; `ws-reverse`: a worker's `listen` or
+`wsListen`, and `dialWebSocket` on the executor), the TCP bindings (`tcp`:
+`tcpExecute` and `serveTcp`, over TCP, TLS or a Unix socket; `tcp-reverse`:
+a worker's `listen` or `tcpListen`, the executors dialling in to it) and
+the SSE session binding (`sse`: `binding: "sse"`, served by
+`createRemoteExecutor()` itself) and the UDP bindings (`udp`: `udpExecute`
+and `serveUdp`; `udp-reverse`: a worker's `listen` or `udpListen`, and
+`dialUdp` on the executor; both experimental) are, and a session over a channel you open
+yourself works as well.
 
 - **WebSockets over HTTP/2 or HTTP/3 are not carried**: Bun serves and dials
   them over HTTP/1.1 only, so a path in front that speaks only HTTP/2 to the

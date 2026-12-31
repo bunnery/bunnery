@@ -27,15 +27,28 @@
  * then on exactly as a session the worker dialled.
  */
 
-import type { DuplexSession, ExecuteFacet } from "../../provider/execute";
+import type {
+  DuplexSession,
+  ExecuteFacet,
+  TransportCapabilities,
+} from "../../provider/execute";
 import type { Logger } from "../../shared/logger";
 import type { RemoteNonceStore } from "../../remote/nonce";
-import type { HelloMessage, WelcomeMessage } from "../../remote/types";
+import type {
+  CloseMessage,
+  HelloMessage,
+  WelcomeMessage,
+} from "../../remote/types";
 import type { EndpointSessions } from "./sessions";
 import { WORKER_PROTOCOL_VERSION } from "../../remote/constants";
 import { nodeHmacSha256 } from "../../remote/host/mac";
 import { createRemoteNonceCache } from "../../remote/nonce";
-import { admitHello, HELLO_SID } from "../../remote/protocol/frame";
+import {
+  admitHello,
+  FRAME_NONCE_PATTERN,
+  HELLO_SID,
+} from "../../remote/protocol/frame";
+import { datagramLinkOf } from "../../remote/protocol/datagram";
 import { SessionChannel } from "../../remote/protocol/session";
 import { parseRemoteMessage } from "../../remote/schemas";
 
@@ -93,6 +106,14 @@ export function admissionOf(
   return facet === undefined ? undefined : ADMISSIONS.get(facet);
 }
 
+/** A refused `hello` whose MAC verified: what a signed refusal is bound to. */
+export interface VerifiedHello {
+  /** The hello's nonce, the refusal's session id. */
+  nonce: string;
+  /** Which of the keys verified it, the one the refusal is MAC'd with. */
+  keyIndex: number;
+}
+
 /** How the registry is set up. */
 export interface ExecutorListenerOptions {
   /** Starts listening: one channel per executor connection, ending when `signal` aborts. */
@@ -109,8 +130,17 @@ export interface ExecutorListenerOptions {
   admit?: ListenerAdmission;
   /** Where `hello` nonces are remembered. Default: a bounded in-memory cache. */
   nonces?: RemoteNonceStore;
-  /** The largest frame accepted, in UTF-8 bytes, when the binding declares one. */
+  /** The largest frame accepted, in bytes, when the binding declares one. */
   maxFrameBytes?: number;
+  /** The binding's frame encoding: `"text"` lines (the default) or `"binary"` frames. */
+  encoding?: "text" | "binary";
+  /**
+   * The binding's capabilities, read for each connection: a provider's
+   * facet is known only once it has begun to listen. What it declares wins
+   * over `encoding` and `maxFrameBytes`.
+   */
+  capabilities?: () =>
+    Pick<TransportCapabilities, "encoding" | "maxFrameBytes"> | undefined;
   /** What the logs name the listener by: its address. */
   label: string;
   /** The worker's logger. */
@@ -118,12 +148,14 @@ export interface ExecutorListenerOptions {
   /**
    * Closes a connection refused with `code`. Default: the channel's own
    * `close({ code, reason })`. A binding that can carry a signed refusal
-   * frame first wraps it here.
+   * frame first sends it here; `verified` is set when the hello's MAC
+   * verified, so the refusal can be MAC'd for the executor to trust.
    */
   refuse?: (
     duplex: DuplexSession,
     code: ListenerRefusal,
     detail: string,
+    verified: VerifiedHello | undefined,
   ) => Promise<void>;
 }
 
@@ -254,8 +286,12 @@ export class ExecutorListener {
           },
         );
         await (
-          this.#options.refuse?.(duplex, admitted.code, admitted.detail) ??
-          duplex.close({ code: admitted.code, reason: admitted.code })
+          this.#options.refuse?.(
+            duplex,
+            admitted.code,
+            admitted.detail,
+            admitted.verified,
+          ) ?? duplex.close({ code: admitted.code, reason: admitted.code })
         ).catch(() => {});
         return;
       }
@@ -265,6 +301,7 @@ export class ExecutorListener {
         frames,
         hello: admitted.hello,
         document: admitted.document,
+        keyIndex: admitted.keyIndex,
         ...(this.#options.advertise === undefined
           ? {}
           : { resumeAt: this.#options.advertise }),
@@ -290,6 +327,8 @@ export class ExecutorListener {
         hello: HelloMessage;
         /** The executor's handshake document, welcome-shaped. */
         document: WelcomeMessage;
+        /** Which of the keys verified the hello: the session's key. */
+        keyIndex: number;
       }
     | {
         /** Refused. */
@@ -298,17 +337,22 @@ export class ExecutorListener {
         code: ListenerRefusal;
         /** What is wrong, safe to log. */
         detail: string;
+        /** Set when the hello's MAC verified. */
+        verified?: VerifiedHello | undefined;
       }
   > {
+    const declared = this.#options.capabilities?.();
+    const encoding = declared?.encoding ?? this.#options.encoding;
+    const maxFrameBytes =
+      declared?.maxFrameBytes ?? this.#options.maxFrameBytes;
     // A throwaway channel verifies the hello: no session exists yet.
     const opening = new SessionChannel({
       role: "g",
       keys: this.#options.keys,
       mac: nodeHmacSha256,
       send: async () => {},
-      ...(this.#options.maxFrameBytes === undefined
-        ? {}
-        : { maxFrameBytes: this.#options.maxFrameBytes }),
+      ...(encoding === undefined ? {} : { encoding }),
+      ...(maxFrameBytes === undefined ? {} : { maxFrameBytes }),
     });
     const opened = await opening.receiveHandshake(frame, HELLO_SID);
     if (!opened.ok) {
@@ -318,12 +362,19 @@ export class ExecutorListener {
         detail: `its hello does not verify (${opened.detail}): the two sides do not share the key, or something on the way changed it`,
       };
     }
+    const keyIndex = opened.keyIndex;
+    const sent = opened.message.nonce;
+    const verified =
+      typeof sent === "string" && FRAME_NONCE_PATTERN.test(sent)
+        ? { nonce: sent, keyIndex }
+        : undefined;
     const parsed = parseRemoteMessage(opened.message);
     if (!parsed.ok || parsed.value.op !== "hello") {
       return {
         ok: false,
         code: "VALIDATION",
         detail: "its first frame is not a valid hello",
+        ...(verified === undefined ? {} : { verified }),
       };
     }
     const hello: HelloMessage = parsed.value;
@@ -331,6 +382,7 @@ export class ExecutorListener {
     if (!fresh.ok) {
       return {
         ok: false,
+        verified,
         code: fresh.code === "malformed" ? "VALIDATION" : fresh.code,
         detail: fresh.detail,
       };
@@ -338,6 +390,7 @@ export class ExecutorListener {
     if (hello.role !== "executor") {
       return {
         ok: false,
+        verified,
         code: "VALIDATION",
         detail: `its hello is a ${hello.role}'s: only executors dial a listening worker`,
       };
@@ -345,6 +398,7 @@ export class ExecutorListener {
     if (!hello.protocols.includes(WORKER_PROTOCOL_VERSION)) {
       return {
         ok: false,
+        verified,
         code: "UNSUPPORTED_PROTOCOL",
         detail: `it speaks protocol ${hello.protocols.join(", ")}, and this worker ${WORKER_PROTOCOL_VERSION}`,
       };
@@ -357,6 +411,7 @@ export class ExecutorListener {
     ) {
       return {
         ok: false,
+        verified,
         code: "VALIDATION",
         detail:
           "an executor's hello carries its handshake document: names, maxBatch, maxDurationMs and capacity",
@@ -368,6 +423,7 @@ export class ExecutorListener {
     ) {
       return {
         ok: false,
+        verified,
         code: "EXECUTOR_UNKNOWN",
         detail:
           hello.name === undefined
@@ -401,6 +457,49 @@ export class ExecutorListener {
       resumed: null,
       now: hello.at ?? Date.now(),
     };
-    return { ok: true, hello, document };
+    return { ok: true, hello, document, keyIndex };
   }
+}
+
+/**
+ * The refusal a binary binding sends: a stream has no close reason of its
+ * own, so when the hello's MAC verified, a MAC'd `close` at seq 0 goes in
+ * the welcome's place first, under the key that verified the hello and
+ * bound to its nonce, for the executor to read the code from. A hello that
+ * did not verify gets the bare close: nothing signed answers a stranger.
+ */
+export function binaryRefusal(
+  /** The secret's keys as UTF-8 bytes, as the registry holds them. */
+  keys: readonly Uint8Array[],
+  /** The largest frame the binding carries. */
+  maxFrameBytes: () => number | undefined,
+): NonNullable<ExecutorListenerOptions["refuse"]> {
+  return async (duplex, code, _detail, verified) => {
+    if (verified !== undefined) {
+      const limit = maxFrameBytes();
+      const link = datagramLinkOf(duplex);
+      const channel = new SessionChannel({
+        role: "g",
+        keys,
+        mac: nodeHmacSha256,
+        encoding: "binary",
+        send: duplex.send,
+        ...(limit === undefined ? {} : { maxFrameBytes: limit }),
+        // On a datagram binding the refusal carries the connection id, and
+        // is no larger than the hello it answers.
+        ...(link === undefined ? {} : { datagram: link }),
+      });
+      channel.useKey(verified.keyIndex);
+      const close = {
+        op: "close",
+        code,
+        ...(code === "UNSUPPORTED_PROTOCOL"
+          ? { supported: [WORKER_PROTOCOL_VERSION] }
+          : {}),
+        at: Date.now(),
+      } satisfies CloseMessage;
+      await channel.handshake(close, verified.nonce).catch(() => {});
+    }
+    await duplex.close({ code, reason: code });
+  };
 }

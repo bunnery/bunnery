@@ -14,7 +14,7 @@ change an outcome.
 | Run an executor | [The executor guide](executor-guide.md) |
 | Run it on Cloudflare Workers, AWS Lambda or another platform | the package README's [runtime adapters](../../README.md#on-a-serverless-platform-runtime-adapters) |
 | Test an executor, in any language | [The executor guide](executor-guide.md#4-testing-it), and `bunnery-jobs conform` |
-| Choose how the two talk | [Choosing a binding](transports.md), then [`http`](transports/http.md), [`http-stream`](transports/http-stream.md), [`ws`](transports/websocket.md) or [`tcp`](transports/tcp.md) |
+| Choose how the two talk | [Choosing a binding](transports.md), then [`http`](transports/http.md), [`http-stream`](transports/http-stream.md), [`ws`](transports/websocket.md), [`tcp`](transports/tcp.md), [`sse`](transports/sse.md) or, experimental, [`udp`](transports/udp.md) |
 | Know whether the executor is well | [Health](health.md) |
 | Run a runner's runs on an executor | the package README's [Runs on a remote executor](../../README.md#runs-on-a-remote-executor-remoterunner) |
 | Carry the requests through a platform's API | [Writing a compute provider](../providers/author-guide.md#14-an-execute-facet) |

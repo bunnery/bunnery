@@ -44,6 +44,49 @@ the job runs. So:
   bounds one attempt, transport tries included; the job's own `timeout`
   still applies and is sent with it.
 
+## Over HTTP/2 or HTTP/3
+
+`httpVersion: "2"` sends every request over HTTP/2, so concurrent invokes
+share one connection instead of opening one each; `"3"` sends them over
+HTTP/3 (QUIC). Both are experimental. The executor must serve the version:
+
+```ts
+import { BunJobs } from "@bunnery/jobs";
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
+import { serveHttp } from "@bunnery/jobs/remote/serve";
+
+// The executor: HTTP/2 beside HTTP/1.1, over TLS.
+const executor = createRemoteExecutor({
+  secret: process.env.MEDIA_EXECUTOR_SECRET!,
+  handlers: { resize: async (job) => job.data },
+});
+serveHttp(executor, {
+  tls: { cert: Bun.file("cert.pem"), key: Bun.file("key.pem") },
+  http2: true,
+});
+
+// The worker.
+const jobs = new BunJobs({ namespace: "app" });
+jobs.remoteWorker("media", {
+  url: "https://media.example.com/jobs",
+  secret: process.env.MEDIA_EXECUTOR_SECRET!,
+  httpVersion: "2",
+});
+```
+
+HTTP/2 needs an `https:` url (Bun's `fetch` does not speak h2c). HTTP/3
+needs an executor on `serveHttp(executor, { http3: true, tls })`, a path
+that carries UDP to its port, and, when the worker's target sets `tls`, Bun
+1.5.0 or later on the worker; without `tls` any Bun sends it (on 1.4.x,
+tested only with a private certificate the process trusted). With `http2`
+and `http3` both, the TCP port answers HTTP/1.1 and HTTP/2, its answers
+name the HTTP/3 port in `Alt-Svc`, and the UDP port answers HTTP/3: each
+worker gets the version it asked for. Nothing on the wire changes, so the
+same executor answers HTTP/1.1 workers too. `serveHttp({ http2: true })`
+without `tls` serves h2c for a front end that speaks it to its backend
+(Cloud Run's end-to-end HTTP/2); the worker still reaches that front end
+over `https:`.
+
 ## What you see
 
 - The job's progress and log lines arrive with its outcome, written to the

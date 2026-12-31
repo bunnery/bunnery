@@ -354,7 +354,7 @@ export interface WorkerTargetInfo {
    * had one verified answer from it.
    */
   remote?: {
-    /** The binding in use: `"http"` (one signed request per invoke, answered at its end) or `"http-stream"` (answered with a stream of frames as the job runs). A later version may add others. */
+    /** The binding in use: `"http"` (one signed request per invoke, answered at its end), `"http-stream"` (answered with a stream of frames as the job runs), `"sse"` (sessions over an event stream and signed requests), `"ws"` (sessions over a WebSocket the worker dials), `"tcp"` (sessions over TCP, TLS or a Unix socket), `"udp"` (sessions over UDP, experimental), `"ws-reverse"`, `"tcp-reverse"` or `"udp-reverse"` (sessions the executors open, when the worker listens), or the binding a provider's execute facet names. A later version may add others. */
     binding: string;
     /** The executor's declared name, e.g. `"orders-cf"`, when it gave one. */
     name?: string;

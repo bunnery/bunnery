@@ -4,12 +4,13 @@
  * care of.
  *
  * `serveHttp` serves HTTP; `serveTcp` serves sessions over TCP, TLS or a
- * Unix socket.
+ * Unix socket; `serveUdp` over UDP, experimental.
  *
  * Bun only: it uses `Bun.serve` and `Bun.listen`. An executor on a platform that hands it
  * requests (a Cloudflare Worker, a serverless function) keeps mounting
- * `createRemoteExecutor()`'s fetch handler directly. `dialWebSocket` turns it
- * round, for an executor no worker can reach: it dials a worker that listens.
+ * `createRemoteExecutor()`'s fetch handler directly. `dialWebSocket`,
+ * `dialTcp` and `dialUdp` turn it round, for an executor no worker can
+ * reach: each dials a worker that listens.
  */
 
 import type { RemoteExecutor } from "../executor/types";
@@ -18,12 +19,17 @@ import { ConfigError } from "../../shared/errors";
 import { mountOf, portOf, ROOT_PROBES, tlsOf } from "./options";
 
 export type { RemoteDialer } from "./dialer";
+export type { DialTcpOptions } from "./dialTcp";
+export { dialTcp } from "./dialTcp";
+export type { DialUdpOptions } from "./dialUdp";
+export { dialUdp } from "./dialUdp";
 export type { DialWebSocketOptions } from "./dialWebSocket";
 export { dialWebSocket } from "./dialWebSocket";
 export type { RemoteWebSocketServer, ServeWebSocketOptions } from "./websocket";
 export { serveWebSocket } from "./websocket";
 
 export { type RemoteTcpServer, serveTcp, type ServeTcpOptions } from "./tcp";
+export { type RemoteUdpServer, serveUdp, type ServeUdpOptions } from "./udp";
 
 /** The server's certificate, for HTTPS. */
 export interface ServeHttpTlsOptions {
@@ -60,6 +66,33 @@ export interface ServeHttpOptions {
    * for a platform's health checks.
    */
   path?: string;
+  /**
+   * Also serve HTTP/2 on the same port. Experimental, as Bun marks its
+   * HTTP/2 server. Default `false`.
+   *
+   * With `tls`, a client that offers HTTP/2 gets it and any other gets
+   * HTTP/1.1: what a worker's `httpVersion: "2"` needs. Without `tls`, a
+   * client that opens with HTTP/2 directly (prior knowledge, h2c) gets
+   * HTTP/2 in clear, and HTTP/1.1 is still answered on the port: for an h2c
+   * front end such as Cloud Run's end-to-end HTTP/2, never for a worker,
+   * whose `fetch` does not speak h2c.
+   *
+   * With `http3` as well, the TCP port answers HTTP/2 and HTTP/1.1 and the
+   * UDP port answers HTTP/3, each request on the version its client chose.
+   */
+  http2?: boolean;
+  /**
+   * Also serve HTTP/3 (QUIC, over UDP) on the same port number: what a
+   * worker's `httpVersion: "3"` needs. Experimental, as Bun marks its
+   * HTTP/3 server. Default `false`. Needs `tls`, since HTTP/3 is always
+   * encrypted: refused without it.
+   *
+   * The TCP port still answers HTTP/1.1 (and HTTP/2 with `http2`), and its
+   * answers carry Bun's `Alt-Svc` header naming the HTTP/3 port. The path to
+   * the executor must carry UDP to that port for an HTTP/3 request to
+   * arrive.
+   */
+  http3?: boolean;
 }
 
 /** A running executor server. */
@@ -124,6 +157,19 @@ export function serveHttp(
     throw new ConfigError("serveHttp(): hostname must be a non-empty string");
   }
   const tls = tlsOf(options.tls, "serveHttp()");
+  if (options.http2 !== undefined && typeof options.http2 !== "boolean") {
+    throw new ConfigError("serveHttp(): http2 must be true or false");
+  }
+  const http2 = options.http2 === true;
+  if (options.http3 !== undefined && typeof options.http3 !== "boolean") {
+    throw new ConfigError("serveHttp(): http3 must be true or false");
+  }
+  const http3 = options.http3 === true;
+  if (http3 && tls === undefined) {
+    throw new ConfigError(
+      "serveHttp(): http3 needs tls: HTTP/3 is always encrypted",
+    );
+  }
 
   const notFound = (): Response =>
     Response.json(
@@ -142,6 +188,8 @@ export function serveHttp(
   const server = Bun.serve({
     port,
     hostname,
+    ...(http2 ? { http2: true } : {}),
+    ...(http3 ? { http3: true } : {}),
     ...(tls === undefined
       ? {}
       : {

@@ -815,7 +815,7 @@ describe("the endpoint target's binding and tls", () => {
   it("refuses a binding it does not know", () => {
     expect(() => make({ binding: "websocket" })).toThrow(ConfigError);
     expect(() => make({ binding: "websocket" })).toThrow(
-      'binding must be "http" or "http-stream"',
+      'binding must be "http", "http-stream" or "sse"',
     );
   });
 

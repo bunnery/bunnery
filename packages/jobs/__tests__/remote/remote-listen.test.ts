@@ -289,6 +289,14 @@ describe("a remote worker that listens", () => {
     await dialIn(bare, { omitDocument: true });
     expect(await refusal(bare)).toBe("VALIDATION");
 
+    // Text frames have no sealed form: a hello asking for one is closed.
+    const sealed = reverse.connect();
+    const asked = await dialIn(sealed, { seal: true });
+    expect(asked.welcome, "no welcome to a seal on text frames").toBe(
+      undefined,
+    );
+    expect(await refusal(sealed)).toBe("VALIDATION");
+
     const nonce = createFrameNonce();
     const once = reverse.connect();
     const admitted = await dialIn(once, { nonce });
@@ -452,9 +460,13 @@ describe("listen options", () => {
     expect(() =>
       make({ provider: reverse.provider, url: "https://a.example.com" }),
     ).toThrow(/listens for executors that dial in: give listen/);
-    // With no provider, the built-in WebSocket listener takes its schemes.
+    // With no provider, the built-in WebSocket, TCP and UDP listeners take
+    // their schemes.
+    expect(() => make({ listen: "quic://0.0.0.0:7443" })).toThrow(
+      /listen on quic: needs a provider whose execute facet listens there/,
+    );
     expect(() => make({ listen: "tcp+tls://0.0.0.0:7443" })).toThrow(
-      /listen on tcp\+tls: needs a provider whose execute facet listens there/,
+      /listen on tcp\+tls: needs tls \{ cert, key \}/,
     );
     expect(() => make({ listen: "wss://0.0.0.0:8443/jobs" })).toThrow(
       /listen on wss: needs tls \{ cert, key \}/,

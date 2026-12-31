@@ -191,6 +191,19 @@ executor's memory, so several instances behind one url need a sticky route
 for a resume to land on the one that holds the session. See
 [the `ws` binding](transports/websocket.md).
 
+### Over SSE sessions
+
+The fetch handler itself serves sessions over plain HTTP/1.1, for workers
+with `binding: "sse"`: `POST ?session=open` answered with an event stream
+of the executor's frames, and the worker's frames in signed
+`POST ?session=<sid>` requests. Nothing is configured; the handshake
+advertises `sse-session`. The sessions live in the process's memory, so
+the binding needs one instance, or routing that keeps every request of a
+session on one: a request reaching another is answered `409
+SESSION_ELSEWHERE`, and the worker falls back to `http-stream`. A proxy
+in front must not buffer `text/event-stream`. See
+[the `sse` binding](transports/sse.md).
+
 ## 3. What it keeps
 
 The executor remembers three things, each in memory and per instance unless

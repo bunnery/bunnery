@@ -31,6 +31,13 @@
  * attempt runs on, once. Step 7 cuts one mid-job with a relay in front of
  * the executor.
  *
+ * Step 9 shows what a worker meets when it dials an executor that will
+ * not have it: a wrong key, which the executor cannot verify and so closes
+ * without a word (the breaker opens after five failures in a row), and an
+ * executor whose clock is ten minutes fast, in a process of its own
+ * (`helpers/clock-ahead-executor.ts`), which signs its refusal, so the
+ * breaker opens at once and names it.
+ *
  * The certificates are made with `openssl` in a temporary directory and
  * removed at the end; the TLS steps are skipped without `openssl`.
  */
@@ -488,6 +495,100 @@ try {
     () => "refused",
   );
   checkEqual("a connection after stop() is refused", after, "refused");
+
+  step("9. What a dialling worker meets: a wrong key, a clock that is off");
+  {
+    // A wrong key: the executor cannot verify the hello, so it MACs nothing
+    // and closes. The worker cannot tell that from a network that failed, so
+    // its breaker opens only after five failures in a row.
+    lines.length = 0;
+    const other = createRemoteExecutor({
+      secret: `${secret}-rotated`,
+      name: "thumbnails",
+      handlers: { thumbnail: (job) => job.data },
+    });
+    const wrongKey = serveTcp(other, { port: 0, hostname: "127.0.0.1" });
+    closing.push(() => wrongKey.stop(true));
+    const keyed = await tryOne({ url: `tcp://127.0.0.1:${wrongKey.port}` });
+    check(
+      "a wrong key: the job does not run",
+      await refused(keyed.queue, keyed.id),
+    );
+    show("the worker said", lines[0]);
+    check(
+      "it reads as a session closed before its welcome",
+      lines.some((line) =>
+        line.includes("closed the session before its welcome"),
+      ),
+      lines,
+    );
+    check(
+      "after failures in a row, not at once",
+      lines.some((line) => line.includes("transport failures in a row")),
+      lines,
+    );
+
+    /** An executor in a process of its own whose clock is `ahead` ms fast. */
+    const executorAhead = async (ahead: number) => {
+      const child = Bun.spawn(
+        [
+          process.execPath,
+          join(import.meta.dir, "helpers/clock-ahead-executor.ts"),
+          secret,
+          String(ahead),
+        ],
+        { stdout: "pipe", stderr: "inherit" },
+      );
+      closing.push(async () => {
+        child.kill();
+        await child.exited;
+      });
+      const reader = child.stdout.getReader();
+      let text = "";
+      while (!text.includes("\n")) {
+        const { value, done } = await reader.read();
+        if (done) {
+          break;
+        }
+        text += new TextDecoder().decode(value);
+      }
+      reader.releaseLock();
+      return Number.parseInt(text, 10);
+    };
+
+    // The executor's clock ten minutes fast: it verifies the hello, then
+    // refuses it with a signed close. A refusal it signed opens the
+    // worker's breaker at once, naming why.
+    lines.length = 0;
+    const fast = await executorAhead(10 * 60_000);
+    const skewed = await tryOne({ url: `tcp://127.0.0.1:${fast}` });
+    check(
+      "a clock ten minutes off: the job does not run",
+      await refused(skewed.queue, skewed.id),
+    );
+    const said = lines.find((line) => line.includes("cannot be used")) ?? "";
+    show("the worker said", said);
+    check(
+      "the breaker opens, naming the refusal and what it means",
+      said.includes(
+        "refused the session's hello (SIGNATURE_TIMESTAMP): the two clocks disagree",
+      ),
+      lines,
+    );
+    check(
+      "one refusal opened it, not failures in a row",
+      !said.includes("in a row"),
+      said,
+    );
+
+    // The control: the same process with its clock right runs the job.
+    const right = await executorAhead(0);
+    const timely = await tryOne({ url: `tcp://127.0.0.1:${right}` });
+    check(
+      "the same executor with its clock right runs the job",
+      await completes(timely.queue, timely.id),
+    );
+  }
 } finally {
   for (const close of closing.reverse()) {
     await close();

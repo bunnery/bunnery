@@ -55,7 +55,13 @@ import {
   STREAM_ACCEPT,
   streamFormatOf,
 } from "../../remote/protocol/http-stream";
+import { sessionSignedBase } from "../../remote/protocol/sse-session";
 import { wssServerNameProblem, wsUrlProblem } from "../../providers/ws/facet";
+import { tcpListenUrlProblem } from "../../providers/tcp/listen";
+import {
+  listenExecutorsOf,
+  udpListenUrlProblem,
+} from "../../providers/udp/listen";
 import { wsListenUrlProblem } from "../../providers/ws/listen";
 import { parseRemoteResponse } from "../../remote/schemas";
 import {
@@ -74,7 +80,7 @@ import {
 import { EndpointHealth } from "./health";
 import { CLAIM_GATE } from "../claimGate";
 import { markRetryable } from "../retryDecided";
-import { admissionOf, ExecutorListener } from "./listener";
+import { admissionOf, binaryRefusal, ExecutorListener } from "./listener";
 import {
   EndpointSessions,
   NoExecutorConnected,
@@ -87,6 +93,11 @@ import {
   TransportFailed,
 } from "./transport";
 import { parseTcpUrl } from "../../providers/tcp/socket";
+import { isUdpUrl, parseUdpUrl } from "../../providers/udp/socket";
+import {
+  DATAGRAM_KEEPALIVE_MAX_MS,
+  resetToken,
+} from "../../remote/protocol/datagram";
 import { heldTogether, readInvokeStream, TextFrameWindow } from "./stream";
 
 /**
@@ -212,8 +223,37 @@ export interface RemoteEndpointTarget {
    * `"http"` never streams. `"http-stream"` always does: an executor that
    * cannot is refused (the worker waits, as for any executor it cannot use),
    * and a path found to buffer is reported but not given up on.
+   *
+   * `"sse"` holds sessions over plain HTTP/1.1 instead: one long-lived event
+   * stream per session carries the executor's frames, and the worker's go
+   * as signed `POST`s, for a path that strips WebSockets. It needs an
+   * `https:` url and one executor instance (or routing that keeps every
+   * request of a session on one): a request that reaches another instance
+   * is answered `409`, and the worker then gives the binding up for
+   * `"http-stream"`. Only ever used when asked for.
    */
-  binding?: "http" | "http-stream";
+  binding?: "http" | "http-stream" | "sse";
+  /**
+   * The HTTP version of the worker's requests, for the `http` and
+   * `http-stream` bindings of a plain `url`. `"2"` and `"3"` are
+   * experimental, as Bun marks its HTTP/2 and HTTP/3 clients.
+   *
+   * - `"1.1"`, the default: `fetch`'s own choice, HTTP/1.1.
+   * - `"2"`: every request over HTTP/2, so concurrent invokes share one
+   *   connection. Needs an `https:` url, since Bun's `fetch` does not speak
+   *   HTTP/2 in clear (h2c), and an executor that serves HTTP/2
+   *   (`serveHttp(executor, { http2: true, tls })`): a request to one that
+   *   does not fails.
+   * - `"3"`: every request over HTTP/3 (QUIC, over UDP). Needs an `https:`
+   *   url and an executor that serves HTTP/3
+   *   (`serveHttp(executor, { http3: true, tls })`). With `tls`, it also
+   *   needs Bun 1.5.0 or later, whose `fetch` takes the target's `tls` over
+   *   HTTP/3; without it, the system's trust store, any Bun.
+   *
+   * Refused with `listen`, `binding: "sse"`, a `provider`, and a `tcp`,
+   * `ws` or `wss` url, which do not send HTTP requests of their own.
+   */
+  httpVersion?: "1.1" | "2" | "3";
   /** TLS for reaching the executor. Unset, the system's trust store and the URL's host are used. */
   tls?: RemoteTlsOptions;
   /**
@@ -423,7 +463,9 @@ export interface ResolvedEndpointTarget {
   /** The longest wait between two tries, in ms. */
   maxDelay: number;
   /** The binding asked for, or `undefined` to let the handshake and the probe decide. */
-  binding: "http" | "http-stream" | undefined;
+  binding: "http" | "http-stream" | "sse" | undefined;
+  /** The HTTP version of the requests; `"1.1"` leaves `fetch` its default. */
+  httpVersion: "1.1" | "2" | "3";
   /** What `fetch` is given as `tls`, or `undefined` for its defaults. */
   tls: Readonly<RemoteTlsOptions> | undefined;
   /** How long a session may be quiet before a `ping`, in ms. */
@@ -490,6 +532,7 @@ const ENDPOINT_KEYS: ReadonlySet<string> = new Set([
   "headers",
   "transportRetry",
   "binding",
+  "httpVersion",
   "tls",
   "health",
   "sessions",
@@ -680,6 +723,16 @@ function endpointUrl(value: unknown): URL {
     }
     return url;
   }
+  if (isUdpUrl(url)) {
+    const parsed = parseUdpUrl(url);
+    if (!parsed.ok) {
+      throw new ConfigError(
+        `target { kind: "endpoint" } url ${parsed.reason}`,
+        { target: "endpoint", protocol: url.protocol },
+      );
+    }
+    return url;
+  }
   if (url.protocol.startsWith("ws")) {
     const problem = wsUrlProblem(url);
     if (problem !== undefined) {
@@ -849,6 +902,96 @@ function readPem(value: unknown, key: "cert" | "key"): string {
   return value;
 }
 
+/** The first Bun whose `fetch` takes a target's `tls` (a private CA, a server name) over HTTP/3. */
+export const HTTP3_MIN_BUN = "1.5.0";
+
+/**
+ * Why this Bun cannot send a target's requests over HTTP/3, or `undefined`
+ * when it can. Only a target with `tls` is refused: measured, Bun 1.4.2 to
+ * 1.4.5 answer an HTTP/3 request carrying `tls.ca` with `HTTP3Unsupported`,
+ * and send one without `tls` (the system's trust store) as 1.5.0 does.
+ * Decided by the version, not by a probe: a probe needs a QUIC server with
+ * a certificate.
+ *
+ * @param withTls whether the target sets `tls`.
+ */
+export function http3Problem(
+  withTls: boolean,
+  version: string = Bun.version,
+): string | undefined {
+  if (!withTls) {
+    return undefined;
+  }
+  // The release a build belongs to: a canary's suffix would otherwise sort
+  // it before its own release.
+  const release = version.split(/[-+]/, 1)[0]!;
+  return Bun.semver.order(release, HTTP3_MIN_BUN) >= 0
+    ? undefined
+    : `httpVersion "3" with tls needs Bun ${HTTP3_MIN_BUN} or later, whose fetch sends HTTP/3 with a target's tls, and this is Bun ${version}`;
+}
+
+/** A target's `httpVersion`, checked against the binding it applies to. */
+function httpVersionOf(
+  target: Partial<RemoteEndpointTarget>,
+  url: URL | undefined,
+  provider: ResolvedEndpointTarget["provider"],
+): "1.1" | "2" | "3" {
+  const version = target.httpVersion;
+  if (version === undefined) {
+    return "1.1";
+  }
+  if (version !== "1.1" && version !== "2" && version !== "3") {
+    throw new ConfigError(
+      `target { kind: "endpoint" } httpVersion must be "1.1", "2" or "3", not ${JSON.stringify(version)}`,
+      { target: "endpoint", key: "httpVersion" },
+    );
+  }
+  const refuse = (why: string): never => {
+    throw new ConfigError(
+      `target { kind: "endpoint" } httpVersion applies to the http and http-stream bindings of an https: url, ${why}`,
+      { target: "endpoint", key: "httpVersion", httpVersion: version },
+    );
+  };
+  if (target.listen !== undefined) {
+    refuse("and this worker listens for executors that dial in");
+  }
+  if (provider !== undefined) {
+    refuse(
+      `not to a provider: ${provider.provider.name} brings its own transport`,
+    );
+  }
+  if (target.binding === "sse") {
+    refuse('and binding "sse" holds sessions instead');
+  }
+  if (
+    url !== undefined &&
+    url.protocol !== "https:" &&
+    url.protocol !== "http:"
+  ) {
+    refuse(`and this one is ${url.protocol}`);
+  }
+  if (version !== "1.1" && url?.protocol === "http:") {
+    throw new ConfigError(
+      version === "2"
+        ? 'target { kind: "endpoint" } httpVersion "2" needs an https: url: Bun\'s fetch does not speak HTTP/2 in clear (h2c)'
+        : 'target { kind: "endpoint" } httpVersion "3" needs an https: url: HTTP/3 is always encrypted',
+      { target: "endpoint", key: "httpVersion", httpVersion: version },
+    );
+  }
+  if (version === "3") {
+    const problem = http3Problem(target.tls !== undefined);
+    if (problem !== undefined) {
+      throw new ConfigError(`target { kind: "endpoint" } ${problem}`, {
+        target: "endpoint",
+        key: "httpVersion",
+        httpVersion: version,
+        bun: Bun.version,
+      });
+    }
+  }
+  return version;
+}
+
 /**
  * Validates an `"endpoint"` target and fills its defaults. Throws a
  * `ConfigError` for a bad value, before the worker has any side effects.
@@ -938,15 +1081,28 @@ export function resolveEndpointTarget(value: unknown): ResolvedEndpointTarget {
   if (target.listen !== undefined) {
     listen = readListen(target.listen);
     if (provider === undefined) {
-      // No provider: the built-in WebSocket listener, for its schemes.
+      // No provider: the built-in WebSocket or TCP listener, for its schemes.
       const scheme = listen.url!.protocol;
-      if (scheme !== "wss:" && scheme !== "ws:" && scheme !== "ws+unix:") {
+      const tcp =
+        scheme === "tcp+tls:" || scheme === "tcp:" || scheme === "unix:";
+      const udp = scheme === "udp:";
+      if (
+        !tcp &&
+        !udp &&
+        scheme !== "wss:" &&
+        scheme !== "ws:" &&
+        scheme !== "ws+unix:"
+      ) {
         throw new ConfigError(
-          `target { kind: "endpoint" } listen on ${scheme} needs a provider whose execute facet listens there: with no provider, listen is wss:, ws: on a loopback address or ws+unix:`,
+          `target { kind: "endpoint" } listen on ${scheme} needs a provider whose execute facet listens there: with no provider, listen is wss:, ws: on a loopback address, ws+unix:, tcp+tls:, tcp:, unix: or udp:`,
           { target: "endpoint", key: "listen", protocol: scheme },
         );
       }
-      const problem = wsListenUrlProblem(listen.url!, listen.tls);
+      const problem = tcp
+        ? tcpListenUrlProblem(listen.url!, listen.tls)
+        : udp
+          ? udpListenUrlProblem(listen.url!, listen.tls)
+          : wsListenUrlProblem(listen.url!, listen.tls);
       if (problem !== undefined) {
         throw new ConfigError(`target { kind: "endpoint" } ${problem}`, {
           target: "endpoint",
@@ -956,12 +1112,13 @@ export function resolveEndpointTarget(value: unknown): ResolvedEndpointTarget {
       }
     }
   } else if (settled?.capabilities.direction === "reverse") {
-    // The provider listens at its own address (`wsListen`).
+    // The provider listens at its own address (`wsListen`, `udpListen`),
+    // and may name the executors it accepts.
     listen = {
       url: undefined,
       label: undefined,
       tls: undefined,
-      executors: undefined,
+      executors: listenExecutorsOf(settled),
       advertise: undefined,
     };
   }
@@ -984,6 +1141,30 @@ export function resolveEndpointTarget(value: unknown): ResolvedEndpointTarget {
     );
   }
   const url = target.url === undefined ? undefined : endpointUrl(target.url);
+  if (url !== undefined && isUdpUrl(url) && provider === undefined) {
+    // A udp session carries frames, not HTTP requests, and has no TLS.
+    if (target.binding !== undefined) {
+      throw new ConfigError(
+        `target { kind: "endpoint" } binding applies to an https: url, and this one is ${url.protocol} (the udp binding)`,
+        { target: "endpoint", binding: target.binding },
+      );
+    }
+    if (
+      target.headers !== undefined &&
+      Object.keys(target.headers).length > 0
+    ) {
+      throw new ConfigError(
+        `target { kind: "endpoint" } headers apply to an https: url, and this one is ${url.protocol}: a udp session has no headers`,
+        { target: "endpoint" },
+      );
+    }
+    if (target.tls !== undefined) {
+      throw new ConfigError(
+        `target { kind: "endpoint" } tls applies to a tcp+tls: url, and this one is ${url.protocol}: a udp session is sealed with the secret instead`,
+        { target: "endpoint" },
+      );
+    }
+  }
   if (url !== undefined && isTcpUrl(url) && provider === undefined) {
     // A tcp session carries frames, not HTTP requests: nothing to stream
     // or not, and no headers to set.
@@ -1087,6 +1268,18 @@ export function resolveEndpointTarget(value: unknown): ResolvedEndpointTarget {
           "heartbeat.keepaliveMs",
           50_000,
         );
+  const udp =
+    settled?.capabilities.binding === "udp" ||
+    settled?.capabilities.binding === "udp-reverse" ||
+    (provider === undefined &&
+      ((url !== undefined && isUdpUrl(url)) ||
+        listen?.url?.protocol === "udp:"));
+  if (udp && keepaliveMs > DATAGRAM_KEEPALIVE_MAX_MS) {
+    throw new ConfigError(
+      `udp needs keepaliveMs ≤ ${DATAGRAM_KEEPALIVE_MAX_MS}: NATs forget a UDP flow after 30 s`,
+      { target: "endpoint", key: "heartbeat.keepaliveMs" },
+    );
+  }
   const livenessTimeoutMs =
     heartbeat?.livenessTimeoutMs === undefined
       ? Math.round(keepaliveMs * 2.5)
@@ -1150,13 +1343,34 @@ export function resolveEndpointTarget(value: unknown): ResolvedEndpointTarget {
   if (
     target.binding !== undefined &&
     target.binding !== "http" &&
-    target.binding !== "http-stream"
+    target.binding !== "http-stream" &&
+    target.binding !== "sse"
   ) {
     throw new ConfigError(
-      `target { kind: "endpoint" } binding must be "http" or "http-stream", not ${JSON.stringify(target.binding)}`,
+      `target { kind: "endpoint" } binding must be "http", "http-stream" or "sse", not ${JSON.stringify(target.binding)}`,
       { target: "endpoint", binding: target.binding },
     );
   }
+  if (target.binding === "sse") {
+    if (provider !== undefined) {
+      throw new ConfigError(
+        `target { kind: "endpoint" } binding "sse" takes a url, not a provider: its provider ${provider.provider.name} brings its own transport`,
+        { target: "endpoint", binding: "sse" },
+      );
+    }
+    if (
+      url !== undefined &&
+      url.protocol !== "https:" &&
+      url.protocol !== "http:"
+    ) {
+      throw new ConfigError(
+        `target { kind: "endpoint" } binding "sse" takes an https: url, and this one is ${url.protocol}`,
+        { target: "endpoint", binding: "sse" },
+      );
+    }
+  }
+
+  const httpVersion = httpVersionOf(target, url, provider);
 
   return {
     url,
@@ -1165,6 +1379,7 @@ export function resolveEndpointTarget(value: unknown): ResolvedEndpointTarget {
     provider,
     secret: secrets,
     binding: target.binding,
+    httpVersion,
     tls: wssTls(url, tlsOf(target.tls)),
     timeout:
       target.timeout === undefined
@@ -1729,7 +1944,53 @@ export class RemoteTarget implements WorkerTargetExecutor {
       },
       target.listen?.label,
       target.listen !== undefined,
+      target.binding === "sse"
+        ? {
+            // The open is signed over its hello, as any POST over its body;
+            // a session POST over its session's id and its frames.
+            sign: async (body, sid) => {
+              const id = requestId("ss");
+              return {
+                ...target.headers,
+                [REMOTE_HEADERS.protocol]: String(WORKER_PROTOCOL_VERSION),
+                [REMOTE_HEADERS.id]: id,
+                [REMOTE_HEADERS.signature]: await signEnvelopeWith(
+                  nodeHmacSha256,
+                  sid === undefined ? body : sessionSignedBase(sid, body),
+                  { direction: "request", secret: target.secret },
+                ),
+              };
+            },
+            verify: async (body, header) =>
+              (
+                await verifyEnvelopeWith(nodeHmacSha256, body, header, {
+                  direction: "response",
+                  secret: target.secret,
+                })
+              ).ok,
+          }
+        : undefined,
+      target.httpVersion,
     );
+    // The sse binding given up: what the sessions carried is settled over
+    // plain HTTP, and the next attempt asks for the HTTP handshake (the
+    // session's is kept, out of date, for the record until then).
+    this.#transport.onFallBack(() => {
+      const pool = this.#sessions;
+      this.#sessions = undefined;
+      if (this.#handshake !== undefined) {
+        this.#handshake = { ...this.#handshake, at: 0 };
+      }
+      void pool?.close();
+    });
+    if (target.listen !== undefined) {
+      // A listening datagram facet's welcome and stateless reset carry the
+      // reset token of each connection id, with the key that signs.
+      const signing = this.#keys[0]!;
+      this.#transport.resetTokens((connId) =>
+        resetToken(nodeHmacSha256, signing, connId),
+      );
+    }
     if (target.listen !== undefined) {
       // The executors dial in: the worker claims only what they have free.
       // Not a declared member, so no public type names it.
@@ -1762,6 +2023,10 @@ export class RemoteTarget implements WorkerTargetExecutor {
       return;
     }
     const admit = admissionOf(this.#target.provider?.execute);
+    const refuseBinary = binaryRefusal(
+      this.#keys,
+      () => this.#transport.capabilities()?.maxFrameBytes,
+    );
     this.#listener = new ExecutorListener({
       listen: (signal) => this.#transport.listen(signal),
       keys: this.#keys,
@@ -1773,9 +2038,17 @@ export class RemoteTarget implements WorkerTargetExecutor {
       ...(listen.advertise === undefined
         ? {}
         : { advertise: listen.advertise }),
-      ...(this.#transport.capabilities()?.maxFrameBytes === undefined
-        ? {}
-        : { maxFrameBytes: this.#transport.capabilities()!.maxFrameBytes }),
+      // Read per connection: the facet is known once it begins to listen.
+      capabilities: () => this.#transport.capabilities(),
+      // A binary binding's refusal is a signed frame first, since a stream
+      // carries no close reason; a text one closes with the code.
+      refuse: async (duplex, code, detail, verified) => {
+        if (this.#transport.capabilities()?.encoding === "binary") {
+          await refuseBinary(duplex, code, detail, verified);
+          return;
+        }
+        await duplex.close({ code, reason: code });
+      },
       label: listen.label ?? this.#transport.name(),
       logger: this.#worker.logger,
     });
@@ -1962,6 +2235,10 @@ export class RemoteTarget implements WorkerTargetExecutor {
    * carries a run's messages: `undefined` until the transport is known.
    */
   carriesSessions(): boolean | undefined {
+    if (this.#target.binding === "sse") {
+      // Until the binding is given up for http-stream.
+      return this.#transport.sessions();
+    }
     // A plain `url`'s facet is known at once: `ws:` and `wss:` carry
     // sessions, `http:` and `https:` do not.
     const capabilities = this.#transport.capabilities();
@@ -3135,6 +3412,16 @@ export class RemoteTarget implements WorkerTargetExecutor {
     throw markRetryable(error);
   }
 
+  /**
+   * The binding the HTTP exchange keeps to: the target's, with `"sse"` read
+   * as `"http-stream"`, what the worker falls back to when sessions cannot
+   * be held.
+   */
+  get #exchangeBinding(): "http" | "http-stream" | undefined {
+    const binding = this.#target.binding;
+    return binding === "sse" ? "http-stream" : binding;
+  }
+
   /** Whether attempts are sent for a streamed answer under this handshake. */
   #streams(handshake: Handshake): boolean {
     if (this.#transport.sessions()) {
@@ -3142,13 +3429,13 @@ export class RemoteTarget implements WorkerTargetExecutor {
       return true;
     }
     if (
-      this.#target.binding === "http" ||
+      this.#exchangeBinding === "http" ||
       !handshake.stream ||
       !this.#transport.streams()
     ) {
       return false;
     }
-    return this.#target.binding === "http-stream" || this.#buffered !== true;
+    return this.#exchangeBinding === "http-stream" || this.#buffered !== true;
   }
 
   /** The record's binding: `"http-stream"` while the `http` facet streams, else the facet's own. */
@@ -3167,7 +3454,7 @@ export class RemoteTarget implements WorkerTargetExecutor {
    */
   async #probeIfDue(handshake: Handshake, signal: AbortSignal): Promise<void> {
     if (
-      this.#target.binding === "http" ||
+      this.#exchangeBinding === "http" ||
       !handshake.stream ||
       !this.#canaries(handshake) ||
       !this.#transport.streams() ||
@@ -3215,7 +3502,7 @@ export class RemoteTarget implements WorkerTargetExecutor {
     this.#buffered = held;
     if (this.#buffered && was !== true) {
       this.#worker.logger.warn(
-        this.#target.binding === "http-stream"
+        this.#exchangeBinding === "http-stream"
           ? `Something between this worker and the remote executor at ${this.#origin} holds its streamed answers back: the probe's frames, sent 100ms apart, arrived together. The target's binding is "http-stream", so attempts still stream, but nothing arrives until each ends`
           : `Something between this worker and the remote executor at ${this.#origin} holds its streamed answers back: the probe's frames, sent 100ms apart, arrived together. Attempts are answered once, at their end, until a later probe finds the stream live`,
         { endpoint: this.#origin, binding: "http-stream" },
@@ -3236,7 +3523,7 @@ export class RemoteTarget implements WorkerTargetExecutor {
   #prove(handshake: Handshake): Promise<CanaryOutcome> {
     this.#canaryRun ??= (async () => {
       const streamed =
-        this.#target.binding !== "http" &&
+        this.#exchangeBinding !== "http" &&
         handshake.stream &&
         this.#transport.streams();
       if (streamed) {
@@ -4547,12 +4834,12 @@ export class RemoteTarget implements WorkerTargetExecutor {
       health: document.features?.health !== undefined,
       at: Date.now(),
     };
-    if (this.#target.binding === "http-stream" && !this.#transport.streams()) {
+    if (this.#exchangeBinding === "http-stream" && !this.#transport.streams()) {
       const reason = `its transport (${this.#transport.binding()}) cannot carry a streamed answer, and the target's binding is "http-stream": set binding "http", or use a provider whose facet streams`;
       this.#trip(reason, null);
       throw new TransientHandshake(reason);
     }
-    if (this.#target.binding === "http-stream" && !handshake.stream) {
+    if (this.#exchangeBinding === "http-stream" && !handshake.stream) {
       const reason =
         'it does not stream its answers (its handshake does not advertise progress-stream), and the target\'s binding is "http-stream": set binding "http", or use an executor that streams';
       this.#trip(reason, 200);

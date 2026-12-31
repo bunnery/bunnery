@@ -45,7 +45,11 @@ requirement.
 - [Appendix B: the `http-stream` binding](#appendix-b-the-http-stream-binding)
 - [Appendix C: the `ws` binding](#appendix-c-the-ws-binding)
 - [Appendix D: the `tcp` binding](#appendix-d-the-tcp-binding)
-- [Appendices E to H: not yet specified](#appendices-e-to-h-not-yet-specified)
+- [Appendix E: the `udp` binding (experimental)](#appendix-e-the-udp-binding-experimental)
+- [Appendix H: not yet specified](#appendix-h-not-yet-specified)
+- [Appendix F: HTTP/2 and HTTP/3](#appendix-f-http2-and-http3)
+- [Appendix G: an informative `.proto` of the messages](#appendix-g-an-informative-proto-of-the-messages)
+- [Appendix I: the `sse` binding](#appendix-i-the-sse-binding)
 - [Appendix V: test vectors](#appendix-v-test-vectors)
 
 ## 1. The parties and the bindings
@@ -66,6 +70,13 @@ Everything is **push**: the worker sends, the executor answers. A
 | session | a long-lived two-way channel (a WebSocket, a platform's duplex stream) carrying signed, numbered text frames | [§10](#10-sessions-and-text-frames) |
 | `ws` | a session over one WebSocket the worker dials | [§10](#10-sessions-and-text-frames), [Appendix C](#appendix-c-the-ws-binding) |
 | `tcp` | a session over TCP, TLS or a Unix socket, carrying signed, numbered binary frames, sealed where the channel is not confidential | [Appendix D](#appendix-d-the-tcp-binding) |
+| `tcp-reverse` | the same, over a connection the executor dials to a listening worker | [§10.8](#108-executors-that-dial-in), [D.5](#d5-executors-that-dial-in-tcp-reverse) |
+| `sse` | a session over plain HTTP/1.1: the executor's frames on one event stream, the worker's in signed `POST`s | [Appendix I](#appendix-i-the-sse-binding) |
+| `udp` (experimental) | a session over UDP datagrams, one sealed binary frame each, made reliable and ordered by acknowledgements, retransmission and a window | [Appendix E](#appendix-e-the-udp-binding-experimental) |
+| `udp-reverse` (experimental) | the same, on connection ids the executor opens at a listening worker | [§10.8](#108-executors-that-dial-in), [E.7](#e7-executors-that-dial-in-udp-reverse) |
+
+`http` and `http-stream` MAY also run over HTTP/2 or HTTP/3, with nothing on
+the wire changed ([Appendix F](#appendix-f-http2-and-http3)).
 
 Every binding carries the same messages ([§2](#2-messages)). What differs is
 how they are framed and authenticated: an HTTP message is signed as a
@@ -245,6 +256,7 @@ does not know.
 | `session` | it serves sessions ([§10](#10-sessions-and-text-frames)) |
 | `resume` | it resumes a dropped session ([§10.5](#105-resumption)), on a session's `welcome` only |
 | `run` | it runs runners' runs ([§11](#11-runs)) |
+| `sse-session` | it serves sessions over the `sse` binding ([Appendix I](#appendix-i-the-sse-binding)) |
 
 ## 5. Invoking jobs
 
@@ -436,6 +448,7 @@ a session it is a `problem` message (`fatal: true` ends the session) or a
 | `EXECUTOR_UNKNOWN` | 403 | An authentic `hello` from an executor whose name the listening worker does not accept ([§10.8](#108-executors-that-dial-in)) |
 | `ISOLATION_REQUIRED` | 403 | An authentic `hello` from an executor whose declared `isolation` falls short of what the listening worker requires ([§10.8](#108-executors-that-dial-in)) |
 | `ATTEMPT_UNKNOWN` | 404 | A stream or attempt this instance does not hold |
+| `SESSION_ELSEWHERE` | 409 | An `sse` session's request reached an instance that does not hold the session ([Appendix I](#appendix-i-the-sse-binding)) |
 | `TOO_LARGE` | 413 | A body above `maxBodyBytes` |
 | `INTERNAL` | 500 | The receiver itself failed to answer, never a job's failure. A worker treats it as a transport error |
 | `BUSY`, `DRAINING`, `DUPLICATE_RUNNING`, `STALE_FENCE` | (outcome) | Per attempt, in a `rejected` outcome ([§6](#6-outcomes)) |
@@ -464,7 +477,16 @@ The dialled side MUST refuse a `hello` whose MAC does not verify
 (`SIGNATURE_INVALID`), whose `t` is more than 300 seconds from its clock
 (`SIGNATURE_TIMESTAMP`), whose nonce it has seen in the window (`REPLAYED`)
 or with no version in common (`UNSUPPORTED_PROTOCOL`), by closing the
-channel with the code as the reason. Otherwise it answers `welcome`: the
+channel with the code as the reason. On binary frames
+([§10.6](#106-the-binary-frame)), where a stream binding carries no close
+reason, it SHOULD first send a **refusal** in the `welcome`'s place when
+the `hello`'s MAC verified: a `close` with the code (and, for
+`UNSUPPORTED_PROTOCOL`, `supported`), at `seq` 0 with the `HANDSHAKE`
+flag, MAC'd like a `welcome` with the `hello`'s nonce and under the key
+that verified the `hello`. It MUST NOT send one for a `hello` whose MAC
+did not verify. A dialler that verifies a refusal treats it as the
+refusal it names; one that does not verify is the dialled side refusing
+the key (`SIGNATURE_INVALID`), whatever code it claims. Otherwise it answers `welcome`: the
 chosen `protocol`, its `role`, its own fresh `nonce`, what the handshake
 would say (`name`, `runtime`, `sdk`, `names`, `runners`, `maxBatch`,
 `maxDurationMs`, `features`), `maxMessageBytes` (the largest frame this
@@ -493,6 +515,8 @@ no sealed form: a `hello` asking for it on text frames is refused with
 A dialled side MAY refuse a `hello` for its own reasons with a code of
 [§9](#9-problems), the same way: a listening worker refuses an executor it
 does not accept with `EXECUTOR_UNKNOWN` ([§10.8](#108-executors-that-dial-in)).
+On a stream binding with no close reason, the refusal of a `hello` that
+verified travels as a refusal frame ([D.3](#d3-opening-refusing-and-closing)).
 
 ### 10.2 The text frame
 
@@ -636,7 +660,7 @@ carries each message as one binary frame. Integers are big-endian:
 |--:|--:|---|---|
 | 0 | 2 | `magic` | `0x42 0x4A` (`"BJ"`) |
 | 2 | 1 | `version` | `0x01` |
-| 3 | 1 | `flags` | bit 0 `SEQUENCED` (`seq` is not 0), bit 1 `SEALED`, bit 2 `HANDSHAKE` (`hello` and `welcome`), bit 3 `RESET`; the other bits MUST be 0 |
+| 3 | 1 | `flags` | bit 0 `SEQUENCED` (`seq` is not 0), bit 1 `SEALED`, bit 2 `HANDSHAKE` (`hello`, `welcome` and a refusal's `close` at `seq` 0), bit 3 `RESET`; the other bits MUST be 0 |
 | 4 | 8 | `connId` | 0 on the `tcp` binding |
 | 12 | 8 | `pn` | The packet number ([§10.3](#103-sequence-and-acknowledgement)) |
 | 20 | 8 | `seq` | As in a text frame; 0 for an unsequenced frame |
@@ -661,7 +685,9 @@ reading the payload, and MUST refuse:
 - a frame shorter than its header and tag, a `magic` or `version` it does
   not know, or a flag bit it does not know;
 - a frame whose `SEQUENCED` flag does not match its `seq`, or whose
-  `HANDSHAKE` flag does not match its op;
+  `HANDSHAKE` flag does not match its op (a `close` at `seq` 0 is a
+  refusal, [§10.1](#101-opening), and carries it);
+- a refusal MAC'd with anything but a `hello`'s nonce as its `sid`;
 - a frame whose `SEALED` flag does not match the session ([§10.7](#107-sealing));
 - a `RESET`, or a frame with `fragCount` other than 1, on the `tcp` binding;
 - a payload that is not UTF-8, or not a JSON object with an `op`.
@@ -756,10 +782,11 @@ After a refusal (`EXECUTOR_UNKNOWN`, `ISOLATION_REQUIRED`, a `SIGNATURE_*`
 code, `REPLAYED`, `UNSUPPORTED_PROTOCOL`), an executor SHOULD wait before dialling again
 rather than retry at once: the same `hello` is refused the same way.
 
-*Informative:* the reference executor's dialler (`dialWebSocket`) dials
-again after a dropped channel from 500 ms, doubling to 30 s with jitter,
-holds a dropped session for 60 s by default (a worker's default resume
-window of 30 s, and 30 s more), and waits 30 s after a refusal.
+*Informative:* the reference executor's diallers (`dialWebSocket`,
+`dialTcp`) dial again after a dropped channel from 500 ms, doubling to
+30 s with jitter, hold a dropped session for 60 s by default (a worker's
+default resume window of 30 s, and 30 s more), and wait 30 s after a
+refusal.
 
 *Informative:* the reference worker claims only as many jobs as its
 connected executors have free: for each executor, its `capacity.max` less
@@ -841,11 +868,11 @@ bun-jobs-signature: t=1790000000,v1=505b41badfb0071404425209f1fac5cf29f9d5448fe3
 HTTP/1.1 200
 bun-jobs-id: hs-1
 bun-jobs-protocol: 1
-bun-jobs-signature: t=1790000000,v1=5886ef7ab039bec6f4a6e132b26ae0f5cc23235ae3cf9148e5f3d055f84e7649
+bun-jobs-signature: t=1790000000,v1=08a069ce2e12407007481ae8c1dbb23342a53739e98b30dc6bf50b5c7e6293c2
 cache-control: no-store
 content-type: application/json
 
-{"v":1,"op":"handshake","protocols":[1],"authenticated":true,"maxBatch":1,"maxDurationMs":300000,"now":1790000000000,"name":"media","runtime":"Bun/1.5.0","sdk":"@bunnery/jobs/remote","names":["resize"],"maxBodyBytes":1048576,"features":{"cancel":"v1","health":"v1","canary":"v1","replay-protection":"v1","progress-stream":"v1","stream-resume":"v1","idempotency":"v1","fencing":"v1","attempt-status":"v1"},"secretHash":"57e1bd308b409f0cb94164c8c98724eea5daf830677d034c9353c6168a95fd2d"}
+{"v":1,"op":"handshake","protocols":[1],"authenticated":true,"maxBatch":1,"maxDurationMs":300000,"now":1790000000000,"name":"media","runtime":"Bun/1.5.0","sdk":"@bunnery/jobs/remote","names":["resize"],"maxBodyBytes":1048576,"features":{"cancel":"v1","health":"v1","canary":"v1","replay-protection":"v1","progress-stream":"v1","stream-resume":"v1","sse-session":"v1","idempotency":"v1","fencing":"v1","attempt-status":"v1"},"secretHash":"57e1bd308b409f0cb94164c8c98724eea5daf830677d034c9353c6168a95fd2d"}
 ```
 
 #### A unary invoke
@@ -1387,7 +1414,9 @@ once the gateway is closed.
 ## Appendix D: the `tcp` binding
 
 A session ([§10](#10-sessions-and-text-frames)) over a byte stream, in
-binary frames ([§10.6](#106-the-binary-frame)). The worker dials:
+binary frames ([§10.6](#106-the-binary-frame)). The worker dials (on
+`tcp`), or listens and the executor dials (on `tcp-reverse`,
+[D.5](#d5-executors-that-dial-in-tcp-reverse)):
 
 | URL | Channel | Confidential |
 |---|---|---|
@@ -1411,7 +1440,7 @@ length = uint32 big-endian, the frame's size in bytes
 
 A length above the receiver's limit (16 MiB unless it says otherwise in
 `maxMessageBytes`), or below a frame's smallest size (64 bytes), closes
-the connection. The worker's first frame is `hello`, the executor's
+the connection. The dialler's first frame is `hello`, the dialled side's
 `welcome`.
 
 ### D.2 TLS and Unix sockets
@@ -1425,8 +1454,10 @@ is its file's permissions.
 ### D.3 Opening, refusing and closing
 
 The executor refuses a `hello` ([§10.1](#101-opening)) by closing the
-connection: TCP carries no close reason, so the worker reads a refusal as
-a connection that closed before its `welcome`. A side that ends the
+connection. TCP carries no close reason, so for a `hello` it verified it
+first sends the refusal frame in the `welcome`'s place; for one it could
+not verify it sends nothing, and the worker reads a connection that closed
+before its `welcome`. A side that ends the
 session sends `close` ([§10.4](#104-keeping-a-session-alive)) when it can,
 then half-closes the connection (sends FIN and keeps reading), so the
 frames it sent still arrive; the peer closes on reading the end of the
@@ -1446,17 +1477,861 @@ implementations turn it on at 10 seconds, and turn Nagle's algorithm off.
 An executor behind a load balancer that cannot speak the protocol answers
 `/healthz` and `/readyz` over HTTP on a port of its own.
 
-## Appendices E to H: not yet specified
+### D.5 Executors that dial in (`tcp-reverse`)
 
-These bindings are not part of version 1 yet, and an executor MUST NOT
-assume a worker speaks them:
+The worker listens on a `tcp+tls:`, `tcp:` or `unix:` address, and each
+executor dials it ([§10.8](#108-executors-that-dial-in)): one connection is
+one session, framed as in [D.1](#d1-framing), with the executor's `hello`
+first and the worker's `welcome` after it. Both sides offer ALPN
+`bun-jobs/1` on TLS ([D.2](#d2-tls-and-unix-sockets)); the worker MAY ask
+for a client certificate.
 
-| Appendix | Binding |
-|---|---|
-| E | `udp`: datagram layouts, handshake padding, reliability, stateless reset |
-| F | HTTP/2 notes |
-| G | An informative `.proto` of the messages |
-| H | Brokered transports: routing and capabilities |
+Whether the session is sealed is agreed as in [§10.1](#101-opening), the
+executor being the dialler: it asks for a seal when the address it dials
+is not confidential by the table above, and the worker seals when asked,
+or when it listens on plain TCP on an address that is not a loopback one
+(`0.0.0.0` included), whatever the executor asked.
+
+The worker refuses as the executor does in [D.3](#d3-opening-refusing-and-closing):
+for a `hello` it verified, the refusal frame (a `close` at `seq` 0 with the
+code, MAC'd under the hello's nonce with the key that verified it, `dir`
+`g`) in the `welcome`'s place, then the connection's end; for one it could
+not verify, the end of the connection alone. An executor that lost its
+connection dials again and resumes ([§10.5](#105-resumption)), redialling
+`resumeAt` first when the `welcome` gave one.
+
+The executor's side is [§10.8](#108-executors-that-dial-in)'s, over the
+binary frame: it resumes with `hello.resume` on a new connection, and
+after a refusal it waits before dialling again. The refusal frame is how a
+refusal reaches it, since TCP carries no close code: its `code` is the
+refusal's. An executor that asked for a seal and receives a `welcome`
+without `seal: true` MUST end the session, as any dialler does
+([§10.1](#101-opening)).
+
+## Appendix E: the `udp` binding (experimental)
+
+*Experimental.* This binding is new, tested on loopback only, and its
+secure channel is this protocol's own (the binary frame's MAC and
+AES-256-GCM sealing, [§10.6](#106-the-binary-frame) and
+[§10.7](#107-sealing)) rather than DTLS: it wants review before it carries
+anything that matters. It has no path-MTU discovery and no forward
+secrecy (the session keys come from the shared secret). An executor MUST
+NOT assume a worker speaks it.
+
+A session ([§10](#10-sessions-and-text-frames)) over UDP datagrams, in
+binary frames. The worker dials `udp://host:port` (a port left out is
+7443; no credentials, path, query or fragment). The session itself is
+made reliable and ordered, as below: the datagrams are neither.
+
+### E.1 Datagrams
+
+- **One frame per datagram**, never two and never part of one. A datagram
+  is at most the sender's `maxDatagramBytes`: 1,200 by default (it crosses
+  any path that carries IPv6), at most 1,452. A receiver MUST accept up to
+  1,452 bytes whatever its own setting, and drops a larger one.
+- **`connId`**: every datagram of a connection carries the same 8-byte
+  connection id, which the dialler draws at random for each `hello`. The
+  dialled side tells its connections apart by it, not by the source
+  address, so a session survives the dialler's address changing (a NAT
+  rebinding): a datagram that opens under the session's keys moves the
+  session's replies to the address it came from.
+- **Always sealed after the handshake**, loopback included: a UDP path is
+  never treated as confidential. The `hello` asks for `seal: true`, and the
+  dialled side seals.
+- **Packet numbers**: every datagram takes a new `pn`, a retransmission
+  included, so a sealed frame is never sealed twice under one nonce. The
+  receiver keeps a window of the last 1,024 packet numbers and drops a
+  datagram whose `pn` it has seen, or that is 1,024 or more below the
+  highest it has seen, in place of [§10.3](#103-sequence-and-acknowledgement)'s
+  strictly increasing rule.
+- **A datagram that does not open** (a wrong MAC or tag, another
+  connection's `connId`, a seen `pn`) is dropped without an answer, and
+  counted. Answering would tell a sender which of its forgeries came
+  close.
+
+### E.2 Opening
+
+The `hello` is a `HANDSHAKE` frame with a fresh `connId`, its JSON
+payload padded with trailing spaces (inside the MAC'd bytes) so the
+datagram is exactly 1,200 bytes. The dialled side ignores a `hello`
+datagram shorter than 1,200 bytes, and its `welcome` (or refusal) is no
+larger than the `hello` it answers: an answer is never larger than what
+asked, so a forged source address gains nothing.
+
+The dialler sends the same `hello` datagram again (the same bytes, so the
+same nonce) after 1, 2 and 4 seconds while no `welcome` has verified. The
+dialled side answers a `hello` it has already answered with the same
+`welcome` datagram again, and opens nothing new.
+
+The `welcome` carries `resetToken` (E.5). Resumption
+([§10.5](#105-resumption)) opens a new connection: a new `connId`, a new
+padded `hello` with `resume`.
+
+### E.3 Reliability
+
+Every sequenced message is delivered once and in order, as on a stream:
+
+- **Fragments**: a message larger than one datagram is cut into
+  fragments before sealing. Each fragment takes its own `seq`, so a
+  message of *n* fragments takes *n* consecutive numbers, carrying
+  `fragIndex` 0 to *n*−1 and `fragCount` *n*. The receiver joins them in
+  `seq` order and reads the message once its last fragment has arrived. A
+  message is at most the session's `maxMessageBytes` once joined (64 KiB
+  by default on the worker, at most 256 KiB); a fragment out of its
+  message's order, or a joined message over the bound, ends the session.
+- **Acknowledgement**: `ack` is the highest `seq` delivered in order, as on
+  a stream. `sack` adds the 64 numbers after it: bit *i* (bit 0 the least
+  significant of the last 4 bytes, bit 32 the least significant of the
+  first 4) set means `ack` + 1 + *i* has arrived and is held. A sender
+  stops sending again what either acknowledges. A receiver sends a bare
+  `ack` within 50 ms of a sequenced datagram, whether new or a repeat, so
+  a lost acknowledgement is repaired too. It holds at most 256 fragments
+  past a missing one, and drops later ones.
+- **Retransmission**: a fragment not acknowledged within the
+  retransmission timeout is sent again (a new `pn`). The timeout follows
+  RFC 6298 from round trips measured on fragments acknowledged at their
+  first sending: 1 second at first, never under 200 ms nor over
+  10 seconds, doubled each time it expires. A fragment sent 9 times (8
+  retransmissions) and never acknowledged ends the transport, and the
+  session is resumed if it can be. Fragments held past a missing one for
+  30 seconds do the same.
+- **Window**: at most `window` fragments (32 by default, at most 256) are
+  in flight before an acknowledgement. The window grows by one fragment
+  for each window's worth acknowledged, up to its setting, and halves on a
+  timeout. Nothing in the `welcome` advertises a window: a receiver holds
+  up to 256 fragments ahead, which bounds every setting.
+- **Unsequenced messages**: `heartbeat`, `ping`, `pong` and `progress` go
+  at `seq` 0 when they fit in one datagram, are never sent again, and are
+  delivered when they arrive: a lost one is replaced by the next. One too
+  large for a datagram goes sequenced. `hello`, `welcome` and `ack` are
+  unsequenced as on any binding.
+
+### E.4 Liveness and health
+
+The session's `heartbeat` and `ping` are the liveness check. NATs forget a
+UDP flow after about 30 seconds, so a worker refuses a `udp` target whose
+`heartbeat.keepaliveMs` is over 25,000. The dialled side forgets a
+connection it has not heard from for 90 seconds (its session waits to be
+resumed). A platform's health check cannot speak UDP, so the executor
+answers `/healthz` and `/readyz` over HTTP on a TCP port of its own.
+
+### E.5 Stateless reset
+
+A dialled side that receives a datagram for a `connId` it does not hold
+(it restarted, or another instance took the address) answers with one
+`RESET` datagram, when the cause is at least as large: the 48-byte header
+with only the `RESET` flag and the `connId` set (`version` 1,
+`fragCount` 1, every other field 0), then the 16-byte token, then 32
+random bytes, 96 bytes in all. It is neither MAC'd nor sealed: the token
+is the proof.
+
+The token is the first 16 bytes of `HMAC-SHA256(key, "reset" LF connId)`
+under the dialled side's first key (the executor's on `udp`, the worker's
+on `udp-reverse`), so any instance holding the secret computes the same
+one without keeping state. The `welcome` carries it as
+`resetToken` (unpadded base64url). A dialler that receives a `RESET` whose
+`connId` and token match its connection's (compared in constant time)
+ends the connection at once and resumes the session on a new one, rather
+than retransmitting into silence; one whose token does not match is
+dropped. The dialled side never acts on a `RESET`.
+
+### E.6 Refusing and closing
+
+The dialled side refuses a `hello` it verified with the refusal frame in
+the `welcome`'s place, as on `tcp` ([D.3](#d3-opening-refusing-and-closing)),
+and one it could not verify with nothing. UDP has no close of its own: a
+side that ends the session sends `close`, and the other forgets the
+connection.
+
+### E.7 Executors that dial in (`udp-reverse`)
+
+The worker listens on a `udp:` address, and each executor dials it
+([§10.8](#108-executors-that-dial-in)): each connection id the executor
+opens there is one session, in datagrams exactly as above, with the roles
+of E.1 to E.6 taken by the executor as the dialler and the worker as the
+dialled side. So:
+
+- the executor's `hello` is the padded 1,200-byte `HANDSHAKE` datagram,
+  with a fresh `connId`, `seal: true`, and its handshake document, which
+  therefore MUST fit in that one datagram (1,120 bytes of JSON, the header
+  and MAC aside); an executor whose document does not fit cannot use this
+  binding;
+- the worker answers with its `welcome`, no larger than the `hello`,
+  carrying `resetToken` under the worker's first key, or with the refusal
+  frame for a `hello` it verified ([D.5](#d5-executors-that-dial-in-tcp-reverse)'s
+  rules), or with nothing;
+- the worker routes by connection id, follows a NAT rebinding, forgets a
+  connection silent for 90 seconds, and answers a datagram for a
+  connection id it does not hold with one `RESET` (E.5);
+- an executor that loses its connection (a `RESET` with the token its
+  `welcome` carried, or frames never acknowledged) dials again on a new
+  connection id and resumes with `hello.resume`, redialling `resumeAt`
+  first when the `welcome` gave one.
+
+The worker's `heartbeat.keepaliveMs` is at most 25,000 here too (E.4).
+
+## Appendix H: not yet specified
+
+Brokered transports (routing and capabilities) are not part of version 1
+yet, and an executor MUST NOT assume a worker speaks them.
+
+## Appendix F: HTTP/2 and HTTP/3
+
+The `http` and `http-stream` bindings
+([Appendix A](#appendix-a-the-http-binding),
+[Appendix B](#appendix-b-the-http-stream-binding)) MAY run over HTTP/2 or
+HTTP/3 instead of HTTP/1.1. Nothing on the wire changes: the same requests,
+the same signatures over the same body bytes, the same answers and frames.
+Only the HTTP version underneath does, so this appendix adds no message and
+no feature string.
+
+### F.1 Choosing the version
+
+- The worker chooses. An executor that serves HTTP/2 SHOULD also serve
+  HTTP/1.1 on the same port, so a worker that does not ask for HTTP/2 still
+  reaches it.
+- **HTTP/2 is negotiated in the TLS handshake** (ALPN `h2`), so a worker
+  sends HTTP/2 only to an `https:` URL. The reference worker does not speak
+  HTTP/2 in clear (h2c) at all.
+- **h2c is for the executor's side only.** An executor MAY answer a client
+  that opens a plain connection with the HTTP/2 preface (prior knowledge),
+  for a front end that speaks h2c to its backend, such as Cloud Run's
+  end-to-end HTTP/2. The worker reaches that front end over `https:`.
+- **HTTP/3 runs over QUIC**, so the path between the two MUST carry UDP to
+  the executor's port, and the executor MUST serve HTTP/3 there. An HTTP/3
+  request is always encrypted.
+
+### F.2 What changes on the way (informative)
+
+- **Many invokes on one connection.** Over HTTP/2 or HTTP/3, concurrent
+  invokes, streams and their re-attachments share one connection, each on a
+  stream of its own. An `http-stream` answer is an ordinary response body,
+  and its frames ([B.2](#b2-the-frames)) arrive as the job runs, as over
+  HTTP/1.1.
+- **The protocol's heartbeats are what keeps a path open.** Some load
+  balancers do not count HTTP/2 `PING` frames toward their idle timer (AWS's
+  Application Load Balancer is one), so a connection kept alive only by
+  `PING`s is cut there. The `http-stream` heartbeats
+  ([B.4](#b4-liveness)) are application data, and are counted.
+- **A front end may change the version.** Some routers end HTTP/2 at the
+  edge and forward HTTP/1.1 to the executor (Heroku's does). A worker's
+  HTTP/2 then reaches only the router; the executor sees HTTP/1.1, which
+  it MUST still serve.
+- **No trailers are used.** Every answer's signature and status are in its
+  headers and body, so nothing depends on HTTP trailers, which some servers
+  cannot send.
+- **Early data.** The reference implementations never send a request in
+  TLS or QUIC early data (0-RTT). A replayed early-data request would still
+  meet the executor's nonce cache ([§3.2](#32-verifying)).
+
+### F.3 In the reference implementations (informative)
+
+The target's `httpVersion` (`"1.1"`, `"2"` or `"3"`) sets the worker's
+version. `serveHttp(executor, { http2: true })` serves HTTP/2 beside
+HTTP/1.1, and `serveHttp(executor, { http3: true, tls })` serves HTTP/3 on
+the UDP port of the same number, its TCP answers naming it in `Alt-Svc`;
+with both, each request is answered on the version its client chose. Both
+HTTP/2 and HTTP/3 are experimental in Bun, and so are these options. A
+worker whose target sets `tls` (a private CA, a server name, a client
+certificate) needs Bun 1.5.0 or later for HTTP/3; without `tls` any Bun
+sends it.
+
+## Appendix G: an informative `.proto` of the messages
+
+*This appendix is informative.* It describes the messages of
+[§2](#2-messages) as Protocol Buffers (proto3), for someone writing a gRPC
+plugin, or an executor in a language whose tooling starts from a `.proto`.
+It is not a binding, nothing in version 1 sends protobuf, and where this
+file and the JSON Schemas in [`openapi.json`](openapi.json) disagree, the
+schemas are right.
+
+How it maps onto the JSON on the wire:
+
+- Field names are snake case, and proto3's JSON mapping turns them into the
+  lower camel case the wire uses (`deadline_at` is `deadlineAt`).
+- `op` is a string, since its values (`invoke-result`, `health-result`)
+  are not proto identifiers. Each message's comment names its `op`.
+- Job data, results, progress, a run's message and an error's `cause` are
+  any JSON value (`google.protobuf.Value`); `features` and a problem's
+  `context` are objects (`google.protobuf.Struct`).
+- Instants and durations are `int64`. **proto3's JSON mapping writes an
+  `int64` as a string**, and the JSON wire needs a number: a bridge between
+  the two MUST write them as numbers.
+- **Unknown members are kept**, as [§2](#2-messages) requires: a bridge
+  that parses JSON into these messages MUST carry the members it does not
+  know (in an extension, or by passing the JSON through unchanged), or an
+  executor behind it loses what a newer worker sends.
+- The envelope's `v` and `id` (HTTP only) are fields of the messages that
+  carry them on HTTP, and are left unset inside a session.
+
+```proto
+// The bun-jobs remote-worker protocol, version 1, as proto3.
+// Informative: the JSON Schemas in openapi.json are normative.
+syntax = "proto3";
+
+package bun_jobs.v1;
+
+import "google/protobuf/struct.proto";
+
+// A queue: its namespace and name.
+message QueueRef {
+  string ns = 1;
+  string queue = 2;
+}
+
+// One attempt of one job.
+message JobRef {
+  QueueRef queue = 1;
+  string job = 2;
+  uint32 attempt = 3;
+}
+
+// The worker that sent an invoke.
+message WorkerRef {
+  string id = 1;
+  string key = 2;
+}
+
+message Capacity {
+  uint32 in_flight = 1;
+  uint32 max = 2;
+  optional bool accepting = 3;
+}
+
+message JobParent {
+  string queue = 1;
+  string id = 2;
+}
+
+message InvokeJob {
+  string id = 1;
+  string name = 2;
+  google.protobuf.Value data = 3;
+  uint32 attempt = 4;
+  optional uint32 max_attempts = 5;
+  optional int64 created_at = 6;
+  optional int64 priority = 7;
+  optional int64 timeout_ms = 8;
+  string idempotency_key = 9;
+  string fence = 10;
+  uint32 delivery = 11;
+  optional string repeat_key = 12;  // null on the wire when unset
+  optional JobParent parent = 13;   // null on the wire when unset
+}
+
+message Run {
+  string runner_name = 1;
+  string source = 2;
+  int64 started_at = 3;
+}
+
+// op "invoke"
+message Invoke {
+  optional uint32 v = 1;
+  string id = 2;
+  string op = 3;
+  optional string kind = 4;  // "job" (default) or "run"
+  int64 now = 5;
+  int64 deadline_at = 6;
+  string namespace = 7;
+  string queue = 8;
+  repeated InvokeJob jobs = 9;
+  optional Run run = 10;
+  optional WorkerRef worker = 11;  // required on HTTP
+  optional int64 at = 12;
+}
+
+message RemoteError {
+  string name = 1;
+  string message = 2;
+  google.protobuf.Value code = 3;  // a string or a number
+  optional string stack = 4;
+  google.protobuf.Value cause = 5;
+  google.protobuf.Struct data = 6;
+}
+
+message OutcomeLog {
+  int64 at = 1;
+  string line = 2;
+}
+
+// op "result": the attempt completed (status "completed").
+message ResultOutcome {
+  string job = 1;
+  uint32 attempt = 2;
+  string op = 3;
+  string fence = 4;
+  string status = 5;
+  google.protobuf.Value result = 6;
+  google.protobuf.Value progress = 7;
+  optional double duration_ms = 8;
+  repeated OutcomeLog logs = 9;
+  optional int64 at = 10;
+}
+
+// op "fail": status "failed", "failed-fatal" or "handler-not-found".
+message FailOutcome {
+  string job = 1;
+  uint32 attempt = 2;
+  string op = 3;
+  string fence = 4;
+  string status = 5;
+  RemoteError error = 6;
+  optional int64 retry_after_ms = 7;
+  google.protobuf.Value progress = 8;
+  optional double duration_ms = 9;
+  repeated OutcomeLog logs = 10;
+  optional int64 at = 11;
+}
+
+// op "rejected": the attempt was not started.
+message RejectedOutcome {
+  string op = 1;
+  string job = 2;
+  uint32 attempt = 3;
+  optional string fence = 4;
+  string code = 5;
+  optional int64 retry_after_ms = 6;
+  optional int64 at = 7;
+}
+
+message Outcome {
+  oneof outcome {
+    ResultOutcome result = 1;
+    FailOutcome fail = 2;
+    RejectedOutcome rejected = 3;
+  }
+}
+
+// op "invoke-result" (HTTP)
+message InvokeResult {
+  uint32 v = 1;
+  string op = 2;
+  string id = 3;
+  int64 now = 4;
+  repeated Outcome outcomes = 5;
+  optional Capacity capacity = 6;
+  optional int64 at = 7;
+}
+
+// op "accepted"
+message Accepted {
+  string op = 1;
+  string job = 2;
+  uint32 attempt = 3;
+  string fence = 4;
+  optional bool duplicate = 5;
+  optional int64 at = 6;
+}
+
+// op "progress"
+message Progress {
+  string op = 1;
+  string job = 2;
+  uint32 attempt = 3;
+  uint64 pseq = 4;
+  google.protobuf.Value progress = 5;
+  optional int64 at = 6;
+}
+
+// op "log"; level is "trace", "debug", "info", "warn", "error" or "fatal".
+message Log {
+  string op = 1;
+  string job = 2;
+  uint32 attempt = 3;
+  string level = 4;
+  string message = 5;
+  optional int64 at = 6;
+}
+
+message RunningAttempt {
+  string job = 1;
+  uint32 attempt = 2;
+  int64 since = 3;
+}
+
+// op "heartbeat"
+message Heartbeat {
+  string op = 1;
+  repeated RunningAttempt running = 2;
+  Capacity capacity = 3;
+  optional int64 at = 4;
+}
+
+// op "cancel"; reason is "timeout", "lock-lost", "closing" or "cancelled".
+message Cancel {
+  optional uint32 v = 1;
+  optional string id = 2;
+  string op = 3;
+  repeated JobRef jobs = 4;
+  optional string reason = 5;
+  optional int64 at = 6;
+}
+
+message CancelledJob {
+  QueueRef queue = 1;
+  string job = 2;
+  uint32 attempt = 3;
+  bool cancelled = 4;
+}
+
+// op "cancel-result" (HTTP)
+message CancelResult {
+  uint32 v = 1;
+  string op = 2;
+  string id = 3;
+  repeated CancelledJob jobs = 4;
+  optional int64 at = 5;
+}
+
+// op "status"
+message Status {
+  optional uint32 v = 1;
+  optional string id = 2;
+  string op = 3;
+  repeated JobRef jobs = 4;
+  optional int64 at = 5;
+}
+
+// A retained outcome: ResultOutcome or FailOutcome without job and attempt.
+message AttemptStatus {
+  QueueRef queue = 1;
+  string job = 2;
+  uint32 attempt = 3;
+  string state = 4;  // "running", "done" or "unknown"
+  optional Outcome outcome = 5;
+}
+
+// op "status-result"
+message StatusResult {
+  optional uint32 v = 1;
+  optional string id = 2;
+  string op = 3;
+  repeated AttemptStatus jobs = 4;
+  optional int64 at = 5;
+}
+
+// op "ping"
+message Ping {
+  optional uint32 v = 1;
+  string op = 2;
+  string id = 3;
+  optional int64 at = 4;
+}
+
+// op "pong"
+message Pong {
+  optional uint32 v = 1;
+  string op = 2;
+  string id = 3;
+  optional Capacity capacity = 4;
+  optional int64 at = 5;
+}
+
+// op "health"
+message Health {
+  optional uint32 v = 1;
+  string op = 2;
+  string id = 3;
+  optional int64 at = 4;
+}
+
+message HealthCheck {
+  string id = 1;
+  string status = 2;  // "pass" or "fail"
+  optional string detail = 3;
+}
+
+// op "health-result"
+message HealthResult {
+  optional uint32 v = 1;
+  string op = 2;
+  string id = 3;
+  bool ok = 4;
+  optional Capacity capacity = 5;
+  repeated HealthCheck checks = 6;
+  optional int64 at = 7;
+}
+
+// op "handshake" (HTTP, the answer to a GET)
+message Handshake {
+  uint32 v = 1;
+  string op = 2;
+  repeated uint32 protocols = 3;
+  optional bool authenticated = 4;
+  optional string name = 5;
+  optional string runtime = 6;
+  optional string sdk = 7;
+  repeated string names = 8;
+  repeated string runners = 9;
+  uint32 max_batch = 10;
+  int64 max_duration_ms = 11;
+  optional int64 max_body_bytes = 12;
+  google.protobuf.Struct features = 13;
+  optional string secret_hash = 14;
+  int64 now = 15;
+}
+
+message Timing {
+  optional int64 keepalive_ms = 1;
+  optional int64 heartbeat_ms = 2;
+}
+
+message Want {
+  optional int64 keepalive_ms = 1;
+  optional int64 heartbeat_ms = 2;
+  optional int64 ack_delay_ms = 3;
+}
+
+message Resume {
+  string sid = 1;
+  uint64 received = 2;
+}
+
+// op "hello": a session's first frame; role is "gateway" or "executor".
+message Hello {
+  string op = 1;
+  uint32 v = 2;
+  repeated uint32 protocols = 3;
+  string role = 4;
+  string nonce = 5;
+  int64 t = 6;
+  optional WorkerRef worker = 7;
+  optional Want want = 8;
+  optional Resume resume = 9;
+  google.protobuf.Struct features = 10;
+  optional string executor = 11;
+  optional string name = 12;
+  optional string runtime = 13;
+  optional string sdk = 14;
+  repeated string names = 15;
+  repeated string runners = 16;
+  optional uint32 max_batch = 17;
+  optional int64 max_duration_ms = 18;
+  optional int64 max_message_bytes = 19;
+  optional Timing timing = 20;
+  optional Capacity capacity = 21;
+  optional bool seal = 22;
+  optional int64 at = 23;
+}
+
+// op "welcome": the answer to hello.
+message Welcome {
+  string op = 1;
+  uint32 v = 2;
+  uint32 protocol = 3;
+  string role = 4;
+  string nonce = 5;
+  optional string name = 6;
+  optional string runtime = 7;
+  optional string sdk = 8;
+  repeated string names = 9;
+  repeated string runners = 10;
+  uint32 max_batch = 11;
+  int64 max_duration_ms = 12;
+  optional int64 max_message_bytes = 13;
+  optional Timing timing = 14;
+  Capacity capacity = 15;
+  google.protobuf.Struct features = 16;
+  optional Resume resumed = 17;
+  optional string resume_at = 18;
+  optional bool seal = 19;
+  int64 now = 20;
+  optional int64 at = 21;
+  // The udp binding only (Appendix E.5): 16 bytes, unpadded base64url.
+  optional string reset_token = 22;
+}
+
+// op "ack"
+message Ack {
+  string op = 1;
+}
+
+// op "close"
+message Close {
+  string op = 1;
+  string code = 2;
+  optional bool drain = 3;
+  optional int64 retry_after_ms = 4;
+  repeated uint32 supported = 5;
+  optional int64 at = 6;
+}
+
+message ProblemIssue {
+  string target = 1;
+  string path = 2;
+  string message = 3;
+}
+
+message ProblemDetails {
+  string type = 1;
+  string title = 2;
+  uint32 status = 3;
+  string code = 4;
+  optional string detail = 5;
+  optional string instance = 6;
+  repeated ProblemIssue issues = 7;
+  google.protobuf.Struct context = 8;
+}
+
+// op "problem"
+message Problem {
+  string op = 1;
+  ProblemDetails problem = 2;
+  bool fatal = 3;
+  optional int64 at = 4;
+}
+
+// op "message": a run's own message.
+message RunMessage {
+  string op = 1;
+  string run = 2;
+  uint32 attempt = 3;
+  google.protobuf.Value data = 4;
+  optional int64 at = 5;
+}
+
+// One session message. A frame's MAC or seal, sequence and packet numbers
+// (§10.2, §10.6) are the transport's, not part of the message.
+message SessionMessage {
+  oneof message {
+    Hello hello = 1;
+    Welcome welcome = 2;
+    Invoke invoke = 3;
+    Accepted accepted = 4;
+    RejectedOutcome rejected = 5;
+    Progress progress = 6;
+    Log log = 7;
+    Heartbeat heartbeat = 8;
+    ResultOutcome result = 9;
+    FailOutcome fail = 10;
+    Cancel cancel = 11;
+    Status status = 12;
+    StatusResult status_result = 13;
+    Ping ping = 14;
+    Pong pong = 15;
+    Health health = 16;
+    HealthResult health_result = 17;
+    Ack ack = 18;
+    Close close = 19;
+    Problem problem = 20;
+    RunMessage run_message = 21;
+  }
+}
+
+// The shape a gRPC plugin might take: the exchange operations as unary
+// calls, and a session as one bidirectional stream. A plugin carries each
+// message's signature or frame MAC in metadata or a wrapper of its own.
+service RemoteExecutor {
+  rpc GetHandshake(google.protobuf.Struct) returns (Handshake);
+  rpc InvokeJobs(Invoke) returns (InvokeResult);
+  rpc CancelAttempts(Cancel) returns (CancelResult);
+  rpc GetStatus(Status) returns (StatusResult);
+  rpc PingExecutor(Ping) returns (Pong);
+  rpc CheckHealth(Health) returns (HealthResult);
+  rpc OpenSession(stream SessionMessage) returns (stream SessionMessage);
+}
+```
+
+## Appendix I: the `sse` binding
+
+A session ([§10](#10-sessions-and-text-frames)) over plain HTTP/1.1, for a
+path that carries ordinary requests and streamed answers but not
+WebSockets. The executor's frames go on one long-lived event stream; the
+worker's go as signed `POST`s. Every frame is a text frame
+([§10.2](#102-the-text-frame)), MAC'd and numbered as on any session. An
+executor that serves it lists the feature `sse-session`
+([§4.2](#42-features)). A worker uses it only when its configuration asks
+for it: never because of the feature alone.
+
+**It works only where every request of a session reaches the process that
+holds the session**: one long-lived instance, or routing that guarantees
+it. Best-effort affinity is not enough.
+
+### I.1 Opening
+
+The worker opens a session with `POST <url>?session=open`, with
+`accept: text/event-stream`. The body is the `hello` text frame, one line,
+and the request is signed as any `POST` is ([§3.1](#31-the-signature-header)),
+over that body. The executor MUST verify the signature first, answering
+`401` as for any request when it fails, then the `hello` ([§10.1](#101-opening)).
+
+- A `hello` it refuses is answered with the problem instead of a stream,
+  signed: `401` for `SIGNATURE_INVALID`, `SIGNATURE_TIMESTAMP` or
+  `REPLAYED`, `400` for `UNSUPPORTED_PROTOCOL` (with `supported`) or
+  `VALIDATION`.
+- Otherwise it answers `200`, `content-type: text/event-stream`, and the
+  stream carries each of its frames as one event, the `welcome` first:
+
+```text
+id: <seq>
+data: <the text frame>
+
+```
+
+The `id` is the frame's `seq` (`0` for `welcome` and a bare `ack`), for
+reading the stream; a resuming worker echoes it in `Last-Event-ID`, which
+is informative (I.3). An executor SHOULD
+write a comment line (`: open`) at once, before the `welcome`, so the
+answer's headers leave without waiting, and SHOULD send `cache-control:
+no-cache, no-transform` and `x-accel-buffering: no`. Heartbeats are the
+session's own frames ([§10.4](#104-keeping-a-session-alive)).
+
+*Informative:* an executor that does not serve this binding answers the
+open as an ordinary `POST`, `400` (the body is not JSON). A worker reads
+any `400`, `404` or `405` to an open as the executor not serving the
+binding.
+
+### I.2 The worker's frames
+
+Every frame the worker sends after `hello` goes in
+`POST <url>?session=<sid>`, with `sid` the session's id: `welcome.resumed.sid`
+when the `welcome` resumed a session, otherwise the id made of the two
+nonces ([§10.2](#102-the-text-frame)). The body is one or more text frames,
+each ended by LF except perhaps the last; a receiver ignores empty lines
+and a CR before an LF. The request is signed in the envelope's body form
+([§3.1](#31-the-signature-header)) over the bytes
+
+```text
+base = "BJ1-SESSION" LF sid LF body
+```
+
+so the session's id is under the MAC: knowing it is not enough to post a
+frame into a session. The executor MUST verify the signature, with its
+replay window and nonce cache, before it reads a frame, and answer `401`
+when it fails. Then:
+
+- `204` once the frames are taken, in the order of the body;
+- `409` `SESSION_ELSEWHERE`, signed, when this process holds no session
+  with that id;
+- `413` `TOO_LARGE` for a body above `maxBodyBytes`.
+
+A worker MUST NOT send a session's next `POST` before the one before it is
+answered, so frames never overtake each other; what it sends meanwhile
+goes together in the next one. A `POST` that fails for any other reason
+ends the channel: the frames it carried are in the session's outbox, and
+are sent again on resumption.
+
+### I.3 Resumption and fallback
+
+A dropped event stream is resumed through the session layer alone
+([§10.5](#105-resumption)): a new `POST ?session=open` whose `hello`
+carries `resume`. A worker SHOULD send `Last-Event-ID` on that open, set
+to the hello's `resume.received` (the `id` of the last event the session
+took in order), as an event stream's client would; it is informative. The
+signature does not cover it, so an executor MUST NOT act on it: what it
+sends again follows `resume.received` in the signed `hello`. An open
+without `resume` carries no `Last-Event-ID`. An executor keeps a session
+whose stream dropped routable, for a resume and for any `POST` still on
+its way, while it keeps the session ([§10.5](#105-resumption)).
+
+A worker that receives a verified `409` `SESSION_ELSEWHERE` MUST end the
+session without resuming it, settle its attempts with `status` over the
+`http` binding ([§8.2](#82-status)), and SHOULD send new work over
+`http-stream` ([Appendix B](#appendix-b-the-http-stream-binding)): the
+executor's host spreads requests over instances, and sessions cannot work
+there. *Informative:* the reference worker does so once, logs a warning,
+and does not try the binding again until it restarts.
 
 ## Appendix V: test vectors
 
@@ -1783,6 +2658,27 @@ frame:          42 4a 01 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 0
                 7c 2a d2 42 4e 32 fe c6 2a 9f eb
 ```
 
+**a refusal, from the executor in the welcome's place: close at seq 0, HANDSHAKE, MAC'd with the hello's nonce**
+
+```text
+sid, dir:       "q3JtZ2FfZ3c0bE1uUXpXRA", e
+pn, seq, ack:   0, 0, 0
+json:           "{\"op\":\"close\",\"code\":\"SIGNATURE_TIMESTAMP\",\"at\":1790000000123}"
+header:         42 4a 01 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+                00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01
+authenticated:  42 4a 31 62 0a 71 33 4a 74 5a 32 46 66 5a 33 63 30 62 45 31 75 55 58 70 58 52 41 0a 65 0a 42 4a
+                01 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+                00 00 00 00 00 00 00 00 00 00 00 00 00 01 7b 22 6f 70 22 3a 22 63 6c 6f 73 65 22 2c 22 63 6f 64
+                65 22 3a 22 53 49 47 4e 41 54 55 52 45 5f 54 49 4d 45 53 54 41 4d 50 22 2c 22 61 74 22 3a 31 37
+                39 30 30 30 30 30 30 30 31 32 33 7d
+tag:            26 ef 83 18 42 6a 26 bd 02 5b 0e 7c 70 6b 7f 3f c1 6b d2 f5 a2 1d fa 74 64 78 5d 9e e7 4f b9 b8
+frame:          42 4a 01 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+                00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 7b 22 6f 70 22 3a 22 63 6c 6f 73 65 22 2c 22 63
+                6f 64 65 22 3a 22 53 49 47 4e 41 54 55 52 45 5f 54 49 4d 45 53 54 41 4d 50 22 2c 22 61 74 22 3a
+                31 37 39 30 30 30 30 30 30 30 31 32 33 7d 26 ef 83 18 42 6a 26 bd 02 5b 0e 7c 70 6b 7f 3f c1 6b
+                d2 f5 a2 1d fa 74 64 78 5d 9e e7 4f b9 b8
+```
+
 **ping, gateway to executor, MAC'd (a TLS or Unix session): pn 1, seq 1, SEQUENCED**
 
 ```text
@@ -2060,6 +2956,32 @@ frame:    42 4a 01 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 0
           2c 22 61 74 22 3a 31 37 39 30 30 30 30 30 30 30 30 30 30 7d 6b 13 e6 68 43 7b 89 99 a6 86 f8 e6
           8b 37 f1 55 ae 09 03 51 10 11 40 f3 f4 ce 59 e2 8a a5 eb ba
 reason:   mac
+```
+
+**a close at seq 0 without HANDSHAKE**
+
+```text
+sid, dir: "q3JtZ2FfZ3c0bE1uUXpXRA", e
+sealed:   false
+frame:    42 4a 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+          00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 7b 22 6f 70 22 3a 22 63 6c 6f 73 65 22 2c 22 63
+          6f 64 65 22 3a 22 53 49 47 4e 41 54 55 52 45 5f 54 49 4d 45 53 54 41 4d 50 22 2c 22 61 74 22 3a
+          31 37 39 30 30 30 30 30 30 30 31 32 33 7d 05 44 80 d6 0e 8d b2 34 a0 3f 73 48 9b fc 03 3b c5 e7
+          24 3c 46 90 e8 51 85 34 5c ae 2f 4e e3 31
+reason:   context
+```
+
+**a refusal MAC'd with the session's sid, not a hello's nonce**
+
+```text
+sid, dir: "q3JtZ2FfZ3c0bE1uUXpXRA.Ym9iX2V4ZWN1dG9yX25vbg", e
+sealed:   false
+frame:    42 4a 01 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+          00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 7b 22 6f 70 22 3a 22 63 6c 6f 73 65 22 2c 22 63
+          6f 64 65 22 3a 22 53 49 47 4e 41 54 55 52 45 5f 54 49 4d 45 53 54 41 4d 50 22 2c 22 61 74 22 3a
+          31 37 39 30 30 30 30 30 30 30 31 32 33 7d 10 94 be be 78 6a 40 8a 5f bb df 36 26 ac 76 f3 c4 b4
+          d7 83 db 98 3d d3 43 33 d1 9d 2c 60 09 69
+reason:   context
 ```
 
 <!-- END generated: vectors -->

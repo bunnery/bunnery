@@ -526,10 +526,11 @@ The silent ones come first, then the loud ones.
     `tcp+tls:`, `tcp:` or `unix:` url (or `tcpExecute({ url, tls })` from
     `@bunnery/jobs/providers/tcp`) needs the executor on `serveTcp()`
     (`@bunnery/jobs/remote/serve`), not `serveHttp()`: one speaks HTTP, the
-    other binary frames. A refused `hello` (a wrong secret, a clock off by
-    more than 5 minutes) reaches the worker only as "closed the session
-    before its welcome", since TCP carries no close reason: read the
-    executor's log. Plain `tcp://` to a non-loopback address is sealed with
+    other binary frames. A wrong secret reaches the worker only as "closed
+    the session before its welcome" (the executor signs nothing for a
+    `hello` it cannot verify): read the executor's log. A clock off by more
+    than 5 minutes or a replayed nonce comes back as a signed refusal that
+    names its code. Plain `tcp://` to a non-loopback address is sealed with
     AES-GCM automatically; over TLS, a Unix socket or loopback it is only
     MAC'd. Sealing is not TLS: pin a CA (`tls.ca`, `tls.serverName`) when the
     executor's identity matters. `binding` and `headers` do not apply to a
@@ -641,6 +642,81 @@ The silent ones come first, then the loud ones.
     trusts what a keyed executor declares and cannot verify it: a policy
     guard, not proof of isolation. (`lib/gateway/gateway.ts`,
     `lib/gateway/queue.ts`)
+34. **An `sse` worker that switches itself to `http-stream`.** `binding:
+    "sse"` holds sessions over HTTP/1.1 (`POST ?session=open` answered with
+    an event stream, the worker's frames as signed `POST ?session=<sid>`),
+    and the executor keeps them in one process's memory. Behind a load
+    balancer that spreads requests over several instances, a request
+    reaches the wrong one, is answered `409 SESSION_ELSEWHERE`, and the
+    worker logs "cannot hold sse sessions" and uses `http-stream` until it
+    restarts: that is the fallback working, not a bug. Use `sse` only for
+    one long-lived executor (or routing guaranteed to keep a session's
+    requests together), with an `https:` url and no `provider`; it is never
+    chosen automatically. A breaker naming `UNSUPPORTED_OP` and
+    `sse-session` means the executor is an older version that does not
+    serve it. Mount the executor where the body is unread, as for any
+    request: the session `POST`s are signed over their bytes.
+    (`lib/queue/endpoint/sse.ts`, `lib/remote/executor/sse.ts`)
+34. **A TCP worker that listens: `listen` or `tcpListen`, not both.** For
+    executors dialling in over TCP, TLS or a Unix socket, give the target
+    `listen: { url: "tcp+tls://0.0.0.0:7443", tls, executors }` with no
+    provider, or `provider: tcpListen({ url, tls })` from
+    `@bunnery/jobs/providers/tcp` with no `listen`: both at once is
+    refused ("takes listen or a provider that names its own address, not
+    both"), and `executors` and `advertise` come only with `listen`. A
+    `tcp+tls:` listener needs `tls: { cert, key }`. Plain `tcp:` on
+    `0.0.0.0` or another non-loopback address is always sealed, whatever
+    the executor asked; an executor refused after its `hello` verified (an
+    unlisted name in `listen.executors`) receives a signed refusal naming
+    `EXECUTOR_UNKNOWN`, and one with the wrong secret receives nothing.
+    The executor's side is `dialTcp(executor, { url, name?, tls?,
+    sessions? })` from `@bunnery/jobs/remote/serve`, never `serveTcp`
+    (that one listens, for a worker that dials). A refused `dialTcp` logs
+    the code and dials again only after 30 s; it does not crash or spin.
+    Like `dialWebSocket`, `stop()` drains the executor for good.
+    (`lib/providers/tcp/listen.ts`, `lib/queue/endpoint/listener.ts`,
+    `lib/remote/serve/dialTcp.ts`)
+35. **`httpVersion: "2"` that never connects.** The target's `httpVersion`
+    (`"1.1"` default, `"2"`, `"3"`; experimental) applies only to a plain
+    `https:` url with the `http` or `http-stream` binding: it is refused on
+    `http:` ("does not speak HTTP/2 in clear (h2c)"), with `listen`,
+    `binding: "sse"`, a `provider` and a `tcp`/`ws` url. The executor must
+    serve the version: `serveHttp(executor, { http2: true, tls })` for
+    `"2"`; an executor without it fails every request with a TLS error, and
+    the breaker opens. `serveHttp({ http2: true })` without `tls` serves h2c
+    to a prior-knowledge client (an h2c front end such as Cloud Run), never
+    to a worker. `"3"` needs an executor on `serveHttp(executor, { http3:
+    true, tls })` (refused without `tls`) and UDP to its port; a target
+    with `tls` also needs Bun 1.5.0 or later on the worker (refused at once
+    on an older Bun, "with tls needs Bun 1.5.0 or later"), and one without
+    `tls` is taken on any Bun. `http2` and `http3` together: HTTP/1.1 and
+    HTTP/2 on TCP, HTTP/3 on UDP, `Alt-Svc` naming it.
+    (`lib/queue/endpoint/target.ts` `httpVersionOf`, `http3Problem`,
+    `lib/queue/endpoint/transport.ts` `fetchWithTls`,
+    `lib/remote/serve/index.ts` `serveHttp`)
+36. **The `udp` binding is experimental, and a long keepalive is refused.**
+    A `udp://host:port` url (or `udpExecute({ url })` from
+    `@bunnery/jobs/providers/udp`) needs an executor on `await
+    serveUdp(executor, { healthPort })` (`healthPort` required: health
+    checks cannot reach UDP; it returns a promise, unlike `serveTcp`).
+    `heartbeat.keepaliveMs` over 25,000 on a udp target is a `ConfigError`
+    ("udp needs keepaliveMs ≤ 25000"). It is tested on loopback only, its
+    secure channel is the package's own (always sealed, loopback included),
+    with no path-MTU discovery and no forward secrecy: suggest `tcp+tls://`
+    for anything that matters. `binding`, `headers` and `tls` are refused
+    on a `udp:` url; a message over `maxMessageBytes` (64 KiB default, at
+    most 256 KiB) is refused before it is sent. Turned round
+    (`udp-reverse`): the worker's `listen: "udp://0.0.0.0:7443"` (or
+    `udpListen({ url, executors })`, same subpath; `listen.tls` is refused
+    on `udp:`) and the executor's `await dialUdp(executor, { url, name })`
+    from `@bunnery/jobs/remote/serve` (a promise, unlike `dialTcp`;
+    `healthPort` optional). The executor's `hello` must fit one 1,200-byte
+    datagram, about 1,120 bytes of JSON of handler names, features and
+    capacity: an executor with many handlers is refused at every dial,
+    logging "a datagram's hello carries at most 1120"; suggest splitting
+    its handlers or `tcp-reverse`.
+    (`lib/providers/udp.ts`, `lib/providers/udp/listen.ts`,
+    `lib/remote/serve/udp.ts`, `lib/remote/serve/dialUdp.ts`)
 
 ## Testing
 
@@ -1057,9 +1133,15 @@ Types: `HttpsExecuteConfig`
 
 ### `@bunnery/jobs/providers/tcp`
 
-Values: `tcpExecute`
+Values: `tcpExecute`, `tcpListen`
 
-Types: `TcpExecuteConfig`, `TcpTlsOptions`
+Types: `TcpExecuteConfig`, `TcpListenConfig`, `TcpListenTlsOptions`, `TcpTlsOptions`
+
+### `@bunnery/jobs/providers/udp`
+
+Values: `udpExecute`, `udpListen`
+
+Types: `UdpExecuteConfig`, `UdpListenConfig`
 
 ### `@bunnery/jobs/providers/ws`
 
@@ -1075,9 +1157,9 @@ Types: `CancelEnvelope`, `CancelResultEnvelope`, `EnvValued`, `ExecutorSession`,
 
 ### `@bunnery/jobs/remote/serve`
 
-Values: `dialWebSocket`, `serveHttp`, `serveTcp`, `serveWebSocket`
+Values: `dialTcp`, `dialUdp`, `dialWebSocket`, `serveHttp`, `serveTcp`, `serveUdp`, `serveWebSocket`
 
-Types: `DialWebSocketOptions`, `RemoteDialer`, `RemoteHttpServer`, `RemoteTcpServer`, `RemoteWebSocketServer`, `ServeHttpOptions`, `ServeHttpTlsOptions`, `ServeTcpOptions`, `ServeWebSocketOptions`
+Types: `DialTcpOptions`, `DialUdpOptions`, `DialWebSocketOptions`, `RemoteDialer`, `RemoteHttpServer`, `RemoteTcpServer`, `RemoteUdpServer`, `RemoteWebSocketServer`, `ServeHttpOptions`, `ServeHttpTlsOptions`, `ServeTcpOptions`, `ServeUdpOptions`, `ServeWebSocketOptions`
 
 ### `@bunnery/jobs/remote/testing`
 

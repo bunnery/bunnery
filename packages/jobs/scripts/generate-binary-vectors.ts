@@ -23,6 +23,8 @@ import { toHex, utf8 } from "../lib/remote/mac";
 import {
   BINARY_HEADER_BYTES,
   encodeBinaryFrame,
+  encodeBinaryPayload,
+  FLAG_HANDSHAKE,
   sessionCiphers,
   sessionKeys,
 } from "../lib/remote/protocol/binary";
@@ -221,6 +223,29 @@ export async function generateBinaryVectors(): Promise<BinaryVectors> {
     "e",
     false,
   );
+  const refusalMessage: FrameMessage = {
+    op: "close",
+    code: "SIGNATURE_TIMESTAMP",
+    at: 1_790_000_000_123,
+  };
+  const refusal = await vector(
+    "a refusal, from the executor in the welcome's place: close at seq 0, HANDSHAKE, MAC'd with the hello's nonce",
+    refusalMessage,
+    { pn: 0, seq: 0, ack: 0 },
+    NONCE_DIALLER,
+    "e",
+    false,
+  );
+  /** A refusal's payload under other flags or another sid, MAC'd correctly. */
+  const refusalWith = async (flags: number, sid: string) =>
+    toHex(
+      await encodeBinaryPayload(
+        utf8(JSON.stringify(refusalMessage)),
+        flags,
+        { pn: 0, seq: 0, ack: 0 },
+        { sid, dir: "e", key },
+      ),
+    );
   const ping: FrameMessage = { op: "ping", id: "p-1", at: 1_790_000_000_200 };
   const macInvoke = await vector(
     "ping, gateway to executor, MAC'd (a TLS or Unix session): pn 1, seq 1, SEQUENCED",
@@ -392,6 +417,22 @@ export async function generateBinaryVectors(): Promise<BinaryVectors> {
       frameHex: hello.frameHex,
       reason: "mac",
     },
+    {
+      name: "a close at seq 0 without HANDSHAKE",
+      sid: NONCE_DIALLER,
+      dir: "e",
+      sealed: false,
+      frameHex: await refusalWith(0, NONCE_DIALLER),
+      reason: "context",
+    },
+    {
+      name: "a refusal MAC'd with the session's sid, not a hello's nonce",
+      sid: SID,
+      dir: "e",
+      sealed: false,
+      frameHex: await refusalWith(FLAG_HANDSHAKE, SID),
+      reason: "context",
+    },
   ];
 
   return {
@@ -414,7 +455,16 @@ export async function generateBinaryVectors(): Promise<BinaryVectors> {
       info: { g: "bun-jobs/1 aead g", e: "bun-jobs/1 aead e" },
       keys: { g: toHex(keys.g), e: toHex(keys.e) },
     },
-    accept: [hello, welcome, macInvoke, sealedPing, sealedPong, sealedAck, big],
+    accept: [
+      hello,
+      welcome,
+      refusal,
+      macInvoke,
+      sealedPing,
+      sealedPong,
+      sealedAck,
+      big,
+    ],
     reject,
   };
 }

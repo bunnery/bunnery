@@ -665,6 +665,13 @@ export interface WelcomeMessage {
    * Absent: none is configured, or the dialled side is an executor.
    */
   resumeAt?: string;
+  /**
+   * The `udp` binding only: the connection's stateless-reset token, 16 bytes
+   * as unpadded base64url. A `RESET` datagram carrying it, from any
+   * instance holding the secret, tells the dialler the session is unknown
+   * there, and it opens a new one at once. Experimental.
+   */
+  resetToken?: string;
   /** Its clock, epoch ms, for measuring skew. */
   now: number;
   /** The sender's clock, epoch ms; informative. */

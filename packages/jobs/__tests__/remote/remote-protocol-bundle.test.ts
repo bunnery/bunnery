@@ -27,10 +27,12 @@ const PROTOCOL = join(LIB, "remote/protocol/");
 const ALLOWED = new Set(
   [
     "remote/protocol/binary.ts",
+    "remote/protocol/datagram.ts",
     "remote/protocol/frame.ts",
     "remote/protocol/http-stream.ts",
     "remote/protocol/sequence.ts",
     "remote/protocol/sse.ts",
+    "remote/protocol/sse-session.ts",
     "remote/aead.ts",
     "remote/constants.ts",
     "remote/mac.ts",
@@ -96,13 +98,15 @@ function confineTo(entry: string): BunPlugin {
 const confine = confineTo(SSE_ENTRY);
 
 describe("lib/remote/protocol is browser-safe", () => {
-  it("holds exactly the six modules this test knows", async () => {
+  it("holds exactly the eight modules this test knows", async () => {
     expect((await readdir(PROTOCOL)).sort()).toEqual([
       "binary.ts",
+      "datagram.ts",
       "frame.ts",
       "http-stream.ts",
       "sequence.ts",
       "session.ts",
+      "sse-session.ts",
       "sse.ts",
     ]);
   });
@@ -115,6 +119,7 @@ describe("lib/remote/protocol is browser-safe", () => {
         "http-stream.ts",
         "sequence.ts",
         "session.ts",
+        "sse-session.ts",
         "sse.ts",
       ].map((file) => join(PROTOCOL, file)),
       target: "browser",
@@ -156,6 +161,17 @@ describe("lib/remote/protocol is browser-safe", () => {
       expect(
         decoded.ok && new TextFrameWindow().admit(decoded.frame).verdict,
       ).toBe("deliver");
+
+      // The sse session's wire rules: the signed base, an event.
+      const sse = (await import(
+        join(dir, "sse-session.js")
+      )) as typeof import("../../lib/remote/protocol/sse-session");
+      expect(
+        new TextDecoder().decode(
+          sse.sessionSignedBase("a.b", new TextEncoder().encode("x")),
+        ),
+      ).toBe("BJ1-SESSION\na.b\nx");
+      expect(sse.sessionEvent(3, line)).toBe(`id: 3\ndata: ${line}\n\n`);
 
       // The binary codec, sealed, on WebCrypto alone (HKDF and AES-GCM).
       const binary = (await import(

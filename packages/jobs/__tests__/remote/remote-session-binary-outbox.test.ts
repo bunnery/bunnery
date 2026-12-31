@@ -3,8 +3,9 @@
  * taken when it reaches the wire, so packet numbers rise in wire order
  * whatever overtakes what (a bare `ack` passing a send that waits for room,
  * a resuming `welcome` ahead of the frames it replays), a replay is the
- * same payload under a new packet number and sealed again, and a frame
- * copied off the wire before a cut is refused after it.
+ * same payload under a new packet number and sealed again (after a cut,
+ * or after a transport's send threw), and a frame copied off the wire
+ * before a cut is refused after it.
  */
 
 import type { FrameMessage } from "../../lib/remote/protocol/frame";
@@ -295,6 +296,57 @@ for (const seal of [true, false]) {
       ).not.toBe(0);
       inbox.g.shift();
       expect(await deliver("g")).toEqual([bulk(10, 1), bulk(10, 2)]);
+    });
+
+    it("holds a frame whose send threw and the ones after it, and replays them on the resume under new packet numbers, sealed again", async () => {
+      const { g, e, wire, inbox, record, deliver } = await pair({
+        seal,
+        ackDelayMs: -1,
+      });
+      // A transport that throws on its second frame and stays open.
+      let calls = 0;
+      let thrown: Uint8Array | undefined;
+      const flaky = record("e");
+      e.detach();
+      e.attach(async (bytes) => {
+        calls += 1;
+        if (calls === 2) {
+          thrown = bytes;
+          throw new Error("the socket refused the write");
+        }
+        await flaky(bytes);
+      }, 0);
+      await e.send(bulk(10, 1));
+      await expect(e.send(bulk(10, 2))).rejects.toThrow("refused the write");
+      // Sent after the throw: held, not sent on the transport that threw.
+      await e.send(bulk(10, 3));
+      await settle();
+      expect(calls, "nothing more on the transport that threw").toBe(2);
+      expect(await deliver("g")).toEqual([bulk(10, 1)]);
+      const before = Math.max(...pns(wire, "e"));
+      const thrownPn = header(thrown!).pn;
+      expect(thrownPn).toBeGreaterThan(before);
+      // The resume: both sides on a new channel.
+      g.detach();
+      e.attach(record("e"), g.delivered);
+      g.attach(record("g"), e.delivered);
+      await settle();
+      const replayed = wire.filter(
+        (frame) => frame.from === "e" && frame.pn > before,
+      );
+      expect(replayed).toHaveLength(2);
+      // Each under a packet number above the one the throw spent.
+      expect(replayed.every((frame) => frame.pn > thrownPn)).toBe(true);
+      for (const frame of replayed) {
+        expect((frame.flags & FLAG_SEALED) !== 0).toBe(seal);
+      }
+      expect(Buffer.from(replayed[0]!.bytes).toString("hex")).not.toBe(
+        Buffer.from(thrown!).toString("hex"),
+      );
+      // No gap: the gateway takes 2 then 3.
+      expect(inbox.g).toHaveLength(2);
+      expect(await deliver("g")).toEqual([bulk(10, 2), bulk(10, 3)]);
+      expect(rising(pns(wire, "e"))).toBe(true);
     });
 
     it("refuses a frame copied off the wire before a cut and sent after it", async () => {

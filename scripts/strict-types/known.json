@@ -242,7 +242,6 @@
   "packages/jobs/lib/providers/local.ts": { "assertion": 2, "unknown": 5 },
   "packages/jobs/lib/providers/local/config.ts": { "assertion": 12, "unknown": 3 },
   "packages/jobs/lib/providers/local/units.ts": { "assertion": 1, "unknown": 2 },
-  "packages/jobs/lib/providers/tcp.ts": { "assertion": 1, "unknown": 2, "unsafe-assignment": 1 },
   "packages/jobs/lib/providers/tcp/facet.ts": { "assertion": 2, "unknown": 4 },
   "packages/jobs/lib/providers/ws.ts": { "assertion": 1, "unknown": 1 },
   "packages/jobs/lib/providers/ws/facet.ts": { "assertion": 4, "unknown": 7 },

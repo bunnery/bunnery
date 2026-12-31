@@ -48,6 +48,7 @@ import { WORKER_PROTOCOL_VERSION } from "../../remote/constants";
 import { RemoteMessageTooLargeError } from "../../shared/errors";
 import { nodeAesGcm } from "../../remote/host/aead";
 import { nodeHmacSha256 } from "../../remote/host/mac";
+import { datagramLinkOf } from "../../remote/protocol/datagram";
 import { createFrameNonce, sessionId } from "../../remote/protocol/frame";
 import {
   messageFrameBytes,
@@ -115,6 +116,8 @@ export interface ReverseArrival {
   document: WelcomeMessage;
   /** This worker's own direct address, sent as `welcome.resumeAt`, when configured. */
   resumeAt?: string;
+  /** Which of the worker's keys verified the `hello`: the one the session signs and seals with. Default the first. */
+  keyIndex?: number;
 }
 
 /** Thrown to an invoke, a status or a handshake that waited for an executor to dial in, and none did. */
@@ -147,6 +150,8 @@ const REFUSALS: Record<string, string> = {
   SIGNATURE_TIMESTAMP: "the two clocks disagree by more than the window",
   REPLAYED: "its nonce was seen before",
   UNSUPPORTED_PROTOCOL: "the two sides speak no protocol version in common",
+  UNSUPPORTED_OP:
+    "it does not serve sessions over this binding (an executor without the sse-session feature answers the open as an ordinary request)",
 };
 
 /** One open session. */
@@ -607,7 +612,23 @@ export class EndpointSessions {
       await duplex.close({ code: "DRAINING" }).catch(() => {});
       return;
     }
+    const capabilities = this.#options.transport.capabilities();
+    const binary = capabilities?.encoding === "binary";
+    if (hello.seal === true && !binary) {
+      // Text frames have no sealed form: the executor would expect what
+      // this side cannot give.
+      await duplex
+        .close({ code: "VALIDATION", reason: "seal asked on text frames" })
+        .catch(() => {});
+      return;
+    }
+    // Sealed when the executor asks, or when this side cannot vouch for the
+    // channel: a binary transport not declared confidential. The executor
+    // decides the same way for its side.
+    const seal =
+      binary && (hello.seal === true || capabilities?.confidential !== true);
     const asked = hello.resume ?? undefined;
+    const resetToken = datagramLinkOf(duplex)?.resetToken;
     const held =
       asked === undefined
         ? undefined
@@ -616,6 +637,8 @@ export class EndpointSessions {
               !session.ended &&
               session.channel.sid === asked.sid &&
               session.executor === (hello.executor ?? "") &&
+              // A resume never changes whether frames are sealed.
+              session.channel.sealed === seal &&
               session.channel.canAttach(asked.received),
           );
     const now = Date.now();
@@ -641,9 +664,13 @@ export class EndpointSessions {
         timing: { keepaliveMs: this.#options.keepaliveMs },
         features: { resume: "1" },
         resumed,
+        ...(seal ? { seal: true } : {}),
         ...(arrival.resumeAt === undefined
           ? {}
           : { resumeAt: arrival.resumeAt }),
+        // A datagram channel's stateless-reset token, which the executor
+        // trusts once this welcome verifies.
+        ...(resetToken === undefined ? {} : { resetToken }),
         now,
         at: now,
       }) satisfies WelcomeMessage;
@@ -663,6 +690,11 @@ export class EndpointSessions {
       }
       clearTimeout(held.expiry);
       held.expiry = undefined;
+      // A datagram session moves to the link of the connection resuming it.
+      const link = datagramLinkOf(duplex);
+      if (link !== undefined) {
+        held.channel.relink(link);
+      }
       held.channel.attach(duplex.send, asked.received, {
         message: welcome(createFrameNonce(), {
           sid: asked.sid,
@@ -692,6 +724,9 @@ export class EndpointSessions {
       return;
     }
     const channel = this.#channel(duplex);
+    // Signed, and sealed, with the key the executor's hello verified with,
+    // which is the one it holds.
+    channel.useKey(arrival.keyIndex ?? 0);
     const nonce = createFrameNonce();
     try {
       await channel.handshake(welcome(nonce, null), hello.nonce);
@@ -700,7 +735,7 @@ export class EndpointSessions {
       return;
     }
     // The dialler's nonce comes first: here, the executor's.
-    await channel.begin(sessionId(hello.nonce, nonce));
+    await channel.begin(sessionId(hello.nonce, nonce), seal);
     this.#welcome = document;
     // Without an id, the session is its own executor, for capacity.
     const session = new GatewaySession(
@@ -911,6 +946,18 @@ export class EndpointSessions {
       );
     }
     const parsed = parseRemoteMessage(opened.message);
+    if (parsed.ok && parsed.value.op === "close") {
+      // A binary channel's refusal, MAC'd in the welcome's place: a stream
+      // binding has no close reason of its own to carry the code.
+      const { code } = parsed.value;
+      throw new SessionRefused(
+        REFUSALS[code] === undefined
+          ? `it refused the session's hello (${code})`
+          : `it refused the session's hello (${code}): ${REFUSALS[code]}`,
+        true,
+        code,
+      );
+    }
     if (
       !parsed.ok ||
       parsed.value.op !== "welcome" ||
@@ -947,6 +994,12 @@ export class EndpointSessions {
     // The new session's id and keys. A resumed session goes on with its own
     // channel, and this one is dropped.
     await channel.begin(sessionId(nonce, welcome.nonce), sealed);
+    if (welcome.resetToken !== undefined) {
+      // Verified with the welcome: a RESET carrying it ends this channel.
+      datagramLinkOf(duplex)?.expectReset?.(
+        Uint8Array.fromBase64(welcome.resetToken, { alphabet: "base64url" }),
+      );
+    }
     return { channel, nonce, welcome, frames: iterator };
   }
 
@@ -956,6 +1009,7 @@ export class EndpointSessions {
    */
   #channel(duplex: DuplexSession): SessionChannel {
     const capabilities = this.#options.transport.capabilities();
+    const link = datagramLinkOf(duplex);
     const channel: SessionChannel = new SessionChannel({
       role: "g",
       keys: this.#options.keys,
@@ -966,6 +1020,7 @@ export class EndpointSessions {
         ? {}
         : { maxFrameBytes: capabilities.maxFrameBytes }),
       send: duplex.send,
+      ...(link === undefined ? {} : { datagram: link }),
       onFull: () => {
         // A session that fills its outbox while its channel is down cannot
         // be resumed without losing frames.
@@ -1085,6 +1140,10 @@ export class EndpointSessions {
           resumed.sid === session.channel.sid &&
           session.channel.canAttach(resumed.received)
         ) {
+          const link = datagramLinkOf(duplex);
+          if (link !== undefined) {
+            session.channel.relink(link);
+          }
           session.channel.attach(duplex.send, resumed.received);
           session.streak = {
             since: streak.since,
@@ -1160,11 +1219,20 @@ export class EndpointSessions {
             await duplex.close({ code: receipt.code }).catch(() => {});
             break;
           }
-          const parsed = parseRemoteMessage(receipt.message);
-          if (!parsed.ok) {
-            continue;
+          // A datagram that completes held fragments carries several.
+          const messages =
+            receipt.kind === "messages" ? receipt.messages : [receipt.message];
+          let stop: StreamEnd | undefined;
+          for (const received of messages) {
+            const parsed = parseRemoteMessage(received);
+            if (!parsed.ok) {
+              continue;
+            }
+            stop = await this.#apply(session, parsed.value as FrameMessage);
+            if (stop !== undefined) {
+              break;
+            }
           }
-          const stop = await this.#apply(session, parsed.value as FrameMessage);
           if (stop !== undefined) {
             end = stop;
             await duplex.close().catch(() => {});

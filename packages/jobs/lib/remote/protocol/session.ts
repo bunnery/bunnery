@@ -38,15 +38,49 @@
  * peer that stops acknowledging slows its sender rather than growing it; a
  * single frame larger than the bound is let through only into an empty
  * outbox. A side that has delivered a frame and sends nothing within
- * `ackDelayMs` sends a bare `ack`. Internal; browser-safe.
+ * `ackDelayMs` sends a bare `ack`.
+ *
+ * **On a datagram transport** (`datagram`, the `udp` binding), where
+ * datagrams are lost, reordered and repeated, the same outbox carries the
+ * reliability a stream would give:
+ *
+ * - a message too large for one datagram is cut into **fragments** before
+ *   sealing, each its own frame and its own `seq`, with `fragIndex` and
+ *   `fragCount`, so every fragment is authenticated alone;
+ * - the receiver keeps fragments that arrive early (up to
+ *   {@link DATAGRAM_RECEIVE_AHEAD} past the last one in order), delivers
+ *   messages in `seq` order, and acknowledges with `ack` and a 64-bit
+ *   selective acknowledgement (`sack`: bit `i` set when `ack + 1 + i` is
+ *   held) on every frame it sends;
+ * - the sender keeps at most a **window** of fragments in flight (halved on
+ *   a loss, grown by one a round trip, up to the link's window) and sends a
+ *   fragment neither acknowledged nor selectively acknowledged again after
+ *   the **retransmission timeout** ({@link RetransmitTimer}), each time
+ *   under a new packet number; after {@link MAX_RETRANSMITS} the session is
+ *   given up;
+ * - packet numbers pass a replay window ({@link PacketWindow}) instead of
+ *   rising strictly, and a datagram that does not open is dropped silently;
+ * - `heartbeat`, `ping`, `pong` and `progress` go unsequenced when they fit
+ *   in one datagram, never sent again;
+ * - the `hello` is padded to {@link HELLO_DATAGRAM_BYTES} and sent again at
+ *   1, 2 and 4 s until a `welcome` verifies, and a `welcome` is no larger
+ *   than the `hello` it answers.
+ *
+ * Internal; browser-safe.
  */
 
 import type { AesGcm } from "../aead";
 import type { HmacSha256 } from "../mac";
-import type { BinaryFramePayload, SessionCiphers } from "./binary";
+import type {
+  BinaryFrameHeader,
+  BinaryFramePayload,
+  SessionCiphers,
+} from "./binary";
+import type { DatagramLink } from "./datagram";
 import type { FrameMessage, FrameRole } from "./frame";
 import { ConfigError } from "../../shared/errors";
 import { utf8 } from "../mac";
+import { AEAD_TAG_BYTES } from "../aead";
 import {
   BINARY_HEADER_BYTES,
   BINARY_MAC_BYTES,
@@ -55,8 +89,24 @@ import {
   decodeBinaryFrame,
   encodeBinaryPayload,
   FLAG_HANDSHAKE,
+  FLAG_RESET,
+  FLAG_SEQUENCED,
+  openBinaryFrame,
+  readBinaryMessage,
   sessionCiphers,
 } from "./binary";
+import {
+  DATAGRAM_BYTES_MAX,
+  DATAGRAM_RECEIVE_AHEAD,
+  DATAGRAM_UNSEQUENCED_OPS,
+  HELLO_DATAGRAM_BYTES,
+  HELLO_RETRY_MS,
+  MAX_RETRANSMITS,
+  PacketWindow,
+  REASSEMBLY_TIMEOUT_MS,
+  RetransmitTimer,
+  sameToken,
+} from "./datagram";
 import { decodeTextFrame, encodeTextFrame, HELLO_SID } from "./frame";
 import { TextFrameWindow } from "./sequence";
 
@@ -90,7 +140,16 @@ export type SessionReceipt =
       message: FrameMessage;
     }
   | {
-      /** Nothing to act on: a duplicate, or a bare `ack`. */
+      /**
+       * Several verified messages, in order: act on each. Only a datagram
+       * channel, where one fragment can complete messages held behind it.
+       */
+      kind: "messages";
+      /** Them, at least two. */
+      messages: FrameMessage[];
+    }
+  | {
+      /** Nothing to act on: a duplicate, a bare `ack`, or (datagrams) one that did not open. */
       kind: "drop";
     }
   | {
@@ -132,18 +191,124 @@ export interface SessionChannelOptions {
    * not acknowledging. A detached session's owner gives up resuming here.
    */
   onFull?: () => void;
+  /**
+   * The transport's datagram link, on a datagram transport: turns the
+   * reliability layer on (binary frames only). See {@link SessionChannel}.
+   */
+  datagram?: DatagramLink;
 }
 
 /** One sequenced frame waiting for the peer's acknowledgement. */
-interface OutboxEntry {
+class OutboxEntry {
   /** Its `seq`. */
   readonly seq: number;
   /** The bytes it takes on the wire, counted against the outbox bound. */
   readonly size: number;
   /** A text frame: the line exactly as sent, for a replay byte for byte. */
-  readonly bytes?: Uint8Array;
+  readonly bytes: Uint8Array | undefined;
   /** A binary frame: its payload, built again under a new packet number on a replay. */
-  readonly frame?: BinaryFramePayload;
+  readonly frame: BinaryFramePayload | undefined;
+  /** A datagram fragment's index in its message. */
+  readonly fragIndex: number;
+  /** How many fragments its message has. */
+  readonly fragCount: number;
+  /** A datagram fragment: when it was last sent, or `-1` while it waits for the window. */
+  sentAt = -1;
+  /** How many times it has been sent again. */
+  tries = 0;
+  /** Whether the peer has acknowledged it selectively (`sack`), though not yet in order. */
+  sacked = false;
+
+  constructor(
+    /** Its `seq`. */
+    seq: number,
+    /** Its bytes on the wire. */
+    size: number,
+    /** A text frame's line. */
+    bytes: Uint8Array | undefined,
+    /** A binary frame's payload. */
+    frame: BinaryFramePayload | undefined,
+    /** A fragment's index. */
+    fragIndex = 0,
+    /** Its message's fragment count. */
+    fragCount = 1,
+  ) {
+    this.seq = seq;
+    this.size = size;
+    this.bytes = bytes;
+    this.frame = frame;
+    this.fragIndex = fragIndex;
+    this.fragCount = fragCount;
+  }
+}
+
+/** A fragment received ahead of the last one delivered in order. */
+interface HeldFragment {
+  /** Its header. */
+  readonly header: BinaryFrameHeader;
+  /** Its plaintext payload, copied. */
+  readonly payload: Uint8Array;
+}
+
+/** A datagram channel's reliability state. */
+class DatagramState {
+  /** The transport's link: replaced when a resumed session moves to a new one. */
+  link: DatagramLink;
+  /** The peer's packet numbers seen. */
+  readonly replay = new PacketWindow();
+  /** Fragments held past the last delivered, by `seq`. */
+  readonly ahead = new Map<number, HeldFragment>();
+  /** The fragments of the message being joined, in order. */
+  assembling: HeldFragment[] = [];
+  /** Their payload bytes. */
+  assembledBytes = 0;
+  /** The fragments allowed in flight now. */
+  cwnd: number;
+  /** Fragments acknowledged since the window last grew. */
+  grown = 0;
+  /** Fragments sent and neither acknowledged nor selectively acknowledged. */
+  inFlight = 0;
+  /** The retransmission timeout. */
+  readonly rto: RetransmitTimer;
+  /** Sends of one fragment again before the session is given up. */
+  readonly maxRetransmits: number;
+  /** The `hello` resend intervals. */
+  readonly helloRetryMs: readonly number[];
+  /** How long fragments may wait past a missing one. */
+  readonly reassemblyMs: number;
+  /** The retransmission timer, while fragments are in flight. */
+  rtxTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The `hello` as sent, while no `welcome` has verified, for sending again. */
+  hello: Uint8Array | undefined;
+  /** How many times the `hello` has been sent again. */
+  helloTries = 0;
+  /** The `hello` resend timer. */
+  helloTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The timer that gives up on fragments held past a missing one. */
+  gapTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Whether something received is not yet acknowledged on the wire. */
+  ackDue = false;
+  /** Datagrams dropped because they did not open, were replayed, or were not this session's. */
+  dropped = 0;
+
+  constructor(link: DatagramLink) {
+    this.link = link;
+    this.cwnd = link.window;
+    this.rto = new RetransmitTimer(link.timing);
+    this.maxRetransmits = link.timing?.maxRetransmits ?? MAX_RETRANSMITS;
+    this.helloRetryMs = link.timing?.helloRetryMs ?? HELLO_RETRY_MS;
+    this.reassemblyMs = link.timing?.reassemblyMs ?? REASSEMBLY_TIMEOUT_MS;
+  }
+
+  /** Stops every timer. */
+  stop(): void {
+    clearTimeout(this.rtxTimer);
+    this.rtxTimer = undefined;
+    clearTimeout(this.helloTimer);
+    this.helloTimer = undefined;
+    clearTimeout(this.gapTimer);
+    this.gapTimer = undefined;
+  }
 }
 
 /** Thrown to a send waiting for room when the channel is disposed. */
@@ -228,6 +393,8 @@ export class SessionChannel {
   readonly #ackDelay: number;
   /** Set once disposed: nothing more is sent. */
   #disposed = false;
+  /** The reliability state, on a datagram transport. */
+  readonly #dg: DatagramState | undefined;
 
   constructor(
     /** How the channel signs, verifies and sends. */
@@ -240,6 +407,30 @@ export class SessionChannel {
     this.#transport = options.send;
     this.#limit = options.outboxBytes ?? SESSION_OUTBOX_BYTES;
     this.#ackDelay = options.ackDelayMs ?? SESSION_ACK_DELAY_MS;
+    this.#dg =
+      options.datagram !== undefined && this.#binary
+        ? new DatagramState(options.datagram)
+        : undefined;
+  }
+
+  /** Whether this channel runs the datagram reliability layer. */
+  get datagram(): boolean {
+    return this.#dg !== undefined;
+  }
+
+  /** Datagrams dropped without a word: not opening, replayed, or another session's. `0` on a stream. */
+  get droppedDatagrams(): number {
+    return this.#dg?.dropped ?? 0;
+  }
+
+  /**
+   * Moves a datagram session to a new transport's link, before
+   * {@link attach} resumes it there: its frames carry the new connection id.
+   */
+  relink(link: DatagramLink): void {
+    if (this.#dg !== undefined) {
+      this.#dg.link = link;
+    }
   }
 
   /** Whether frames after the handshake are sealed. */
@@ -330,6 +521,7 @@ export class SessionChannel {
     this.#attaching = undefined;
     clearTimeout(this.#ackTimer);
     this.#ackTimer = undefined;
+    this.#dg?.stop();
   }
 
   /**
@@ -415,6 +607,18 @@ export class SessionChannel {
           )
         : send(await this.#text(first.message, first.sid, 0, 0)));
     }
+    if (this.#dg !== undefined) {
+      // Datagrams: everything unacknowledged goes again, as the window lets it.
+      this.#dg.inFlight = 0;
+      for (let index = this.#head; index < this.#outbox.length; index++) {
+        const entry = this.#outbox[index]!;
+        entry.sentAt = -1;
+        entry.tries = 0;
+        entry.sacked = false;
+      }
+      this.#pump();
+      return;
+    }
     // Read when the chain reaches it, so a frame a send was still
     // encoding when attach() ran is replayed once, not twice or never.
     const sid = this.#sid!;
@@ -445,6 +649,7 @@ export class SessionChannel {
   dispose(): void {
     this.#disposed = true;
     this.detach();
+    clearTimeout(this.#dg?.gapTimer);
     const waiting = this.#waiting;
     this.#waiting = [];
     for (const waiter of waiting) {
@@ -462,6 +667,10 @@ export class SessionChannel {
       if (transport === undefined) {
         throw new Error("The session's channel is detached");
       }
+      if (this.#dg !== undefined) {
+        await this.#datagramHandshake(transport, message, sid);
+        return;
+      }
       if (this.#binary) {
         await this.#transmit(
           transport,
@@ -475,6 +684,82 @@ export class SessionChannel {
     });
     this.#chain = sent.catch(() => {});
     await sent;
+  }
+
+  /**
+   * A handshake datagram: a `hello` padded to {@link HELLO_DATAGRAM_BYTES}
+   * with JSON whitespace and sent again until a `welcome` verifies, or a
+   * `welcome` (or refusal) no larger than the `hello` it answers.
+   */
+  async #datagramHandshake(
+    transport: (frame: Uint8Array) => Promise<void>,
+    message: FrameMessage,
+    sid: string,
+  ): Promise<void> {
+    const dg = this.#dg!;
+    const built = binaryFramePayload(message, 0, sid, true);
+    const hello = message.op === "hello";
+    let payload = built.payload;
+    if (hello) {
+      const room =
+        HELLO_DATAGRAM_BYTES - BINARY_HEADER_BYTES - BINARY_MAC_BYTES;
+      if (payload.length > room) {
+        throw new ConfigError(
+          `The hello is ${payload.length} bytes, and a datagram's hello carries at most ${room}`,
+        );
+      }
+      const padded = new Uint8Array(room).fill(0x20);
+      padded.set(payload, 0);
+      payload = padded;
+    }
+    const sent = this.#wire.then(async () => {
+      const bytes = await encodeBinaryPayload(
+        payload,
+        built.flags,
+        { pn: this.#pn++, seq: 0, ack: 0, connId: dg.link.connId },
+        { sid, dir: this.role, key: this.#key, mac: this.#options.mac },
+      );
+      const limit = Math.min(
+        dg.link.maxDatagramBytes,
+        dg.link.helloBytes ?? dg.link.maxDatagramBytes,
+      );
+      if (!hello && bytes.length > limit) {
+        throw new ConfigError(
+          `The ${message.op} is ${bytes.length} bytes, and a datagram answering a hello may be at most ${limit}`,
+        );
+      }
+      if (hello) {
+        dg.hello = bytes;
+        dg.helloTries = 0;
+        this.#retryHello();
+      }
+      await transport(bytes);
+    });
+    this.#wire = sent.catch(() => {});
+    await sent;
+  }
+
+  /** Sends the `hello` again after the next interval, while no `welcome` has verified. */
+  #retryHello(): void {
+    const dg = this.#dg!;
+    clearTimeout(dg.helloTimer);
+    const delay = dg.helloRetryMs[dg.helloTries];
+    if (delay === undefined) {
+      dg.helloTimer = undefined;
+      return;
+    }
+    dg.helloTimer = setTimeout(() => {
+      dg.helloTimer = undefined;
+      const transport = this.#transport;
+      const bytes = dg.hello;
+      if (transport === undefined || bytes === undefined || this.#disposed) {
+        return;
+      }
+      dg.helloTries += 1;
+      // The same bytes: the same nonce, which the dialled side answers once.
+      void transport(bytes).catch(() => {});
+      this.#retryHello();
+    }, delay);
   }
 
   /**
@@ -496,6 +781,10 @@ export class SessionChannel {
       await this.#bareAck(sid);
       return;
     }
+    if (this.#dg !== undefined) {
+      await this.#sendDatagram(message, sid);
+      return;
+    }
     const seq = ++this.#sent;
     const sent = this.#chain.then(async () => {
       let entry: OutboxEntry;
@@ -504,16 +793,17 @@ export class SessionChannel {
         // Checked and serialised once; the header, `ack` and tag are made
         // on the wire, for each transmission.
         const frame = binaryFramePayload(message, seq, sid);
-        entry = {
+        entry = new OutboxEntry(
           seq,
-          size: binaryFrameBytes(frame.payload, this.#ciphers !== undefined),
+          binaryFrameBytes(frame.payload, this.#ciphers !== undefined),
+          undefined,
           frame,
-        };
+        );
       } else {
         // Encoded inside the chain, so `ack` is the latest at the moment it goes.
         ack = this.#window.delivered;
         const bytes = await this.#text(message, sid, seq, ack);
-        entry = { seq, size: bytes.byteLength, bytes };
+        entry = new OutboxEntry(seq, bytes.byteLength, bytes, undefined);
       }
       await this.#room(entry.size);
       this.#outbox.push(entry);
@@ -546,6 +836,255 @@ export class SessionChannel {
     await sent;
   }
 
+  /**
+   * Sends one message on a datagram channel: unsequenced when it may be and
+   * fits in one datagram, else as fragments, each its own `seq`, into the
+   * outbox and out as the window lets them.
+   */
+  async #sendDatagram(message: FrameMessage, sid: string): Promise<void> {
+    const dg = this.#dg!;
+    const sealed = this.#ciphers !== undefined;
+    const room =
+      dg.link.maxDatagramBytes -
+      BINARY_HEADER_BYTES -
+      (sealed ? AEAD_TAG_BYTES : BINARY_MAC_BYTES);
+    if (DATAGRAM_UNSEQUENCED_OPS.has(message.op)) {
+      const bare = binaryFramePayload(message, 0, sid, true);
+      if (bare.payload.length <= room) {
+        const transport = this.#transport;
+        if (transport !== undefined) {
+          await this.#transmit(transport, bare, 0, sid);
+        }
+        return;
+      }
+    }
+    // Checked as a sequenced frame; the bytes are cut, and the flags kept.
+    const whole = binaryFramePayload(message, this.#sent + 1, sid, true);
+    const bytes = whole.payload;
+    if (bytes.length > dg.link.maxMessageBytes) {
+      throw new ConfigError(
+        `A message of ${bytes.length} bytes, and this datagram session carries at most ${dg.link.maxMessageBytes}`,
+      );
+    }
+    const count = Math.max(1, Math.ceil(bytes.length / room));
+    const first = this.#sent + 1;
+    this.#sent += count;
+    const sent = this.#chain.then(async () => {
+      for (let index = 0; index < count; index++) {
+        const payload = bytes.subarray(index * room, (index + 1) * room);
+        const entry = new OutboxEntry(
+          first + index,
+          binaryFrameBytes(payload, sealed),
+          undefined,
+          { payload, flags: whole.flags },
+          index,
+          count,
+        );
+        await this.#room(entry.size);
+        this.#outbox.push(entry);
+        this.#held += entry.size;
+      }
+      this.#pump();
+    });
+    this.#chain = sent.catch(() => {});
+    await sent;
+  }
+
+  /** The outbox entry of `seq`, when it is still there (datagram `seq`s are consecutive in it). */
+  #entryOf(seq: number): OutboxEntry | undefined {
+    const head = this.#outbox[this.#head];
+    if (head === undefined || seq < head.seq) {
+      return undefined;
+    }
+    return this.#outbox[this.#head + (seq - head.seq)];
+  }
+
+  /** Sends what waits for the window, oldest first, while the window has room. */
+  #pump(): void {
+    const dg = this.#dg!;
+    const transport = this.#transport;
+    const sid = this.#sid;
+    if (transport === undefined || sid === undefined || this.#disposed) {
+      return;
+    }
+    const now = Date.now();
+    for (
+      let index = this.#head;
+      index < this.#outbox.length && dg.inFlight < dg.cwnd;
+      index++
+    ) {
+      const entry = this.#outbox[index]!;
+      if (entry.sentAt >= 0) {
+        continue;
+      }
+      entry.sentAt = now;
+      dg.inFlight += 1;
+      this.#transmit(transport, entry.frame!, entry.seq, sid, entry).catch(
+        () => {
+          // The link is gone: the frame waits in the outbox for a resume.
+          if (this.#transport === transport) {
+            this.detach();
+          }
+        },
+      );
+    }
+    this.#armRetransmit();
+  }
+
+  /** Arms the retransmission timer for the oldest fragment in flight. */
+  #armRetransmit(): void {
+    const dg = this.#dg!;
+    if (dg.rtxTimer !== undefined || dg.inFlight === 0) {
+      return;
+    }
+    let oldest = -1;
+    for (let index = this.#head; index < this.#outbox.length; index++) {
+      const entry = this.#outbox[index]!;
+      if (entry.sentAt < 0) {
+        break;
+      }
+      if (!entry.sacked && (oldest < 0 || entry.sentAt < oldest)) {
+        oldest = entry.sentAt;
+      }
+    }
+    if (oldest < 0) {
+      return;
+    }
+    const wait = Math.max(1, oldest + dg.rto.rto - Date.now());
+    dg.rtxTimer = setTimeout(() => {
+      dg.rtxTimer = undefined;
+      this.#retransmit();
+    }, wait);
+  }
+
+  /** Sends again every fragment in flight whose timeout has passed; gives up after {@link MAX_RETRANSMITS}. */
+  #retransmit(): void {
+    const dg = this.#dg!;
+    const transport = this.#transport;
+    const sid = this.#sid;
+    if (transport === undefined || sid === undefined || this.#disposed) {
+      return;
+    }
+    const now = Date.now();
+    const rto = dg.rto.rto;
+    let lost = false;
+    for (let index = this.#head; index < this.#outbox.length; index++) {
+      const entry = this.#outbox[index]!;
+      if (entry.sentAt < 0) {
+        break;
+      }
+      if (entry.sacked || now - entry.sentAt < rto) {
+        continue;
+      }
+      if (entry.tries >= dg.maxRetransmits) {
+        this.detach();
+        dg.link.fail(
+          `frame ${entry.seq} was sent ${dg.maxRetransmits + 1} times and never acknowledged`,
+        );
+        return;
+      }
+      entry.tries += 1;
+      entry.sentAt = now;
+      lost = true;
+      this.#transmit(transport, entry.frame!, entry.seq, sid, entry).catch(
+        () => {
+          if (this.#transport === transport) {
+            this.detach();
+          }
+        },
+      );
+    }
+    if (lost) {
+      // Multiplicative decrease, and the timeout doubled until a new sample.
+      dg.cwnd = Math.max(1, dg.cwnd >> 1);
+      dg.grown = 0;
+      dg.rto.backOff();
+    }
+    this.#armRetransmit();
+  }
+
+  /**
+   * Takes the peer's `ack` and `sack` from a datagram: what is acknowledged
+   * leaves the outbox or stops being sent again, a fragment acknowledged on
+   * its first sending measures the round trip, and the window grows.
+   */
+  #datagramAck(ack: number, sackHigh: number, sackLow: number): void {
+    const dg = this.#dg!;
+    const now = Date.now();
+    let acked = 0;
+    let rtt = -1;
+    if (ack > this.#window.peerAck) {
+      for (let index = this.#head; index < this.#outbox.length; index++) {
+        const entry = this.#outbox[index]!;
+        if (entry.seq > ack) {
+          break;
+        }
+        if (entry.sentAt >= 0 && !entry.sacked) {
+          dg.inFlight -= 1;
+          acked += 1;
+          if (entry.tries === 0) {
+            rtt = now - entry.sentAt;
+          }
+        }
+      }
+      this.#acknowledge(ack);
+    }
+    if ((sackHigh | sackLow) !== 0) {
+      for (let bit = 0; bit < 64; bit++) {
+        const set =
+          bit < 32 ? (sackLow >>> bit) & 1 : (sackHigh >>> (bit - 32)) & 1;
+        if (set === 0) {
+          continue;
+        }
+        const entry = this.#entryOf(ack + 1 + bit);
+        if (entry === undefined || entry.sacked || entry.sentAt < 0) {
+          continue;
+        }
+        entry.sacked = true;
+        dg.inFlight -= 1;
+        acked += 1;
+        if (entry.tries === 0) {
+          rtt = now - entry.sentAt;
+        }
+      }
+    }
+    if (acked === 0) {
+      return;
+    }
+    if (rtt >= 0) {
+      dg.rto.sample(rtt);
+    }
+    // Additive increase: one more fragment a window's worth of acknowledgements.
+    dg.grown += acked;
+    if (dg.grown >= dg.cwnd && dg.cwnd < dg.link.window) {
+      dg.grown = 0;
+      dg.cwnd += 1;
+    }
+    clearTimeout(dg.rtxTimer);
+    dg.rtxTimer = undefined;
+    this.#pump();
+  }
+
+  /** The selective acknowledgement of what is held past the last delivered: bit `i` for `delivered + 1 + i`. */
+  #sack(): { high: number; low: number } {
+    const dg = this.#dg!;
+    let high = 0;
+    let low = 0;
+    if (dg.ahead.size > 0) {
+      const base = this.#window.delivered + 1;
+      for (let bit = 0; bit < 64; bit++) {
+        if (dg.ahead.has(base + bit)) {
+          if (bit < 32) {
+            low |= 1 << bit;
+          } else {
+            high |= 1 << (bit - 32);
+          }
+        }
+      }
+    }
+    return { high: high >>> 0, low: low >>> 0 };
+  }
+
   /** One message as a text frame's line, MAC'd with this side's key. */
   async #text(
     message: FrameMessage,
@@ -576,15 +1115,36 @@ export class SessionChannel {
     frame: BinaryFramePayload,
     seq: number,
     sid: string,
+    fragment?: OutboxEntry,
   ): Promise<void> {
     const handshake = (frame.flags & FLAG_HANDSHAKE) !== 0;
     const sent = this.#wire.then(async () => {
       const ack = handshake ? 0 : this.#window.delivered;
       const cipher = handshake ? undefined : this.#ciphers?.send;
+      const dg = this.#dg;
+      let fields: Parameters<typeof encodeBinaryPayload>[2];
+      if (dg === undefined) {
+        fields = { pn: this.#pn++, seq, ack };
+      } else {
+        const sack = handshake ? { high: 0, low: 0 } : this.#sack();
+        fields = {
+          pn: this.#pn++,
+          seq,
+          ack,
+          connId: dg.link.connId,
+          sackHigh: sack.high,
+          sackLow: sack.low,
+          fragIndex: fragment?.fragIndex ?? 0,
+          fragCount: fragment?.fragCount ?? 1,
+        };
+        if (!handshake) {
+          dg.ackDue = false;
+        }
+      }
       const bytes = await encodeBinaryPayload(
         frame.payload,
         frame.flags,
-        { pn: this.#pn++, seq, ack },
+        fields,
         {
           sid,
           dir: this.role,
@@ -699,7 +1259,9 @@ export class SessionChannel {
       if (
         this.#transport !== undefined &&
         !this.#disposed &&
-        this.#window.delivered > this.#ackSent
+        (this.#dg === undefined
+          ? this.#window.delivered > this.#ackSent
+          : this.#dg.ackDue)
       ) {
         void this.send({ op: "ack" }).catch(() => {});
       }
@@ -728,6 +1290,17 @@ export class SessionChannel {
         return decoded;
       }
       const { pn } = decoded.frame;
+      if (this.#dg !== undefined) {
+        if (!sameToken(decoded.frame.header.connId, this.#dg.link.connId)) {
+          return {
+            ok: false,
+            reason: "context",
+            detail: "A datagram of another connection",
+          };
+        }
+        this.#dg.replay.accept(pn);
+        return { ok: true, ...decoded.frame };
+      }
       if (pn <= this.#peerPn) {
         return {
           ok: false,
@@ -778,6 +1351,13 @@ export class SessionChannel {
     if (decoded.seq !== 0) {
       return { ok: false, detail: "A handshake frame is unsequenced" };
     }
+    const dg = this.#dg;
+    if (dg !== undefined) {
+      // Answered: no more resends of the hello.
+      clearTimeout(dg.helloTimer);
+      dg.helloTimer = undefined;
+      dg.hello = undefined;
+    }
     return {
       ok: true,
       message: decoded.message,
@@ -794,6 +1374,9 @@ export class SessionChannel {
         code: "VALIDATION",
         detail: "A session frame before the handshake",
       };
+    }
+    if (this.#dg !== undefined) {
+      return await this.#receiveDatagram(frame, sid);
     }
     const decoded = await this.#decode(frame, sid, true);
     if (!decoded.ok) {
@@ -835,5 +1418,170 @@ export class SessionChannel {
           ? { kind: "drop" }
           : { kind: "message", message: decoded.message };
     }
+  }
+
+  /**
+   * One datagram from the peer: opened (or dropped without a word), its
+   * packet number through the replay window, its `ack` and `sack` taken,
+   * then an unsequenced message delivered at once, or a fragment held until
+   * the ones before it have come and its message is whole.
+   */
+  async #receiveDatagram(
+    frame: Uint8Array,
+    sid: string,
+  ): Promise<SessionReceipt> {
+    const dg = this.#dg!;
+    const opened = await openBinaryFrame(frame, {
+      keys: this.#options.keys,
+      sid,
+      dir: this.peer,
+      // Whatever the peer's own bound, up to the ceiling: the two ends may differ.
+      maxBytes: DATAGRAM_BYTES_MAX,
+      mac: this.#options.mac,
+      ...(this.#ciphers === undefined ? {} : { cipher: this.#ciphers.receive }),
+    });
+    if (!opened.ok) {
+      // Answering would make this side an oracle: count it, say nothing.
+      dg.dropped += 1;
+      return { kind: "drop" };
+    }
+    const { header, payload } = opened.frame;
+    if (
+      (header.flags & (FLAG_HANDSHAKE | FLAG_RESET)) !== 0 ||
+      !sameToken(header.connId, dg.link.connId) ||
+      !dg.replay.accept(header.pn)
+    ) {
+      dg.dropped += 1;
+      return { kind: "drop" };
+    }
+    dg.link.authentic?.(frame);
+    if (header.ack > this.#sent) {
+      return {
+        kind: "fatal",
+        code: "VALIDATION",
+        detail: `The peer acknowledges frame ${header.ack}, and only ${this.#sent} were sent`,
+      };
+    }
+    this.#datagramAck(header.ack, header.sackHigh, header.sackLow);
+    if (header.seq === 0) {
+      if (header.fragCount !== 1) {
+        return {
+          kind: "fatal",
+          code: "VALIDATION",
+          detail: "An unsequenced fragment",
+        };
+      }
+      const read = readBinaryMessage(header, payload, sid, true);
+      if (!read.ok) {
+        return { kind: "fatal", code: "VALIDATION", detail: read.detail };
+      }
+      return read.message.op === "ack"
+        ? { kind: "drop" }
+        : { kind: "message", message: read.message };
+    }
+    // Sequenced: acknowledged soon, whether new or a repeat whose ack was lost.
+    dg.ackDue = true;
+    this.#scheduleAck();
+    const delivered = this.#window.delivered;
+    if (
+      header.seq <= delivered ||
+      dg.ahead.has(header.seq) ||
+      header.seq > delivered + DATAGRAM_RECEIVE_AHEAD
+    ) {
+      return { kind: "drop" };
+    }
+    dg.ahead.set(header.seq, { header, payload: payload.slice() });
+    const messages: FrameMessage[] = [];
+    for (;;) {
+      const next = this.#window.delivered + 1;
+      const held = dg.ahead.get(next);
+      if (held === undefined) {
+        break;
+      }
+      dg.ahead.delete(next);
+      this.#window.delivered = next;
+      const parts = dg.assembling;
+      const { fragIndex, fragCount } = held.header;
+      if (
+        fragIndex !== parts.length ||
+        (parts.length > 0 && fragCount !== parts[0]!.header.fragCount)
+      ) {
+        return {
+          kind: "fatal",
+          code: "VALIDATION",
+          detail: `Frame ${next} is fragment ${fragIndex} of ${fragCount}, out of its message's order`,
+        };
+      }
+      parts.push(held);
+      dg.assembledBytes += held.payload.length;
+      if (dg.assembledBytes > dg.link.maxMessageBytes) {
+        return {
+          kind: "fatal",
+          code: "FRAME_TOO_LARGE",
+          detail: `A message over ${dg.link.maxMessageBytes} bytes`,
+        };
+      }
+      if (parts.length < fragCount) {
+        continue;
+      }
+      let whole = parts[0]!.payload;
+      if (parts.length > 1) {
+        whole = new Uint8Array(dg.assembledBytes);
+        let offset = 0;
+        for (const part of parts) {
+          whole.set(part.payload, offset);
+          offset += part.payload.length;
+        }
+      }
+      const first = parts[0]!.header;
+      dg.assembling = [];
+      dg.assembledBytes = 0;
+      if ((first.flags & FLAG_SEQUENCED) === 0) {
+        return {
+          kind: "fatal",
+          code: "VALIDATION",
+          detail: "A fragment without SEQUENCED",
+        };
+      }
+      const read = readBinaryMessage(first, whole, sid, true);
+      if (!read.ok) {
+        return { kind: "fatal", code: "VALIDATION", detail: read.detail };
+      }
+      messages.push(read.message);
+    }
+    this.#watchGap();
+    return messages.length === 0
+      ? { kind: "drop" }
+      : messages.length === 1
+        ? { kind: "message", message: messages[0]! }
+        : { kind: "messages", messages };
+  }
+
+  /** Gives the session up when fragments wait past a missing one for {@link REASSEMBLY_TIMEOUT_MS}. */
+  #watchGap(): void {
+    const dg = this.#dg!;
+    if (dg.ahead.size === 0) {
+      clearTimeout(dg.gapTimer);
+      dg.gapTimer = undefined;
+      return;
+    }
+    if (dg.gapTimer !== undefined) {
+      return;
+    }
+    const waiting = this.#window.delivered + 1;
+    dg.gapTimer = setTimeout(() => {
+      dg.gapTimer = undefined;
+      if (this.#disposed || dg.ahead.size === 0) {
+        return;
+      }
+      if (this.#window.delivered >= waiting) {
+        this.#watchGap();
+        return;
+      }
+      this.detach();
+      dg.link.fail(
+        `frame ${waiting} was missing for ${dg.reassemblyMs} ms with later ones held`,
+      );
+    }, dg.reassemblyMs);
   }
 }

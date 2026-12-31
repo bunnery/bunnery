@@ -3064,7 +3064,7 @@ export interface WorkerTargetInfoDto {
    * has been answering. Absent until the worker has had one verified answer.
    */
   remote?: {
-    /** The binding in use: `"http"` (each attempt answered once, at its end) or `"http-stream"` (answered with a stream as it runs). Show a binding you do not know as the raw string: a later server may add one. */
+    /** The binding in use: `"http"` (one signed request per invoke, answered at its end), `"http-stream"` (answered with a stream of frames as the job runs), `"sse"` (sessions over an event stream and signed requests), `"ws"` (sessions over a WebSocket the worker dials), `"tcp"` (sessions over TCP, TLS or a Unix socket), `"udp"` (sessions over UDP, experimental), `"ws-reverse"`, `"tcp-reverse"` or `"udp-reverse"` (sessions the executors open, when the worker listens), or the binding a provider's execute facet names. Show a binding you do not know as the raw string: a later server may add one. */
     binding: string;
     /** The executor's declared name, when it gave one. */
     name?: string;

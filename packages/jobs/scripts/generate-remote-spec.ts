@@ -51,6 +51,11 @@ import {
   reattachSignedBase,
   STREAM_ACCEPT,
 } from "../lib/remote/protocol/http-stream";
+import {
+  SESSION_MAGIC,
+  SESSION_OPEN,
+  SESSION_QUERY,
+} from "../lib/remote/protocol/sse-session";
 import * as schemas from "../lib/remote/schemas";
 import { signEnvelope } from "../lib/remote/signing";
 
@@ -237,14 +242,32 @@ export function renderOpenApi(): Record<string, unknown> {
         },
         post: {
           operationId: "operate",
-          summary: "A signed operation: invoke, cancel, ping, health or status",
-          description: `Verified as a request before its body is parsed, in this order: the protocol header, the size, the signature, the JSON, the schema, then the \`op\`. An invoke sent with \`accept: ${STREAM_ACCEPT}\` to an executor advertising \`progress-stream\` is answered as a stream. A job's own failure is a \`fail\` outcome inside a 200, never an HTTP error.`,
-          parameters: [protocolHeader, idHeader(false), signatureHeader(true)],
+          summary:
+            "A signed operation (invoke, cancel, ping, health or status), or an sse session's request",
+          description: `Verified as a request before its body is parsed, in this order: the protocol header, the size, the signature, the JSON, the schema, then the \`op\`. An invoke sent with \`accept: ${STREAM_ACCEPT}\` to an executor advertising \`progress-stream\` is answered as a stream. A job's own failure is a \`fail\` outcome inside a 200, never an HTTP error. With \`${SESSION_QUERY}\`, to an executor advertising \`sse-session\` (PROTOCOL.md, Appendix I): \`${SESSION_QUERY}=${SESSION_OPEN}\` opens a session, the body its \`hello\` text frame and the request signed over it, answered with an event stream of the executor's frames; \`${SESSION_QUERY}=<sid>\` carries the worker's frames into that session, one per line, signed over \`"${SESSION_MAGIC}" LF sid LF body\`, answered 204.`,
+          parameters: [
+            protocolHeader,
+            idHeader(false),
+            signatureHeader(true),
+            {
+              name: SESSION_QUERY,
+              in: "query",
+              required: false,
+              description: `\`${SESSION_OPEN}\` to open an sse session, or a session's id to send its frames.`,
+              schema: { type: "string" },
+            },
+          ],
           requestBody: {
             required: true,
             content: {
               "application/json": {
                 schema: { oneOf: requests.map(ref) },
+              },
+              "text/plain": {
+                schema: {
+                  type: "string",
+                  description: `With \`${SESSION_QUERY}\`: text frames, one per line (PROTOCOL.md, §10.2).`,
+                },
               },
             },
           },
@@ -259,11 +282,23 @@ export function renderOpenApi(): Record<string, unknown> {
                 "application/x-ndjson": stream,
               },
             },
+            204: {
+              description: `With \`${SESSION_QUERY}=<sid>\`: the frames were taken, in order.`,
+              headers: {
+                [REMOTE_HEADERS.protocol]: {
+                  description: "The protocol version.",
+                  schema: { type: "string" },
+                },
+              },
+            },
             400: problem(
               "`UNSUPPORTED_PROTOCOL` (with `supported`), `UNSUPPORTED_OP` or `VALIDATION` (with `issues`).",
             ),
             401: problem(
               "`SIGNATURE_MISSING`, `SIGNATURE_INVALID`, `SIGNATURE_TIMESTAMP` or `REPLAYED`. Never signed.",
+            ),
+            409: problem(
+              "`SESSION_ELSEWHERE`, signed: this instance holds no sse session with that id. The worker ends the session and falls back to `http-stream`.",
             ),
             413: problem("`TOO_LARGE`: a body above `maxBodyBytes`."),
             500: problem(

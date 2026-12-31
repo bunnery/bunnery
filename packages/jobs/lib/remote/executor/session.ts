@@ -23,7 +23,10 @@
 import type { HmacSha256 } from "../mac";
 import type { RemoteNonceStore } from "../nonce";
 import type { FrameMessage } from "../protocol/frame";
+import type { DatagramLink } from "../protocol/datagram";
+import { datagramLinkOf } from "../protocol/datagram";
 import type {
+  CloseMessage,
   HelloMessage,
   InvokeEnvelope,
   InvokeMessage,
@@ -388,6 +391,7 @@ export function acceptExecutorSession(
         ...(io.capabilities.maxFrameBytes === undefined
           ? {}
           : { maxFrameBytes: io.capabilities.maxFrameBytes }),
+        ...datagramOption(io),
       });
       const opened = await opening.receiveHandshake(first.value, HELLO_SID);
       const hello = opened.ok
@@ -409,6 +413,29 @@ export function acceptExecutorSession(
         return;
       }
       const greeting = hello.value as HelloMessage;
+      /**
+       * Refuses a hello that verified. On binary frames the refusal is a
+       * MAC'd `close` in the welcome's place, under the key that verified
+       * the hello, since a stream binding has no close reason of its own.
+       */
+      const refuseVerified = async (
+        code: string,
+        reason: string,
+        extra: Partial<CloseMessage> = {},
+      ) => {
+        if (binary) {
+          opening.useKey(opened.keyIndex);
+          const close = {
+            op: "close",
+            // A hello that does not parse as one is the protocol's VALIDATION.
+            code: code === "malformed" ? "VALIDATION" : code,
+            ...extra,
+            at: Date.now(),
+          } satisfies CloseMessage;
+          await opening.handshake(close, greeting.nonce).catch(() => {});
+        }
+        await refuse(code, reason);
+      };
       const admitted = await admitHello(greeting as unknown as FrameMessage, {
         nonces: core.nonces,
       });
@@ -418,11 +445,13 @@ export function acceptExecutorSession(
           code: admitted.code,
           detail: admitted.detail,
         });
-        await refuse(admitted.code, admitted.detail);
+        await refuseVerified(admitted.code, admitted.detail);
         return;
       }
       if (!greeting.protocols.some((version) => PROTOCOLS.includes(version))) {
-        await refuse("UNSUPPORTED_PROTOCOL", "no protocol in common");
+        await refuseVerified("UNSUPPORTED_PROTOCOL", "no protocol in common", {
+          supported: [...PROTOCOLS],
+        });
         return;
       }
       if (greeting.seal === true && !binary) {
@@ -602,6 +631,7 @@ class SessionState implements ResumableSession {
       ...(io.capabilities.maxFrameBytes === undefined
         ? {}
         : { maxFrameBytes: io.capabilities.maxFrameBytes }),
+      ...datagramOption(io),
     });
     this.#messageLimit = Math.min(
       core.maxMessageBytes,
@@ -614,7 +644,10 @@ class SessionState implements ResumableSession {
     // the hello, which a gateway still on an older key can read.
     this.#channel.useKey(conn.keyIndex);
     this.#seal = conn.seal;
-    await this.#channel.handshake(this.#welcome(nonce, null), greeting.nonce);
+    await this.#channel.handshake(
+      this.#welcome(nonce, null, io),
+      greeting.nonce,
+    );
     const sid = sessionId(greeting.nonce, nonce);
     await this.#channel.begin(sid, conn.seal);
     core.resumable.set(sid, this);
@@ -643,6 +676,7 @@ class SessionState implements ResumableSession {
       role: "e",
       keys: core.keys,
       mac: core.mac,
+      encoding: io.capabilities.encoding === "binary" ? "binary" : "text",
       send: (frame) => io.send(frame),
       outboxBytes: core.resumeBufferBytes,
       onFull: () => {
@@ -657,6 +691,7 @@ class SessionState implements ResumableSession {
       ...(io.capabilities.maxFrameBytes === undefined
         ? {}
         : { maxFrameBytes: io.capabilities.maxFrameBytes }),
+      ...datagramOption(io),
     });
     this.#messageLimit = Math.min(
       core.maxMessageBytes,
@@ -673,7 +708,10 @@ class SessionState implements ResumableSession {
             MIN_DIALLED_HEARTBEAT_MS,
             Math.min(core.heartbeatMs, keepalive),
           );
-    await this.#channel.begin(sid);
+    // Signed with the key that verified the welcome; sealed when agreed.
+    this.#channel.useKey(conn.keyIndex);
+    this.#seal = conn.seal;
+    await this.#channel.begin(sid, conn.seal);
     this.#register(this.live);
     this.#attach(conn);
     if (core.draining()) {
@@ -693,6 +731,7 @@ class SessionState implements ResumableSession {
     clearTimeout(this.#expiry);
     this.#expiry = undefined;
     this.#conn = conn;
+    this.#relink(conn);
     this.#channel.attach((frame) => conn.io.send(frame), received);
     this.#arm(conn);
     this.#core.log("debug", "A session was resumed", {
@@ -728,12 +767,27 @@ class SessionState implements ResumableSession {
   }
 
   /** Whether the gateway may resume it from `received`: a dialled session's check. */
-  canAttach(received: number): boolean {
-    return !this.#ended && this.#channel.canAttach(received);
+  canAttach(received: number, seal = false): boolean {
+    return (
+      !this.#ended && seal === this.#seal && this.#channel.canAttach(received)
+    );
+  }
+
+  /** A datagram session moves to the link of the connection resuming it. */
+  #relink(conn: SessionConnection): void {
+    const link = datagramLinkOf(conn.io);
+    if (link !== undefined) {
+      this.#channel.relink(link);
+    }
   }
 
   /** The welcome: the handshake document and the session's terms. */
-  #welcome(nonce: string, resumed: WelcomeMessage["resumed"]): FrameMessage {
+  #welcome(
+    nonce: string,
+    resumed: WelcomeMessage["resumed"],
+    io?: ExecutorSessionIO,
+  ): FrameMessage {
+    const resetToken = datagramLinkOf(io)?.resetToken;
     const core = this.#core;
     const greeting = this.#greeting!;
     const now = Date.now();
@@ -757,6 +811,7 @@ class SessionState implements ResumableSession {
       features: sessionFeatures(core),
       resumed,
       ...(this.#seal ? { seal: true } : {}),
+      ...(resetToken === undefined ? {} : { resetToken }),
       now,
       at: now,
     } satisfies WelcomeMessage as unknown as FrameMessage;
@@ -793,11 +848,16 @@ class SessionState implements ResumableSession {
     }
     clearTimeout(this.#expiry);
     this.#expiry = undefined;
-    const welcome = this.#welcome(createFrameNonce(), {
-      sid: resume.sid,
-      received: this.#channel.delivered,
-    });
+    const welcome = this.#welcome(
+      createFrameNonce(),
+      {
+        sid: resume.sid,
+        received: this.#channel.delivered,
+      },
+      conn.io,
+    );
     this.#conn = conn;
+    this.#relink(conn);
     this.#channel.attach((frame) => conn.io.send(frame), resume.received, {
       message: welcome,
       sid: hello.nonce,
@@ -1121,101 +1181,109 @@ class SessionState implements ResumableSession {
           await this.end(false, receipt.code, receipt.detail);
           return;
         }
-        const parsed = parseRemoteMessage(receipt.message);
-        if (!parsed.ok) {
-          this.#send({
-            op: "problem",
-            problem: {
-              type: "urn:bun-jobs:error:VALIDATION",
-              title: "The message does not match its op's schema",
-              status: 400,
-              code: "VALIDATION",
-            },
-            fatal: false,
-            at: Date.now(),
-          } as FrameMessage);
-          continue;
-        }
-        const message = parsed.value;
-        switch (message.op) {
-          case "invoke":
-            this.#invoke(message as InvokeMessage);
-            break;
-          case "cancel":
-            core.cancel(message.jobs, message.reason);
-            break;
-          case "message": {
-            const queue = this.#runQueues.get(
-              `${message.run}#${message.attempt}`,
-            );
-            // A message for a run this session does not carry, or one that
-            // has ended, has no one to hear it.
-            if (
-              queue === undefined ||
-              !core.message(
-                { queue, job: message.run, attempt: message.attempt },
-                message.data,
-              )
-            ) {
-              core.log(
-                "debug",
-                "A message for a run not running here was dropped",
-                {
-                  session: conn.label,
-                  run: message.run,
-                },
-              );
-            }
-            break;
-          }
-          case "ping":
-            this.#send({
-              op: "pong",
-              id: message.id,
-              capacity: core.capacity(),
-              at: Date.now(),
-            });
-            break;
-          case "health": {
-            const health = await core.health();
-            this.#send({
-              op: "health-result",
-              id: message.id,
-              ok: health.ok && !this.#draining && !core.draining(),
-              capacity: health.capacity,
-              checks: health.checks,
-              at: Date.now(),
-            } as FrameMessage);
-            break;
-          }
-          case "status":
-            this.#send({
-              op: "status-result",
-              jobs: await Promise.all(message.jobs.map(core.status)),
-              at: Date.now(),
-            } as FrameMessage);
-            break;
-          case "close":
-            await this.end(true, undefined, message.code, false);
+        // A datagram that completes held fragments carries several.
+        const messages =
+          receipt.kind === "messages" ? receipt.messages : [receipt.message];
+        for (const received of messages) {
+          if (this.#conn !== conn) {
             return;
-          case "problem":
-            core.log("warn", "The gateway reported a problem on a session", {
-              session: conn.label,
-              code: message.problem.code,
-            });
-            break;
-          default:
+          }
+          const parsed = parseRemoteMessage(received);
+          if (!parsed.ok) {
             this.#send({
               op: "problem",
               problem: {
-                type: "urn:bun-jobs:error:UNSUPPORTED_OP",
-                title: `An executor does not take "${message.op}"`,
+                type: "urn:bun-jobs:error:VALIDATION",
+                title: "The message does not match its op's schema",
                 status: 400,
-                code: "UNSUPPORTED_OP",
+                code: "VALIDATION",
               },
               fatal: false,
               at: Date.now(),
             } as FrameMessage);
+            continue;
+          }
+          const message = parsed.value;
+          switch (message.op) {
+            case "invoke":
+              this.#invoke(message as InvokeMessage);
+              break;
+            case "cancel":
+              core.cancel(message.jobs, message.reason);
+              break;
+            case "message": {
+              const queue = this.#runQueues.get(
+                `${message.run}#${message.attempt}`,
+              );
+              // A message for a run this session does not carry, or one that
+              // has ended, has no one to hear it.
+              if (
+                queue === undefined ||
+                !core.message(
+                  { queue, job: message.run, attempt: message.attempt },
+                  message.data,
+                )
+              ) {
+                core.log(
+                  "debug",
+                  "A message for a run not running here was dropped",
+                  {
+                    session: conn.label,
+                    run: message.run,
+                  },
+                );
+              }
+              break;
+            }
+            case "ping":
+              this.#send({
+                op: "pong",
+                id: message.id,
+                capacity: core.capacity(),
+                at: Date.now(),
+              });
+              break;
+            case "health": {
+              const health = await core.health();
+              this.#send({
+                op: "health-result",
+                id: message.id,
+                ok: health.ok && !this.#draining && !core.draining(),
+                capacity: health.capacity,
+                checks: health.checks,
+                at: Date.now(),
+              } as FrameMessage);
+              break;
+            }
+            case "status":
+              this.#send({
+                op: "status-result",
+                jobs: await Promise.all(message.jobs.map(core.status)),
+                at: Date.now(),
+              } as FrameMessage);
+              break;
+            case "close":
+              await this.end(true, undefined, message.code, false);
+              return;
+            case "problem":
+              core.log("warn", "The gateway reported a problem on a session", {
+                session: conn.label,
+                code: message.problem.code,
+              });
+              break;
+            default:
+              this.#send({
+                op: "problem",
+                problem: {
+                  type: "urn:bun-jobs:error:UNSUPPORTED_OP",
+                  title: `An executor does not take "${message.op}"`,
+                  status: 400,
+                  code: "UNSUPPORTED_OP",
+                },
+                fatal: false,
+                at: Date.now(),
+              } as FrameMessage);
+          }
         }
       }
       this.#detach(conn, undefined, "the channel ended");
@@ -1236,6 +1304,8 @@ export type DialledRun =
       readonly kind: "refused";
       /** What happened, safe to log. */
       readonly detail: string;
+      /** The code of the worker's signed refusal, on a binding that carries one as a frame (tcp). */
+      readonly code?: string;
     }
   | {
       /** The channel dropped; the session is held for a resume. */
@@ -1295,6 +1365,14 @@ async function closeQuietly(
     .catch(() => {});
 }
 
+/** What a worker's signed refusal of a dialling executor means, by its code. */
+const REFUSAL_MEANINGS: Readonly<Record<string, string>> = {
+  EXECUTOR_UNKNOWN:
+    "the worker's listen.executors does not list this executor's name",
+  UNSUPPORTED_PROTOCOL:
+    "the worker speaks no protocol version this executor offers",
+};
+
 /**
  * A dialled session slot over `core`. The executor dials the worker, so it
  * sends the `hello`, carrying its handshake document, and the worker's
@@ -1327,6 +1405,10 @@ export function createExecutorDial(
     checkIo(io);
     const label = typeof io.label === "string" ? io.label : "session";
     const held = heldState();
+    // A binary channel not declared confidential asks for a seal: this side
+    // dials, so it is the one that cannot vouch for the path.
+    const binary = io.capabilities.encoding === "binary";
+    const ask = binary && io.capabilities.confidential !== true;
     const iterator = io.frames[Symbol.asyncIterator]();
     const nonce = createFrameNonce();
     const now = Date.now();
@@ -1353,6 +1435,7 @@ export function createExecutorDial(
       ...(held === undefined
         ? {}
         : { resume: { sid: held.sid!, received: held.delivered } }),
+      ...(ask ? { seal: true } : {}),
       at: now,
     } satisfies HelloMessage;
     // The handshake frames are MAC'd outside any session.
@@ -1360,13 +1443,16 @@ export function createExecutorDial(
       role: "e",
       keys: core.keys,
       mac: core.mac,
+      ...(binary ? { encoding: "binary" as const } : {}),
       send: (frame) => io.send(frame),
       ...(io.capabilities.maxFrameBytes === undefined
         ? {}
         : { maxFrameBytes: io.capabilities.maxFrameBytes }),
+      ...datagramOption(io),
     });
     let timer: ReturnType<typeof setTimeout> | undefined;
     let welcome: WelcomeMessage;
+    let keyIndex = 0;
     try {
       await opening.handshake(hello, HELLO_SID);
       const first = await Promise.race([
@@ -1394,6 +1480,20 @@ export function createExecutorDial(
           detail: `the welcome does not verify (${opened.detail}): the two sides do not share the key`,
         };
       }
+      if (opened.message.op === "close") {
+        // A signed refusal in the welcome's place: a stream binding has no
+        // close reason of its own, so the worker says why in a frame.
+        const code =
+          typeof opened.message.code === "string"
+            ? opened.message.code
+            : "REFUSED";
+        await closeQuietly(io, code);
+        return {
+          kind: "refused",
+          code,
+          detail: REFUSAL_MEANINGS[code] ?? `a signed refusal, ${code}`,
+        };
+      }
       const parsed = parseRemoteMessage(opened.message);
       if (
         !parsed.ok ||
@@ -1408,12 +1508,30 @@ export function createExecutorDial(
         };
       }
       welcome = parsed.value;
+      keyIndex = opened.keyIndex;
+      if (welcome.resetToken !== undefined) {
+        // Verified with the welcome: a RESET carrying it ends this channel.
+        datagramLinkOf(io)?.expectReset?.(
+          Uint8Array.fromBase64(welcome.resetToken, { alphabet: "base64url" }),
+        );
+      }
     } catch (error) {
       clearTimeout(timer);
       await closeQuietly(io);
       return {
         kind: "refused",
         detail: error instanceof Error ? error.message : String(error),
+      };
+    }
+    const seal = binary && welcome.seal === true;
+    if (ask && !seal) {
+      // Asked for a seal on a path this side cannot vouch for, and not
+      // given one: carry nothing in the clear.
+      await closeQuietly(io, "VALIDATION");
+      return {
+        kind: "refused",
+        detail:
+          "the worker did not seal the session this side asked to seal, on a channel that is not confidential",
       };
     }
     if (welcome.resumeAt !== undefined) {
@@ -1424,18 +1542,15 @@ export function createExecutorDial(
       label,
       frames: iterator,
       finish: () => {},
-      // The dialler signs with its first key, as every dialler does.
-      keyIndex: 0,
-      // A dialled session is carried in text frames, which have no sealed
-      // form.
-      seal: false,
+      keyIndex,
+      seal,
     };
     if (held !== undefined) {
       const resumed = welcome.resumed ?? null;
       if (
         resumed !== null &&
         resumed.sid === held.sid &&
-        held.canAttach(resumed.received)
+        held.canAttach(resumed.received, seal)
       ) {
         await held.resumeDialled(conn, resumed.received);
         return outcome(held);
@@ -1489,4 +1604,10 @@ export function createExecutorDial(
       await held?.end(false, undefined, reason);
     },
   };
+}
+
+/** The channel option of a datagram connection: its link, or nothing on a stream. */
+function datagramOption(io: ExecutorSessionIO): { datagram?: DatagramLink } {
+  const link = datagramLinkOf(io);
+  return link === undefined ? {} : { datagram: link };
 }

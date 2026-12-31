@@ -106,6 +106,9 @@ Besides this README, every export carries JSDoc, and the
 - [Remote executors: `createRemoteExecutor`](#remote-executors-createremoteexecutor)
   - [Serving it: `serveHttp`](#serving-it-servehttp)
   - [Over TCP, TLS or a Unix socket: `serveTcp`](#over-tcp-tls-or-a-unix-socket-servetcp)
+  - [Dialling out to a worker over TCP: `dialTcp`](#dialling-out-to-a-worker-over-tcp-dialtcp)
+  - [Over UDP: `serveUdp` (experimental)](#over-udp-serveudp-experimental)
+  - [Dialling out to a worker over UDP: `dialUdp` (experimental)](#dialling-out-to-a-worker-over-udp-dialudp-experimental)
   - [Each job in a container: `target`](#each-job-in-a-container-target)
   - [On a serverless platform: runtime adapters](#on-a-serverless-platform-runtime-adapters)
   - [Testing an executor: `./remote/testing`](#testing-an-executor-remotetesting)
@@ -3880,8 +3883,8 @@ from `@bunnery/nest/jobs` registers the same worker in the application, and
 
 | Option | Default | Meaning |
 |---|---|---|
-| `url` | required, unless `provider` locates the executor | The executor's address. `https:`, or `http:` to a loopback address only; or a WebSocket: `wss:`, `ws:` to a loopback address, or `ws+unix:///path` for a Unix socket ([Over a WebSocket](#over-a-websocket-wsexecute)); or TCP: `tcp+tls://host:port`, `tcp://host:port` or `unix:///path` ([Over TCP, TLS or a Unix socket](#over-tcp-tls-or-a-unix-socket)). Each but `https:` and `http:` is a session channel. No credentials in it. |
-| `provider` | none: `url` is reached over HTTPS, a WebSocket or TCP, as its scheme says | A configured provider with an execute facet, which carries every request: `httpsExecute({ url, headers })` from `@bunnery/jobs/providers/https`, `wsExecute({ url, headers, maxBufferedBytes })` from `@bunnery/jobs/providers/ws`, `tcpExecute({ url, tls })` from `@bunnery/jobs/providers/tcp`, or a plugin's for a platform's own path. See [Through a provider](#through-a-provider). |
+| `url` | required, unless `provider` locates the executor | The executor's address. `https:`, or `http:` to a loopback address only; or a WebSocket: `wss:`, `ws:` to a loopback address, or `ws+unix:///path` for a Unix socket ([Over a WebSocket](#over-a-websocket-wsexecute)); or TCP: `tcp+tls://host:port`, `tcp://host:port` or `unix:///path` ([Over TCP, TLS or a Unix socket](#over-tcp-tls-or-a-unix-socket)); or UDP, experimental: `udp://host:port` ([Over UDP](#over-udp-experimental)). Each but `https:` and `http:` is a session channel. No credentials in it. |
+| `provider` | none: `url` is reached over HTTPS, a WebSocket, TCP or UDP, as its scheme says | A configured provider with an execute facet, which carries every request: `httpsExecute({ url, headers })` from `@bunnery/jobs/providers/https`, `wsExecute({ url, headers, maxBufferedBytes })` from `@bunnery/jobs/providers/ws`, `tcpExecute({ url, tls })` from `@bunnery/jobs/providers/tcp`, `udpExecute({ url, maxDatagramBytes, maxMessageBytes, window })` from `@bunnery/jobs/providers/udp` (experimental), or a plugin's for a platform's own path. See [Through a provider](#through-a-provider). |
 | `secret` | required | The key both sides sign with, at least 32 bytes, each key of a list too (a shorter one is a `ConfigError` here, as on the executor); a list signs with the first and accepts any, for a rotation. |
 | `timeout` | the executor's `maxDurationMs` | How long one attempt may take on the executor, its transport tries included. The worker renews the lease meanwhile, so `lockDuration` does not bound it; the job's own `timeout` still does. |
 | `maxInFlight` | the worker's `concurrency` | Most attempts in flight to the executor at once: lower it when the executor's concurrency is the scarce resource. |
@@ -3892,7 +3895,8 @@ from `@bunnery/nest/jobs` registers the same worker in the application, and
 | `batch` | `1` | Most attempts sent in one call to the executor, 1 to 1,000, capped by the executor's own `maxBatch`. Each job still has its own outcome. |
 | `batchWindow` | `0` | How long, in ms, the worker waits to fill a batch once one attempt is ready. `0` sends what is ready at once. |
 | `heartbeat` | `{ acceptTimeoutMs: 5000 }` | `acceptTimeoutMs`: how long the executor has to confirm that it started a job. Asked through its attempt status once that much has passed with no answer; a job it has not started is sent again. Applies only to an executor that keeps outcomes (it advertises attempt status), or to a streamed answer. |
-| `binding` | chosen | How the executor answers: `"http-stream"`, a stream of signed frames as the job runs, or `"http"`, one answer at its end. Unset, the worker streams when the executor's handshake says it can and nothing on the way holds the stream back; see [Streamed answers](#streamed-answers-binding). |
+| `binding` | chosen | How the executor answers: `"http-stream"`, a stream of signed frames as the job runs, or `"http"`, one answer at its end. Unset, the worker streams when the executor's handshake says it can and nothing on the way holds the stream back; see [Streamed answers](#streamed-answers-binding). `"sse"` holds sessions over plain HTTP/1.1 instead, to one executor instance ([Over SSE sessions](#over-sse-sessions-binding-sse)). |
+| `httpVersion` | `"1.1"` | The HTTP version of the `http` and `http-stream` requests to a plain `https:` url (experimental beyond `"1.1"`): `"2"` sends every request over HTTP/2, so concurrent invokes share one connection, and `"3"` over HTTP/3 (QUIC), with the target's `tls` on Bun 1.5.0 or later; see [HTTP/2 and HTTP/3](#http2-and-http3-httpversion). |
 | `tls` | the system's trust store | `{ ca?, serverName?, cert?, key? }`: `ca` trusts a private CA (PEM, or a list), `serverName` is the name the executor's certificate is checked against, and `cert` with `key` is a client certificate for an executor that requires mutual TLS. For an `https:`, `wss:` or `tcp+tls:` url only; `serverName` on `wss:` needs Bun 1.4.4 or later. |
 
 How each answer is handled:
@@ -3986,6 +3990,8 @@ the executor keeps outcomes.
   does not declare `streaming: true`, is refused (the breaker opens, and
   attempts wait in their claims); a path that holds the stream back is
   reported in a `warn`, and the answers then arrive whole at the end.
+- **`binding: "sse"`** holds sessions over HTTP/1.1 rather than a request
+  per invoke: see [Over SSE sessions](#over-sse-sessions-binding-sse).
 - **Through a provider**, the stream goes through its facet: `httpsExecute`
   streams as a plain `url` does, and a plugin's facet streams when it
   declares `streaming: true`. Unset, a facet that does not is answered once,
@@ -4007,6 +4013,41 @@ the executor keeps outcomes.
 [Choosing a binding](docs/remote/transports.md) compares the two, and the
 [`http`](docs/remote/transports/http.md) and
 [`http-stream`](docs/remote/transports/http-stream.md) guides cover each.
+
+#### HTTP/2 and HTTP/3: `httpVersion`
+
+`httpVersion` changes the HTTP version under the `http` and `http-stream`
+bindings, and nothing else: the requests, their signatures and the answers
+are the same. Both are **experimental**, as Bun marks its HTTP/2 and HTTP/3
+clients and servers.
+
+```ts
+const worker = jobs.remoteWorker("media", {
+  url: "https://media.internal:8443/bun-jobs",
+  secret: process.env.BUN_JOBS_SECRET!,
+  httpVersion: "2", // concurrent invokes share one connection
+  tls: { ca: process.env.INTERNAL_CA_PEM! },
+});
+```
+
+- **`"2"`** needs an `https:` url, since Bun's `fetch` does not speak HTTP/2
+  in clear (h2c), and an executor that serves HTTP/2: `serveHttp(executor,
+  { http2: true, tls })`, which still answers HTTP/1.1. A request to an
+  executor that does not fails, and the worker treats it as any transport
+  failure.
+- **`"3"`** sends every request over HTTP/3 (QUIC, over UDP), to an executor
+  that serves it (`serveHttp(executor, { http3: true, tls })`), on a path
+  that carries UDP. With the target's `tls` it needs Bun 1.5.0 or later: an
+  older Bun's `fetch` refuses a private CA or a server name over HTTP/3, so
+  that target is refused with a `ConfigError` naming the version. Without
+  `tls` (the system's trust store) it is taken on any Bun. On Bun 1.4.x that
+  was tested only with a private certificate the process trusted
+  (`NODE_EXTRA_CA_CERTS`), not against a publicly trusted one.
+- **Only for a plain `url`.** It is refused with `listen`, `binding: "sse"`,
+  a `provider` and a `tcp`, `ws` or `wss` url.
+- **Heartbeats still matter.** Some load balancers do not count HTTP/2
+  `PING`s toward their idle timer (AWS's ALB), and some routers forward
+  HTTP/1.1 to the executor whatever the worker sent (Heroku's).
 
 The worker's record says where its attempts run: `kind: "endpoint"`,
 `processor: "remote"`, the executor's origin (or a provider's label for it)
@@ -4108,17 +4149,101 @@ const worker = jobs.remoteWorker("media", {
   a sealed session stays sealed. When the new connection reaches an
   executor that no longer holds the session, the worker asks about each
   attempt it had sent.
-- **A refusal carries no reason.** TCP has no close code, so a `hello` the
-  executor refuses (a wrong secret, a clock too far off) reaches the worker
-  as a session closed before its `welcome`; the executor's log says why.
+- **A refusal is a signed frame.** TCP has no close code, so an executor
+  that refuses a `hello` it verified (a clock too far off, a replayed
+  nonce) answers with a MAC'd `close` naming the code, and the worker's
+  breaker opens at once. A wrong secret gets no answer: the worker logs a
+  session closed before its `welcome`, and the executor's log says why.
 
 [The `tcp` guide](docs/remote/transports/tcp.md) has the rest, and the
 protocol's [Appendix D](docs/remote/PROTOCOL.md#appendix-d-the-tcp-binding)
 the bytes.
 
+#### Over UDP (experimental)
+
+A `url` of `udp://host:port` (or `provider: udpExecute({ url })` from
+`@bunnery/jobs/providers/udp`) carries the attempts over one session in
+UDP datagrams, one sealed binary frame each, to an executor that
+[`serveUdp()`](#over-udp-serveudp-experimental) serves. The session makes
+them reliable and ordered: it acknowledges what arrives, sends again what
+is lost, keeps a window of fragments in flight, and cuts a large message
+into fragments.
+
+```ts
+const worker = jobs.remoteWorker("media", {
+  url: "udp://media.internal:7443",
+  secret: process.env.MEDIA_EXECUTOR_SECRET!,
+});
+```
+
+- **Experimental.** Tested on loopback only; its secure channel is this
+  package's own (every frame after the handshake sealed with AES-256-GCM,
+  loopback included) rather than DTLS, and wants review; no path-MTU
+  discovery; no forward secrecy. Prefer `tcp+tls://` for anything that
+  matters.
+- **The port** defaults to 7443. The url takes no credentials, path, query
+  or fragment, and `binding`, `headers` and `tls` do not apply.
+- **`udpExecute` takes** `maxDatagramBytes` (`1200`, at most `1452`: the
+  largest datagram it sends), `maxMessageBytes` (`65536`, at most 256 KiB:
+  a larger job's data is refused before it is sent) and `window` (`32`, at
+  most 256 fragments in flight).
+- **`heartbeat.keepaliveMs` is at most 25 s** on a `udp` target, a
+  `ConfigError` above: NATs forget a UDP flow after about 30 s.
+- **A NAT rebinding keeps the session**, which is told apart by a
+  connection id rather than the address. **An executor that restarted**
+  answers with a stateless reset only it (or another instance holding the
+  secret) can make, and the worker opens a new session at once.
+
+[The `udp` guide](docs/remote/transports/udp.md) has the rest, and the
+protocol's [Appendix E](docs/remote/PROTOCOL.md#appendix-e-the-udp-binding-experimental)
+the bytes.
+
+#### Over SSE sessions: `binding: "sse"`
+
+`binding: "sse"` with an `https:` url (or `http:` to a loopback address)
+carries the attempts over sessions on plain HTTP/1.1, for a path that
+streams answers but strips WebSockets. Each session is one long-lived event
+stream from the executor, opened by `POST <url>?session=open`, carrying its
+frames; the worker's frames go as signed `POST <url>?session=<session id>`
+requests. `createRemoteExecutor()` serves it from its fetch handler, which
+advertises the feature `sse-session`; nothing else is needed on the
+executor's side.
+
+```ts
+const worker = jobs.remoteWorker("media", {
+  url: "https://media.example.com/jobs",
+  binding: "sse",
+  secret: process.env.MEDIA_EXECUTOR_SECRET!,
+});
+```
+
+- **One executor instance.** The sessions are held in the executor
+  process's memory. A request that reaches another instance is answered
+  `409 SESSION_ELSEWHERE`; the worker then logs a `warn`, ends its
+  sessions, settles their attempts with `status` over plain HTTP, and uses
+  `http-stream` from then on (`remote.binding` says so). It is never chosen
+  unless you set it.
+- **Every request is signed.** The worker's `POST`s are signed over the
+  session's id and their frames, so knowing a session's id is not enough to
+  post into it, and a request sent again is refused (401); every frame is
+  MAC'd and numbered too. One goes at a time per session; frames sent
+  meanwhile go together in the next, one per line.
+- **A dropped stream is resumed** with a new open whose `hello` names the
+  session, as any resumable session is (below). That open also carries
+  `Last-Event-ID`, the last event the session took in order, as an event
+  stream's client would send it; it is informative only, since the resume
+  follows the signed `hello`, which the header is not part of.
+- **An executor that does not serve it** answers the open as an ordinary
+  request: the breaker opens, naming the missing `sse-session` feature.
+- It takes no `provider`, and no url but `https:` or `http:`.
+
+[The `sse` guide](docs/remote/transports/sse.md) has the rest, and the
+protocol's [Appendix I](docs/remote/PROTOCOL.md#appendix-i-the-sse-binding)
+the bytes.
+
 - **A silent channel is dropped.** The executor sends a `heartbeat` listing
   what runs at least every `heartbeat.keepaliveMs` (10 s by default, 1 to
-  50 s; it uses its own `heartbeatMs` when that is longer), and the worker
+  50 s, at most 25 s on `udp`; it uses its own `heartbeatMs` when that is longer), and the worker
   pings a quiet one. Nothing at all for `heartbeat.livenessTimeoutMs`
   (default 2.5 × the keepalive, at least twice it) drops the channel, which
   is then resumed (next point) or, when it cannot be, counted `lost` with a
@@ -4222,9 +4347,19 @@ attempts down the session the executor opened. A `wss:` address (with
 the worker listens over WebSockets
 ([`ws-reverse`](docs/remote/transports/websocket.md#executors-that-dial-in-ws-reverse)),
 as `wsListen({ listen })` from `@bunnery/jobs/providers/ws` does with the
-address in the provider. Other schemes take a provider whose facet listens
-(`direction: "reverse"`, with `listen()`). Everything after the handshake
-is as for any session, resumes included.
+address in the provider. So does `tcp+tls://host:port` (with `tls`),
+`tcp://host:port` or `unix:///path`: the worker listens over TCP, TLS or a
+Unix socket
+([`tcp-reverse`](docs/remote/transports/tcp.md#executors-that-dial-in-tcp-reverse)),
+as `tcpListen({ url })` from `@bunnery/jobs/providers/tcp` does. So does
+`udp://host:port`, experimental: the worker listens over UDP
+([`udp-reverse`](docs/remote/transports/udp.md#executors-that-dial-in-udp-reverse)),
+as `udpListen({ url })` from `@bunnery/jobs/providers/udp` does. A target
+takes its own `listen` or a provider that names its own address, not both;
+`executors` and `advertise` come with its own `listen` (`udpListen` takes
+`executors` itself). Other schemes take
+a provider whose facet listens (`direction: "reverse"`, with `listen()`).
+Everything after the handshake is as for any session, resumes included.
 
 ```ts
 const worker = jobs.remoteWorker("media", {
@@ -4264,7 +4399,112 @@ const worker = jobs.remoteWorker("media", {
   refuses `listen`.
 - **The executor's side** is
   [`dialWebSocket`](#dialling-out-to-a-worker-dialwebsocket), from
-  `@bunnery/jobs/remote/serve`.
+  `@bunnery/jobs/remote/serve`, [`dialTcp`](#dialling-out-to-a-worker-over-tcp-dialtcp)
+  for a worker that listens over TCP, or
+  [`dialUdp`](#dialling-out-to-a-worker-over-udp-dialudp-experimental) over
+  UDP.
+
+**Over TCP, TLS or a Unix socket** (binding `tcp-reverse`), one
+connection carries one executor session, framed and signed as on `tcp`. A
+target's own `listen` on such an address needs no provider; `tcpListen({
+url, tls, maxBufferedBytes, maxFrameBytes })` from
+`@bunnery/jobs/providers/tcp` names the address itself, and sets the
+connection bounds. The executors dial in with
+[`dialTcp`](#dialling-out-to-a-worker-over-tcp-dialtcp):
+
+```ts
+import { tcpListen } from "@bunnery/jobs/providers/tcp";
+
+// The target's own listen: it also takes executors and advertise.
+const worker = jobs.remoteWorker("media", {
+  listen: {
+    url: "tcp+tls://0.0.0.0:7443",
+    tls: { cert: process.env.LISTEN_CERT!, key: process.env.LISTEN_KEY! },
+    executors: ["media-executor"],
+  },
+  secret: process.env.MEDIA_EXECUTOR_SECRET!,
+});
+
+// Or the provider, with its own address and bounds.
+const bounded = jobs.remoteWorker("thumbnails", {
+  provider: tcpListen({
+    url: "tcp+tls://0.0.0.0:7444",
+    tls: { cert: process.env.LISTEN_CERT!, key: process.env.LISTEN_KEY! },
+    maxFrameBytes: 4 * 1024 * 1024,
+  }),
+  secret: process.env.MEDIA_EXECUTOR_SECRET!,
+});
+```
+
+| Option | Default | What it does |
+|---|---|---|
+| `url` | required | `tcp+tls://host:port`, `tcp://host:port` or `unix:///path`; a port left out is 7443. The target then names no `listen`. |
+| `tls` | required for `tcp+tls:` | `{ cert, key, ca?, requestCert? }`, for `tcp+tls:` only: the certificate the executors verify, and with `requestCert` a client certificate checked against `ca`. |
+| `maxBufferedBytes` | 4 MiB | The most one connection queues for the network before its session is ended (an executor reading slower than the worker sends). At least 64 KiB. |
+| `maxFrameBytes` | 16 MiB | The largest frame taken from an executor; a longer length closes the connection. At least 64 KiB. |
+
+On plain `tcp:` the session is sealed with AES-256-GCM when the executor
+asks, and always when the worker listens on an address that is not a
+loopback one (`0.0.0.0` included); over TLS, a Unix socket or loopback the
+frames are MAC'd. An executor refused after its `hello` verified (an
+unlisted name, a stale clock) is sent a signed refusal naming the code
+before the connection closes; one whose `hello` does not verify is sent
+nothing.
+
+**Over UDP, experimental** (binding `udp-reverse`), each connection id an
+executor opens on the worker's one UDP socket is one session, one sealed
+binary frame per datagram, made reliable by the session as on
+[`udp`](#over-udp-experimental). A target's own `listen: "udp://host:port"`
+needs no provider; `udpListen({ url, executors, maxDatagramBytes,
+maxMessageBytes, window })` from `@bunnery/jobs/providers/udp` names the
+address itself. The executors dial in with
+[`dialUdp`](#dialling-out-to-a-worker-over-udp-dialudp-experimental):
+
+```ts
+import { udpListen } from "@bunnery/jobs/providers/udp";
+
+// The target's own listen: it also takes executors and advertise.
+const worker = jobs.remoteWorker("media", {
+  listen: { url: "udp://0.0.0.0:7443", executors: ["media-executor"] },
+  secret: process.env.MEDIA_EXECUTOR_SECRET!,
+});
+
+// Or the provider, with its own address and datagram bounds.
+const bounded = jobs.remoteWorker("thumbnails", {
+  provider: udpListen({
+    url: "udp://0.0.0.0:7444",
+    executors: ["thumbnail-executor"],
+    maxMessageBytes: 32 * 1024,
+  }),
+  secret: process.env.MEDIA_EXECUTOR_SECRET!,
+});
+```
+
+| Option | Default | What it does |
+|---|---|---|
+| `url` | required | `udp://host:port`; a port left out is 7443. No credentials, path, query or fragment. The target then names no `listen`. |
+| `executors` | any executor holding the secret | The executor names accepted; any other `hello` is refused with `EXECUTOR_UNKNOWN`. |
+| `maxDatagramBytes` | `1200` | The largest datagram the worker sends, from 1,200 to 1,452. |
+| `maxMessageBytes` | `65536` | The largest message once its fragments are joined, from 1 KiB to 256 KiB: a larger job's data is refused before it is sent. |
+| `window` | `32` | The most fragments in flight before an acknowledgement, from 1 to 256. |
+
+- **Experimental**, as `udp` is: tested on loopback only, a secure channel
+  of this package's own that wants review, no path-MTU discovery and no
+  forward secrecy. Every frame after the handshake is sealed with
+  AES-256-GCM, loopback included, and `listen.tls` is refused on `udp:`.
+- **The executor's `hello` must fit one 1,200-byte datagram**: its handler
+  names, features and capacity take about 1,120 bytes of JSON at most. An
+  executor with more is refused at each dial, and logs `The hello is N
+  bytes, and a datagram's hello carries at most 1120`; split its handlers
+  over several executors, or use `tcp-reverse`.
+- **`heartbeat.keepaliveMs` is at most 25 s**, a `ConfigError` above, as on
+  `udp`.
+- **The worker routes by connection id**, so a session survives its
+  executor's address changing (a NAT rebinding); a resent `hello` is
+  answered with the same `welcome`; a datagram for a connection id it does
+  not hold is answered with one stateless reset, no larger than the
+  datagram, so the executor dials again at once and resumes; and a `hello`
+  shorter than its padding is ignored.
 
 #### Many queues on one application: `createWorkerGateway`
 
@@ -5979,8 +6219,9 @@ package: [the executor guide](docs/remote/executor-guide.md) (handlers,
 serving, what it keeps), [choosing a binding](docs/remote/transports.md)
 with a guide each for [`http`](docs/remote/transports/http.md),
 [`http-stream`](docs/remote/transports/http-stream.md),
-[`ws`](docs/remote/transports/websocket.md) and
-[`tcp`](docs/remote/transports/tcp.md), and
+[`ws`](docs/remote/transports/websocket.md),
+[`tcp`](docs/remote/transports/tcp.md) and
+[`sse`](docs/remote/transports/sse.md), and
 [health](docs/remote/health.md).
 
 **In another language.** The protocol is specified in
@@ -6137,6 +6378,8 @@ console.log(`executor at ${server.url}`); // a worker's url names this path
 | `hostname` | `"0.0.0.0"` | The address to listen on. |
 | `path` | `"/"` | Where the executor is mounted. Any other path is a `404`, except `/healthz` and `/readyz`. |
 | `tls` | none | `{ cert, key, ca?, passphrase? }` serves HTTPS (`cert` and `key` as PEM strings or `Bun.file()`s). With `ca`, it requires mutual TLS: a worker must show a client certificate that CA signed (the worker's `tls.cert` and `tls.key`). |
+| `http2` | `false` | Also serves HTTP/2 on the port (experimental). With `tls`, a client that offers HTTP/2 gets it and any other HTTP/1.1: what a worker's `httpVersion: "2"` needs. Without `tls`, a client that opens with HTTP/2 directly (h2c, prior knowledge) gets it in clear, beside HTTP/1.1: for an h2c front end such as Cloud Run's end-to-end HTTP/2, never for a worker. |
+| `http3` | `false` | Also serves HTTP/3 (QUIC, over UDP) on the same port number (experimental): what a worker's `httpVersion: "3"` needs. Needs `tls`: refused without it. The TCP port still answers HTTP/1.1, and HTTP/2 with `http2` as well, and its answers carry `Alt-Svc` naming the HTTP/3 port. The path must carry UDP to that port. |
 
 It returns `{ url, port, server, stop(force?) }`: `stop()` lets requests in
 flight finish, `stop(true)` also cuts open streams, whose workers then ask
@@ -6272,6 +6515,140 @@ closes them at once. A session's frames are sealed when the connection is
 plain TCP from an address that is not loopback, and only MAC'd over TLS, a
 Unix socket or loopback. An option it cannot use is a `ConfigError` before
 anything listens.
+
+### Dialling out to a worker over TCP: `dialTcp`
+
+`dialTcp(executor, options)`, from `@bunnery/jobs/remote/serve` (Bun
+only), is the executor's side of a worker that listens over TCP, TLS or a
+Unix socket ([Executors that dial in](#executors-that-dial-in-listen)), for
+an executor with no inbound path. It dials the worker and keeps `sessions`
+sessions open there, each its own connection; the worker pushes attempts
+down them.
+
+```ts
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
+import { dialTcp } from "@bunnery/jobs/remote/serve";
+
+const executor = createRemoteExecutor({ secret, handlers });
+const dialer = dialTcp(executor, {
+  url: "tcp+tls://worker.internal:7443",
+  name: "media-executor",
+  healthPort: 8080,
+});
+process.on("SIGTERM", () => void dialer.stop());
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `url` | required | The worker's `tcp+tls://host:port`, `tcp://host:port` or `unix:///path`; a port left out is 7443. |
+| `name` | the executor's `name` | The name the `hello` carries, which the worker's `listen.executors` must list when it has one. |
+| `tls` | none | For `tcp+tls:` only: `{ ca?, serverName?, cert?, key? }`, a private CA to trust, the name to verify, and a client certificate for a worker that asks for one. |
+| `sessions` | `1` | How many sessions to keep open, from 1 to 64. |
+| `healthPort` | none | Serve `/healthz`, and `/readyz` (`200` only while a session is connected), over HTTP on this port; `0`: the system picks. |
+| `abandonAfterMs` | `60000` | How long a dropped session is held for a resume before it is given up and a new one opened, from 1 s to 1 h. Its outcomes are kept for the worker to ask about. |
+| `maxBufferedBytes` | `4194304` (4 MiB) | The most bytes queued on one connection for a slow reader; past it the session is ended. At least 65,536. |
+| `maxFrameBytes` | `16777216` (16 MiB) | The largest frame read; a longer length closes the connection. At least 65,536. |
+
+It returns `{ url, connected, sessions, stop(force?) }`. A dropped
+connection is dialled again and its session resumed, at the worker's own
+address first (its `listen.advertise`), then at `url`; a failed dial waits
+from 500 ms, doubling to 30 s. A worker that refuses the executor (an
+unlisted name, the wrong secret) is dialled again only after 30 s, and the
+refusal is logged with its code. Over plain TCP to an address that is not
+loopback the executor asks for its session to be sealed, and ends one the
+worker did not seal. `stop()` drains as `executor.drain()` does (no new
+attempt; those running finish and send their outcomes) and then closes the
+connections; `stop(true)` cuts them. A drained executor opens no new
+session, so dial again with a fresh one. An option it cannot use is a
+`ConfigError` before anything is dialled.
+
+### Over UDP: `serveUdp` (experimental)
+
+`serveUdp(executor, options)`, from `@bunnery/jobs/remote/serve` (Bun
+only), serves an executor's sessions on one UDP socket, for a worker whose
+`url` is `udp:` ([Over UDP](#over-udp-experimental)). It resolves once the
+socket listens. Experimental, as the worker's side is: its log says so
+once, on the first connection.
+
+```ts
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
+import { serveUdp } from "@bunnery/jobs/remote/serve";
+
+const server = await serveUdp(createRemoteExecutor({ secret, handlers }), {
+  port: 7443,
+  healthPort: 8080,
+});
+console.log(`executor at udp://localhost:${server.port}`);
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `port` | `7443` | The UDP port to listen on; `0` lets the system choose (read it back from `port`). |
+| `hostname` | `"0.0.0.0"` | The address to listen on. |
+| `healthPort` | required | Serve `/healthz` and `/readyz` over HTTP on this TCP port (`0`: the system picks): a platform's health check cannot reach a UDP executor. Anything else there is a `404`. |
+| `maxDatagramBytes` | `1200` | The largest datagram it sends, from 1,200 to 1,452. It accepts datagrams up to 1,452 whatever this is. |
+| `recvBufferBytes` | the system's | Size the socket's receive buffer, in bytes (65,536 or more; the kernel may cap it), for a server that takes many datagrams at once. Set, the socket is `node:dgram`'s; unset, Bun's own. |
+
+It returns `{ port, hostname, healthPort, stop(force?) }`: `stop()` stops
+opening sessions and tells each one it is draining (`close` with
+`DRAINING`) before closing the socket, `stop(true)` closes it at once. Its
+sessions are told apart by the connection id their datagrams carry, so one
+survives its gateway's address changing; a resent `hello` is answered with
+the same `welcome`; a datagram for a connection id it does not hold is
+answered with one stateless reset, no larger than the datagram; a datagram
+that does not open is dropped without an answer; and a `hello` shorter
+than its 1,200-byte padding is ignored, so nothing it sends is larger than
+what asked. Every frame after the handshake is sealed, loopback included.
+An option it cannot use is a `ConfigError` before anything listens.
+
+### Dialling out to a worker over UDP: `dialUdp` (experimental)
+
+`dialUdp(executor, options)`, from `@bunnery/jobs/remote/serve` (Bun
+only), is the executor's side of a worker that listens over UDP
+([Executors that dial in](#executors-that-dial-in-listen)), for an
+executor with no inbound path. It keeps `sessions` sessions open there,
+each on a connection id of its own; the worker pushes attempts down them.
+It returns a promise of the dialler, as `serveUdp` does; the sessions open
+in the background. Experimental, as the worker's side is: its log says so
+once, on the first connection.
+
+```ts
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
+import { dialUdp } from "@bunnery/jobs/remote/serve";
+
+const executor = createRemoteExecutor({ secret, handlers });
+const dialer = await dialUdp(executor, {
+  url: "udp://worker.internal:7443",
+  name: "media-executor",
+});
+process.on("SIGTERM", () => void dialer.stop());
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `url` | required | The worker's `udp://host:port`; a port left out is 7443. |
+| `name` | the executor's `name` | The name the `hello` carries, which the worker's `executors` must list when it has one. |
+| `sessions` | `1` | How many sessions to keep open, from 1 to 64. |
+| `healthPort` | none | Serve `/healthz`, and `/readyz` (`200` only while a session is connected), over HTTP on this port; `0`: the system picks. Nothing dials in to an executor that dials out, so it is only for a platform that wants a health check. |
+| `abandonAfterMs` | `60000` | How long a dropped session is held for a resume before it is given up and a new one opened, from 1 s to 1 h. Its outcomes are kept for the worker to ask about. |
+| `maxDatagramBytes` | `1200` | The largest datagram it sends, from 1,200 to 1,452. |
+| `window` | `32` | The most fragments in flight before an acknowledgement, from 1 to 256. |
+| `recvBufferBytes` | the system's | Size each connection's receive buffer, in bytes (65,536 or more; the kernel may cap it). Set, the socket is `node:dgram`'s; unset, Bun's own. |
+
+It returns `{ url, connected, sessions, stop(force?) }`, as `dialTcp`
+does. The executor sends its signed `hello` padded to 1,200 bytes on a
+fresh connection id, again at 1, 2 and 4 s until the `welcome` verifies;
+the `welcome` carries the worker's stateless-reset token. A session whose
+connection is lost (a reset, or frames never acknowledged) is dialled again
+on a new connection id and resumed, at the worker's own address first
+(`advertise`), then at `url`. A worker that refuses the executor (an
+unlisted name, the wrong secret) is dialled again only after 30 s, and the
+refusal is logged with its code. Its handshake document must fit one
+datagram (about 1,120 bytes of JSON, see
+[Over UDP](#executors-that-dial-in-listen)). `stop()` drains as
+`executor.drain()` does, and `stop(true)` drops the sessions at once. An
+option it cannot use rejects with a `ConfigError` before anything is
+dialled.
 
 ### Each job in a container: `target`
 
