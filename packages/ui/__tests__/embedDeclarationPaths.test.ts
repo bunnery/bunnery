@@ -6,7 +6,12 @@
  */
 import { posix, win32 } from "node:path";
 import { describe, expect, it } from "bun:test";
-import { mapSourceFor, specifierTo } from "../scripts/build-declarations-embed";
+import {
+  destinationOf,
+  isInside,
+  mapSourceFor,
+  specifierTo,
+} from "../scripts/build-declarations-embed";
 
 describe("the docs embed's declaration paths", () => {
   it("are / specifiers from Windows' paths", () => {
@@ -48,5 +53,61 @@ describe("the docs embed's declaration paths", () => {
         "../../../../p/ui/app/docs/embed.ts",
       ),
     ).toBe("../../../app/docs/embed.ts");
+  });
+});
+
+describe("where the docs embed's emitted declarations are written", () => {
+  const emitted = "C:\\Temp\\ui-embed-dts-x\\out";
+  const outDir = "D:\\a\\ui\\dts";
+
+  it("places Windows' paths under app/ and lib/", () => {
+    expect(
+      destinationOf(
+        emitted,
+        outDir,
+        win32.join(emitted, "app/docs/embed.d.ts"),
+        win32,
+      ),
+    ).toBe("D:\\a\\ui\\dts\\app\\docs\\embed.d.ts");
+    expect(
+      destinationOf(
+        emitted,
+        outDir,
+        win32.join(emitted, "lib/kit/browser/x.d.ts"),
+        win32,
+      ),
+    ).toBe("D:\\a\\ui\\dts\\kit\\browser\\x.d.ts");
+    expect(
+      destinationOf(
+        emitted,
+        outDir,
+        win32.join(emitted, "other/x.d.ts"),
+        win32,
+      ),
+    ).toBeNull();
+    // The negative control: the `${dir}/` test it had found no Windows path inside.
+    const file = win32.join(emitted, "app/docs/embed.d.ts");
+    expect(file.startsWith(`${win32.join(emitted, "app")}/`)).toBe(false);
+  });
+
+  it("knows inside from a sibling with the same prefix", () => {
+    expect(isInside("C:\\out\\app", "C:\\out\\app\\x.d.ts", win32)).toBe(true);
+    expect(isInside("C:\\out\\app", "C:\\out\\apps\\x.d.ts", win32)).toBe(
+      false,
+    );
+    expect(isInside("C:\\out\\app", "C:\\out\\app", win32)).toBe(false);
+    expect(isInside("C:\\out\\app", "D:\\out\\app\\x.d.ts", win32)).toBe(false);
+  });
+
+  it("answers as before on POSIX systems", () => {
+    expect(
+      destinationOf("/t/out", "/p/ui/dts", "/t/out/app/docs/embed.d.ts"),
+    ).toBe("/p/ui/dts/app/docs/embed.d.ts");
+    expect(destinationOf("/t/out", "/p/ui/dts", "/t/out/lib/x.d.ts")).toBe(
+      "/p/ui/dts/x.d.ts",
+    );
+    expect(
+      destinationOf("/t/out", "/p/ui/dts", "/t/outer/app/x.d.ts"),
+    ).toBeNull();
   });
 });

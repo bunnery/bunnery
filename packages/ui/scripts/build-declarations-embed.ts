@@ -96,7 +96,10 @@ function target(fromDir: string, specifier: string): string | null {
 }
 
 /** The path functions the two below use: the system's, or a test's `win32`. */
-type PathOf = Pick<PlatformPath, "dirname" | "relative" | "resolve" | "sep">;
+type PathOf = Pick<
+  PlatformPath,
+  "dirname" | "isAbsolute" | "join" | "relative" | "resolve" | "sep"
+>;
 
 /**
  * A relative `.js` specifier from `fromFile`'s directory to the declaration
@@ -130,6 +133,39 @@ export function mapSourceFor(
     on.relative(on.dirname(dest), on.resolve(on.dirname(file), source)),
     on.sep,
   );
+}
+
+/**
+ * Whether `file` is inside the directory `dir`, both the system's paths: a
+ * test of `${dir}/` would miss every Windows path, whose separator is `\`.
+ */
+export function isInside(
+  dir: string,
+  file: string,
+  on: PathOf = path,
+): boolean {
+  const rel = on.relative(dir, file);
+  return rel !== "" && !rel.startsWith("..") && !on.isAbsolute(rel);
+}
+
+/**
+ * Where the declaration `file`, emitted under `emitted`, is written in
+ * `outDir`: `<emitted>/app/x.d.ts` at `<outDir>/app/x.d.ts`, and
+ * `<emitted>/lib/x.d.ts` at `<outDir>/x.d.ts`, the declarations of `lib/`
+ * being `outDir`'s own; `null` for anything else.
+ */
+export function destinationOf(
+  emitted: string,
+  outDir: string,
+  file: string,
+  on: PathOf = path,
+): string | null {
+  const app = on.join(emitted, "app");
+  const lib = on.join(emitted, "lib");
+  if (isInside(app, file, on))
+    return on.join(outDir, "app", on.relative(app, file));
+  if (isInside(lib, file, on)) return on.join(outDir, on.relative(lib, file));
+  return null;
 }
 
 /** What {@link emitEmbedDeclarations} wrote. */
@@ -191,16 +227,10 @@ export async function emitEmbedDeclarations(
       );
     }
 
-    const emittedApp = join(emitted, "app");
     const emittedLib = join(emitted, "lib");
     /** Emitted declaration -> where it is written. */
-    const destination = (file: string): string | null => {
-      if (file.startsWith(`${emittedApp}/`))
-        return join(outDir, "app", relative(emittedApp, file));
-      if (file.startsWith(`${emittedLib}/`))
-        return join(outDir, relative(emittedLib, file));
-      return null;
-    };
+    const destination = (file: string): string | null =>
+      destinationOf(emitted, outDir, file);
 
     const files: string[] = [];
     const lib = new Set<string>();
@@ -214,7 +244,7 @@ export async function emitEmbedDeclarations(
       seen.add(file);
       const dest = destination(file);
       if (dest === null) throw new Error(`${file} is outside app/ and lib/`);
-      if (file.startsWith(`${emittedLib}/`)) {
+      if (isInside(emittedLib, file)) {
         // `lib/` is declared once, by `tsconfig.build.json`, in `dts/`.
         if (!existsSync(dest))
           throw new Error(
