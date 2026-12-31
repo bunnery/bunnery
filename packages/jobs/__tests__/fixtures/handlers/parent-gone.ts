@@ -1,10 +1,14 @@
-import { writeFileSync } from "node:fs";
+import { renameSync, writeFileSync } from "node:fs";
 import process from "node:process";
 import { defineHandler } from "../../../lib/runner/types";
 
 /** What the scenario passes. */
 interface Args {
-  /** Written with `{ pid, ppid }` once the handler runs. */
+  /**
+   * Written with `{ pid, ppid }` once the handler runs, whole: through a
+   * temporary file renamed onto it, since the scenario kills itself, and so
+   * this child, as soon as the file exists.
+   */
   report: string;
   /** Written once the handler sees its signal abort. */
   aborted: string;
@@ -23,9 +27,10 @@ interface Args {
  */
 export default defineHandler<Args, string>(async (ctx) => {
   writeFileSync(
-    ctx.args.report,
+    `${ctx.args.report}.tmp`,
     JSON.stringify({ pid: process.pid, ppid: process.ppid }),
   );
+  renameSync(`${ctx.args.report}.tmp`, ctx.args.report);
   const until = Date.now() + 60_000;
   if (ctx.args.mode === "spin") {
     while (Date.now() < until) {

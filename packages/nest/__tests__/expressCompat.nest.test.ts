@@ -72,10 +72,11 @@ function describeGroup(group: ProbeGroup) {
           Object.fromEntries(unexpected.map((name) => [name, express[name]])),
         );
 
-        // A known difference that no longer differs is taken off the list.
-        const stale = (known?.fields ?? []).filter(
-          (name) => !differing.includes(name),
-        );
+        // A known difference that no longer differs is taken off the list,
+        // unless it comes and goes with Express's timing.
+        const stale = known?.racy
+          ? []
+          : (known?.fields ?? []).filter((name) => !differing.includes(name));
         expect(stale).toEqual([]);
       });
     }

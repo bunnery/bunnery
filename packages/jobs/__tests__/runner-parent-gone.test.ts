@@ -92,15 +92,19 @@ describe("a child-process run whose parent dies", () => {
   // ends it with its parent, whatever its handler does: one that yields, one
   // that ignores its signal, and one that never yields, whose event loop
   // never runs again to see its channel close. Before, that last ran on,
-  // reparented, for as long as it spun.
+  // reparented, for as long as it spun. The run's signal may abort first: a
+  // dying parent's channel can close tens of milliseconds before the kernel
+  // sends the signal, and a child that sees it aborts as it does elsewhere
+  // (measured: 9 of 960 loaded runs, 12 to 34 ms after the parent's kill,
+  // the child not yet reparented). The kill follows either way.
   for (const mode of ["honour", "ignore", "spin"] as const) {
     it.skipIf(!LINUX)(
       `ends with its parent, killed by SIGKILL, when the handler is ${mode === "honour" ? "one that honours its signal" : mode === "ignore" ? "one that ignores its signal" : "a loop that never yields"}`,
       async () => {
-        const { outlivedMs, aborted } = await orphanLife(mode, 5_000);
-        // Ended at once, with no abort, well inside the 5 s close grace it
-        // used to be given; the handler would run for a minute, 15 s here.
-        expect(aborted).toBe(false);
+        const { outlivedMs } = await orphanLife(mode, 5_000);
+        // Ended at once, well inside the 5 s close grace it used to be given
+        // (and the 4.5 s after an abort without the kernel's signal); the
+        // handler would run for a minute, 15 s here.
         expect(outlivedMs).toBeLessThan(4_000);
       },
       30_000,

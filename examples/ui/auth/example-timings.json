@@ -1,16 +1,23 @@
 {
   "version": 1,
   "files": {
-    "06-browser/defended-sign-in.ts": 8138,
-    "06-browser/mount.ts": 3598,
-    "04-guides/emails.ts": 1702,
-    "04-guides/react-page.ts": 1503,
-    "04-guides/nest.ts": 1372,
-    "05-options/options.ts": 1010,
-    "04-guides/sign-up-fields.ts": 739,
-    "04-guides/brand.ts": 596,
-    "02-fields/fields.ts": 292,
-    "01-pages/pages.ts": 172,
-    "03-embed/bundle.ts": 81
+    "06-browser/confirm.ts": 16236,
+    "06-browser/confirm-popup.ts": 2599,
+    "06-browser/defended-sign-in.ts": 2432,
+    "06-browser/confirm-embedded.ts": 2086,
+    "04-guides/react-page.ts": 1390,
+    "06-browser/encrypted-captcha.ts": 1345,
+    "04-guides/emails.ts": 1299,
+    "06-browser/mount.ts": 1220,
+    "06-browser/encrypted-sign-in.ts": 959,
+    "04-guides/nest.ts": 824,
+    "04-guides/sign-up-fields.ts": 663,
+    "06-browser/field-messages.ts": 659,
+    "04-guides/brand.ts": 619,
+    "05-options/options.ts": 503,
+    "02-fields/fields.ts": 239,
+    "02-fields/message-keys.ts": 226,
+    "01-pages/pages.ts": 160,
+    "03-embed/bundle.ts": 71
   }
 }

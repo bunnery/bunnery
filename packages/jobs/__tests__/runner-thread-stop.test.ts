@@ -113,13 +113,26 @@ async function spinning(): Promise<{
 }
 
 /**
- * Reads `file` every 15 ms until it has not changed for 300 ms, for 5 s at
- * most: the value a thread left once it stopped writing, and whether it did.
+ * How long a thread the runner did not wait for may go on writing: Bun's
+ * `terminate()` latency under load (oven-sh/bun#44216), which the runner
+ * reports in its warning instead of waiting for. Twelve copies of this file
+ * side by side (load about 40) saw 3 warnings in 36 runs, the thread's last
+ * stamp up to 1 s after the call resolved; in a 16-worker run beside the
+ * database suites (load 10 to 30) one went on past the 5 s a stopped thread
+ * is given (2026-12-30).
+ */
+const OVERRUN_SETTLE_MS = 20_000;
+
+/**
+ * Reads `file` every 15 ms until it has not changed for 300 ms, for `ms` at
+ * most (5 s by default): the value a thread left once it stopped writing,
+ * and whether it did.
  */
 async function lastWrite(
   file: string,
+  ms = 5_000,
 ): Promise<{ value: string; settled: boolean }> {
-  const deadline = Date.now() + 5_000;
+  const deadline = Date.now() + ms;
   let value = await Bun.file(file).text();
   let since = Date.now();
   while (Date.now() < deadline) {
@@ -169,11 +182,23 @@ async function expectStoppedBy(
   spin: { beacon: string; events: LogEvent[]; runId: string },
   marks: { label: string; at: number }[],
 ): Promise<void> {
-  const last = await lastWrite(spin.beacon);
-  // Not left running, whatever else: the handler spins for 30 s.
-  expect(last.settled).toBe(true);
-  expect(marks.length).toBeGreaterThan(0);
+  // Read first: a thread the runner stopped waiting for is reported in a
+  // warning by the time the call resolved.
   const warned = overrunWarnings(spin.events);
+  // A thread the runner saw stop has written its last; one it warned about
+  // may go on for as long as Bun takes to stop it. Not left running either
+  // way: the handler spins for 30 s.
+  const last = await lastWrite(
+    spin.beacon,
+    warned.length > 0 ? OVERRUN_SETTLE_MS : 5_000,
+  );
+  expect(
+    last.settled,
+    warned.length > 0
+      ? "the thread outlived the runner's warning by more than the overrun bound"
+      : "the thread went on writing after the runner reported it stopped, with no warning",
+  ).toBe(true);
+  expect(marks.length).toBeGreaterThan(0);
   if (warned.length > 0) {
     expect(warned).toHaveLength(1);
     expect(warned[0].fields.runId).toBe(spin.runId);
@@ -225,7 +250,7 @@ describe("BunRunner worker-thread: ending a run waits for its thread", () => {
       ...driver.finals.map((f) => ({ label: f.what, at: f.at })),
       ...seen.map((s) => ({ label: s.name, at: s.at })),
     ]);
-  }, 30_000);
+  }, 45_000);
 
   it("kill(runId) resolves, with the run still active until then, only after the thread's last stamp", async () => {
     const { beacon, args } = await spinning();
@@ -247,7 +272,7 @@ describe("BunRunner worker-thread: ending a run waits for its thread", () => {
       ...driver.finals.map((f) => ({ label: f.what, at: f.at })),
       ...seen.map((s) => ({ label: s.name, at: s.at })),
     ]);
-  }, 30_000);
+  }, 45_000);
 
   it("a timeout — and a stop() waiting on it — ends the run only after the thread's last stamp", async () => {
     const { beacon, args } = await spinning();
@@ -279,7 +304,7 @@ describe("BunRunner worker-thread: ending a run waits for its thread", () => {
       ...driver.finals.map((f) => ({ label: f.what, at: f.at })),
       ...seen.map((s) => ({ label: s.name, at: s.at })),
     ]);
-  }, 30_000);
+  }, 45_000);
 });
 
 describe("BunRunner worker-thread: the wait is capped (stand-in Worker)", () => {

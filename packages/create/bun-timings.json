@@ -1,1 +1,19 @@
-{ "version": 1, "files": {} }
+{
+  "version": 1,
+  "files": {
+    "__tests__/composedApps.test.ts": 31747,
+    "__tests__/treeShaking.test.ts": 374,
+    "__tests__/nestBase.test.ts": 325,
+    "__tests__/templates.test.ts": 284,
+    "__tests__/messages.test.ts": 234,
+    "__tests__/versions.test.ts": 78,
+    "__tests__/cli.test.ts": 66,
+    "__tests__/compose.test.ts": 65,
+    "__tests__/packaging.test.ts": 50,
+    "__tests__/envExample.test.ts": 48,
+    "__tests__/writes.test.ts": 33,
+    "__tests__/pack.test.ts": 28,
+    "__tests__/modes.test.ts": 5,
+    "__tests__/args.test.ts": 2
+  }
+}

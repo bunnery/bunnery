@@ -331,45 +331,70 @@ function sourceFiles(dir: string): string[] {
   return out;
 }
 
+/** Every site of `lib/api`, parsed once for every test that reads them. */
+let scanned: Promise<Site[]> | undefined;
+
 /** Every site of `lib/api`. */
 async function allSites(): Promise<Site[]> {
-  const sites: Site[] = [];
-  for (const path of sourceFiles(apiDir)) {
-    sites.push(
-      ...problemSites(relative(lib, path), await Bun.file(path).text()),
-    );
-  }
-  return sites;
+  scanned ??= (async () => {
+    const sites: Site[] = [];
+    for (const path of sourceFiles(apiDir)) {
+      sites.push(
+        ...problemSites(relative(lib, path), await Bun.file(path).text()),
+      );
+    }
+    return sites;
+  })();
+  return await scanned;
 }
 
-describe("4xx problems carry the values their detail names", () => {
-  it("every ApiError, helper call and classified answer in lib/api", async () => {
-    const sites = await allSites();
-    const problems = sites.flatMap((site) => problemOf(site) ?? []);
-    expect(problems).toEqual([]);
-    // The walk found the sites: a refactor that hid them from it would pass vacuously.
-    expect(
-      sites.filter((site) => site.detail === "template").length,
-    ).toBeGreaterThan(40);
-  });
+/**
+ * The limit of a test that scans `lib/api`. The scan parses every file there
+ * with TypeScript: 0.13 to 0.22 s on an idle machine, and 5.2 to 5.5 s in a
+ * seeded shard at a load of 10 to 30 (measured 2026-12-30), past bun:test's
+ * 5 s. Its time is CPU, which stretches with the host's load like the round
+ * trips `UNDER_LOAD_TIMEOUT` (`../helpers`) was sized for, so it takes the
+ * same 30 s, written here: `../helpers` imports the package root, which this
+ * file does not otherwise load.
+ */
+const SCAN_TIMEOUT = 30_000;
 
-  it("every listed exception still exists", async () => {
-    const sites = await allSites();
-    const details = new Set(
-      sites.map((site) => `${site.file}: ${site.detailText}`),
-    );
-    const spans = new Set(
-      sites.flatMap((site) =>
-        site.spans.map((span) => `${site.file}: ${span}`),
-      ),
-    );
-    expect(
-      Object.keys(WRITTEN_ELSEWHERE).filter((key) => !details.has(key)),
-    ).toEqual([]);
-    expect(Object.keys(NOT_VALUES).filter((key) => !spans.has(key))).toEqual(
-      [],
-    );
-  });
+describe("4xx problems carry the values their detail names", () => {
+  it(
+    "every ApiError, helper call and classified answer in lib/api",
+    async () => {
+      const sites = await allSites();
+      const problems = sites.flatMap((site) => problemOf(site) ?? []);
+      expect(problems).toEqual([]);
+      // The walk found the sites: a refactor that hid them from it would pass vacuously.
+      expect(
+        sites.filter((site) => site.detail === "template").length,
+      ).toBeGreaterThan(40);
+    },
+    SCAN_TIMEOUT,
+  );
+
+  it(
+    "every listed exception still exists",
+    async () => {
+      const sites = await allSites();
+      const details = new Set(
+        sites.map((site) => `${site.file}: ${site.detailText}`),
+      );
+      const spans = new Set(
+        sites.flatMap((site) =>
+          site.spans.map((span) => `${site.file}: ${span}`),
+        ),
+      );
+      expect(
+        Object.keys(WRITTEN_ELSEWHERE).filter((key) => !details.has(key)),
+      ).toEqual([]);
+      expect(Object.keys(NOT_VALUES).filter((key) => !spans.has(key))).toEqual(
+        [],
+      );
+    },
+    SCAN_TIMEOUT,
+  );
 
   it("fails a detail whose value is not in context (negative controls)", () => {
     const text = `

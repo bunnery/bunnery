@@ -350,7 +350,8 @@ consumer type check.
 
 | Nest | Express | |
 |---|---|---|
-| 12.4.2 | 5.3.0 | the latest 12 |
+| 12.8.0 | 5.3.0 | the latest 12, what `^12.0.0` installs today |
+| 12.4.2 | 5.3.0 | the release it is developed against |
 | 12.0.0 | 5.2.1 | Nest 12's floor |
 | 12.1.3, 12.2.0, 12.3.0, 12.3.3, 12.4.0, 12.4.1 | 5.2.1 (12.1.3), 5.3.0 | |
 | 11.2.12 | 5.2.1 | the latest 11 |
@@ -1562,8 +1563,9 @@ headers and body from each, on every Nest version
   `charset` (`text/plain;charset=utf-8`, `application/json;charset=utf-8`).
 - A `StreamableFile` whose source fails before its first chunk is answered
   with the file's type plus `; charset=utf-8`, as Express's `res.send` and
-  platform-express 12 answer it. The platform-express of some Nest 11 releases
-  (11.2.12; not 11.2.7) answers it as `text/plain; charset=utf-8` instead.
+  platform-express 12 before 12.8.0 answer it. The platform-express of 11.2.12
+  and 12.8.0 (not 11.2.7 nor 12.4.2) answers it as
+  `text/plain; charset=utf-8` instead.
 - A returned `Buffer` is sent as its bytes (`application/octet-stream`); Nest
   on Express sends it as JSON (`{"type":"Buffer","data":[…]}`).
 - Nest's default body parsing parses every body type; on Express only JSON and
@@ -1648,9 +1650,13 @@ headers and body from each, on every Nest version
   `+json` type (`application/vnd.api+json`) to `application/json`.
 - A status from 600 to 999 is accepted by Express; Bun's `Response` takes 200
   to 599, so Nest's `500` answers it here.
-- A handler that writes and then throws in the same tick: the stream ends
-  before its first flush, so it carries a `Content-Length` rather than being
-  chunked.
+- A handler that writes and then throws in the same tick: before Nest
+  12.8.0, whose exception layer ends the response, the stream ends before its
+  first flush, so it carries a `Content-Length` rather than being chunked.
+  From 12.8.0 Nest destroys a response that is still open once its headers
+  are sent, here as on Express: the client gets the `200`, chunked, and what
+  was written, then the connection is cut. Bun prints the error that the cut
+  body carries, where Express prints nothing.
 - On Nest 11 before 11.2.8, a `StreamableFile`'s source is destroyed when the
   client leaves, where platform-express leaves it open. On every Nest 11, the
   request and response hooks follow platform-express 12.1.3's rules (a

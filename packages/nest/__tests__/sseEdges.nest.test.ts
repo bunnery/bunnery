@@ -77,12 +77,15 @@ const sendsFalsyData = !/message\.data \?/.test(nestSource("sse-stream"));
 
 /**
  * Whether Nest stringifies a non-string, non-object `data` (a number) before
- * encoding it (12.2.0 and later: `isNil(event.data) || isString(event.data)`
- * in the router), where earlier releases hand it to an encoder that throws.
+ * encoding it, where earlier releases hand it to an encoder that throws: in
+ * the router, `isString(event.data)` then `JSON.stringify(event.data)` from
+ * 12.2.0, and the same test on a local `data` read out of the event from
+ * 12.8.0. Read from the source, so a backport is seen too.
  */
-const stringifiesNumbers = /isString\)?\(event\.data\)/.test(
-  nestSource("router-response-controller"),
-);
+const stringifiesNumbers =
+  /isString\)?\((?:event\.)?data\)[\s\S]{0,400}?JSON\.stringify\((?:event\.)?data\)/.test(
+    nestSource("router-response-controller"),
+  );
 
 /**
  * Whether this Nest drops an `@Sse()` client that stops reading

@@ -22,6 +22,7 @@ import type {
   PipeTransform,
 } from "@nestjs/common";
 import type { StandardSchemaV1 } from "@bunnery/common";
+import { readFileSync } from "node:fs";
 import { requestParsing, signCookie } from "@bunnery/common";
 import {
   Body,
@@ -283,7 +284,23 @@ const skipCounts = {
   paramPipe: counted(z.object({ name: z.string() })),
   classPipe: counted(z.object({ name: z.string() })),
   rawBody: counted(z.object({ name: z.string() })),
+  /** The RAW_BODY entry's own schema: any raw body passes, so only its calls tell. */
+  rawBodyEntry: counted(z.unknown()),
 };
+
+/**
+ * Whether Nest's own schema pipe checks a RAW_BODY parameter's `{ schema }`
+ * (12.8.0 on: the pipe is told its type is `body`, the body as bytes), where
+ * earlier releases tell it `custom`, which the pipe skips. Either way it is
+ * the raw body that is checked, never the parsed one `@Validate` reads. Read
+ * from Nest's source, so a backport is seen too.
+ */
+const NEST_CHECKS_RAW_BODY = /RouteParamtypes\.RAW_BODY/.test(
+  readFileSync(
+    require.resolve("@nestjs/core/pipes/params-token-factory.js"),
+    "utf8",
+  ),
+);
 
 /**
  * The skip-rule modules, one controller per source of Nest's pipe. Built
@@ -390,7 +407,8 @@ function skipModules(): Record<string, new () => object> {
   Controller()(SkipRawBodyController);
   // A RAW_BODY (12) entry carrying a schema, beside the real `@Body()` one:
   // a raw-body part, never `body`, so it must not make `@Validate` skip the
-  // part even with the pipe global.
+  // part even with the pipe global. Its schema takes any value, as the raw
+  // body is undefined here (no `rawBody: true`) and Nest 12.8 checks it.
   Reflect.defineMetadata(
     "__routeArguments__",
     {
@@ -399,7 +417,12 @@ function skipModules(): Record<string, new () => object> {
         SkipRawBodyController,
         "skipRawBody",
       ) as Record<string, unknown>),
-      "12:1": { index: 1, data: undefined, pipes: [], schema: NestBody },
+      "12:1": {
+        index: 1,
+        data: undefined,
+        pipes: [],
+        schema: skipCounts.rawBodyEntry.schema,
+      },
     },
     SkipRawBodyController,
     "skipRawBody",
@@ -804,9 +827,10 @@ describe("the skip rule (Nest 12's own schema pipe)", () => {
   );
 
   it.skipIf(NestSchemaPipe === undefined)(
-    "V20: a RAW_BODY entry is never the body part",
+    `V20: a RAW_BODY entry is never the body part (Nest ${NEST_CHECKS_RAW_BODY ? "checks the raw body, 12.8.0 on" : "skips it, as custom"})`,
     async () => {
       const before = skipCounts.rawBody.calls();
+      const entryBefore = skipCounts.rawBodyEntry.calls();
       expect(
         await post(skipGlobal!, "/skip-raw-body", { name: "ada" }),
       ).toEqual({
@@ -814,6 +838,9 @@ describe("the skip rule (Nest 12's own schema pipe)", () => {
         body: { name: "ada" },
       });
       expect(skipCounts.rawBody.calls()).toBe(before + 1);
+      expect(skipCounts.rawBodyEntry.calls()).toBe(
+        entryBefore + (NEST_CHECKS_RAW_BODY ? 1 : 0),
+      );
     },
   );
 });

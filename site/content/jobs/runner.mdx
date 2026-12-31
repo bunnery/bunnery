@@ -97,7 +97,7 @@ export const runner = new BunRunner({
 
 **If your app crashes during a run**, the child process stops too, and nothing records how that run ended, since the program that would record it is gone. A run still waiting to start exits at once.
 
-- **On Linux** the child is killed at once, whatever the script is doing, even a synchronous loop that never yields. There is no abort and no grace, so a script cannot tidy up when your app crashes.
+- **On Linux** the child is killed at once, whatever the script is doing, even a synchronous loop that never yields. There is no grace, so a script cannot count on tidying up when your app crashes. Its `ctx.signal` may abort a few milliseconds before the kill, when the child notices its link to your app close first, but the kill follows either way.
 - **On other systems**, and for a run your app started from inside a `Worker`, the child notices that its link to your app has closed and aborts the script's `ctx.signal`. It then exits when the script returns, or 4.5 seconds later if the script does not (the runner's `closeTimeout`, 5 seconds by default, less half a second). A script stuck in a synchronous loop, with no `await`, cannot notice there, and runs until it yields or something kills it. So pass `ctx.signal` to whatever the script waits on.
 
 ## Several servers
