@@ -62,6 +62,59 @@ export interface RegistryOptions {
    * asks it to.
    */
   declarations?: boolean;
+  /**
+   * Where a package that fails to pack is reported, once per package, with
+   * the command, its exit code and the end of its output
+   * ({@link packFailureReport}). Default: standard error. An installer sees
+   * only the registry's 500, so this is where the reason is read.
+   */
+  report?: (message: string) => void;
+}
+
+/** A command the registry ran to pack a package that did not do its work. */
+export class PackFailure extends Error {
+  /**
+   * @param command The command, as run.
+   * @param cwd The folder it ran in.
+   * @param code Its exit code: 0 when it exited cleanly but made no tarball.
+   * @param output What it printed, standard output then standard error.
+   */
+  constructor(
+    readonly command: readonly string[],
+    readonly cwd: string,
+    readonly code: number,
+    readonly output: string,
+  ) {
+    super(
+      `${command.join(" ")} in ${cwd} failed (exit code ${code}): ${output}`,
+    );
+    this.name = "PackFailure";
+  }
+}
+
+/** How many of a failed command's last lines {@link packFailureReport} shows. */
+export const REPORT_LINES = 40;
+
+/**
+ * What the registry prints when `name` fails to pack: the command, the folder
+ * it ran in, its exit code and the last {@link REPORT_LINES} lines of its
+ * output; for any other error, its message.
+ */
+export function packFailureReport(name: string, error: unknown): string {
+  if (!(error instanceof PackFailure))
+    return `local registry: packing ${name} failed: ${error instanceof Error ? error.message : String(error)}`;
+  const lines = error.output.replace(/\s+$/, "").split(/\r?\n/);
+  const tail = lines.slice(-REPORT_LINES);
+  return [
+    `local registry: packing ${name} failed`,
+    `  command: ${error.command.join(" ")}`,
+    `  in: ${error.cwd}`,
+    `  exit code: ${error.code}`,
+    lines.length > tail.length
+      ? `  its output, the last ${tail.length} of ${lines.length} lines:`
+      : "  its output:",
+    ...tail.map((line) => `    ${line}`),
+  ].join("\n");
 }
 
 /** One packed package: its manifest as packed, and its tarball. */
@@ -140,10 +193,14 @@ async function withBuilt<T>(
     ));
   try {
     if (wanted) {
-      const built = await run([process.execPath, "run", script], folder);
+      const command = [process.execPath, "run", script];
+      const built = await run(command, folder);
       if (built.code !== 0)
-        throw new Error(
-          `bun run ${script} in ${folder} failed: ${built.out}${built.err}`,
+        throw new PackFailure(
+          command,
+          folder,
+          built.code,
+          `${built.out}${built.err}`,
         );
     }
     return await then();
@@ -199,21 +256,24 @@ export async function pack(
 
 /** `bun pm pack` of a package whose files are ready. */
 async function packBuilt(folder: string, into: string): Promise<Packed> {
-  const { out, err, code } = await run(
-    [
-      process.execPath,
-      "pm",
-      "pack",
-      "--ignore-scripts",
-      "--quiet",
-      "--destination",
-      into,
-    ],
-    folder,
-  );
+  const command = [
+    process.execPath,
+    "pm",
+    "pack",
+    "--ignore-scripts",
+    "--quiet",
+    "--destination",
+    into,
+  ];
+  const { out, err, code } = await run(command, folder);
   const files = (await readdir(into)).filter((name) => name.endsWith(".tgz"));
   if (code !== 0 || files.length !== 1)
-    throw new Error(`bun pm pack in ${folder} failed: ${out}${err}`);
+    throw new PackFailure(
+      command,
+      folder,
+      code,
+      `${out}${err}${code === 0 ? `\n(${files.length} tarballs in ${into}, not 1)` : ""}`,
+    );
   const file = join(into, files[0]);
   const manifest = readPackedManifest(file) as Packed["manifest"];
   const unresolved = unresolvedProtocols(manifest);
@@ -251,6 +311,9 @@ export async function startRegistry(
   options: RegistryOptions,
 ): Promise<LocalRegistry> {
   const upstream = options.upstream ?? UPSTREAM;
+  const report =
+    options.report ??
+    ((message: string) => process.stderr.write(`${message}\n`));
   const folders = await workspacePackages(options.repo);
   const packing = new Map<string, Promise<Packed>>();
   const packed = (name: string) => {
@@ -260,6 +323,9 @@ export async function startRegistry(
         declarations: options.declarations ?? false,
       });
       packing.set(name, done);
+      // Once per package, since the promise is kept: every later request
+      // for it answers the same 500 without a second report.
+      done.catch((error: unknown) => report(packFailureReport(name, error)));
     }
     return done;
   };
@@ -274,7 +340,12 @@ export async function startRegistry(
       if (tarball) {
         const [, name, file] = tarball;
         if (!folders.has(name)) return new Response(null, { status: 404 });
-        const found = await packed(name);
+        let found: Packed;
+        try {
+          found = await packed(name);
+        } catch (error) {
+          return new Response(String(error), { status: 500 });
+        }
         return found.file === file
           ? new Response(found.bytes, {
               headers: { "content-type": "application/octet-stream" },

@@ -3,14 +3,24 @@
  * only ever this checkout's, so one it lacks answers 404 instead of npm's
  * copy (a placeholder holds `create-bunnery` there).
  */
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
+import process from "node:process";
 import { join, resolve, win32 } from "node:path";
 import { afterAll, describe, expect, it } from "bun:test";
 import {
   folderName,
   isOwnName,
   pack,
+  PackFailure,
+  packFailureReport,
+  REPORT_LINES,
   shipsDeclarations,
   startRegistry,
 } from "../lib/registry";
@@ -32,6 +42,73 @@ describe("the local registry", () => {
     expect(
       win32.join("D:\\t\\registry", windows.replace(/^.*\//, "")),
     ).toContain("registry\\D:");
+  });
+
+  it("reports a package that fails to pack once, with its command, exit code and output", async () => {
+    // A checkout of one package whose declarations build fails.
+    const repo = join(dir, "broken-checkout");
+    mkdirSync(join(repo, "packages", "broken"), { recursive: true });
+    writeFileSync(
+      join(repo, "packages", "broken", "package.json"),
+      JSON.stringify({
+        name: "@bunnery/broken",
+        version: "1.0.0",
+        files: ["dts"],
+        scripts: {
+          "build:types": `${JSON.stringify(process.execPath)} -e "console.log('first line'); console.error('the reason it failed'); process.exit(3)"`,
+        },
+      }),
+    );
+    const reports: string[] = [];
+    const registry = await startRegistry({
+      repo,
+      dir: join(dir, "broken-tarballs"),
+      declarations: true,
+      upstream: "http://127.0.0.1:9",
+      report: (message) => reports.push(message),
+    });
+    try {
+      for (let i = 0; i < 2; i++) {
+        const answer = await fetch(`${registry.url}@bunnery%2fbroken`);
+        expect(answer.status).toBe(500);
+        expect(await answer.text()).toContain("the reason it failed");
+      }
+      const tarball = await fetch(
+        `${registry.url}-/checkout/@bunnery/broken/broken-1.0.0.tgz`,
+      );
+      expect(tarball.status).toBe(500);
+    } finally {
+      await registry.stop();
+    }
+    expect(reports).toHaveLength(1);
+    const [report = ""] = reports;
+    expect(report).toContain("local registry: packing @bunnery/broken failed");
+    expect(report).toContain(`  command: ${process.execPath} run build:types`);
+    expect(report).toContain(`  in: ${join(repo, "packages", "broken")}`);
+    expect(report).toContain("  exit code: 3");
+    expect(report).toContain("    first line");
+    expect(report).toContain("    the reason it failed");
+  });
+
+  it("shows the end of a long output, and says how much was left out", () => {
+    const output = Array.from({ length: 100 }, (_, i) => `line ${i + 1}`).join(
+      "\r\n",
+    );
+    const report = packFailureReport(
+      "@bunnery/ui",
+      new PackFailure(["bun", "run", "build"], "/c/ui", 1, `${output}\n`),
+    );
+    const shown = report.split("\n").filter((line) => line.startsWith("    "));
+    expect(shown).toHaveLength(REPORT_LINES);
+    expect(shown.at(-1)).toBe("    line 100");
+    expect(shown[0]).toBe(`    line ${100 - REPORT_LINES + 1}`);
+    expect(report).toContain(`the last ${REPORT_LINES} of 100 lines`);
+    expect(report).not.toContain("\r");
+    expect(
+      packFailureReport("@bunnery/x", new Error("still names workspace:^")),
+    ).toBe(
+      "local registry: packing @bunnery/x failed: still names workspace:^",
+    );
   });
 
   it("knows bunnery's names", () => {
