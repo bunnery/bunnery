@@ -165,10 +165,20 @@ export interface RunSummonedOptions {
 export interface SummonedExit {
   /**
    * What ended it: `"idle"`, `"parked"` (an operator stopped it), `"signal"`,
-   * `"deadline"`, `"error"` (`run()` failed), or `"closed"` (something other
-   * than `runSummoned` closed the worker).
+   * `"deadline"`, `"error"` (`run()` failed), `"closed"` (something other
+   * than `runSummoned` closed the worker), or `"lookup-members"`: a unit on
+   * a pool's static arguments whose queues are not the ones its group's
+   * state names, which `lookupSummon` marks on the attempt's claim, with
+   * code `1`, before it parks the unit.
    */
-  reason: "idle" | "parked" | "signal" | "deadline" | "error" | "closed";
+  reason:
+    | "idle"
+    | "parked"
+    | "signal"
+    | "deadline"
+    | "error"
+    | "closed"
+    | "lookup-members";
   /** The signal, when `reason` is `"signal"`. */
   signal?: string;
   /** How long it ran, in ms. */
@@ -1665,9 +1675,9 @@ class SummonedRun {
   }
 }
 
-/** The exit code for a reason: `1` only when `run()` failed. */
+/** The exit code for a reason: `1` only when `run()` failed, or the unit's queues did not match. */
 function codeFor(reason: SummonedExit["reason"]): 0 | 1 {
-  return reason === "error" ? 1 : 0;
+  return reason === "error" || reason === "lookup-members" ? 1 : 0;
 }
 
 /**

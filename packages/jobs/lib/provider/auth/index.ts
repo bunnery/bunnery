@@ -1,11 +1,17 @@
 /**
  * `@bunnery/jobs/provider/auth`: the credentials a compute provider signs
- * its platform calls with, without an SDK or a dependency. Today, AWS:
- * `signAwsRequest` (Signature Version 4 over a `Request`, on WebCrypto) and
- * `resolveAwsCredentials` (the AWS SDKs' default chain, or a role to assume).
+ * its platform calls with, without an SDK or a dependency:
  *
- * The first-party AWS providers use exactly these, so a third-party provider
- * for another AWS service needs nothing more.
+ * - AWS: `signAwsRequest` (Signature Version 4 over a `Request`, on
+ *   WebCrypto) and `resolveAwsCredentials` (the AWS SDKs' default chain, or a
+ *   role to assume);
+ * - Google Cloud: `resolveGoogleToken`, an access token from a
+ *   service-account key or the metadata server;
+ * - Azure: `resolveAzureToken`, a Resource Manager token from a client
+ *   secret, a federated token or a managed identity.
+ *
+ * The first-party providers use exactly these, so a third-party provider for
+ * another service of the same cloud needs nothing more.
  *
  * **Public at 0.x.** Like the rest of the provider API, these may still
  * change in a minor release; they are frozen when the provider core reaches
@@ -36,3 +42,5 @@ export {
   signAwsRequest,
   type SignAwsRequestOptions,
 } from "./sigv4";
+export { type AzureTokenSource, resolveAzureToken } from "./azure-token";
+export { type GoogleTokenSource, resolveGoogleToken } from "./google-token";

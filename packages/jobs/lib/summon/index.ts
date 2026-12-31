@@ -10,6 +10,7 @@
  */
 export { SUMMON_ARGS, type SummonedArgs, summonedFromArgs } from "./args";
 export { SummonController } from "./controller";
+export { lookupSummon, summonStaticArgs } from "./lookup";
 export { defineSummoner, type DefineSummonerOptions } from "./define";
 export type { SummonGroup, SummonOption } from "./groups";
 export type {

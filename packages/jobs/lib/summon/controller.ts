@@ -82,7 +82,7 @@ import { queueEvent } from "../shared/events";
 import { newId, newToken } from "../shared/ids";
 import { assertNamespace, assertSegment } from "../shared/keys";
 import { createJobsLogger } from "../shared/logger";
-import { SUMMON_ARGS } from "./args";
+import { hasLookupFlag, SUMMON_ARGS } from "./args";
 import {
   liveWithId,
   openSummonClaim,
@@ -99,6 +99,7 @@ import {
   groupCircuitOpen,
   noteGroupCircuit,
   ownValue,
+  readGroup,
   readSharedMarker,
   refundGroup,
   resetGroup,
@@ -258,6 +259,16 @@ export const FIND_SUMMON_CONTROLLER: unique symbol = Symbol(
 );
 
 /**
+ * Internal: the key of a controller's static summon arguments, what
+ * `summonStaticArgs()` answers: every argument its attempts pass but the id,
+ * with `--bun-jobs-summon-lookup=1`. Exported from this module alone, like
+ * {@link FIND_SUMMON_CONTROLLER}.
+ */
+export const STATIC_SUMMON_ARGS: unique symbol = Symbol(
+  "bun-jobs: static summon args",
+);
+
+/**
  * Internal: the key of the listing the management API's `GET /summon` reads
  * — every summon controller a `BunJobs` context has, in the order they were
  * built. Like {@link FIND_SUMMON_CONTROLLER}, it never builds one, and is
@@ -319,7 +330,10 @@ export type AddedJob = LocalAddedJob;
  *
  * Refuse-only, like `summonedFromArgs()`'s own check: `BUN_JOBS_CHILD` is set
  * explicitly on every child @bunnery/jobs starts, so reading it can only make a
- * controller inert, never grant anything.
+ * controller inert, never grant anything. A unit on a pool's static
+ * arguments (`--bun-jobs-summon-lookup`) counts as summoned too: it carries
+ * no id, and a controller built in it would otherwise summon for its own
+ * pool.
  */
 export function inSummonedProcess(
   /** The command line. */
@@ -331,8 +345,9 @@ export function inSummonedProcess(
     return true;
   }
   const prefix = `${SUMMON_ARGS.id}=`;
-  return argv.some(
-    (arg) => arg.startsWith(prefix) && arg.length > prefix.length,
+  return (
+    argv.some((arg) => arg.startsWith(prefix) && arg.length > prefix.length) ||
+    hasLookupFlag(argv)
   );
 }
 
@@ -633,6 +648,9 @@ interface CircuitOpening {
   detail?: string;
 }
 
+/** The detail prefix of a release the platform refused: `release:<code>`. */
+const RELEASE = "release:";
+
 /** The detail prefix of a unit registered on some of its queues only: `partial:<queues>`. */
 const PARTIAL = "partial:";
 
@@ -837,6 +855,13 @@ export function wireRequest(
 }
 
 /**
+ * The `lost` detail of an attempt a unit refused at boot, because the queues
+ * on its static arguments were not the ones its group's state names (its
+ * claim's mark says `"lookup-members"`).
+ */
+const LOOKUP_MEMBERS_DETAIL = "exited-with-error:lookup-members";
+
+/**
  * Internal: whether a negotiated summon version (`"major.minor"`) is `0.2`
  * or later — the first that passes a shared unit's repeated queue
  * arguments whole: any later major, or major `0` at minor `2` or more.
@@ -854,6 +879,21 @@ export function speaksSharedUnit(
   const major = Number(match[1]);
   const minor = Number(match[2]);
   return major > 0 || minor >= 2;
+}
+
+/**
+ * Internal: whether a negotiated summon version is `0.3` or later, the
+ * first with `passes: "lookup"`. As {@link speaksSharedUnit} reads it.
+ */
+export function speaksLookup(
+  /** The negotiated summon version, e.g. `"0.3"`. */
+  summon: string | undefined,
+): boolean {
+  const match = /^(\d+)\.(\d+)$/.exec(summon ?? "");
+  if (match === null) {
+    return false;
+  }
+  return Number(match[1]) > 0 || Number(match[2]) >= 3;
 }
 
 /**
@@ -1071,6 +1111,11 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
    * never under-state how many workers are wanted.
    */
   #demandCaps!: ReadonlyMap<string, number>;
+  /**
+   * The arguments every attempt passes, as built for the sample request at
+   * binding: what {@link STATIC_SUMMON_ARGS} answers from, without the id.
+   */
+  #sampleArgv!: readonly string[];
   /** The queues whose last events subscription failed, so the next poll tick retries them. */
   readonly #subscribeFailed = new Set<string>();
   /** Whether the current run of subscription failures has been warned about. */
@@ -1306,6 +1351,30 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
         { error: String(error) },
       );
     }
+    if (capabilities.passes === "lookup") {
+      // A unit on static arguments reads the attempt it serves from the
+      // queue's state: only a provider written for summon 0.3 declares it.
+      const summon = negotiate(this.#summoner.provider.apiVersion).summon;
+      if (!speaksLookup(summon)) {
+        throw new ConfigError(
+          `passes: "lookup" needs a provider written for summon 0.3 or later; ${this.#summoner.provider.name} negotiated summon ${summon ?? "none"}: upgrade the provider`,
+          { provider: this.#summoner.provider.name, summon: summon ?? null },
+        );
+      }
+      if (this.#shared && this.queues.length === 1) {
+        // A shared unit of one queue writes no group on its arguments, so
+        // its static arguments would name no group and the unit would read
+        // the queue's marker, not the group's.
+        throw new ConfigError(
+          `A shared unit of one queue cannot run on a lookup platform: its static arguments carry no group to look its attempt up by. Summon "${this.queues[0]}" with unit: "per-queue" instead`,
+          {
+            kind: this.#summoner.provider.kind,
+            group: this.#group!.name,
+            queue: this.queues[0],
+          },
+        );
+      }
+    }
     if (this.#shared && capabilities.passes === "none") {
       // A unit that is told nothing cannot know which queues it serves,
       // and its workers could not claim the attempt on any of them.
@@ -1366,6 +1435,7 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
     this.#dedupeKey = dedupeKey;
     this.#policy = policy;
     this.#demandCaps = caps;
+    this.#sampleArgv = sample.argv;
   }
 
   /**
@@ -1434,6 +1504,22 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
         poolSize: capabilities.poolSize,
       });
       maxWorkers = capabilities.poolSize;
+    }
+    let maxPending = positiveInt(
+      "maxPending",
+      options.maxPending ?? maxWorkers,
+    );
+    if (capabilities.passes === "lookup" && maxPending > 1) {
+      // Every unit of a lookup pool boots on the same static arguments and
+      // takes the one pending attempt: a second pending attempt could not
+      // be told apart from the first.
+      if (options.maxPending !== undefined) {
+        this.#logger.warn(
+          'maxPending is above 1 for a summoner with passes: "lookup"; clamped',
+          { maxPending, kind: this.#summoner.provider.kind },
+        );
+      }
+      maxPending = 1;
     }
     const jobsPerWorker = options.jobsPerWorker ?? Infinity;
     if (!(jobsPerWorker > 0) || Number.isNaN(jobsPerWorker)) {
@@ -1534,7 +1620,7 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
       ),
       maxWorkers,
       jobsPerWorker,
-      maxPending: positiveInt("maxPending", options.maxPending ?? maxWorkers),
+      maxPending,
       cooldown: nonNegativeInt(
         "cooldown",
         options.cooldown ?? DEFAULT_COOLDOWN,
@@ -1955,7 +2041,7 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
   async check(options?: {
     /** Recorded on the attempt and in events. Defaults to `"manual"`. */
     reason?: SummonReason;
-    /** Skip the cooldown (never the circuit, the budget or the compare-and-set). */
+    /** Skip the cooldown and an `at-capacity` hold (never the circuit, the budget or the compare-and-set). */
     force?: boolean;
   }): Promise<SummonCheckResult> {
     const run = this.#chain.then(
@@ -2361,11 +2447,13 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
         continue;
       }
       // Started and failed, rather than never seen: say how.
-      const detail = onQueues.some((one) => one.tally.exitedWithError > 0)
-        ? "exited-with-error"
-        : onQueues.some((one) => one.tally.died > 0)
-          ? "died"
-          : undefined;
+      const detail = onQueues.some((one) => one.tally.lookupMembers > 0)
+        ? LOOKUP_MEMBERS_DETAIL
+        : onQueues.some((one) => one.tally.exitedWithError > 0)
+          ? "exited-with-error"
+          : onQueues.some((one) => one.tally.died > 0)
+            ? "died"
+            : undefined;
       lost.push(attempt);
       this.#fail(marker, now);
       noteOpening(attempt.id, detail);
@@ -2423,11 +2511,14 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
       await this.#settle(marker, version, changed, events, lost, now, opening);
       if (capabilities.style === "scale" && idle) {
         this.#zeroSince ??= now;
+        // Never while an attempt is on its way: its unit may still be
+        // booting, and a count of zero would stop it.
         if (
           !this.#released &&
-          now - this.#zeroSince >= this.#policy.scaleDownAfter
+          now - this.#zeroSince >= this.#policy.scaleDownAfter &&
+          marker.pending.length === 0 &&
+          (await this.#release())
         ) {
-          await this.#release();
           return { action: "released", demand };
         }
       }
@@ -2758,17 +2849,21 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
 
     // Step 8: record. An attempt whose provider was never called gives back
     // the budget its claim counted: counting at the claim keeps racing
-    // controllers inside the limit, but only a call can cost anything.
-    const outcome = await this.#record(
+    // controllers inside the limit, but only a call can cost anything. An
+    // `at-capacity` answer started nothing, so it gives it back too.
+    const atCapacity = result?.status === "at-capacity";
+    const { outcome, written: recorded } = await this.#record(
       id,
       count,
       reason,
       result,
       failure,
-      called ? undefined : now,
+      called && !atCapacity ? undefined : now,
     );
-    if (!called && charged !== undefined) {
-      // The group's charge too: no provider, no cost.
+    // The group's charge too: no provider, or nothing started, no cost. For
+    // `at-capacity` only once its answer landed: the group refund is not
+    // idempotent, and an attempt left pending is later counted `lost`.
+    if (charged !== undefined && (!called || (atCapacity && recorded))) {
       await this.#refundGroup(charged);
     }
     return { action: "summoned", id, outcome, demand };
@@ -2999,8 +3094,9 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
   }
 
   /**
-   * The gate that holds an attempt back, if any: circuit, backoff, cooldown,
-   * budget, then `maxPending`.
+   * The gate that holds an attempt back, if any: circuit, backoff, the
+   * provider's ceiling, cooldown, budget, then `maxPending` and a release
+   * in flight. `force` passes the ceiling and the cooldown.
    */
   #gate(
     marker: SummonMarker,
@@ -3028,6 +3124,15 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
     }
     if (marker.backoffUntil !== undefined && marker.backoffUntil > now) {
       return "backoff";
+    }
+    // The provider said it is at its own ceiling: an answer that costs
+    // nothing, so an operator who just raised the ceiling may force a try.
+    if (
+      !force &&
+      marker.capacityUntil !== undefined &&
+      marker.capacityUntil > now
+    ) {
+      return "at-capacity";
     }
     if (
       !force &&
@@ -3082,6 +3187,11 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
       return "budget";
     }
     if (marker.pending.length >= this.#policy.maxPending) {
+      return "pending";
+    }
+    // A release to zero is in flight: a unit started now would be stopped by
+    // it while it boots.
+    if (marker.releasingUntil !== undefined && marker.releasingUntil > now) {
       return "pending";
     }
     return undefined;
@@ -3483,7 +3593,8 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
       queue: this.queue,
       // A shared unit's circuit is its group's.
       ...(this.#shared ? { group: this.#group!.name } : {}),
-      id: opening.id,
+      // A refused release opens it with no attempt of its own.
+      ...(opening.id === "" ? {} : { id: opening.id }),
       ...(opening.detail === undefined ? {} : { detail: opening.detail }),
       at,
       until: marker.circuitOpenUntil,
@@ -3581,7 +3692,10 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
       };
       switch (event.outcome) {
         case "failed":
-          this.#providerLogger().error("summon attempt failed", fields);
+          // A refused release is logged where it is told, with its error.
+          if (event.id !== "" || event.detail?.startsWith(RELEASE) !== true) {
+            this.#providerLogger().error("summon attempt failed", fields);
+          }
           break;
         case "registered":
           if (event.detail?.startsWith(PARTIAL) === true) {
@@ -3934,6 +4048,16 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
    * `ready` failed, or the request could not be built) gives back the budget
    * its claim counted, in the same write, while the claim's windows are
    * still current.
+   *
+   * **An `at-capacity` answer** (`claimedAt` given too) removes the attempt
+   * and gives back its budget the same way, sets `capacityUntil` to its
+   * `retryAfterMs` (clamped like any provider wait) or the cooldown, and
+   * leaves failures, backoff, the loss streak and the circuit alone: not a
+   * failure, so no `onSummonFailed` and no note on the group's circuit.
+   * A `started` answer clears `capacityUntil`: the provider has just shown
+   * there is room. Any other answer leaves it.
+   *
+   * Answers the outcome, and whether this call's write recorded it.
    */
   async #record(
     id: string,
@@ -3941,9 +4065,14 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
     reason: SummonReason,
     result: SummonResult | undefined,
     failure: unknown,
-    /** When the attempt was claimed, epoch ms, when the provider was never called; else `undefined`. */
+    /** When the attempt was claimed, epoch ms, when the provider was never called or answered `at-capacity`; else `undefined`. */
     claimedAt: number | undefined,
-  ): Promise<SummonOutcomeKind> {
+  ): Promise<{
+    /** What the attempt ended as. */
+    outcome: SummonOutcomeKind;
+    /** Whether this call's write recorded it. */
+    written: boolean;
+  }> {
     const timedOut = failure instanceof SummonTimeoutError;
     const notReady = failure instanceof ProviderNotReadyError;
     const mapping =
@@ -3954,14 +4083,14 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
     const handles =
       result !== undefined && "handles" in result ? result.handles : undefined;
     const raw =
-      result?.status === "unavailable"
+      result?.status === "unavailable" || result?.status === "at-capacity"
         ? result.reason
         : failure === undefined
           ? undefined
           : errorDetail(failure);
     const detail = raw === undefined ? undefined : this.#redactDetail(raw);
     const retryAfterMs = this.#retryAfter(
-      result?.status === "unavailable"
+      result?.status === "unavailable" || result?.status === "at-capacity"
         ? result.retryAfterMs
         : mapping?.retryAfterMs,
     );
@@ -4032,8 +4161,22 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
             );
         opened = open ? marker : undefined;
         newlyOpened = open && !openAtRead;
+      } else if (outcome === "at-capacity") {
+        // Nothing started and nothing failed: off the pending list, with
+        // its budget given back above, and no attempt until the provider's
+        // wait (or the cooldown) passes.
+        marker.pending.splice(index, 1);
+        marker.capacityUntil = Math.max(
+          marker.capacityUntil ?? 0,
+          now + (retryAfterMs ?? this.#policy.cooldown),
+        );
       } else if (handles !== undefined && handles.length > 0) {
         pending.handles = [...handles];
+      }
+      if (outcome === "started" && !timedOut) {
+        // The provider has just shown there is room: a hold an earlier
+        // at-capacity set no longer applies.
+        delete marker.capacityUntil;
       }
       marker.last = {
         id,
@@ -4074,7 +4217,10 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
         warnUnmappedThrow(this.#summoner.provider, this.#logger, failure);
       }
     }
-    this.#noteThrottled(mapping?.kind === "throttled");
+    // An `at-capacity` answer leaves the run of throttles as it was.
+    if (outcome !== "at-capacity") {
+      this.#noteThrottled(mapping?.kind === "throttled");
+    }
     this.#providerVerdict(mapping, id, detail, written ? opened : undefined);
     // Announced only by the write that recorded it: an answer that did not
     // land is reported by whoever settles the attempt, so never twice.
@@ -4118,7 +4264,7 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
         },
       ]);
     }
-    return outcome;
+    return { outcome, written };
   }
 
   /**
@@ -4205,28 +4351,254 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
 
   /**
    * Scale style: sets the platform's count to zero. Names the unit as its
-   * summons did: every queue, and a shared unit's group.
+   * summons did: every queue, and a shared unit's group. Answers whether it
+   * was released.
+   *
+   * - **Guarded against a concurrent summon.** Before the call a
+   *   `releasingUntil` stamp (now plus `summonTimeout`) is written by
+   *   compare-and-set, and only while nothing is pending; until it passes,
+   *   no controller claims an attempt, so no unit is started for this
+   *   release to stop. Not released, and tried at a later check: an attempt
+   *   pending, another release in flight, or every write lost. A call that
+   *   runs past the stamp and lands later can still stop a unit a later
+   *   summon started.
+   * - **Not while the circuit is open**, the queue's or the group's for this
+   *   kind: the call would fail as the summons did. After `circuit.resetAfter`
+   *   one release is tried (half-open), and a failure opens it again. A
+   *   release that succeeds resets neither `failures` nor the loss streak: it
+   *   proves the platform's API, not a unit.
+   * - **An `auth` or `misconfigured` `ProviderError` opens the circuit at
+   *   once**, recorded in the write that clears the stamp (its own retry
+   *   loop), announced as a `summon` event with no attempt id, outcome
+   *   `failed` and detail `release:<code>`, logged as one `error`, then
+   *   counted on the group's circuit. Every write lost: one `warn`, nothing
+   *   counted, and the stamp lapses. Any other failure is thrown, as it
+   *   always was.
    */
-  async #release(): Promise<void> {
+  async #release(): Promise<boolean> {
+    const stamp = await this.#stampRelease();
+    if (stamp === undefined) {
+      return false;
+    }
     const facet = this.#facet;
-    await this.#call(
-      async (context) =>
-        await facet.release!(
-          {
-            namespace: this.namespace,
-            queue: this.queue,
-            queues: this.queues,
-            ...(this.#shared ? { group: this.#group!.name } : {}),
-            target: 0,
-          },
-          context,
-        ),
+    let failure: unknown;
+    try {
+      await this.#call(
+        async (context) =>
+          await facet.release!(
+            {
+              namespace: this.namespace,
+              queue: this.queue,
+              queues: this.queues,
+              ...(this.#shared ? { group: this.#group!.name } : {}),
+              target: 0,
+            },
+            context,
+          ),
+      );
+    } catch (error) {
+      failure = error;
+    }
+    const facts =
+      failure === undefined ? undefined : providerErrorFacts(failure);
+    const counted =
+      facts !== undefined &&
+      (facts.kind === "auth" || facts.kind === "misconfigured");
+    const detail = counted ? `${RELEASE}${facts.code}` : undefined;
+    const written = await this.#recordRelease(
+      stamp,
+      failure === undefined,
+      detail,
     );
-    this.#released = true;
+    if (failure === undefined) {
+      this.#released = true;
+      this.#announce(
+        [{ id: "", outcome: "released", kind: this.#summoner.provider.kind }],
+        Date.now(),
+      );
+      return true;
+    }
+    if (!counted) {
+      // eslint-disable-next-line @typescript-eslint/only-throw-error -- rethrows the summoner's own value unchanged, as a release that threw always did
+      throw failure;
+    }
+    await this.#releaseFailed(failure, detail!, written);
+    return false;
+  }
+
+  /**
+   * Writes the `releasingUntil` stamp a release is guarded by, against a
+   * fresh read, retried {@link RECORD_ATTEMPTS} times. Answers the stamp, or
+   * `undefined` when nothing may be released now.
+   */
+  async #stampRelease(): Promise<number | undefined> {
+    for (let attempt = 0; attempt < RECORD_ATTEMPTS; attempt++) {
+      const now = Date.now();
+      const { marker, version, unreadable, newer } = await this.#readHome(now);
+      if (
+        unreadable ||
+        newer !== undefined ||
+        marker.pending.length > 0 ||
+        (marker.releasingUntil !== undefined && marker.releasingUntil > now) ||
+        (await this.#releaseHeld(marker, now))
+      ) {
+        return undefined;
+      }
+      const stamp = now + this.#policy.summonTimeout;
+      marker.releasingUntil = stamp;
+      if ((await this.#writeHome(marker, version)) !== null) {
+        return stamp;
+      }
+    }
+    return undefined;
+  }
+
+  /**
+   * Whether an open circuit holds a release back: the queue's (a shared
+   * unit's is its group's entry), or the group's shared circuit for this
+   * summoner's kind. The group's is read best effort: a read that fails holds
+   * nothing back, and the queue's circuit is the backstop.
+   */
+  async #releaseHeld(marker: SummonMarker, now: number): Promise<boolean> {
+    if (
+      marker.circuitOpenUntil !== undefined &&
+      marker.circuitOpenUntil > now
+    ) {
+      return true;
+    }
+    const kind = this.#summoner.provider.kind;
+    if (this.#shared) {
+      return groupCircuitOpen(
+        marker as SharedSummonMarker as unknown as SummonGroupEntry,
+        kind,
+        now,
+      );
+    }
+    const group = this.#group;
+    if (group === undefined || group.circuit === false) {
+      return false;
+    }
+    try {
+      const read = await readGroup(
+        this.#driver,
+        this.namespace,
+        group.name,
+        now,
+      );
+      return groupCircuitOpen(read.entry, kind, now);
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * The release's own record step, against a fresh read, retried
+   * {@link RECORD_ATTEMPTS} times: clears its stamp (only its own: a later
+   * one is another release's), and then either clears an `at-capacity` wait
+   * (released: zero is below any ceiling) or records the failure `detail`
+   * names, as a summon's `auth` failure is (`last`, the failures, the
+   * backoff and the circuit, open at once). Answers whether a failure was
+   * written; a release's writes are otherwise best effort.
+   */
+  async #recordRelease(
+    /** The stamp {@link #stampRelease} wrote. */
+    stamp: number,
+    /** Whether the platform took the release. */
+    released: boolean,
+    /** A counted failure's detail, `release:<code>`. */
+    detail: string | undefined,
+  ): Promise<
+    { marker: SummonMarker; opened: boolean; at: number } | undefined
+  > {
+    for (let attempt = 0; attempt < RECORD_ATTEMPTS; attempt++) {
+      const now = Date.now();
+      const { marker, version, unreadable, newer } = await this.#readHome(now);
+      if (unreadable || newer !== undefined) {
+        return undefined;
+      }
+      let changed = false;
+      if (marker.releasingUntil === stamp) {
+        delete marker.releasingUntil;
+        changed = true;
+      }
+      let opened = false;
+      if (released) {
+        if (marker.capacityUntil !== undefined) {
+          delete marker.capacityUntil;
+          changed = true;
+        }
+      } else if (detail !== undefined) {
+        const openAtRead =
+          marker.circuitOpenUntil !== undefined &&
+          marker.circuitOpenUntil > now;
+        opened = this.#failAtOnce(marker, now) && !openAtRead;
+        marker.last = { id: "", outcome: "failed", at: now, detail };
+        changed = true;
+      }
+      if (!changed) {
+        return undefined;
+      }
+      if ((await this.#writeHome(marker, version)) !== null) {
+        return detail === undefined || released
+          ? undefined
+          : { marker, opened, at: now };
+      }
+    }
+    return undefined;
+  }
+
+  /**
+   * Tells of a release the platform refused with `auth` or `misconfigured`:
+   * once its failure is written, one `error`, the `summon` event (no attempt
+   * id; tagged with the group whose circuit it counts on), `onSummonFailed`
+   * for it and for the opening, and the group's circuit; when every write
+   * was lost, one `warn` and nothing counted.
+   */
+  async #releaseFailed(
+    failure: unknown,
+    detail: string,
+    written: { marker: SummonMarker; opened: boolean; at: number } | undefined,
+  ): Promise<void> {
+    const provider = this.#summoner.provider;
+    const kind = provider.kind;
+    if (written === undefined) {
+      this.#providerLogger().warn(
+        "could not record the failed release: the marker kept changing; it is not counted, and a later check releases again",
+        { kind, detail, attempts: RECORD_ATTEMPTS, error: failure },
+      );
+      return;
+    }
+    this.#providerLogger().error(
+      `compute provider ${provider.name} refused the release to zero (${detail.slice(RELEASE.length)}): the summon circuit is open at once, and no release or summon is tried until it resets or is reset`,
+      {
+        provider: provider.name,
+        kind,
+        detail,
+        until: written.marker.circuitOpenUntil,
+        error: failure,
+      },
+    );
+    const group = this.#group;
+    const counts = group !== undefined && group.circuit !== false;
     this.#announce(
-      [{ id: "", outcome: "released", kind: this.#summoner.provider.kind }],
-      Date.now(),
+      [
+        {
+          id: "",
+          outcome: "failed",
+          kind,
+          detail,
+          ...(counts ? { group: group.name } : {}),
+        },
+      ],
+      written.at,
     );
+    if (written.opened) {
+      this.#announceOpening({ id: "", detail }, written.marker, written.at);
+    }
+    // After the queue's own event, so its opening is told first.
+    await this.#noteGroupCircuit([
+      { type: "failure", id: "", detail, atOnce: true },
+    ]);
   }
 
   /**
@@ -4294,11 +4666,13 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
         watched.until,
       );
       const detail =
-        tally.exitedWithError > 0
-          ? "exited-with-error"
-          : tally.died > 0
-            ? "died"
-            : undefined;
+        tally.lookupMembers > 0
+          ? LOOKUP_MEMBERS_DETAIL
+          : tally.exitedWithError > 0
+            ? "exited-with-error"
+            : tally.died > 0
+              ? "died"
+              : undefined;
       if (detail !== undefined) {
         changed = true;
         this.#failLate(marker, now);
@@ -4526,6 +4900,9 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
       ...(marker.backoffUntil !== undefined && marker.backoffUntil > now
         ? { backoffUntil: marker.backoffUntil }
         : {}),
+      ...(marker.capacityUntil !== undefined && marker.capacityUntil > now
+        ? { capacityUntil: marker.capacityUntil }
+        : {}),
       ...(circuitOpenUntil > now ? { circuitOpenUntil } : {}),
       budget: {
         hour: marker.budget.hour,
@@ -4637,6 +5014,37 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
         (key) => !(this.#shared && key.startsWith("group.circuit.")),
       ),
     };
+  }
+
+  /**
+   * Internal ({@link STATIC_SUMMON_ARGS}): the arguments a unit of this
+   * controller's lookup pool is deployed with — every argument an attempt
+   * passes, in order, without `--bun-jobs-summon-id=`, and with
+   * `--bun-jobs-summon-lookup=1` last.
+   *
+   * @throws {ConfigError} when the summoner does not declare
+   *   `passes: "lookup"`, or its provider has not finished checking its
+   *   config (its capabilities are not known yet).
+   */
+  [STATIC_SUMMON_ARGS](): string[] {
+    const kind = this.#summoner.provider.kind;
+    if (this.#pending !== undefined) {
+      throw new ConfigError(
+        `The ${kind} summoner's config is still being checked, so its static arguments are not known yet: ask again once the controller has run a check`,
+        { kind, queues: [...this.queues] },
+      );
+    }
+    if (this.#capabilities.passes !== "lookup") {
+      throw new ConfigError(
+        `The ${kind} summoner passes ${JSON.stringify(this.#capabilities.passes)}, so its units take their arguments from each attempt: only a summoner with passes: "lookup" runs units on static arguments`,
+        { kind, passes: this.#capabilities.passes },
+      );
+    }
+    const id = `${SUMMON_ARGS.id}=`;
+    return [
+      ...this.#sampleArgv.filter((arg) => !arg.startsWith(id)),
+      `${SUMMON_ARGS.lookup}=1`,
+    ];
   }
 
   /** Internal ({@link SUMMON_GROUP_VIEW}): the controller's group and its view of it. */
@@ -4813,6 +5221,7 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
       }
       marker.failures = 0;
       delete marker.backoffUntil;
+      delete marker.capacityUntil;
       delete marker.circuitOpenUntil;
       // The streak too: a watched attempt lost after the reset counts one,
       // never the failures the operator just cleared.

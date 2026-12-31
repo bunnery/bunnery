@@ -11,6 +11,7 @@ import type { FakeInternals, FakePlatform } from "./fake";
 import type { ConformanceCheck } from "./report";
 import { Buffer } from "node:buffer";
 import { createTestLogger } from "@bunnery/common";
+import { SUMMON_ARGS } from "../../summon/args";
 import { wireRequest } from "../../summon/controller";
 import { attemptId, dedupeKeyFor } from "../../summon/marker";
 import { providerCallContext } from "../context";
@@ -157,6 +158,30 @@ export interface KitRun {
    * report: its name, code and message, with the run's secrets redacted.
    */
   explain: (error: unknown) => string;
+  /**
+   * Under `passes: "lookup"`, deploys the fake for the policy of a request
+   * (`argv` with or without its id, or a controller's static arguments):
+   * calls the fake's `deploy` with the static arguments, as a user deploys
+   * a pool once per policy. Does nothing otherwise.
+   */
+  deploy: (argv: readonly string[]) => void;
+}
+
+/**
+ * A lookup pool's static arguments for a request's `argv` or a controller's
+ * static arguments: every summon argument but the id, then the lookup flag.
+ */
+export function staticArgsOf(argv: readonly string[]): string[] {
+  const id = `${SUMMON_ARGS.id}=`;
+  return [
+    ...argv.filter(
+      (arg) =>
+        !arg.startsWith(id) &&
+        arg !== SUMMON_ARGS.lookup &&
+        !arg.startsWith(`${SUMMON_ARGS.lookup}=`),
+    ),
+    `${SUMMON_ARGS.lookup}=1`,
+  ];
 }
 
 /** A random hex string. */
@@ -302,7 +327,7 @@ export function createRun(input: {
       const count = options.count ?? 1;
       const id =
         options.id ?? attemptId(namespace, DIRECT_QUEUE, epoch, ++version);
-      return {
+      const request: SummonRequest = {
         ...wireRequest(
           { id, count, target: options.target ?? count },
           {
@@ -322,10 +347,17 @@ export function createRun(input: {
         demand: demandFor(count),
         reason: "poll",
       };
+      run.deploy(request.argv);
+      return request;
     },
     set: input.set,
     wanted: input.wanted,
     unitCount: () => input.internals?.unitCount() ?? handles.size,
+    deploy: (argv) => {
+      if (capabilities.passes === "lookup") {
+        input.platform?.deploy?.(staticArgsOf(argv));
+      }
+    },
     explain: (error) => {
       const what = describeThrown(error);
       const message = error instanceof Error ? error.message : "";

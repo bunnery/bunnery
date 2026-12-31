@@ -33,11 +33,16 @@ export const SUMMON_TEXT = defineMessages("jobs.summon", {
   /** What an `unavailable` outcome means, for a tooltip. */
   outcomeUnavailableHint:
     "The platform could not start one now: no capacity, a throttled call or a spent quota. It counts towards the backoff and the circuit, except a throttle, which only waits the platform's retry time.",
+  /** The badge of an `at-capacity` attempt outcome. */
+  outcomeAtCapacity: "At capacity",
+  /** What an `at-capacity` outcome means, for a tooltip. */
+  outcomeAtCapacityHint:
+    "The provider is at its own ceiling, such as a pool at its most instances: nothing started and nothing failed. Its budget is given back, and the next attempt waits until the time shown, unless you summon now.",
   /** The badge of a `failed` attempt outcome. */
   outcomeFailed: "Failed",
   /** What a `failed` outcome means, for a tooltip. */
   outcomeFailedHint:
-    "The summoner's call failed. Counts towards the backoff and the circuit, and an auth or misconfiguration error opens the circuit at once. A call that timed out stays on its way, and counts only if no worker registers in time.",
+    "A summon or a release to zero failed. Counts towards the backoff and the circuit, and an auth or misconfiguration error opens the circuit at once. A call that timed out stays on its way, and counts only if no worker registers in time.",
   /** The badge of a `lost` attempt outcome. */
   outcomeLost: "Lost",
   /** What a `lost` outcome means, for a tooltip. */
@@ -78,6 +83,8 @@ export const SUMMON_TEXT = defineMessages("jobs.summon", {
   skipCircuitOpen: "the circuit is open after repeated failures",
   /** Why a check did not summon: `budget`. */
   skipBudget: "the attempt budget is used up",
+  /** Why a check did not summon: `at-capacity`. */
+  skipAtCapacity: "the provider is at its own ceiling",
   /** Why a check did not summon: `contended`. */
   skipContended: "another controller summoned at the same moment",
   /** Why a check did not summon: `closed`. */

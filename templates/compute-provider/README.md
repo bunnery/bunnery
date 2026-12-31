@@ -75,8 +75,10 @@ needs @bunnery/jobs 4.4.0 or later.
 5. **Capabilities**: declare what the platform does, not what you hope it
    does. The controller reads them instead of knowing your platform: `style`,
    `dedupe` with the platform's real token limits, `passes: "argv"` when the
-   platform takes command-line arguments (never the environment), the boot
-   budget, the shutdown signal and grace, the lifetime cap.
+   platform takes command-line arguments (never the environment), or
+   `passes: "lookup"` for a pool deployed once whose units look their
+   attempt up (its fake then needs `deploy`), the boot budget, the shutdown
+   signal and grace, the lifetime cap.
 6. **`summon()`**: send `request.dedupeKey` as the platform's token, and
    `request.argv` as the unit's arguments, whole and in order: a unit for
    several queues repeats `--bun-jobs-summon-queue=`, and the kit's

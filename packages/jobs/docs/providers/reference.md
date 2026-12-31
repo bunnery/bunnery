@@ -8,7 +8,7 @@ each type:
 - [`@bunnery/jobs/provider/testing`](#bunneryjobsprovidertesting):
   the conformance kit;
 - [`@bunnery/jobs/provider/auth`](#bunneryjobsproviderauth): signing a
-  platform's API calls (AWS today);
+  platform's API calls (AWS, Google Cloud, Azure);
 - [`@bunnery/jobs/summon`](#bunneryjobssummon): the summon
   controller, `defineSummoner` and the worker's side.
 
@@ -220,7 +220,11 @@ What the controller calls.
   Synchronous, and it calls no platform; `summon` checks again, throwing a
   `misconfigured` `ProviderError`.
 - `release`: optional. `(request, ctx) => Promise<void>`: sets a scale-style
-  platform's count, usually to `0`. Required for style `"scale"`.
+  platform's count, usually to `0`. Required for style `"scale"`. Never called
+  while an attempt is pending or the circuit is open. Throw an `auth` or
+  `misconfigured` `ProviderError` for a refusal the operator must fix: it opens
+  the circuit at once, with detail `release:<code>`. Any other throw is retried
+  at the next idle check.
 - `status`: optional. `(handles, ctx) => Promise<UnitStatus[]>`: what the
   platform says about units it started. Asked once when an attempt is
   declared lost; the `detail` of the first unit that has one becomes the
@@ -242,7 +246,14 @@ the provider is configured.
   [`SummonDedupe`](#summondedupe).
 - `passes`: how per-attempt values reach the process: `"argv"`, or `"none"`
   when the unit's command line is fixed. With `"none"` an attempt is released
-  by a live worker that started at most 5 s before it, not by id.
+  by a live worker that started at most 5 s before it, not by id. `"lookup"`
+  (summon `0.3`): the command line is fixed too, deployed once with the
+  policy's static arguments (`summonStaticArgs`), and the unit looks its
+  attempt id up at boot (`lookupSummon`), so attempts are released by id. The
+  request's `argv` is still built and handed to `summon()`, to compare with
+  the platform's fixed one rather than send. A controller refuses
+  `"lookup"` below summon `0.3` and for a shared unit of one queue, and holds
+  the summoner to one pending attempt (`maxPending` 1).
 - `bootBudgetMs`: how long an attempt counts as a worker on its way, by
   default. `SummonPolicy.bootBudget` overrides it.
 - `shutdown`: `{ signal, graceMs, graceMaxMs? }`: the stop signal
@@ -371,17 +382,28 @@ What `summon()` answers when the platform answered normally, by `status`:
 
 - `status`: `"started"` (the platform is starting compute), `"deduped"` (its
   token says this attempt already ran), `"already-running"` (the unit was
-  up: counts as served), or `"unavailable"` (it declined without an error: no
-  capacity, a quota, an inactive function).
+  up: counts as served), `"unavailable"` (it declined without an error: no
+  capacity, a quota, an inactive function), or `"at-capacity"` (summon
+  `0.3`: the provider is at its own ceiling, such as a pool at its most
+  instances; not a failure).
 - `handles`: the platform's identifiers for what it started: required for
   `"started"`, optional for `"deduped"` and `"already-running"`. Stored,
   emitted and served **unredacted**: never a credential (a pre-signed URL, a
   token-bearing id).
-- `reason`: `"unavailable"` only: a short, secret-free reason, served to API
-  clients.
-- `retryAfterMs`: `"unavailable"` only, optional: try no sooner than this.
-  Ignored unless a finite number of 0 or more, and clamped to the larger of
-  `backoff.max` and `circuit.resetAfter`.
+- `reason`: `"unavailable"` (required) and `"at-capacity"` (optional): a
+  short, secret-free reason, served to API clients.
+- `retryAfterMs`: `"unavailable"` and `"at-capacity"`, optional: try no
+  sooner than this. Ignored unless a finite number of 0 or more, and clamped
+  to the larger of `backoff.max` and `circuit.resetAfter`. For
+  `"at-capacity"` it defaults to the policy's `cooldown`.
+
+An `"at-capacity"` answer removes the attempt and gives back its hour, day
+and group budget; failures, backoff and the circuit stay as they were, and
+`onSummonFailed` is not called. Until `capacityUntil` passes, a check skips
+with `at-capacity` unless forced; a release or `reset()` clears it. Return it
+only when the setup context's `api.summon` is `"0.3"` or later: an older
+host does not know it and would count the attempt lost, so throw a
+`throttled` `ProviderError` there instead.
 
 ### `SummonReleaseRequest`
 
@@ -999,7 +1021,8 @@ secret(s) under 8 characters are not redacted, so not checked by value" or
 by a canary whatever its length, and the canary is looked for.
 
 The report lists the groups in a fixed order: identity, config,
-capabilities, routing, purity, dedupe, concurrency, errors, timeouts, scale,
+capabilities, routing, purity, dedupe, concurrency, errors, capacity,
+timeouts, scale,
 status, lifetime, describe, validate, secrets, the argument round trip, the
 handoff to a real worker process (with, last in the group, the shared
 handoff: one unit for two queues), and two controllers in two processes
@@ -1014,10 +1037,32 @@ It is a `must` for a provider declaring summon `0.2` or later, and a
 `should` (a warning, `ok` stays true) for one declaring `0.1`, so a provider
 that conformed before still does. On a scale platform the kit then releases
 the unit it summoned, naming its queues and group, back to the count before;
-a release that throws fails the check. It is skipped under `passes: "none"`,
+a release that throws fails the check. It is skipped under `passes: "none"`
+and `"lookup"`,
 and when a scale or wake platform answers `already-running` and starts no
 unit; a launch platform answering that fails it, since a launch starts a
 unit per attempt.
+
+**The at-capacity checks** run only when the fake declares
+`limits.maxUnits`, the most units the platform runs at once, and its routes
+answer a start beyond it the way the platform does when it is full. The kit
+puts the fake at its ceiling (it starts units until `maxUnits` are live, for
+a launch provider and a lookup pool, or asks another scale provider for a
+target of `maxUnits + 1`) and summons once more:
+
+- **The version gate** (`summon.capacity.version-gate`): configured at summon `0.2` (the provider's
+  own facet when it declares an older summon version), the provider must not
+  answer `at-capacity`, which a controller of that version does not know.
+  Below `0.3`, throw a `throttled` `ProviderError` for the ceiling. Skipped
+  for a summoner built by hand, which the kit cannot configure at another
+  version.
+- **No cost** (`summon.capacity.no-cost`): a real controller's check meets the ceiling, and
+  an `at-capacity` answer must leave the hourly and daily budget, the
+  failure count, the backoff and the circuit as they were, and record a
+  `capacityUntil` ahead; the next check must be skipped with
+  `"at-capacity"` and send the platform nothing. Skipped for a provider that
+  negotiated a summon version below `0.3`, and when the provider answered
+  the ceiling some other way (a `throttled` error is a correct answer too).
 
 **The shared handoff** (`summon.handoff.shared-unit`, a `should`) runs the
 handoff once more for a summon group's shared unit: it seeds the queues
@@ -1035,6 +1080,20 @@ handoff. Any other failure is a warning (`ok` stays true), whose detail
 names the stage (`summon`, `registration`, `drain`, `release`) and, for a
 unit that served some of its queues only, which ones it missed.
 
+**Under `passes: "lookup"`** the kit runs the handoffs through the fake as
+a pool: the fake's `deploy` learns each policy's static arguments first, and
+the kit's worker looks its attempt up (`lookupSummon`) and runs
+`until-stopped`, ending when the release stops it. The one-queue handoff
+restarts the unit as it boots, with no id, and the new one must look the
+attempt up and register (`summon.handoff.released` then reads "by the id a
+restarted unit looked up"). The shared handoff runs an always-on worker on
+`work` that is not the pool's, and fails a provider whose platform count
+after the first summon is not the attempt's `count`: a pool sizes from its
+own count, never from `request.target`, which counts that worker.
+`summon.scale.target-idempotent` checks the lookup rule instead of a set
+count: two summons of `count: 2` raise the count by 4 (capped by
+`limits.maxUnits` when declared) and never lower it.
+
 **Some `must` checks skip, and a skip leaves `ok` true.** A report can be
 `ok` with these not run, so read its skips:
 
@@ -1043,8 +1102,10 @@ unit that served some of its queues only, which ones it missed.
 - when the provider has no `validate()`, all three validate checks:
   `summon.validate.healthy`, `summon.validate.auth-fails` and
   `summon.validate.starts-nothing`;
-- and, when the fake declares no `limits`, the `should` check
-  `summon.capabilities.platform-limits`.
+- when the fake declares no `limits`, the `should` check
+  `summon.capabilities.platform-limits`;
+- and, when the fake declares no `limits.maxUnits`, both at-capacity checks:
+  `summon.capacity.version-gate` and `summon.capacity.no-cost`.
 
 The timeouts group briefly replaces the global timer functions with counting
 wrappers (about 2 s, always restored).
@@ -1057,7 +1118,7 @@ answers and by what `status()` says of them:
 - **skipped**, each with the detail `no platform: …`, since each reads a
   fake: `summon.capabilities.platform-limits`,
   `summon.purity.identical-requests`, `summon.dedupe.token-is-key`, every
-  `summon.errors.*` check, `summon.validate.auth-fails` and
+  `summon.errors.*` and `summon.capacity.*` check, `summon.validate.auth-fails` and
   `summon.validate.starts-nothing`;
 - **routing** is skipped when the provider never calls `ctx.fetch`, and
   **fails** when it does: a provider with a platform API needs its fake;
@@ -1141,11 +1202,18 @@ platform is its routes and its error bodies. A route key is
 What `fakePlatform` takes beside its routes.
 
 - `limits`: optional. The platform's real limits: `maxDurationMs`,
-  `maxRequestBytes`, `tokenMaxLength`. The `should` check
+  `maxRequestBytes`, `tokenMaxLength`, `maxUnits`. The `should` check
   `summon.capabilities.platform-limits` compares `dedupe.maxLength` with
   `tokenMaxLength` and `maxLifetimeMs` with `maxDurationMs`, and warns on a
   mismatch; `maxRequestBytes` is not checked. Without `limits`, that check is
-  skipped.
+  skipped. `maxUnits`, a positive whole number (`fakePlatform` throws a
+  `ConfigError` otherwise), is the most units the platform runs at once: the
+  fake's routes answer a start beyond it as the platform does when full
+  (they read `state.count`), and the at-capacity checks run only with it.
+  It is a test value, not the platform's real limit: the kit's other checks
+  start units and leave them live (16 calls at once in the concurrency
+  group), and a ceiling under what they start fails them. 40 leaves room for
+  a provider that starts one unit per call.
 - `faults`: optional. How the platform answers each fault, by
   [`FakeFault`](#fakefault) (all but `"slow"`): a function of the request and
   `{ retryAfterMs }` answering the platform's own status, body and headers. A
@@ -1154,6 +1222,12 @@ What `fakePlatform` takes beside its routes.
   `misconfigured` 404 and `conflict` 409, each with a body
   `{ "error": { "code", "message" } }`, and `capacity-200` a 200 with no
   units and a failure.
+- `deploy`: optional. `(argv) => void`, a lookup platform's deploy step:
+  under `passes: "lookup"` the kit calls it with the static arguments of
+  each controller it builds and of its own direct requests, before using
+  them, as a user deploys a pool once per policy. A lookup provider's fake
+  needs it: `runProviderConformance` throws a `ConfigError` naming it when
+  it is missing. Unused otherwise.
 
 ### `FakeRoute`
 
@@ -1174,6 +1248,9 @@ A running fake.
 - `onStart`: sets what starts a unit's process (the kit's handoff check sets
   it); `undefined` clears it. Units started with none stay `"pending"`.
 - `limits`: optional. The limits it was given.
+- `deploy`: optional. `(argv) => void`: a lookup platform's deployed command
+  line, the static arguments its units start with, which its pool reads
+  answer. It is given as an option.
 - `close`: `() => Promise<void>`: stops the server, releases held responses
   and stops every unit.
 
@@ -1255,8 +1332,9 @@ await (workers.length === 1
 ## `@bunnery/jobs/provider/auth`
 
 What a provider signs its platform calls with, with no SDK and no
-dependency: AWS Signature Version 4, and AWS's credential chain. The
-first-party AWS providers use exactly these. Bun only. Public at `0.x`, like
+dependency: AWS Signature Version 4 and AWS's credential chain, and Google
+Cloud's and Azure's access tokens. The first-party providers use exactly
+these. Bun only. Public at `0.x`, like
 the rest of this API: frozen when the provider core reaches `1.0`.
 
 ### `signAwsRequest`
@@ -1333,6 +1411,75 @@ Where credentials come from: one of
   `credentials` (another source; the chain by default), for a summoner in
   one account starting work in another. `sessionName` defaults to
   `"bunnery-jobs"`. Cached per source object.
+
+### `resolveGoogleToken`
+
+`resolveGoogleToken(source?)`: answers a Google Cloud OAuth access token,
+scope `https://www.googleapis.com/auth/cloud-platform`, from a source, or,
+given none, from:
+
+1. the service-account key file `GOOGLE_APPLICATION_CREDENTIALS` names. A
+   file of any other `type` (an `authorized_user` file, an external
+   account) is refused;
+2. the metadata server of the Compute Engine VM, Cloud Run service or GKE
+   pod it runs on, `metadata.google.internal` (`GCE_METADATA_HOST` moves
+   it), asked with `Metadata-Flavor: Google`. The call gives up after 1 s.
+
+A key is signed into a JWT bearer grant (RS256, on WebCrypto, checked
+against `node:crypto`), posted to the key's `token_uri`
+(`https://oauth2.googleapis.com/token` by default). Tokens are cached per
+source and refreshed five minutes before they expire, and concurrent calls
+share one fetch; a failed one is not cached. It rejects with a
+`ProviderError`: `auth` when nothing yields a token or Google refuses it
+(its `platformCode` is the OAuth `error`), `throttled` on a `429`,
+`transient` on a `5xx` or no answer. No message carries a key or a token.
+
+### `GoogleTokenSource`
+
+Where a Google token comes from: one of
+
+- a service-account key's fields: `client_email`, `private_key` (PKCS #8,
+  PEM-encoded, as Google's key files hold it), and optional `token_uri` and
+  `type` (`"service_account"`). A parsed key file is one. Cached per object;
+- `metadata`: `{ metadata: true }`, the metadata server alone, failing
+  when it does not answer;
+- a function returning a token (or a promise of one), called each time, so
+  it caches its own.
+
+### `resolveAzureToken`
+
+`resolveAzureToken(source?)`: answers an Azure Resource Manager access token
+(resource `https://management.azure.com/`) from a source, or, given none,
+from the chain Azure's own libraries use, in their order:
+
+1. a client secret: `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` and
+   `AZURE_CLIENT_SECRET`;
+2. a federated token: `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` and
+   `AZURE_FEDERATED_TOKEN_FILE` (AKS workload identity), the file read again
+   for every new token, since it rotates;
+3. a managed identity: the platform's `IDENTITY_ENDPOINT` with
+   `IDENTITY_HEADER` (Container Apps, App Service), else IMDS
+   (`169.254.169.254`, giving up after 1 s). A user-assigned identity when
+   `AZURE_CLIENT_ID` is set.
+
+Entra ID is `https://login.microsoftonline.com` unless `AZURE_AUTHORITY_HOST`
+names a sovereign cloud's. Caching, sharing and failures are as for
+`resolveGoogleToken`, the `platformCode` being Entra ID's `error`. No message
+carries a secret or a token.
+
+### `AzureTokenSource`
+
+Where an Azure token comes from: one of
+
+- a service principal's secret, `{ tenantId, clientId, clientSecret }`;
+- a federated token another system writes,
+  `{ tenantId, clientId, federatedTokenFile }`;
+- `managedIdentity`: `{ managedIdentity: true }` for the system-assigned
+  identity, or `{ managedIdentity: { clientId } }` for a user-assigned one;
+- a function returning a token (or a promise of one), called each time, so
+  it caches its own.
+
+Cached per source object.
 
 ## `@bunnery/jobs/summon`
 
@@ -1572,7 +1719,8 @@ The events a controller emits locally.
 
 The payload of a `summon` event, locally and across processes.
 
-- `id`: the attempt's id; `""` for `budget-exhausted` and `released`.
+- `id`: the attempt's id; `""` for `budget-exhausted`, `released` and a
+  refused release (`failed`, detail `release:<code>`).
 - `outcome`: a [`SummonOutcomeKind`](#summonoutcomekind).
 - `kind`: the summoner's kind.
 - `count`: optional. How many workers it asked for.
@@ -1647,6 +1795,8 @@ Why a check did not summon:
 - `backoff`: waiting out the backoff after a failure.
 - `circuit-open`: too many failures, or an `auth` or `misconfigured` error.
 - `budget`: a cost ceiling was reached.
+- `at-capacity`: the provider answered `at-capacity`, and `capacityUntil` has
+  not passed. `force` bypasses it.
 - `contended`: another controller changed the shared state first.
 - `closed`: the controller is closed.
 - `inert`: the controller is inert.
@@ -1660,6 +1810,8 @@ What an attempt ended as, on the shared state and in events:
 - `already-running`: the unit was up; counts as served.
 - `registered`: the summoned worker's record appeared.
 - `unavailable`: the platform declined, or throttled, or is over quota.
+- `at-capacity`: the provider is at its own ceiling: not a failure, its
+  budget given back.
 - `failed`: the call threw or timed out. A timeout (detail `timeout`) stays
   pending until it registers or is lost, since the unit may have started.
 - `lost`: accepted, but no worker registered within the boot budget, or it
@@ -1694,6 +1846,8 @@ What `status()` answers, and the status route serves.
 - `failures`: consecutive failed attempts, as backoff and the circuit read
   them.
 - `backoffUntil`: optional. When the backoff ends.
+- `capacityUntil`: optional. Until when the provider said it is at its own
+  ceiling: no attempt before then unless forced.
 - `circuitOpenUntil`: optional. When the circuit closes.
 - `budget`: `{ hour, perHour?, day, perDay?, off?, hourResetsAt,
   dayResetsAt }`: attempts used this UTC hour and day, the limits (absent,
@@ -1804,6 +1958,10 @@ The shared summon state of one queue, in the reserved queue-state entry
 - `failures`: consecutive failed attempts, reset by any registration.
 - `lossStreak`: optional. Counted failures since the last proven success.
 - `backoffUntil`: optional. No attempt before this.
+- `capacityUntil`: optional. No attempt before this unless forced: the
+  provider answered `at-capacity`.
+- `releasingUntil`: optional. Scale style: a release to zero is in flight
+  until this, and no attempt is claimed meanwhile.
 - `circuitOpenUntil`: optional. While in the future, nothing is summoned.
 - `budget`: attempts in the current hour and day, and `counted`: the ids of
   attempts whose count can still be given back (provider not yet called),
@@ -1873,7 +2031,9 @@ The most recent outcome on the shared state.
 
 The argument names a summon passes and `summonedFromArgs` reads, each
 written `--bun-jobs-summon-<key>=<value>`: `id`, `kind`, `mode`,
-`namespace`, `group`, `queue`, `maxLifetimeMs`, `graceMs`. `queue` is
+`namespace`, `group`, `queue`, `maxLifetimeMs`, `graceMs`, and `lookup`
+(`--bun-jobs-summon-lookup=1`, the bare flag read the same way), which only
+a pool's static arguments carry, in place of an id. `queue` is
 repeated once per queue for a unit serving several, in the policy's order,
 and `group` is written for a shared unit (of one queue too, matching its
 release): a per-queue controller's arguments are what they always were. Given more than once, `queue` collects every value (the
@@ -1888,6 +2048,32 @@ or `undefined` when it was not summoned (no `--bun-jobs-summon-id=`) or is a
 runner child. Pass it to a worker as `{ summon }`. Call it in the main
 thread: Bun gives a `Worker` thread an empty `argv`, so it answers
 `undefined` there.
+
+### `summonStaticArgs`
+
+`summonStaticArgs(jobs, queueOrGroup)`: the static arguments a lookup pool
+(`passes: "lookup"`) is deployed with, for the controller of a queue or of a
+shared unit's group: every argument an attempt passes, in order, without
+`--bun-jobs-summon-id=`, with `--bun-jobs-summon-lookup=1` last. A
+`ConfigError` when no controller of `jobs` serves the name (or a group
+summoned per queue is named: name its queue), when the summoner does not
+declare `passes: "lookup"`, or while its provider is still checking its
+config.
+
+### `lookupSummon`
+
+`lookupSummon(jobs, argv?)`: a lookup unit's provenance, read at boot from
+the queue's state: the one pending attempt of the static `kind` whose boot
+budget has not run out, as a `SummonedArgs`; while an attempt is watched, a
+restarted instance's place, where a holder of its claim is gone; else
+`undefined`. A command line with an id answers as `summonedFromArgs` does,
+one with neither an id nor the lookup flag `undefined`, and so does a
+runner child. For a shared unit it first compares its queues with those its
+group's state names (absent: `undefined`); when they differ it logs one
+`error`, marks the attempt exited with `"lookup-members"`, code `1`, on
+every member queue, and parks, rejecting with the `ConfigError` once the
+process receives `SIGTERM` or `SIGINT`. Pass its answer to the workers and
+to `runSummoned`, with `mode: "until-stopped"`.
 
 ### `SummonedArgs`
 
@@ -1960,13 +2146,15 @@ How a summoned worker drains and stops.
 
 Why and how a summoned worker stopped.
 
-- `reason`: `"idle"`, `"parked"`, `"signal"`, `"deadline"`, `"error"` or
-  `"closed"`.
+- `reason`: `"idle"`, `"parked"`, `"signal"`, `"deadline"`, `"error"`,
+  `"closed"`, or `"lookup-members"`, which `lookupSummon` writes on a claim
+  for a unit whose queues are not its group's.
 - `signal`: optional. The signal, for `"signal"`.
 - `ranForMs`: how long it ran.
 - `completed`: jobs it completed.
 - `failed`: attempts it failed.
-- `code`: the exit code it used, or would have in `"in-invocation"` mode.
+- `code`: the exit code it used, or would have in `"in-invocation"` mode:
+  `1` for `"error"` and `"lookup-members"`, else `0`.
 - `queues`: optional. Each queue's `{ completed, failed }`, keyed by queue,
   when it ran a set of workers. Absent for `runSummoned(worker)`.
 

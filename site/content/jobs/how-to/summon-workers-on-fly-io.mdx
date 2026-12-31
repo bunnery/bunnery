@@ -1,0 +1,147 @@
+---
+title: Start Bun job workers on Fly Machines on demand
+navTitle: Fly Machines on demand
+description: Have @bunnery/jobs wake a stopped Fly Machine when a queue has work and let it stop again when idle, with its grace set to the time Fly gives it to stop.
+related:
+  - /jobs/scaling/
+  - /jobs/reference/summon-policy/
+  - /jobs/workers/
+---
+
+A Fly Machine that is stopped costs only its disk. @bunnery/jobs can keep a few worker Machines stopped and start one whenever jobs are waiting; the worker exits once the queue is empty, and the Machine stops until the next wake. A start usually takes under a second. This page sets up that pool with `flyMachines`.
+
+**You will need** a Fly.io account and its `fly` command, an app for the workers with an image that holds your code, a database every Machine can reach, and a deploy token (`fly tokens deploy`).
+
+## The worker
+
+Create `worker.ts`:
+
+```ts title="worker.ts" from="examples/docs/jobs/how-to/summon-workers-on-fly-io/worker.ts"
+import process from "node:process";
+import { BunJobs, runSummoned } from "@bunnery/jobs";
+
+const local = "postgres://127.0.0.1/app";
+const url = process.env.DATABASE_URL ?? local;
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "sql", url },
+});
+
+interface Email {
+  to: string;
+}
+
+const worker = jobs.worker<Email>("emails", async (job) => {
+  await Bun.sleep(200); // pretend to send it
+  console.log(`Sent to ${job.data.to}`);
+});
+
+// A woken Machine gets no summon arguments: its command
+// was fixed when you created it. So the grace is set here,
+// to match the Machine's kill_timeout.
+await runSummoned(worker, {
+  mode: "exit-on-idle",
+  grace: 60_000,
+});
+```
+
+- **No summon arguments reach a woken Machine.** Its command was fixed when you created it, so the worker runs `runSummoned` without them, and sets `grace` itself.
+- **`mode: "exit-on-idle"`** exits with code 0 once the queue has been empty for 30 seconds. Fly restarts a Machine only after a failure, so the Machine stays stopped for the next wake.
+- **`grace: 60_000`** matches the stop timeout below. Fly's own is 5 seconds, which is shorter than most jobs.
+
+## Make the pool
+
+The workers' app has one process group, `worker`, and no `[http_service]`, so Fly's proxy never stops a Machine while its worker runs. Create its `fly.toml`:
+
+```toml title="fly.toml" from="examples/docs/jobs/how-to/summon-workers-on-fly-io/fly.toml"
+app = "my-app-workers"
+primary_region = "ams"
+
+# Fly sends SIGINT and waits 5 seconds unless told otherwise.
+kill_signal = "SIGTERM"
+kill_timeout = 60
+
+[processes]
+worker = "bun worker.ts"
+```
+
+`kill_timeout` is how long Fly waits after the signal before it kills the Machine, in seconds, and the worker's `grace` is the same time in milliseconds.
+
+Deploy it, make three worker Machines, and stop them:
+
+```sh title="Terminal" needs="a Fly.io account"
+fly secrets set DATABASE_URL=postgres://user:password@my-db.internal/app
+fly deploy
+fly scale count worker=3
+fly machine list
+```
+
+Stop each one with `fly machine stop <id>`, and keep their ids for the next step.
+
+## Wake one when emails wait
+
+Your app holds the summon policy. Create `app.ts`:
+
+```ts title="app.ts" from="examples/docs/jobs/how-to/summon-workers-on-fly-io/app.ts"
+import process from "node:process";
+import { BunJobs } from "@bunnery/jobs";
+import { flyMachines } from "@bunnery/jobs/providers/fly";
+
+const local = "postgres://127.0.0.1/app";
+const url = process.env.DATABASE_URL ?? local;
+
+// Wakes one of the stopped Machines FLY_WORKERS lists,
+// per summon. The token is read from FLY_API_TOKEN.
+const machines = (process.env.FLY_WORKERS ?? "").split(",");
+
+const app = "my-app-workers";
+const pool = flyMachines({ app, machines });
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "sql", url },
+  summon: {
+    emails: {
+      summoner: pool,
+      maxWorkers: 3,
+      budget: { perHour: 30, perDay: 200 },
+    },
+  },
+});
+
+jobs.summonController("emails").on("summon", (event) => {
+  console.log(`Summon: ${event.outcome}`);
+});
+
+const emails = jobs.queue("emails");
+await emails.add("welcome", { to: "ada@example.com" });
+console.log("Added a job");
+```
+
+- **`flyMachines`** starts the first stopped Machine of the pool, under a lease, so two copies of your app never start the same one.
+- **`maxWorkers: 3`** matches the pool: there are never more workers than Machines.
+- **`budget`** is the most summons per hour and per day. A summon past it is held back; no job fails because of it.
+- **The token** is read from `FLY_API_TOKEN`, once, in this process only.
+
+Run it with the token and the Machine ids:
+
+```sh title="Terminal" needs="a Fly.io account"
+export FLY_API_TOKEN="$(fly tokens deploy --app my-app-workers)"
+export FLY_WORKERS=148ed193b95389,e784a1b2c3d4e5,9080e6f5a1d287
+bun app.ts
+```
+
+```txt title="You should see" needs="a Fly.io account"
+Added a job
+Summon: started
+Summon: registered
+```
+
+`started` is Fly starting the Machine. `registered` follows once its worker is working the queue.
+
+To create a Machine for each summon instead of waking one, pass `mode: "create"` with the Machine's `config`; Fly destroys it when the worker exits.
+
+## Next
+
+[Scale background job workers in Bun](/jobs/scaling/) compares summoning workers with keeping them running.

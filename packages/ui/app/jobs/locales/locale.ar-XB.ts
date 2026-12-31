@@ -2164,6 +2164,9 @@ export default {
   "jobs.summon.outcomeAlreadyRunning": "‮Already running‬",
   "jobs.summon.outcomeAlreadyRunningHint":
     "‮The platform reported the compute already running.‬",
+  "jobs.summon.outcomeAtCapacity": "‮At capacity‬",
+  "jobs.summon.outcomeAtCapacityHint":
+    "‮The provider is at its own ceiling, such as a pool at its most instances: nothing started and nothing failed. Its budget is given back, and the next attempt waits until the time shown, unless you summon now.‬",
   "jobs.summon.outcomeBudgetExhausted": "‮Budget exhausted‬",
   "jobs.summon.outcomeBudgetExhaustedHint":
     "‮The hourly or daily attempt budget is used up: nothing is summoned until it resets.‬",
@@ -2172,7 +2175,7 @@ export default {
     "‮The platform recognised a retried call and started nothing new.‬",
   "jobs.summon.outcomeFailed": "‮Failed‬",
   "jobs.summon.outcomeFailedHint":
-    "‮The summoner''s call failed. Counts towards the backoff and the circuit, and an auth or misconfiguration error opens the circuit at once. A call that timed out stays on its way, and counts only if no worker registers in time.‬",
+    "‮A summon or a release to zero failed. Counts towards the backoff and the circuit, and an auth or misconfiguration error opens the circuit at once. A call that timed out stays on its way, and counts only if no worker registers in time.‬",
   "jobs.summon.outcomeLost": "‮Lost‬",
   "jobs.summon.outcomeLostHint":
     "‮No worker registered within the boot budget. Counts towards the backoff and the circuit.‬",
@@ -2201,6 +2204,7 @@ export default {
   "jobs.summon.reasonTimer": "‮a delayed job coming due‬",
   "jobs.summon.sharedUnitForbidden":
     "‮This needs queues.summon on every queue of the shared unit, including any you cannot see.‬",
+  "jobs.summon.skipAtCapacity": "‮the provider is at its own ceiling‬",
   "jobs.summon.skipBackoff": "‮it is backing off after a failure‬",
   "jobs.summon.skipBudget": "‮the attempt budget is used up‬",
   "jobs.summon.skipCircuitOpen":
@@ -2290,6 +2294,9 @@ export default {
     "‮How long an attempt counts as a worker on its way before it is lost, unless the policy sets its own.‬",
   "jobs.summonPanel.bootLabel": "‮Provider default boot budget‬",
   "jobs.summonPanel.budgetLabel": "‮Budget‬",
+  "jobs.summonPanel.capacityHint":
+    "‮The provider said it is at its own ceiling: no attempt is made until then, unless you summon now. Not a failure.‬",
+  "jobs.summonPanel.capacityLabel": "‮At capacity until‬",
   "jobs.summonPanel.circuitHint":
     "‮After repeated failures nothing is summoned until then, apart from one trial attempt.‬",
   "jobs.summonPanel.circuitLabel": "‮Circuit open until‬",
@@ -2340,7 +2347,7 @@ export default {
   "jobs.summonPanel.resetTitle": "‮Reset the summon state of ‬{queue}‮?‬",
   "jobs.summonPanel.skipCooldown": "‮Skip the cooldown‬",
   "jobs.summonPanel.skipCooldownHint":
-    "‮Summon even if the last attempt was recent. Nothing else is skipped.‬",
+    "‮Summon even if the last attempt was recent or the provider reported it was full. Nothing else is skipped.‬",
   "jobs.summonPanel.startedHeader": "‮Started‬",
   "jobs.summonPanel.stored":
     "‮This queue''s controller runs in another process: its state is read from the store, and it can be summoned or reset only from there.‬",

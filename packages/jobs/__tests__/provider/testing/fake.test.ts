@@ -286,4 +286,17 @@ describe("fakePlatform", () => {
     ).rejects.toThrow(ConfigError);
     expect(() => fakeInternals({} as FakePlatform)).toThrow(ConfigError);
   });
+
+  it("keeps a ceiling of whole units, and refuses any other", async () => {
+    const { platform } = await fake({ limits: { maxUnits: 3 } });
+    expect(platform.limits).toEqual({ maxUnits: 3 });
+    for (const maxUnits of [0, -1, 1.5, Number.NaN]) {
+      await expect(
+        fakePlatform({}, { limits: { maxUnits } }),
+        String(maxUnits),
+      ).rejects.toThrow(
+        "fakePlatform: limits.maxUnits must be a positive whole number",
+      );
+    }
+  });
 });

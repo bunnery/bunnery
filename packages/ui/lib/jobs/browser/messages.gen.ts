@@ -1725,6 +1725,8 @@ export type JobsUiMessageKey =
   | "jobs.summon.inertUnreadableMarker"
   | "jobs.summon.outcomeAlreadyRunning"
   | "jobs.summon.outcomeAlreadyRunningHint"
+  | "jobs.summon.outcomeAtCapacity"
+  | "jobs.summon.outcomeAtCapacityHint"
   | "jobs.summon.outcomeBudgetExhausted"
   | "jobs.summon.outcomeBudgetExhaustedHint"
   | "jobs.summon.outcomeDeduped"
@@ -1751,6 +1753,7 @@ export type JobsUiMessageKey =
   | "jobs.summon.reasonSchedule"
   | "jobs.summon.reasonTimer"
   | "jobs.summon.sharedUnitForbidden"
+  | "jobs.summon.skipAtCapacity"
   | "jobs.summon.skipBackoff"
   | "jobs.summon.skipBudget"
   | "jobs.summon.skipCircuitOpen"
@@ -1816,6 +1819,8 @@ export type JobsUiMessageKey =
   | "jobs.summonPanel.bootHint"
   | "jobs.summonPanel.bootLabel"
   | "jobs.summonPanel.budgetLabel"
+  | "jobs.summonPanel.capacityHint"
+  | "jobs.summonPanel.capacityLabel"
   | "jobs.summonPanel.circuitHint"
   | "jobs.summonPanel.circuitLabel"
   | "jobs.summonPanel.clearBudget"
@@ -4251,6 +4256,8 @@ export const JOBS_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "jobs.summon.inertUnreadableMarker": { args: [], tags: [] },
   "jobs.summon.outcomeAlreadyRunning": { args: [], tags: [] },
   "jobs.summon.outcomeAlreadyRunningHint": { args: [], tags: [] },
+  "jobs.summon.outcomeAtCapacity": { args: [], tags: [] },
+  "jobs.summon.outcomeAtCapacityHint": { args: [], tags: [] },
   "jobs.summon.outcomeBudgetExhausted": { args: [], tags: [] },
   "jobs.summon.outcomeBudgetExhaustedHint": { args: [], tags: [] },
   "jobs.summon.outcomeDeduped": { args: [], tags: [] },
@@ -4277,6 +4284,7 @@ export const JOBS_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "jobs.summon.reasonSchedule": { args: [], tags: [] },
   "jobs.summon.reasonTimer": { args: [], tags: [] },
   "jobs.summon.sharedUnitForbidden": { args: [], tags: [] },
+  "jobs.summon.skipAtCapacity": { args: [], tags: [] },
   "jobs.summon.skipBackoff": { args: [], tags: [] },
   "jobs.summon.skipBudget": { args: [], tags: [] },
   "jobs.summon.skipCircuitOpen": { args: [], tags: [] },
@@ -4363,6 +4371,8 @@ export const JOBS_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "jobs.summonPanel.bootHint": { args: [], tags: [] },
   "jobs.summonPanel.bootLabel": { args: [], tags: [] },
   "jobs.summonPanel.budgetLabel": { args: [], tags: [] },
+  "jobs.summonPanel.capacityHint": { args: [], tags: [] },
+  "jobs.summonPanel.capacityLabel": { args: [], tags: [] },
   "jobs.summonPanel.circuitHint": { args: [], tags: [] },
   "jobs.summonPanel.circuitLabel": { args: [], tags: [] },
   "jobs.summonPanel.clearBudget": { args: [], tags: [] },

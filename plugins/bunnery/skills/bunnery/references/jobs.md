@@ -717,6 +717,103 @@ The silent ones come first, then the loud ones.
     its handlers or `tcp-reverse`.
     (`lib/providers/udp.ts`, `lib/providers/udp/listen.ts`,
     `lib/remote/serve/udp.ts`, `lib/remote/serve/dialUdp.ts`)
+40. **A Google or Azure token from the wrong place.** `resolveGoogleToken()`
+    reads only a service-account key (`GOOGLE_APPLICATION_CREDENTIALS`) or
+    the metadata server: a developer's `gcloud auth application-default
+    login` file (`authorized_user`) is refused as `auth`, not used, so run
+    locally with a key file or pass a function. `resolveAzureToken()` takes
+    the environment's client secret first, so a leftover
+    `AZURE_CLIENT_SECRET` beats the pod's workload or managed identity; and
+    `AZURE_CLIENT_ID` alone turns the managed identity into a user-assigned
+    one. Tokens are cached per source object, so build the source once, not
+    per call. (`lib/provider/auth/google-token.ts`, `azure-token.ts`)
+33. **A `cloudRunJob` whose image does not start the worker.** The summon
+    arguments replace the container's `args` (its `CMD`); the entry point
+    stays, so the image's `ENTRYPOINT` (or the job's `command`) must run
+    the worker file, which calls `runSummoned(worker)`. The identity needs
+    `run.jobs.runWithOverrides` on the job, not only `run.jobs.run`. Set the
+    job's `maxRetries` to `0`: Cloud Run reruns a failed task with the same
+    arguments. `jobs.run` has no dedupe, so the controller's marker is the
+    only guard. (`lib/providers/google/cloud-run-job.ts`)
+34. **An `acaJob` start that drops the job's own settings.** A Container
+    Apps start's template replaces the job's whole template, so `acaJob`
+    reads the job and sends it back with the summon arguments after the
+    worker container's `args`; name the worker's container in `container`
+    when the job has several. A start cannot change `replicaTimeout`: keep
+    the policy's `maxLifetime` under it. Scope the identity to the one job,
+    since one that can start it can reference the job's secrets. No dedupe,
+    so set the replica retry limit to `0`.
+    (`lib/providers/azure/aca-job.ts`)
+35. **A provider at its own ceiling that throws.** A pool at its most
+    instances should answer `{ status: "at-capacity", reason?, retryAfterMs? }`,
+    not throw `throttled`: the attempt's budget (hour, day, group) is given
+    back and nothing counts toward the circuit, and checks skip with
+    `at-capacity` until `status().capacityUntil` unless forced (the UI's
+    "Summon now" forces by default); a `started` answer clears the hold. But only when
+    the facet factory's setup context has `api.summon` `"0.3"` or later: an
+    older host counts an unknown status as a lost attempt, so throw
+    `throttled` there. (`lib/summon/controller.ts`, `#record`) The kit
+    checks both (`summon.capacity.version-gate`, `summon.capacity.no-cost`)
+    only when the fake declares `limits.maxUnits` and answers a start beyond
+    it; set that test ceiling above what the kit's other checks start (its
+    concurrency group makes 16 calls at once and leaves units live), such as
+    40, or those checks fail on the ceiling.
+36. **A pool unit on fixed arguments built like an argv unit.** Under
+    `passes: "lookup"` the unit's command line carries no id, so
+    `summonedFromArgs()` answers `undefined` there: call
+    `await lookupSummon(jobs)` before building the workers, pass its answer
+    as each worker's `summon` and as `runSummoned`'s `summon`, and always
+    pass `mode: "until-stopped"` (an instance with no attempt would
+    otherwise exit on idle, and the pool restarts it). Deploy the pool with
+    `summonStaticArgs(jobs, queueOrGroup)` and redeploy when the policy's
+    queues, their order, the group, `maxLifetime` or the grace change: a
+    shared unit whose queues differ from its group's parks and its attempt
+    settles `lost` with `exited-with-error:lookup-members`. A lookup
+    summoner is held to one pending attempt and refused for a shared unit
+    of one queue. (`lib/summon/lookup.ts`)
+37. **Expecting a scale-style pool to go to zero on time.** A release is
+    never sent while an attempt is pending or while the circuit (the
+    queue's, or a group's with `circuit` for that kind) is open, and while
+    one is in flight every claim on the queue skips as `pending`. A
+    `release` that throws an `auth` or `misconfigured` `ProviderError`
+    opens the circuit at once: `status().last` and a `summon` event carry
+    `id: ""`, outcome `failed`, detail `release:<code>`, so filter
+    `id === ""` events by outcome, not as `budget-exhausted` alone. An open
+    circuit leaves the pool at its count (billed) until it half-opens or
+    `reset()`; a release that works does not reset the failure count.
+    (`lib/summon/controller.ts`)
+38. **A `cloudRunWorkerPool` deployed with the wrong arguments.** Deploy
+    the pool once per policy with `summonStaticArgs(jobs, queueOrGroup)` as
+    the worker container's `args`, on that container alone; the worker file
+    calls `lookupSummon(jobs)`. A pool whose arguments differ (another
+    namespace, group or queue order) is refused as `misconfigured`, which
+    opens the circuit at once. The pool sizes from its own
+    `manualInstanceCount`, raised by `count` up to `maxInstances` (then
+    `at-capacity` for `bootBudget`), never from `target`, so an always-on
+    worker outside the pool does not shrink it. Set `maxInstances` to the
+    pool's real ceiling, and give the identity `run.workerpools.get` and
+    `run.workerpools.update`. (`lib/providers/google/cloud-run-pool.ts`)
+39. **A `renderJob` worker that expects the policy's `env`, or new code.**
+    A Render one-off job runs its base service's last successful build with
+    the service's environment as it is when the job starts: a policy's `env`
+    is refused when the controller is built, a failed deploy leaves workers
+    on the previous code, and a job cannot use the service's disk. The
+    summon arguments follow `command` in `startCommand` as plain words, so
+    `command` must start a file that calls `runSummoned`. No dedupe, and a
+    `402` or a capacity code are unverified readings (`quota`,
+    `unavailable`). (`lib/providers/render/job.ts`)
+40. **An `sshSystemdRun` host that drops units, or a key that runs anything.**
+    Turn lingering on for the login user on every host
+    (`loginctl enable-linger <user>`), or the user manager and its units
+    stop with the last session; `validate()` warns. Give each host's key as
+    `hostKey` (nothing is learned on first use). Restrict the key to the
+    shipped `scripts/bun-jobs-summon.sh` (its four values set, `restrict`
+    and `command=` in authorized_keys) and set `forcedCommand: true`, so a
+    policy whose env holds a quote, `$`, `%` or braces (JSON) is refused when
+    the controller is built rather than on the host. The env crosses as
+    `-E` arguments, which `ps` shows: no secrets in it. A failed unit stays
+    `failed` until `systemctl --user reset-failed`, and a retry of that same
+    attempt answers `already-running`. (`lib/providers/ssh/systemd-run.ts`)
 
 ## Testing
 
@@ -752,6 +849,15 @@ The silent ones come first, then the loud ones.
   `@bunnery/jobs/provider/testing`; `unwrap`/`wrap` are the platform's packing
   of the request and answer, `passThrough: true` when the platform is the
   executor's own URL.
+- **An SSH provider's kit run:** `sshSystemdRun` runs the kit self-hosted
+  (`platform: "none"`) through a stand-in `ssh` client and stand-in
+  `systemd-run`/`systemctl`, its units real processes; `forcedCommand` stays
+  off there, since the kit's worker takes its driver as JSON in `env`.
+- **A lookup provider's kit run:** its `fakePlatform` needs `deploy(argv)`,
+  which the kit calls with each policy's static arguments before summoning;
+  without it `runProviderConformance` throws a `ConfigError`. Under
+  `passes: "lookup"` the kit checks that each summon raises the count by
+  `count`, never sets it from `target`.
 
 <!-- BEGIN generated by scripts/build-skill.ts from the package: do not edit below -->
 
@@ -830,7 +936,11 @@ bun add chrono-node    # dates in words
 | `@bunnery/jobs/provider/testing` | the provider conformance kit, for a provider's own tests: see [Testing a provider](https://bunnery.kingsleyweb.net/jobs/reference/summon-policy.md) |
 | `@bunnery/jobs/providers/aws` | summoning workers on AWS: `ecsRunTask`, an ECS task per unit, and `lambdaInvoke`, a Lambda invocation per unit; and `lambdaExecute`, a remote worker's attempts as synchronous Lambda invocations: see [On AWS](https://bunnery.kingsleyweb.net/jobs/reference/summon.md) |
 | `@bunnery/jobs/providers/fly` | summoning workers on Fly: `flyMachines`, a Machine of a pool woken, or one created, per unit: see [On Fly](https://bunnery.kingsleyweb.net/jobs/reference/summon.md) |
-| `@bunnery/jobs/provider/auth` | signing a platform's API calls with no SDK: `signAwsRequest` (AWS Signature Version 4) and `resolveAwsCredentials` (AWS's credential chain): see [Signing AWS calls](https://bunnery.kingsleyweb.net/jobs/reference/summon.md) |
+| `@bunnery/jobs/providers/google` | summoning workers on Google Cloud: `cloudRunJob`, a Cloud Run job execution per unit, and `cloudRunWorkerPool`, a worker pool's instance count: see [On Google Cloud](https://bunnery.kingsleyweb.net/jobs/reference/summon.md) |
+| `@bunnery/jobs/providers/azure` | summoning workers on Azure: `acaJob`, a Container Apps job execution per unit: see [On Azure](https://bunnery.kingsleyweb.net/jobs/reference/summon.md) |
+| `@bunnery/jobs/providers/render` | summoning workers on Render: `renderJob`, a one-off job per unit: see [On Render](https://bunnery.kingsleyweb.net/jobs/reference/summon.md) |
+| `@bunnery/jobs/providers/ssh` | summoning workers on your own hosts: `sshSystemdRun`, a systemd user service per unit, started over SSH: see [On your own hosts](https://bunnery.kingsleyweb.net/jobs/reference/summon.md) |
+| `@bunnery/jobs/provider/auth` | signing a platform's API calls with no SDK: `signAwsRequest` (AWS Signature Version 4), `resolveAwsCredentials` (AWS's credential chain), `resolveGoogleToken` and `resolveAzureToken` (Google Cloud and Azure access tokens): see [Signing AWS calls](https://bunnery.kingsleyweb.net/jobs/reference/summon.md) |
 | `@bunnery/jobs/remote` | the remote-worker protocol and `createRemoteExecutor`, safe in a browser or a V8 isolate: see [Remote executors](https://bunnery.kingsleyweb.net/jobs/reference/targets.md) |
 | `@bunnery/jobs/remote/testing` | the executor test kit, Bun only: `conformRemoteExecutor`, the fault proxies and `spawnExecutor`: see [Testing an executor](https://bunnery.kingsleyweb.net/jobs/reference/targets.md) |
 | `@bunnery/jobs/adapters/http`, `/adapters/cloudflare`, `/adapters/lambda`, `/adapters/azure` | the executor on a platform that does not hand it a `Request`, browser-safe: see [Runtime adapters](https://bunnery.kingsleyweb.net/jobs/reference/targets.md) |
@@ -1027,7 +1137,7 @@ Every name each `exports` entry of @bunnery/jobs's `package.json` exports, read 
 
 ### `@bunnery/jobs`
 
-Values: `ALL_JOB_OPTION_BITS`, `ANALYTICS_PRESETS`, `ANALYTICS_RESOLUTIONS`, `AttemptWrites`, `BUILT_IN_BACKOFFS`, `BackoffStrategies`, `BunJobs`, `BunQueue`, `BunQueueWorker`, `BunRunner`, `BunRunnerManager`, `CALLER_REPEAT_KEY_PREFIX`, `CHILD_BASE_ENV`, `CHILD_ENV`, `CHRONO_VERSION_RANGE`, `ChildExitError`, `ChildFailedError`, `ConfigError`, `DEBOUNCE_PREFIX`, `DEFAULT_ANALYTICS_PRESET`, `DEFAULT_ANALYTICS_RESOLUTION`, `DEFAULT_ANALYTICS_SPAN_MS`, `DEFAULT_CLOSE_TIMEOUT`, `DEFAULT_JOBS_API_LIMITS`, `DEFAULT_JOB_BACKOFF`, `DEFAULT_JOB_DEFAULTS_REFRESH_MS`, `DEFAULT_JOB_OPTIONS`, `DEFAULT_KEEP_HISTORY`, `DEFAULT_KEEP_LOGS`, `DEFAULT_KEEP_STACKTRACES`, `DEFAULT_KEY_PREFIX`, `DEFAULT_KILL_TIMEOUT`, `DEFAULT_LOCK_DURATION`, `DEFAULT_LOCK_TTL`, `DEFAULT_MAX_BLOCK`, `DEFAULT_MAX_QUEUED_RUNS`, `DEFAULT_MAX_RESULT_BYTES`, `DEFAULT_MAX_STALLED`, `DEFAULT_POLL_INTERVAL`, `DEFAULT_REDACT_KEYS`, `DEFAULT_REDACT_REPLACEMENT`, `DEFAULT_RESULT_TTL`, `DEFAULT_RUN_LOG_CAPTURE_BYTES`, `DEFAULT_RUN_LOG_MAX_BYTES`, `DEFAULT_RUN_LOG_MAX_LINES`, `DEFAULT_RUN_LOG_MAX_LINE_BYTES`, `DEFAULT_SECOND_RETENTION_MS`, `DEFAULT_STALE_RUN_AFTER`, `DEFAULT_STALLED_INTERVAL`, `DEFAULT_START_TIMEOUT`, `DEFAULT_SYNC_INTERVAL`, `DURATION_HISTOGRAM_BOUNDS`, `DURATION_HISTOGRAM_SIZE`, `DriverError`, `EXECUTION_MODES`, `FINISHED_STATES`, `FileDriver`, `HISTORY_CURSOR_PREFIX`, `HOST`, `HandlerNotFoundError`, `InProcessExecutor`, `InvalidHandlerError`, `IsolationUnavailableError`, `JOBS_API_ACTIONS`, `JOBS_API_MUTATIONS`, `JOBS_API_OPT_IN_ACTIONS`, `JOBS_API_PROTOCOL_VERSION`, `JOBS_API_WS_CLOSE`, `JOBS_API_WS_ENCRYPTED_SUBPROTOCOL`, `JOBS_API_WS_SUBPROTOCOL`, `JOBS_VERSION`, `JOB_COUNTERS`, `JOB_DEFAULTS_APPLY_STATES`, `JOB_DEFAULTS_BOUNDS`, `JOB_DEFAULTS_STATE`, `JOB_DEFAULT_BACKOFF_TYPES`, `JOB_DEFAULT_KEYS`, `JOB_LIST_CURSOR_PREFIX`, `JOB_LIST_SORTS`, `JOB_OPTION_BITS`, `JOB_STATES`, `Job`, `JobBuilder`, `JobDataValidationError`, `JobDefaultsCache`, `JobDefaultsChangedError`, `JobDefinitions`, `JobDraft`, `JobTimeoutError`, `JobsClosedError`, `JobsError`, `JobsNotifier`, `LockLostError`, `LockUnavailableError`, `MAX_ADDED_BY_STATE_SPAN_MS`, `MAX_ANALYTICS_BUCKETS`, `MAX_ANALYTICS_ROWS`, `MAX_ANALYTICS_SERIES`, `MAX_ANALYTICS_SPAN_MS`, `MAX_JOB_ID_LENGTH`, `MAX_REPEAT_KEY_LENGTH`, `MAX_SECOND_RETENTION_MS`, `MAX_TIMER_MS`, `METRICS_RESOLUTIONS`, `MINUTE_BUCKET_MS`, `MINUTE_INTERVALS`, `MINUTE_RETENTION_MS`, `MIN_ANALYTICS_SPAN_MS`, `MONGO_COLLECTIONS`, `MemoryDriver`, `MetricsBuffer`, `MetricsPruneClock`, `MongoDriver`, `NAMESPACE_ENTITY`, `NotSupportedError`, `OutputLimitError`, `PROTOCOL_VERSION`, `PendingBuffer`, `ProtocolError`, `ProviderError`, `QueueClosedError`, `QueueFullError`, `QueueLimiter`, `RESERVED_STATE_PREFIX`, `RUNNER_CONFIG_BOUNDS`, `RUNNER_CONFIG_KEYS`, `RUNNER_CONFIG_STATE`, `RUNNER_RUN_COUNTERS`, `RUN_LOG_FLUSH_BYTES`, `RUN_LOG_FLUSH_LINES`, `RUN_LOG_FLUSH_MS`, `RUN_LOG_GRACE_MS`, `RUN_LOG_HINT_MS`, `RUN_LOG_STREAMS`, `RedisDriver`, `RedisKeys`, `RemoteAttemptLostError`, `RemoteEndpointError`, `RemoteMessageTooLargeError`, `RemoteRunner`, `RemoteWorker`, `RepeatExhaustedError`, `RunKilledError`, `RunLogCapture`, `RunnerController`, `RunnerNotFoundError`, `RunnerStoppedError`, `SCHEDULE_SCOPES`, `SECOND_BUCKET_MS`, `SECOND_INTERVALS`, `SQL_TABLES`, `SUMMON_ARGS`, `SUMMON_POLICY_KEYS`, `SerializationError`, `SpawnExecutor`, `SqlDriver`, `SummonController`, `THROTTLE_PREFIX`, `THROUGHPUT_BUCKET_MS`, `THROUGHPUT_FLUSH_MS`, `THROUGHPUT_RETENTION_MS`, `ThroughputBuffer`, `TypedEmitterBase`, `UNLIMITED_CONCURRENCY`, `UnrecoverableJobError`, `WORKER_CONFIG_BOUNDS`, `WORKER_CONFIG_KEYS`, `WORKER_CONFIG_PREFIX`, `WORKER_CONTROL_ACTIONS`, `WORKER_CONTROL_GRACE_LIFETIMES`, `WORKER_CONTROL_PREFIX`, `WORKER_CONTROL_SWEEP_LIMIT`, `WORKER_EVENT_TYPES`, `WORKER_STATES`, `WORKER_STATE_PREFIX`, `WORKER_STOP_PERSISTENCE`, `WORKER_STOP_PREFIX`, `WORKER_STOP_TIMEOUT_MAX`, `WORKER_TARGET_KINDS`, `WorkerClosedError`, `WorkerController`, `WorkerControllerManager`, `WorkerExecutor`, `WorkerStateConflictError`, `addBusynessSample`, `addDuration`, `alignBucketRange`, `assertBucketCount`, `assertDateParser`, `assertJobId`, `assertJsonSafe`, `assertNamespace`, `assertRepeatKey`, `assertRewriteRequest`, `assertSegment`, `assertWritableStateName`, `attributionFilter`, `attributionOf`, `bucketCount`, `bucketStart`, `canMatchState`, `clearRunnerHistory`, `compareCreated`, `compareJobKey`, `countAdded`, `countAddedByScan`, `countQueues`, `createDriver`, `createJobsApi`, `createJobsLogger`, `createRedactor`, `createTicker`, `databaseFromUrl`, `decodeHistoryCursor`, `decodeJobCursor`, `decodeJobId`, `decodePageCursor`, `decodeRewriteCursor`, `defineHandler`, `defineProcessor`, `defineProcessors`, `defineSummoner`, `deriveWorkerKey`, `describeJobDefaults`, `describeRunnerConfig`, `detectAdapter`, `dialectFor`, `displayRepeatKey`, `durationBin`, `emptyAddedCounts`, `emptyBusynessBucket`, `emptyBusynessStats`, `emptyCounts`, `emptyDurationBucket`, `emptyDurationStats`, `emptyHistogram`, `emptyRewriteResult`, `encodeHistoryCursor`, `encodeJobCursor`, `encodeJobId`, `encodePageCursor`, `encodeRewriteCursor`, `escapeLike`, `escapeRegExp`, `explicitKeys`, `explicitMaskOf`, `fillBuckets`, `findJobPage`, `findJobsByScan`, `getJobsByIds`, `getJobsByLoop`, `hasMetricBuckets`, `hasRange`, `histogramQuantile`, `holderOf`, `inAddedRange`, `inFinishedRange`, `incarnationTag`, `isAfterJob`, `isExecutionMode`, `isJobDefaultKey`, `isRunnerChild`, `isWorkerConfigKey`, `isWorkerState`, `jobCursorKey`, `jobDefaultIssue`, `jobDefaultsValuesOf`, `jobFieldValue`, `jobFilter`, `jobOrderFields`, `jobWalkIsSeekable`, `jobsFromContext`, `listWorkerConfigs`, `listWorkerRecords`, `maskOfKeys`, `matchesAttribution`, `matchesFilter`, `matchesNothing`, `mergeBusynessBuckets`, `mergeBusynessStats`, `mergeCounterBuckets`, `mergeDurationBuckets`, `mergeDurationStats`, `metricsPruneCutoff`, `metricsRetentionFor`, `metricsSupportOf`, `newId`, `newToken`, `nextCronDate`, `nextFireDate`, `nextOccurrence`, `normalizeSchedule`, `orderByIds`, `overlayJobDefaults`, `overriddenKeys`, `pageRunHistory`, `parseCron`, `parseToken`, `planHistoryClear`, `planPendingRewrite`, `queueKey`, `rangeMatchesNothing`, `readBusyness`, `readDurations`, `readHistoryPage`, `readJobDefaults`, `readPromotion`, `readWorkerConfig`, `readWorkerControl`, `readWorkerStop`, `refuseUnseekableWalk`, `registerWorkerRecord`, `remoteExecutorTarget`, `removeWorkerControl`, `removeWorkerRecord`, `repeatJobId`, `repeatKeyFor`, `resetJobDefaults`, `resolveAnalyticsRange`, `resolveConnectionUrl`, `resolveDriver`, `resolveJobOptions`, `resolveLayeredJobOptions`, `resolveLogger`, `resolveMetricsOptions`, `resolveNames`, `resolveRunAt`, `resolveRunnerConfig`, `resolveRunnerOptions`, `retentionExpiry`, `runSummoned`, `runnerConfigFields`, `runnerConfigResetFields`, `runnerEvent`, `runnerKey`, `runnerTotalsOf`, `safeJsonParse`, `sameOptionValue`, `sanitizeJobDefaults`, `seekJobIndex`, `shortenJobId`, `sortByCreated`, `sortWorkers`, `sortsByCreated`, `splitWorkerMetricsEntity`, `stringifyBounded`, `sumBuckets`, `sumStates`, `summonedFromArgs`, `supportsAttributionQuery`, `supportsCreatedSort`, `supportsJobDefaults`, `supportsWorkerControl`, `supportsWorkers`, `sweepWorkerControls`, `tallyMoved`, `tallyRewrite`, `throughputBucket`, `toConnectionUrl`, `toRepeatRecord`, `totalBusynessStats`, `totalCounters`, `totalDurationStats`, `uniqueWorkerRefs`, `usesAttribution`, `validateCron`, `workerConfigCrossFieldIssue`, `workerConfigIssue`, `workerConfigName`, `workerControlName`, `workerEvent`, `workerMetricsEntity`, `workerStopName`, `workerStopTimeoutIssue`, `workerTotalsOf`, `writeJobDefaults`, `writeRunnerConfig`, `writeWorkerConfig`, `writeWorkerControl`, `writeWorkerStop`, `zeroCounters`
+Values: `ALL_JOB_OPTION_BITS`, `ANALYTICS_PRESETS`, `ANALYTICS_RESOLUTIONS`, `AttemptWrites`, `BUILT_IN_BACKOFFS`, `BackoffStrategies`, `BunJobs`, `BunQueue`, `BunQueueWorker`, `BunRunner`, `BunRunnerManager`, `CALLER_REPEAT_KEY_PREFIX`, `CHILD_BASE_ENV`, `CHILD_ENV`, `CHRONO_VERSION_RANGE`, `ChildExitError`, `ChildFailedError`, `ConfigError`, `DEBOUNCE_PREFIX`, `DEFAULT_ANALYTICS_PRESET`, `DEFAULT_ANALYTICS_RESOLUTION`, `DEFAULT_ANALYTICS_SPAN_MS`, `DEFAULT_CLOSE_TIMEOUT`, `DEFAULT_JOBS_API_LIMITS`, `DEFAULT_JOB_BACKOFF`, `DEFAULT_JOB_DEFAULTS_REFRESH_MS`, `DEFAULT_JOB_OPTIONS`, `DEFAULT_KEEP_HISTORY`, `DEFAULT_KEEP_LOGS`, `DEFAULT_KEEP_STACKTRACES`, `DEFAULT_KEY_PREFIX`, `DEFAULT_KILL_TIMEOUT`, `DEFAULT_LOCK_DURATION`, `DEFAULT_LOCK_TTL`, `DEFAULT_MAX_BLOCK`, `DEFAULT_MAX_QUEUED_RUNS`, `DEFAULT_MAX_RESULT_BYTES`, `DEFAULT_MAX_STALLED`, `DEFAULT_POLL_INTERVAL`, `DEFAULT_REDACT_KEYS`, `DEFAULT_REDACT_REPLACEMENT`, `DEFAULT_RESULT_TTL`, `DEFAULT_RUN_LOG_CAPTURE_BYTES`, `DEFAULT_RUN_LOG_MAX_BYTES`, `DEFAULT_RUN_LOG_MAX_LINES`, `DEFAULT_RUN_LOG_MAX_LINE_BYTES`, `DEFAULT_SECOND_RETENTION_MS`, `DEFAULT_STALE_RUN_AFTER`, `DEFAULT_STALLED_INTERVAL`, `DEFAULT_START_TIMEOUT`, `DEFAULT_SYNC_INTERVAL`, `DURATION_HISTOGRAM_BOUNDS`, `DURATION_HISTOGRAM_SIZE`, `DriverError`, `EXECUTION_MODES`, `FINISHED_STATES`, `FileDriver`, `HISTORY_CURSOR_PREFIX`, `HOST`, `HandlerNotFoundError`, `InProcessExecutor`, `InvalidHandlerError`, `IsolationUnavailableError`, `JOBS_API_ACTIONS`, `JOBS_API_MUTATIONS`, `JOBS_API_OPT_IN_ACTIONS`, `JOBS_API_PROTOCOL_VERSION`, `JOBS_API_WS_CLOSE`, `JOBS_API_WS_ENCRYPTED_SUBPROTOCOL`, `JOBS_API_WS_SUBPROTOCOL`, `JOBS_VERSION`, `JOB_COUNTERS`, `JOB_DEFAULTS_APPLY_STATES`, `JOB_DEFAULTS_BOUNDS`, `JOB_DEFAULTS_STATE`, `JOB_DEFAULT_BACKOFF_TYPES`, `JOB_DEFAULT_KEYS`, `JOB_LIST_CURSOR_PREFIX`, `JOB_LIST_SORTS`, `JOB_OPTION_BITS`, `JOB_STATES`, `Job`, `JobBuilder`, `JobDataValidationError`, `JobDefaultsCache`, `JobDefaultsChangedError`, `JobDefinitions`, `JobDraft`, `JobTimeoutError`, `JobsClosedError`, `JobsError`, `JobsNotifier`, `LockLostError`, `LockUnavailableError`, `MAX_ADDED_BY_STATE_SPAN_MS`, `MAX_ANALYTICS_BUCKETS`, `MAX_ANALYTICS_ROWS`, `MAX_ANALYTICS_SERIES`, `MAX_ANALYTICS_SPAN_MS`, `MAX_JOB_ID_LENGTH`, `MAX_REPEAT_KEY_LENGTH`, `MAX_SECOND_RETENTION_MS`, `MAX_TIMER_MS`, `METRICS_RESOLUTIONS`, `MINUTE_BUCKET_MS`, `MINUTE_INTERVALS`, `MINUTE_RETENTION_MS`, `MIN_ANALYTICS_SPAN_MS`, `MONGO_COLLECTIONS`, `MemoryDriver`, `MetricsBuffer`, `MetricsPruneClock`, `MongoDriver`, `NAMESPACE_ENTITY`, `NotSupportedError`, `OutputLimitError`, `PROTOCOL_VERSION`, `PendingBuffer`, `ProtocolError`, `ProviderError`, `QueueClosedError`, `QueueFullError`, `QueueLimiter`, `RESERVED_STATE_PREFIX`, `RUNNER_CONFIG_BOUNDS`, `RUNNER_CONFIG_KEYS`, `RUNNER_CONFIG_STATE`, `RUNNER_RUN_COUNTERS`, `RUN_LOG_FLUSH_BYTES`, `RUN_LOG_FLUSH_LINES`, `RUN_LOG_FLUSH_MS`, `RUN_LOG_GRACE_MS`, `RUN_LOG_HINT_MS`, `RUN_LOG_STREAMS`, `RedisDriver`, `RedisKeys`, `RemoteAttemptLostError`, `RemoteEndpointError`, `RemoteMessageTooLargeError`, `RemoteRunner`, `RemoteWorker`, `RepeatExhaustedError`, `RunKilledError`, `RunLogCapture`, `RunnerController`, `RunnerNotFoundError`, `RunnerStoppedError`, `SCHEDULE_SCOPES`, `SECOND_BUCKET_MS`, `SECOND_INTERVALS`, `SQL_TABLES`, `SUMMON_ARGS`, `SUMMON_POLICY_KEYS`, `SerializationError`, `SpawnExecutor`, `SqlDriver`, `SummonController`, `THROTTLE_PREFIX`, `THROUGHPUT_BUCKET_MS`, `THROUGHPUT_FLUSH_MS`, `THROUGHPUT_RETENTION_MS`, `ThroughputBuffer`, `TypedEmitterBase`, `UNLIMITED_CONCURRENCY`, `UnrecoverableJobError`, `WORKER_CONFIG_BOUNDS`, `WORKER_CONFIG_KEYS`, `WORKER_CONFIG_PREFIX`, `WORKER_CONTROL_ACTIONS`, `WORKER_CONTROL_GRACE_LIFETIMES`, `WORKER_CONTROL_PREFIX`, `WORKER_CONTROL_SWEEP_LIMIT`, `WORKER_EVENT_TYPES`, `WORKER_STATES`, `WORKER_STATE_PREFIX`, `WORKER_STOP_PERSISTENCE`, `WORKER_STOP_PREFIX`, `WORKER_STOP_TIMEOUT_MAX`, `WORKER_TARGET_KINDS`, `WorkerClosedError`, `WorkerController`, `WorkerControllerManager`, `WorkerExecutor`, `WorkerStateConflictError`, `addBusynessSample`, `addDuration`, `alignBucketRange`, `assertBucketCount`, `assertDateParser`, `assertJobId`, `assertJsonSafe`, `assertNamespace`, `assertRepeatKey`, `assertRewriteRequest`, `assertSegment`, `assertWritableStateName`, `attributionFilter`, `attributionOf`, `bucketCount`, `bucketStart`, `canMatchState`, `clearRunnerHistory`, `compareCreated`, `compareJobKey`, `countAdded`, `countAddedByScan`, `countQueues`, `createDriver`, `createJobsApi`, `createJobsLogger`, `createRedactor`, `createTicker`, `databaseFromUrl`, `decodeHistoryCursor`, `decodeJobCursor`, `decodeJobId`, `decodePageCursor`, `decodeRewriteCursor`, `defineHandler`, `defineProcessor`, `defineProcessors`, `defineSummoner`, `deriveWorkerKey`, `describeJobDefaults`, `describeRunnerConfig`, `detectAdapter`, `dialectFor`, `displayRepeatKey`, `durationBin`, `emptyAddedCounts`, `emptyBusynessBucket`, `emptyBusynessStats`, `emptyCounts`, `emptyDurationBucket`, `emptyDurationStats`, `emptyHistogram`, `emptyRewriteResult`, `encodeHistoryCursor`, `encodeJobCursor`, `encodeJobId`, `encodePageCursor`, `encodeRewriteCursor`, `escapeLike`, `escapeRegExp`, `explicitKeys`, `explicitMaskOf`, `fillBuckets`, `findJobPage`, `findJobsByScan`, `getJobsByIds`, `getJobsByLoop`, `hasMetricBuckets`, `hasRange`, `histogramQuantile`, `holderOf`, `inAddedRange`, `inFinishedRange`, `incarnationTag`, `isAfterJob`, `isExecutionMode`, `isJobDefaultKey`, `isRunnerChild`, `isWorkerConfigKey`, `isWorkerState`, `jobCursorKey`, `jobDefaultIssue`, `jobDefaultsValuesOf`, `jobFieldValue`, `jobFilter`, `jobOrderFields`, `jobWalkIsSeekable`, `jobsFromContext`, `listWorkerConfigs`, `listWorkerRecords`, `lookupSummon`, `maskOfKeys`, `matchesAttribution`, `matchesFilter`, `matchesNothing`, `mergeBusynessBuckets`, `mergeBusynessStats`, `mergeCounterBuckets`, `mergeDurationBuckets`, `mergeDurationStats`, `metricsPruneCutoff`, `metricsRetentionFor`, `metricsSupportOf`, `newId`, `newToken`, `nextCronDate`, `nextFireDate`, `nextOccurrence`, `normalizeSchedule`, `orderByIds`, `overlayJobDefaults`, `overriddenKeys`, `pageRunHistory`, `parseCron`, `parseToken`, `planHistoryClear`, `planPendingRewrite`, `queueKey`, `rangeMatchesNothing`, `readBusyness`, `readDurations`, `readHistoryPage`, `readJobDefaults`, `readPromotion`, `readWorkerConfig`, `readWorkerControl`, `readWorkerStop`, `refuseUnseekableWalk`, `registerWorkerRecord`, `remoteExecutorTarget`, `removeWorkerControl`, `removeWorkerRecord`, `repeatJobId`, `repeatKeyFor`, `resetJobDefaults`, `resolveAnalyticsRange`, `resolveConnectionUrl`, `resolveDriver`, `resolveJobOptions`, `resolveLayeredJobOptions`, `resolveLogger`, `resolveMetricsOptions`, `resolveNames`, `resolveRunAt`, `resolveRunnerConfig`, `resolveRunnerOptions`, `retentionExpiry`, `runSummoned`, `runnerConfigFields`, `runnerConfigResetFields`, `runnerEvent`, `runnerKey`, `runnerTotalsOf`, `safeJsonParse`, `sameOptionValue`, `sanitizeJobDefaults`, `seekJobIndex`, `shortenJobId`, `sortByCreated`, `sortWorkers`, `sortsByCreated`, `splitWorkerMetricsEntity`, `stringifyBounded`, `sumBuckets`, `sumStates`, `summonStaticArgs`, `summonedFromArgs`, `supportsAttributionQuery`, `supportsCreatedSort`, `supportsJobDefaults`, `supportsWorkerControl`, `supportsWorkers`, `sweepWorkerControls`, `tallyMoved`, `tallyRewrite`, `throughputBucket`, `toConnectionUrl`, `toRepeatRecord`, `totalBusynessStats`, `totalCounters`, `totalDurationStats`, `uniqueWorkerRefs`, `usesAttribution`, `validateCron`, `workerConfigCrossFieldIssue`, `workerConfigIssue`, `workerConfigName`, `workerControlName`, `workerEvent`, `workerMetricsEntity`, `workerStopName`, `workerStopTimeoutIssue`, `workerTotalsOf`, `writeJobDefaults`, `writeRunnerConfig`, `writeWorkerConfig`, `writeWorkerControl`, `writeWorkerStop`, `zeroCounters`
 
 Types: `AdHocJobName`, `AddedRange`, `AnalyticsPreset`, `AnalyticsRangeInput`, `AnalyticsResolution`, `ApplyJobDefaultsOptions`, `ApplyJobDefaultsResult`, `AsyncApiDocument`, `AttributionFilter`, `BackoffContext`, `BackoffStrategy`, `BackoffWarningFields`, `BucketRange`, `BufferWriteResult`, `BulkEntriesOf`, `BulkJobsOf`, `BunJobsConfig`, `BunJobsOptions`, `BunQueueEvents`, `BunQueueOptions`, `BunQueueWorkerEvents`, `BunQueueWorkerOptions`, `BunRunnerEvents`, `BunRunnerManagerOptions`, `BunRunnerOptions`, `BusynessSample`, `BusynessStats`, `BusynessSummary`, `ChildEnv`, `ChildOutcome`, `ChildProcessTarget`, `ChildRecordResult`, `ChildToParent`, `ClaimOptions`, `ClearHistoryOptions`, `ClearHistoryResult`, `ClearJobLogsResult`, `CollectionLike`, `ColumnRow`, `ConnectionInput`, `ConnectionOptions`, `ContainerTarget`, `CounterBucket`, `CounterSet`, `CronOptions`, `CursorPart`, `CursorPartType`, `DataArgs`, `DataField`, `DateParseComponent`, `DateParseOptions`, `DateParseResult`, `DateParser`, `DbLike`, `DeadLetter`, `DebounceOptions`, `DefineSummonerOptions`, `DemandCounts`, `DriverCapabilities`, `DriverConfig`, `DriverEvent`, `DriverLifecycle`, `DurationStats`, `DurationSummary`, `EditableJobOptionKey`, `ErrorContext`, `ErrorDto`, `EventDto`, `ExecutionMode`, `Executor`, `ExecutorHandle`, `ExecutorStartOptions`, `FailOutcome`, `FileDriverOptions`, `FilterLike`, `FindCursorLike`, `FlowChildrenValues`, `FlowNode`, `FlowNodeOf`, `FlowResult`, `ForeignFlowNode`, `HistoryClearInput`, `HistoryClearPlan`, `InProcessOptions`, `InProcessTarget`, `IndexDescriptionLike`, `IndexRow`, `IsolatedJob`, `IsolatedJobProcessor`, `JobAddArgs`, `JobBackoffOptions`, `JobBuilderOptions`, `JobChannelErrorReply`, `JobChannelOperation`, `JobChannelReplies`, `JobChannelReply`, `JobChannelRequest`, `JobChannelValueReply`, `JobChildrenOf`, `JobCounters`, `JobCursorKey`, `JobDataOf`, `JobDefaultBackoff`, `JobDefaultBackoffType`, `JobDefaultKey`, `JobDefaultsApplyState`, `JobDefaultsEntry`, `JobDefaultsInfo`, `JobDefaultsPatch`, `JobDefaultsStoredValues`, `JobDefaultsUpdate`, `JobDefaultsValues`, `JobDefaultsWriteOptions`, `JobDefaultsWriteResult`, `JobDefinition`, `JobDefinitionOf`, `JobDefinitionOptions`, `JobDto`, `JobEntryData`, `JobEntryResult`, `JobEvent`, `JobFilter`, `JobFlow`, `JobFlowDto`, `JobHandlerResultOf`, `JobHooks`, `JobInclude`, `JobListSort`, `JobListWalk`, `JobMap`, `JobMapData`, `JobMapFromSchemas`, `JobMapOf`, `JobMapResult`, `JobName`, `JobOptionLayers`, `JobOptions`, `JobOrderField`, `JobPage`, `JobPageDto`, `JobPatch`, `JobProcessor`, `JobQuery`, `JobRecord`, `JobRef`, `JobResultOf`, `JobState`, `JobTypeEntry`, `JobUpdate`, `JobWorkerRef`, `JobsApi`, `JobsApiAckMessage`, `JobsApiAckRejection`, `JobsApiAction`, `JobsApiAuthorize`, `JobsApiAuthorizeContext`, `JobsApiAuthorizeResult`, `JobsApiClientMessage`, `JobsApiConfig`, `JobsApiContext`, `JobsApiCsrfOptions`, `JobsApiDocsOptions`, `JobsApiErrorMessage`, `JobsApiEventMessage`, `JobsApiGapMessage`, `JobsApiGapReason`, `JobsApiHeartbeatMessage`, `JobsApiHelloMessage`, `JobsApiLimits`, `JobsApiListQueues`, `JobsApiMode`, `JobsApiPingMessage`, `JobsApiPongMessage`, `JobsApiRouteInfo`, `JobsApiSerializers`, `JobsApiServerMessage`, `JobsApiSocketData`, `JobsApiSubscribeMessage`, `JobsApiUnsubscribeMessage`, `JobsApiWebSocket`, `JobsApiWebSocketEncryption`, `JobsApiWebSocketOptions`, `JobsApiWsErrorCode`, `JobsDriver`, `JobsNotifierEvents`, `JobsNotifierOptions`, `JobsPage`, `JobsWalkPage`, `ListJobsOptions`, `LocalWorker`, `LocalWorkerTarget`, `LockInfo`, `LogFields`, `Logger`, `LoggerLike`, `MetaDto`, `MetricsLimits`, `MetricsOptions`, `MetricsQuery`, `MetricsRecording`, `MetricsSupport`, `MongoClientConstructor`, `MongoClientLike`, `MongoClientOptionsLike`, `MongoCollection`, `MongoDriverOptions`, `NameLimits`, `NamespaceMetricKind`, `NamespaceMetricsQuery`, `NamespaceMetricsRead`, `NotifierFollowSource`, `ObjectIdLike`, `OpenApiDocument`, `OpenApiSecurityScheme`, `PageDto`, `PageInfoDto`, `ParentToChild`, `ParsedCron`, `PendingMetric`, `PendingOptionsRewrite`, `PendingOptionsRewriteResult`, `PendingRewritePlan`, `PendingSummon`, `PendingThroughput`, `ProblemDto`, `ProblemIssueDto`, `ProcessorContext`, `PromoteDelayedResult`, `PromotionRead`, `ProviderApiVersions`, `ProviderCallContext`, `ProviderDto`, `ProviderErrorKind`, `ProviderIdentity`, `ProviderListDto`, `ProviderSchemaDto`, `ProviderValidateBody`, `ProviderValidationDto`, `QueueDemand`, `QueueDemandDto`, `QueueDemandListDto`, `QueueDemandListQuery`, `QueueDemandQuery`, `QueueDriver`, `QueueEventsOf`, `QueueJobOf`, `QueueLimits`, `QueueRef`, `QueueStateEntry`, `QueueSummary`, `QueueSummaryDto`, `QueueSummonDto`, `QueueThroughput`, `QueuedTrigger`, `RateLimit`, `RawBusynessBucket`, `RawDurationBucket`, `RedisDriverOptions`, `RegistryBulkEntry`, `RegistryFlowChild`, `RegistryFlowNode`, `RegistryQueue`, `RegistryQueueEvents`, `RegistryQueueOption`, `RegistryWorker`, `RegistryWorkerEvents`, `RemoteEndpointTarget`, `RemoteExecutorFileTarget`, `RemoteExecutorTargetOptions`, `RemoteHealthOptions`, `RemoteHeartbeatOptions`, `RemoteRunnerEndpoint`, `RemoteRunnerOptions`, `RemoteTlsOptions`, `RemoteWorkerOptions`, `RepeatEveryOptions`, `RepeatOptions`, `RepeatRecord`, `Repeatable`, `RepeatableDto`, `RepeatableInfo`, `ResolveRunnerConfigInput`, `ResolvedAnalyticsRange`, `ResolvedJobOptions`, `ResolvedMetricsOptions`, `ResolvedRunLogCaptureOptions`, `ResolvedRunnerConfig`, `ResolvedRunnerOptions`, `ResolvedSyncOptions`, `Retention`, `RetryAllOptions`, `RetryAllOptionsOf`, `RetryJobOf`, `RewritableJob`, `RunContext`, `RunHandle`, `RunHistoryCursorKey`, `RunHistoryPage`, `RunHistoryQuery`, `RunHistoryWalk`, `RunLogAppendResult`, `RunLogCaps`, `RunLogCaptureInit`, `RunLogCaptureOptions`, `RunLogInput`, `RunLogLine`, `RunLogOptions`, `RunLogPage`, `RunLogQuery`, `RunLogRedactOptions`, `RunLogRedactor`, `RunLogStream`, `RunLogTotals`, `RunOutcome`, `RunProgress`, `RunRecord`, `RunRecordDto`, `RunSource`, `RunStatus`, `RunSummonedOptions`, `RunnerAllowedOverrides`, `RunnerConfigFieldsOptions`, `RunnerConfigInfo`, `RunnerConfigKey`, `RunnerConfigPatch`, `RunnerConfigValues`, `RunnerControlAction`, `RunnerControllerOptions`, `RunnerDriver`, `RunnerHandler`, `RunnerInfo`, `RunnerInfoDto`, `RunnerMetricsQuery`, `RunnerMetricsRead`, `RunnerMetricsSeries`, `RunnerMetricsTotals`, `RunnerMetricsTotalsQuery`, `RunnerRunCounters`, `RunnerRunDelta`, `RunnerRunTotals`, `RunnerSchedule`, `RunnerStats`, `RunnerStatus`, `RuntimeJobDefinition`, `ScheduleInput`, `ScheduleScope`, `SchemaChange`, `SchemaSyncOptions`, `SerializableContext`, `SharedRunnerInfo`, `SpawnCgroupOptions`, `SpawnOptions`, `SqlAdapter`, `SqlDialect`, `SqlDriverOptions`, `SqlTable`, `StoredJobDefaults`, `StoredJobOptions`, `StoredLimits`, `StoredRunnerConfig`, `StoredRunnerOverride`, `StoredSchedule`, `SummonBudgetDto`, `SummonCapabilities`, `SummonCheckDto`, `SummonCheckResult`, `SummonControllerEvents`, `SummonControllerOptions`, `SummonDedupe`, `SummonEventDto`, `SummonEventPayload`, `SummonFacet`, `SummonFailure`, `SummonFailureOutcome`, `SummonGroup`, `SummonGroupListDto`, `SummonGroupOptions`, `SummonGroupResetBody`, `SummonGroupStatus`, `SummonGroupStatusDto`, `SummonLastOutcome`, `SummonListDto`, `SummonListItemDto`, `SummonMarker`, `SummonNotConfiguredDto`, `SummonNowBody`, `SummonOption`, `SummonOutcomeKind`, `SummonPolicy`, `SummonPolicyDto`, `SummonPolicyKey`, `SummonPolicyStatus`, `SummonReason`, `SummonReleaseRequest`, `SummonRequest`, `SummonResetBody`, `SummonResult`, `SummonSkipReason`, `SummonStatus`, `SummonStatusDto`, `SummonTriggerDto`, `SummonTriggerStatus`, `SummonedArgs`, `SummonedExit`, `Summoner`, `SummonerFunction`, `SyncBackend`, `ThroughputBucket`, `ThroughputWriteResult`, `Ticker`, `TickerOptions`, `TriggerOutcome`, `TruncatedRunResult`, `TypedJob`, `TypedJobDefinition`, `TypedJobName`, `TypedJobProcessor`, `TypedRunRecord`, `UnitStatus`, `UntypedJobName`, `UpdateDataOf`, `UpdateFilterLike`, `UpdateResultLike`, `UrlDefaults`, `WatchedSummon`, `WhenDeclared`, `WhenUndeclared`, `WorkerConfigBound`, `WorkerConfigEntry`, `WorkerConfigInfo`, `WorkerConfigKey`, `WorkerConfigOverride`, `WorkerConfigPatch`, `WorkerConfigResult`, `WorkerConfigValues`, `WorkerControlAction`, `WorkerControlEntry`, `WorkerControlInfo`, `WorkerControlMode`, `WorkerControlOptions`, `WorkerControlResult`, `WorkerControlSweep`, `WorkerControllerOptions`, `WorkerDesiredState`, `WorkerDriverEvent`, `WorkerDto`, `WorkerEventName`, `WorkerEventPayloads`, `WorkerEventsOf`, `WorkerInfo`, `WorkerJobTotals`, `WorkerMetricsQuery`, `WorkerMetricsRead`, `WorkerMetricsRef`, `WorkerMetricsSeries`, `WorkerMetricsTotals`, `WorkerMetricsTotalsQuery`, `WorkerOptions`, `WorkerSelector`, `WorkerState`, `WorkerStopEntry`, `WorkerStopPersistence`, `WorkerSummonInfo`, `WorkerSummonProvenance`, `WorkerTarget`, `WorkerTargetAttempt`, `WorkerTargetCloseOptions`, `WorkerTargetContext`, `WorkerTargetExecutor`, `WorkerTargetFactory`, `WorkerTargetInfo`, `WorkerTargetKind`, `WorkerTargetMode`, `WorkerThreadTarget`
 
@@ -1103,9 +1213,9 @@ Types: `ComputeProvider`, `ComputeProviderDefinition`, `ConfiguredProvider`, `Du
 
 ### `@bunnery/jobs/provider/auth`
 
-Values: `resolveAwsCredentials`, `signAwsRequest`
+Values: `resolveAwsCredentials`, `resolveAzureToken`, `resolveGoogleToken`, `signAwsRequest`
 
-Types: `AwsCredentialSource`, `AwsCredentials`, `SignAwsRequestOptions`
+Types: `AwsCredentialSource`, `AwsCredentials`, `AzureTokenSource`, `GoogleTokenSource`, `SignAwsRequestOptions`
 
 ### `@bunnery/jobs/provider/testing`
 
@@ -1119,17 +1229,41 @@ Values: `SUMMON_PAYLOAD_KEY`, `ecsRunTask`, `lambdaExecute`, `lambdaInvoke`
 
 Types: `EcsRunTaskOptions`, `LambdaExecuteOptions`, `LambdaInvokeOptions`
 
+### `@bunnery/jobs/providers/azure`
+
+Values: `acaJob`
+
+Types: `AcaJobOptions`
+
 ### `@bunnery/jobs/providers/fly`
 
 Values: `flyMachines`
 
 Types: `FlyMachinesOptions`
 
+### `@bunnery/jobs/providers/google`
+
+Values: `cloudRunJob`, `cloudRunWorkerPool`
+
+Types: `CloudRunJobOptions`, `CloudRunWorkerPoolOptions`
+
 ### `@bunnery/jobs/providers/https`
 
 Values: `httpsExecute`
 
 Types: `HttpsExecuteConfig`
+
+### `@bunnery/jobs/providers/render`
+
+Values: `renderJob`
+
+Types: `RenderJobOptions`
+
+### `@bunnery/jobs/providers/ssh`
+
+Values: `sshSystemdRun`
+
+Types: `SshSystemdRunOptions`
 
 ### `@bunnery/jobs/providers/tcp`
 
@@ -1169,7 +1303,7 @@ Types: `BufferingHttpProxyOptions`, `BufferingMode`, `ConformRemoteExecutorOptio
 
 ### `@bunnery/jobs/summon`
 
-Values: `SUMMON_ARGS`, `SummonController`, `defineSummoner`, `runSummoned`, `summonedFromArgs`
+Values: `SUMMON_ARGS`, `SummonController`, `defineSummoner`, `lookupSummon`, `runSummoned`, `summonStaticArgs`, `summonedFromArgs`
 
 Types: `DefineSummonerOptions`, `PendingSummon`, `ProviderApiVersions`, `ProviderCallContext`, `ProviderIdentity`, `RunSummonedOptions`, `SummonCapabilities`, `SummonCheckResult`, `SummonControllerEvents`, `SummonControllerOptions`, `SummonDedupe`, `SummonEventPayload`, `SummonFacet`, `SummonFailure`, `SummonFailureOutcome`, `SummonGroup`, `SummonGroupOptions`, `SummonGroupStatus`, `SummonLastOutcome`, `SummonMarker`, `SummonOption`, `SummonOutcomeKind`, `SummonPolicy`, `SummonPolicyStatus`, `SummonReason`, `SummonReleaseRequest`, `SummonRequest`, `SummonResult`, `SummonSkipReason`, `SummonStatus`, `SummonTriggerStatus`, `SummonedArgs`, `SummonedExit`, `Summoner`, `SummonerFunction`, `UnitStatus`, `WatchedSummon`
 

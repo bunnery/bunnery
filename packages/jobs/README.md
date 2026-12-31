@@ -99,6 +99,10 @@ Besides this README, every export carries JSDoc, and the
   - [Summon policy](#summon-policy)
   - [On AWS: `./providers/aws`](#on-aws-providersaws)
   - [On Fly: `./providers/fly`](#on-fly-providersfly)
+  - [On Google Cloud: `./providers/google`](#on-google-cloud-providersgoogle)
+  - [On Azure: `./providers/azure`](#on-azure-providersazure)
+  - [On Render: `./providers/render`](#on-render-providersrender)
+  - [On your own hosts: `./providers/ssh`](#on-your-own-hosts-providersssh)
   - [When the summoner fails: provider errors](#when-the-summoner-fails-provider-errors)
   - [Testing a provider: `./provider/testing`](#testing-a-provider-providertesting)
   - [Signing AWS calls: `./provider/auth`](#signing-aws-calls-providerauth)
@@ -203,7 +207,11 @@ bun add chrono-node    # dates in words
 | `@bunnery/jobs/provider/testing` | the provider conformance kit, for a provider's own tests: see [Testing a provider](#testing-a-provider-providertesting) |
 | `@bunnery/jobs/providers/aws` | summoning workers on AWS: `ecsRunTask`, an ECS task per unit, and `lambdaInvoke`, a Lambda invocation per unit; and `lambdaExecute`, a remote worker's attempts as synchronous Lambda invocations: see [On AWS](#on-aws-providersaws) |
 | `@bunnery/jobs/providers/fly` | summoning workers on Fly: `flyMachines`, a Machine of a pool woken, or one created, per unit: see [On Fly](#on-fly-providersfly) |
-| `@bunnery/jobs/provider/auth` | signing a platform's API calls with no SDK: `signAwsRequest` (AWS Signature Version 4) and `resolveAwsCredentials` (AWS's credential chain): see [Signing AWS calls](#signing-aws-calls-providerauth) |
+| `@bunnery/jobs/providers/google` | summoning workers on Google Cloud: `cloudRunJob`, a Cloud Run job execution per unit, and `cloudRunWorkerPool`, a worker pool's instance count: see [On Google Cloud](#on-google-cloud-providersgoogle) |
+| `@bunnery/jobs/providers/azure` | summoning workers on Azure: `acaJob`, a Container Apps job execution per unit: see [On Azure](#on-azure-providersazure) |
+| `@bunnery/jobs/providers/render` | summoning workers on Render: `renderJob`, a one-off job per unit: see [On Render](#on-render-providersrender) |
+| `@bunnery/jobs/providers/ssh` | summoning workers on your own hosts: `sshSystemdRun`, a systemd user service per unit, started over SSH: see [On your own hosts](#on-your-own-hosts-providersssh) |
+| `@bunnery/jobs/provider/auth` | signing a platform's API calls with no SDK: `signAwsRequest` (AWS Signature Version 4), `resolveAwsCredentials` (AWS's credential chain), `resolveGoogleToken` and `resolveAzureToken` (Google Cloud and Azure access tokens): see [Signing AWS calls](#signing-aws-calls-providerauth) |
 | `@bunnery/jobs/remote` | the remote-worker protocol and `createRemoteExecutor`, safe in a browser or a V8 isolate: see [Remote executors](#remote-executors-createremoteexecutor) |
 | `@bunnery/jobs/remote/testing` | the executor test kit, Bun only: `conformRemoteExecutor`, the fault proxies and `spawnExecutor`: see [Testing an executor](#testing-an-executor-remotetesting) |
 | `@bunnery/jobs/adapters/http`, `/adapters/cloudflare`, `/adapters/lambda`, `/adapters/azure` | the executor on a platform that does not hand it a `Request`, browser-safe: see [Runtime adapters](#on-a-serverless-platform-runtime-adapters) |
@@ -2750,6 +2758,64 @@ Throughput is a minute per bucket, for one queue at a time. Per-second
 buckets, the namespace total in one read, and series for runners and
 workers are [analytics](#analytics).
 
+### A unit on fixed arguments: `lookupSummon`
+
+Some platforms start every unit of a pool from one fixed command line, so an
+attempt cannot pass its id (a Cloud Run worker pool is one). A provider for
+such a platform declares `passes: "lookup"` (summon `0.3`): the pool is
+deployed once with the policy's **static arguments**, every argument an
+attempt passes but the id, plus `--bun-jobs-summon-lookup=1`, and each unit
+looks its attempt up in the queue's state when it boots.
+
+```ts
+import { BunJobs, lookupSummon, runSummoned, summonStaticArgs } from "@bunnery/jobs";
+
+// Once, where the policy is defined: print what the pool's command takes.
+console.log(summonStaticArgs(jobs, "media").join(" "));
+
+// In the unit, before it builds its workers:
+const summon = await lookupSummon(jobs); // undefined: run unsummoned
+const workers = ["emails", "images"].map((queue) =>
+  jobs.worker(queue, handlers[queue], { summon }),
+);
+await runSummoned(workers, { summon, mode: "until-stopped", grace: 10_000 });
+```
+
+- **`summonStaticArgs(jobs, queueOrGroup)`** names a queue, or a shared
+  unit's group; a group summoned per queue has a pool per queue, so name the
+  queue. It throws a `ConfigError` for a summoner that does not declare
+  `passes: "lookup"`. The arguments change with the policy's queues and
+  their order, the group's name, `maxLifetime` and the platform's grace:
+  redeploy the pool, at zero instances, when they do.
+- **`lookupSummon(jobs, argv?)`** answers the one pending attempt of its
+  kind whose boot budget has not run out, as `summonedFromArgs()` would
+  have answered it with the id on the command line. With none it answers
+  `undefined`, and the unit runs unsummoned. Always pass `mode:
+  "until-stopped"` and the pool's grace to `runSummoned`, so an instance
+  with no attempt does not exit on idle and get restarted by the pool. A
+  command line with an id reads as `summonedFromArgs()` reads it, so one
+  entry script serves both kinds of platform.
+- **A restarted instance takes its place back** while its attempt is still
+  watched (until the attempt's boot budget ends): the worker's claim takes
+  the place of the holder that is gone. Later, it runs unsummoned.
+- **A shared unit checks its queues** against the ones its group's state
+  names, which every claim of its controller writes. State that names none
+  (written by a per-queue controller, or by an older version) is not this
+  unit's, and answers `undefined`. Queues that differ are a misconfigured
+  pool: the unit logs one `error`, marks the attempt on every member queue
+  as exited with code `1` and reason `"lookup-members"`, so the controller
+  settles it `lost` with the detail `exited-with-error:lookup-members` at
+  its next check, and then **parks**, since a pool restarts an instance
+  that exits. Once the platform stops it (`SIGTERM` or `SIGINT`), the
+  promise rejects with that `ConfigError`.
+- **The controller holds such a summoner to one pending attempt**
+  (`maxPending` is clamped to 1, with a `warn` when it was set higher),
+  refuses it below summon `0.3`, and refuses it for a shared unit of one
+  queue, whose arguments name no group: summon that queue per queue.
+- **A unit on fixed arguments counts as summoned:** a `BunJobs` built in it
+  with a `summon` option has inert controllers (unless `fromSummoned`), as
+  one with an id on its command line does.
+
 ## Summoned workers: `runSummoned`
 
 A worker started on demand — by a summoner, a scaler or a platform's job
@@ -2808,11 +2874,11 @@ it fires on the first empty pass, before a dead worker's locks have lapsed.
 
 | Field | What it is |
 |---|---|
-| `reason` | `"idle"`, `"parked"` (an operator stopped it), `"signal"`, `"deadline"`, `"error"` (`run()` failed), or `"closed"` (something other than `runSummoned` closed the worker). |
+| `reason` | `"idle"`, `"parked"` (an operator stopped it), `"signal"`, `"deadline"`, `"error"` (`run()` failed), `"closed"` (something other than `runSummoned` closed the worker), or `"lookup-members"`, which only [`lookupSummon`](#a-unit-on-fixed-arguments-lookupsummon) writes on a claim, for a unit whose queues are not its group's. |
 | `signal` | The signal, for `"signal"`. |
 | `ranForMs` | How long it ran. |
 | `completed`, `failed` | Jobs it completed, attempts it failed. |
-| `code` | `0` for every reason but `"error"`, which is `1`. |
+| `code` | `0` for every reason but `"error"` and `"lookup-members"`, which are `1`. |
 | `queues` | Each queue's own `{ completed, failed }`, keyed by queue, when it ran a set of workers (below). Absent for `runSummoned(worker)`. |
 
 **Exit 0 is deliberate.** Several platforms restart a non-zero exit (Fly and
@@ -4868,7 +4934,8 @@ extended — so until then attempts go on at the cooldown's pace; a code-1
 mark is read at the next check. A worker still running when the watch ends
 has run: a later crash is left to the orphan rule. A summoner with
 `passes: "none"` gives the worker no id to claim, and its attempts register
-by a worker's start time alone.
+by a worker's start time alone. One with `passes: "lookup"` registers by id:
+its unit looks the id up at boot ([`lookupSummon`](#a-unit-on-fixed-arguments-lookupsummon)).
 
 **Two counts: `failures` and the loss streak.** `failures` is what the
 backoff and the circuit read. It is reset by any registration, as it always
@@ -4955,18 +5022,33 @@ it pending.
 **The driver** must be reachable from another process, with queue state and
 worker records: the memory driver is a `ConfigError`, and the file and SQLite
 drivers only summon onto the same host. In a process that was itself summoned
-(`--bun-jobs-summon-id=`) or a runner child (`BUN_JOBS_CHILD=1`) a controller
-is **inert** unless its policy says `fromSummoned: true`, so a config module a
+(`--bun-jobs-summon-id=`, or a pool's fixed `--bun-jobs-summon-lookup`) or a
+runner child (`BUN_JOBS_CHILD=1`) a controller is **inert** unless its policy says `fromSummoned: true`, so a config module a
 worker shares cannot make it summon more workers. A process such a worker
 spawns cannot know it descends from one; its controller is live, but under the
 same per-queue guards as every other.
 
 Each attempt that changes state emits `summon` on the controller
 (`{ id, outcome, kind, count?, handles?, reason?, detail? }`: `started`,
-`registered`, `lost`, `failed`, `unavailable`, `deduped`, `already-running`,
-`budget-exhausted`, `released`) and is logged. `controller.status()` reads the
-shared state, and `controller.reset()` clears failures, backoff and an open
-circuit — and, with `{ budget: true }`, the budget's usage.
+`registered`, `lost`, `failed`, `unavailable`, `at-capacity`, `deduped`,
+`already-running`, `budget-exhausted`, `released`) and is logged. Its `id` is
+`""` for an outcome no attempt owns: `budget-exhausted`, `released`, and a
+refused release (`failed`, detail `release:<code>`).
+`controller.status()` reads the shared state, and `controller.reset()` clears
+failures, backoff, an open circuit and an `at-capacity` wait — and, with
+`{ budget: true }`, the budget's usage.
+
+**`at-capacity` is a provider at its own ceiling**, such as a pool at its
+most instances, and not a failure: the attempt's hour, day and group budget
+is given back, failures, backoff and the circuit stay as they were, and
+`onSummonFailed` is not called. Until `status().capacityUntil` (the
+provider's `retryAfterMs`, or the cooldown) a check skips with
+`at-capacity`; `check({ force: true })` (the UI's "Summon now") tries at
+once. An attempt the provider answers `started` clears it, since the
+platform has just shown there is room, and so does a release; any other
+answer leaves it. **Upgrade the management API's processes
+before the controllers**: an older API that validates its responses refuses
+a status whose last outcome is `at-capacity`.
 
 **`onSummonFailed` is told when summoning goes wrong**, so a page or a
 ticket does not depend on someone watching the event stream:
@@ -5030,7 +5112,7 @@ is read from storage instead (`local: false`):
 | GET | `/summon/groups` | `queues.list` | `SummonGroupListDto`: every [summon group](#one-budget-for-several-queues-group) with shared state, by name — its budget usage and limits, each queue's share, and every provider kind's shared circuit (`circuits`) — read from storage, whether or not a controller in it runs here. Each group redacted to the members the caller may read (below), and left out when it may read none |
 | GET | `/summon/groups/:group` | `queues.read`, per member | `SummonGroupStatusDto`: one group, as above. 409 `SUMMON_NOT_CONFIGURED` for a group with neither state nor a local controller, and — answered alike — for one none of whose members the caller may read |
 | POST | `/summon/groups/:group/reset` | `queues.summon`, on every member | `{ "circuit"?: true, "budget"?: true }` (`SummonGroupResetBody`): closes the group's shared circuit (every kind) and clears its budget usage, then the `SummonGroupStatusDto` after it. 403 unless `authorize` allows `queues.summon` on every member. Needs a controller in the group in the API's process |
-| POST | `/queues/:queue/summon` | `queues.summon` | "Summon now": `check({ reason: "manual", force })`, `force` defaulting to `true` (it skips the cooldown only), as a `SummonCheckDto`. For a shared unit's queue, `queues.summon` on every queue of the unit |
+| POST | `/queues/:queue/summon` | `queues.summon` | "Summon now": `check({ reason: "manual", force })`, `force` defaulting to `true` (it skips the cooldown and an `at-capacity` hold only), as a `SummonCheckDto`. For a shared unit's queue, `queues.summon` on every queue of the unit |
 | POST | `/queues/:queue/summon/reset` | `queues.summon` | `reset({ budget })`, then the `SummonStatusDto` after it. The optional body `{ "budget": true }` also clears the budget's usage (`/meta.features.summonResetBudget` says it is accepted); without it the usage is kept. For a shared unit's queue, `queues.summon` on every queue of the unit, and the status redacted as `GET` redacts it |
 
 The status's `budget` (and each `GET /summon` item's) is `{ hour, perHour,
@@ -5588,7 +5670,7 @@ Example: [`02-queues/summon-shared-unit.ts`](https://github.com/bunnery/bunnery/
 | `maxLifetime` | `3_600_000`, or the summoner's own cap when lower (Lambda's 15 minutes) | Passed to the worker as `--bun-jobs-summon-max-lifetime-ms`. Above the summoner's cap it is a `ConfigError`. |
 | `servedBy` | `"any-worker"` | Or `"summoned-only"`. Paused and parked workers never serve. |
 | `requireIsolation` | none | The least isolation the summoner must declare (its `capabilities.isolation`): a boundary, `"none"` < `"container"` < `"gvisor"` < `"microvm"` = `"vm"`, or `{ boundary, perJob?, egress? }` with `perJob: true` for a boundary per job and `egress` (`"none"` < `"restricted"` < `"open"`) the most open network access accepted. A summoner that declares less, or nothing (none), is a `ConfigError` when the controller binds it; a provider whose config validates asynchronously is checked once it is ready, and then every check throws it and the summon status's `summoner.readiness` is `"failed"`. |
-| `scaleDown` | `300_000` | Scale style: how long nothing is outstanding before the count goes to 0. |
+| `scaleDown` | `300_000` | Scale style: how long nothing is outstanding before the count goes to 0. Never while an attempt is pending or the circuit is open ([see below](#releasing-a-scale-style-unit)). |
 | `summonTimeout` | `30_000` | How long one summoner call may take; its `signal` aborts then. Also how long an attempt waits for a provider whose config validates asynchronously (`ready`), and how long `close()` waits for `summon` events still publishing. |
 | `env` | `{}` | Static environment for every request. Never identity. |
 | `fromSummoned` | `false` | Whether the controller runs in a summoned process or runner child. |
@@ -5666,13 +5748,46 @@ policy?.env;        // ["REGION", "TOKEN"]: names only, never a value
   grace are what the summoner declares, `summoner.capabilities.shutdown`
   (and what a summoned worker is told as `--bun-jobs-summon-grace-ms`); the
   policy cannot set them.
+<a id="releasing-a-scale-style-unit"></a>
+
+**Releasing a scale-style unit.** Once every queue has been idle for
+`scaleDown.after`, the controller calls the summoner's `release` with a target
+of `0`, with four rules:
+
+- **Never while an attempt is pending.** Its unit may still be booting, and a
+  count of zero would stop it; the release waits until the attempt registers
+  or is lost.
+- **No summon while a release is in flight.** Before the call the controller
+  marks the queue's shared state, by compare-and-set and only while nothing
+  is pending; until the call returns (at most `summonTimeout`), every
+  controller of the queue skips its claim as `pending`, so no replica starts a
+  unit that the zero would then stop. A call that runs past `summonTimeout`
+  and lands later can still stop a unit started after it.
+- **A refused release opens the circuit.** An `auth` or `misconfigured`
+  `ProviderError` from `release` counts as a summon's does: the circuit opens
+  at once, `status().last` is `{ id: "", outcome: "failed", detail:
+  "release:PROVIDER_AUTH" }` (or `PROVIDER_MISCONFIGURED`), a `summon` event
+  with that `id: ""` and detail is emitted (naming the group when it counts on
+  the group's circuit), `onSummonFailed` hears it and the opening, and one
+  `error` is logged. Any other throw rejects the check, as before, and counts
+  nothing.
+- **No release while the circuit is open**, the queue's or, in a group with
+  `circuit`, the group's for the summoner's kind. After `circuit.resetAfter`
+  one release is tried, and a refusal opens it again. A release that works
+  leaves the failure count alone: it proves the platform's API, not a unit, so
+  the circuit stays half-open until a summon registers. An open circuit holds
+  the platform at its count, which it may bill, until the provider is fixed or
+  `reset()` is called; a circuit opened by summon failures holds scale-to-zero
+  back too.
+
 - **Local only.** Only the process running the controller knows its policy:
   it is never persisted, so a status read from storage (`local: false`) has
   no `policy`.
 
 `defineSummoner` also takes `style` (`"launch"`, `"scale"` with a `release`,
 or `"wake"`), `passes` (`"argv"`, or `"none"` when the platform's command line
-is fixed: attempts are then released by a worker's start time), `dedupe` (how
+is fixed: attempts are then released by a worker's start time; `"lookup"` is
+a compute provider's, see [`lookupSummon`](#a-unit-on-fixed-arguments-lookupsummon)), `dedupe` (how
 long and in which characters `request.dedupeKey` may be) and `shutdown`. A
 request's `id` never repeats, even after the queue's state is purged, and
 everything in it but `demand` and `reason` is a pure function of that id, so a
@@ -5966,6 +6081,474 @@ const jobs = new BunJobs({
   ([Fly.io architecture](https://docs.fly.io/reference/architecture)). Not
   per job (a Machine's worker runs many jobs), and egress `"open"`.
 
+### On Google Cloud: `./providers/google`
+
+First-party summoners for [Cloud Run jobs](https://cloud.google.com/run/docs/create-jobs)
+and [worker pools](https://cloud.google.com/run/docs/deploy-worker-pools),
+through the Cloud Run Admin API with a token from
+[`resolveGoogleToken`](#google-cloud-and-azure-tokens), so no SDK is
+installed. Bun only.
+
+#### Google Cloud Run jobs: `cloudRunJob`
+
+A Cloud Run job execution per summoned unit, through `jobs.run` with
+overrides: the summon arguments become the worker container's `args`, the
+policy's `env` its environment, the unit's count the execution's task
+count, and `maxLifetime` each task's timeout.
+
+```ts
+import { BunJobs } from "@bunnery/jobs";
+import { cloudRunJob } from "@bunnery/jobs/providers/google";
+
+const jobs = new BunJobs({
+  driver: { type: "sql", url: process.env.DATABASE_URL! },
+  summon: {
+    emails: {
+      summoner: cloudRunJob({
+        project: "my-project",
+        region: "europe-west1",
+        job: "jobs-worker",
+      }),
+    },
+  },
+});
+```
+
+| Option | Default | What it does |
+|---|---|---|
+| `project` | required | The Google Cloud project's id (or number) the job is in. |
+| `region` | required | The job's region, e.g. `"europe-west1"`. |
+| `job` | required | The Cloud Run job's name. |
+| `container` | the job's only one | The container that runs the worker. Required when the job has more than one. |
+| `credentials` | Google's chain | Where the token comes from: a service-account key, `{ metadata: true }`, or a function. By default, `GOOGLE_APPLICATION_CREDENTIALS`, then the metadata server (on Cloud Run, GKE or a VM). |
+| `endpoint` | `https://run.googleapis.com` | Another origin, for tests. |
+| `bootBudget` | `180_000` | How long an execution may take to register its worker, in ms. |
+
+- **The image's entry point starts the worker.** The summon arguments
+  replace the container's `args` (its `CMD`), and its entry point (its
+  `ENTRYPOINT`, or the job's `command`) stays, so make that `bun worker.ts`
+  with `runSummoned(worker)` in it.
+- **The identity needs `run.jobs.runWithOverrides`**, beside
+  `run.executions.get` and `run.executions.cancel` to follow and stop an
+  execution. Grant them on the one job, not the project. `validate()` asks
+  Cloud Run which it holds, and fails without the first.
+- **`count` is the execution's task count**, up to 10,000. Every task gets
+  the same arguments, so an execution can serve
+  [a shared unit](#one-unit-for-several-queues-groupunit-shared).
+- **`maxLifetime` is each task's timeout**, at most 168 hours. Cloud Run
+  stops a task with SIGTERM and kills it 10 s later, and the worker is
+  given that grace.
+- **No dedupe.** `jobs.run` takes no idempotency key, so the controller's
+  in-flight marker is the only guard: a retried summon can start a second
+  execution, as with `lambdaInvoke`. A task that fails is retried by Cloud
+  Run with the same arguments, up to the job's `maxRetries`: set it to `0`
+  unless a crashed worker should start again.
+- **Throttling and quotas.** Cloud Run allows 180 runs a minute per project
+  and region. A rate limit (`RATE_LIMIT_EXCEEDED`) is `throttled`, waiting
+  what Google's `RetryInfo` says, or 10 s; a spent quota
+  (`RESOURCE_QUOTA_EXCEEDED`) is `quota`. A run whose operation has already
+  failed with `RESOURCE_EXHAUSTED` or `UNAVAILABLE` is `unavailable`.
+- **Long tasks may be paused.** For a task over an hour, Cloud Run may move
+  it during maintenance: it sends SIGTSTP, pauses the container, then sends
+  SIGCONT, and a lease shorter than the pause is given to another worker.
+  Keep a summoned drain under an hour, or its leases longer.
+- **Isolation**: it declares `"microvm"`. Google: "Cloud Run jobs, worker
+  pools, and instances run on the second generation execution environment",
+  which "is based on Linux microVMs"
+  ([Cloud Run security design](https://cloud.google.com/run/docs/securing/security)).
+  Not per job (a task's worker runs many jobs), and egress `"open"`.
+- **Not yet checked against a live account.** It follows Google's
+  documentation, and its tests run against a stand-in of the API.
+
+#### Google Cloud Run worker pools: `cloudRunWorkerPool`
+
+A Cloud Run worker pool whose manual instance count each summon raises,
+and a release sets back to zero. A pool's command line belongs to its
+revision, and changing it replaces the running instances, so no attempt id
+can reach one: the pool is deployed once with the policy's static
+arguments, and each instance looks its attempt up at boot
+([`lookupSummon`](#a-unit-on-fixed-arguments-lookupsummon)).
+
+```ts
+import { BunJobs } from "@bunnery/jobs";
+import { cloudRunWorkerPool } from "@bunnery/jobs/providers/google";
+
+const jobs = new BunJobs({
+  driver: { type: "sql", url: process.env.DATABASE_URL! },
+  summon: [
+    {
+      queues: ["emails", "images"],
+      group: { name: "media", unit: "shared" },
+      summoner: cloudRunWorkerPool({
+        project: "my-project",
+        region: "europe-west1",
+        workerPool: "jobs-pool",
+        maxInstances: 10,
+      }),
+    },
+  ],
+});
+```
+
+Deploy the pool with the worker's container `args` set to what
+`summonStaticArgs(jobs, "media")` prints, and a manual instance count of
+`0`; its entry point runs the worker file, which calls
+`lookupSummon(jobs)` and `runSummoned(workers, { summon, mode:
+"until-stopped", grace: 10_000 })`.
+
+| Option | Default | What it does |
+|---|---|---|
+| `project` | required | The Google Cloud project's id (or number) the pool is in. |
+| `region` | required | The pool's region, e.g. `"europe-west1"`. |
+| `workerPool` | required | The worker pool's name. |
+| `maxInstances` | required | The most instances the pool may run, from 1 to 1,000: a summon never raises the count past it. |
+| `credentials` | Google's chain | Where the token comes from, as for `cloudRunJob`. |
+| `endpoint` | `https://run.googleapis.com` | Another origin, for tests. |
+| `bootBudget` | `180_000` | How long a new instance may take to look its attempt up and register its worker, in ms; also how long it waits at `maxInstances` before it asks again. |
+
+- **Sized from the pool's own count.** A summon reads the pool and sets
+  `min(current + count, maxInstances)`. It never uses the controller's
+  `target`, which counts workers that are not the pool's (an always-on
+  worker on the same queue) and cannot see an instance the pool restarted.
+  It never lowers the count: only a release does, to zero.
+- **At `maxInstances` it answers `at-capacity`**, for one `bootBudget`:
+  nothing is started, nothing counts as a failure, and the attempt's budget
+  is given back. A host older than summon `0.3` gets a `throttled` error
+  instead.
+- **Only the count changes.** The `PATCH` names
+  `scaling.manualInstanceCount` alone, which makes no revision, and sends
+  the pool's `etag`: a change made since the read (another replica's, a
+  hand edit) is refused, reported as `transient`, and read again at the
+  next check.
+- **Guarded against another policy's pool.** A summon whose arguments,
+  without the id, differ from the pool's deployed ones, or a release naming
+  another namespace, group or queues, is a `misconfigured` error, which
+  opens the circuit at once. So is a pool with no container carrying
+  `--bun-jobs-summon-lookup`, or with two.
+- **One attempt pending at a time** (`maxPending` is clamped to 1), and a
+  release waits until it has registered or been lost, since its instance
+  may still be booting.
+- **The identity needs `run.workerpools.get` and
+  `run.workerpools.update`** on the pool. `validate()` checks the token,
+  the pool, its lookup container, its count against `maxInstances` and the
+  permissions, and changes nothing.
+- **Cloud Run stops an instance with SIGTERM and kills it 10 s later**, and
+  which instance it stops when the count drops is its choice: only a
+  release to zero lowers it, once every queue is idle.
+- **Isolation**: it declares `"microvm"`, like `cloudRunJob`: worker pools
+  run on the second generation execution environment. Not per job, and
+  egress `"open"`.
+- **Not yet checked against a live account.** It follows Google's
+  documentation, and its tests run against a stand-in of the API that
+  restarts an instance and refuses a stale `etag`.
+
+### On Azure: `./providers/azure`
+
+A first-party summoner for [Azure Container Apps jobs](https://learn.microsoft.com/azure/container-apps/jobs),
+through Azure Resource Manager with a token from
+[`resolveAzureToken`](#google-cloud-and-azure-tokens), so no SDK is
+installed. Bun only.
+
+#### Azure Container Apps jobs: `acaJob`
+
+A Container Apps job execution per summoned unit, through `jobs/start`. A
+start's template replaces the job's whole template, so `acaJob` reads the
+job and sends its template back: the summon arguments after the worker
+container's `args`, and the policy's `env` beside the container's own.
+
+```ts
+import { BunJobs } from "@bunnery/jobs";
+import { acaJob } from "@bunnery/jobs/providers/azure";
+
+const jobs = new BunJobs({
+  driver: { type: "sql", url: process.env.DATABASE_URL! },
+  summon: {
+    emails: {
+      summoner: acaJob({
+        subscription: "00000000-0000-0000-0000-000000000000",
+        resourceGroup: "jobs",
+        job: "jobs-worker",
+      }),
+    },
+  },
+});
+```
+
+| Option | Default | What it does |
+|---|---|---|
+| `subscription` | required | The Azure subscription's id (a GUID) the job is in. |
+| `resourceGroup` | required | The job's resource group. |
+| `job` | required | The Container Apps job's name: a manual job whose container runs the worker. |
+| `container` | the job's only one | The container that runs the worker. Required when the job has more than one. |
+| `credentials` | Azure's chain | Where the token comes from: `{ tenantId, clientId, clientSecret }`, `{ tenantId, clientId, federatedTokenFile }`, `{ managedIdentity: true }` (or `{ managedIdentity: { clientId } }`), or a function. By default, `AZURE_CLIENT_SECRET`, then `AZURE_FEDERATED_TOKEN_FILE`, then a managed identity. |
+| `endpoint` | `https://management.azure.com` | Another origin, for tests or a sovereign cloud. |
+| `bootBudget` | `180_000` | How long an execution may take to register its worker, in ms. |
+
+- **The worker container's `args` come first.** The summon arguments
+  follow them, so the container's command (or the image's entry point)
+  with its own `args` must start `bun worker.ts` with `runSummoned(worker)`
+  in it. Its environment is sent back as the job holds it, secret
+  references by name, and a variable the policy's `env` also sets takes the
+  policy's value.
+- **Scope the identity to this one job.** The built-in *Container Apps Jobs
+  Operator* role can start jobs. Microsoft warns that "an identity that can
+  start a job can use an execution template to reference job secrets whose
+  names it knows", so treat the summoner's identity as able to read the
+  worker's database credentials. `validate()` reads the job, so a refused
+  read shows there.
+- **One execution per attempt**: when more units are wanted, the controller
+  starts the others on its next passes. The job's own parallelism sets how
+  many replicas an execution runs; keep it at 1.
+- **`maxLifetime` is the worker's own limit.** A start cannot change the
+  job's `replicaTimeout`, so keep the policy's `maxLifetime` under it, or
+  the platform stops the replica first. `validate()` reports the timeout,
+  and warns when the job is not manually triggered.
+- **No dedupe.** `jobs/start` takes no idempotency key, so the controller's
+  in-flight marker is the only guard: a retried summon can start a second
+  execution, as with `lambdaInvoke`. Set the job's replica retry limit to
+  `0` unless a crashed worker should start again.
+- **Errors.** ARM's error code decides before its status: `TooManyRequests`
+  and the other throttles are `throttled`, waiting what `Retry-After` says,
+  or 5 s; `QuotaExceeded` is `quota`, though ARM answers it with a 409. A
+  start refused with a code naming capacity or insufficient resources is
+  `unavailable`: Azure documents no answer for an environment with no room,
+  so this reading is unverified until a live check.
+- **Shutdown**: it declares SIGTERM with a 30 s grace, Kubernetes' default.
+  Container Apps does not document a job replica's grace.
+- **Isolation**: it declares `"container"`: replicas share a node's kernel.
+  Not per job (a replica's worker runs many jobs), and egress `"open"`.
+- **Not yet checked against a live account.** It follows Microsoft's REST
+  reference (API version `2026-07-01`), and its tests run against a
+  stand-in of the API.
+
+### On Render: `./providers/render`
+
+A first-party summoner for [Render one-off jobs](https://render.com/docs/jobs),
+through Render's REST API with an API key, so no SDK is installed. Bun only.
+
+#### Render one-off jobs: `renderJob`
+
+A one-off job per summoned unit, through `POST /v1/services/{serviceId}/jobs`.
+A job runs a command on an existing service's build (a background worker,
+a private or web service, or a cron job), so the worker needs no service of
+its own: Render bills the job by the second while it runs.
+
+```ts
+import { BunJobs } from "@bunnery/jobs";
+import { renderJob } from "@bunnery/jobs/providers/render";
+
+const jobs = new BunJobs({
+  driver: { type: "sql", url: process.env.DATABASE_URL! },
+  summon: {
+    emails: {
+      summoner: renderJob({
+        service: "srv-cph1rs3idesc73a2b2mg",
+        command: "bun worker.ts",
+      }),
+    },
+  },
+});
+```
+
+| Option | Default | What it does |
+|---|---|---|
+| `service` | required | The base service's id: `srv-…` (a web service, private service or background worker) or `crn-…` (a cron job). |
+| `command` | required | The start command the summon arguments follow, e.g. `"bun worker.ts"`: a worker file that calls `runSummoned`. One line. |
+| `apiKey` | `RENDER_API_KEY` | The Render API key, sent as `Authorization: Bearer …`. Read from the environment once, when the provider is configured. |
+| `plan` | the service's | The compute plan each job runs on, sent as `planId`. |
+| `endpoint` | `https://api.render.com/v1` | Another base URL, for tests. |
+| `bootBudget` | `180_000` | How long a job may take to register its worker, in ms. |
+
+- **The summon arguments follow `command`** in the job's `startCommand`,
+  each a word of its own. Every summon argument is made of letters, digits
+  and `-_.=`, so it reads the same whether or not a shell runs the command
+  (Render does not say); anything else is single-quoted for a POSIX shell.
+- **The job runs the service's last successful build**, with the service's
+  environment as it is when the job is created. A failed deploy leaves
+  summoned workers on the previous code, and a rotated secret does not reach
+  a job already running. A job has no environment of its own, so a policy's
+  `env` is refused when the controller is built: set it on the service.
+- **A job cannot use the service's persistent disk.**
+- **No dedupe.** A job takes no idempotency key, so the controller's
+  in-flight marker is the only guard: a retried summon can start a second
+  job, as with `lambdaInvoke`.
+- **One job per attempt**: when more units are wanted, the controller starts
+  the others on its next passes. Render allows 100 job creations a minute.
+- **Errors.** A `429` is `throttled`, waiting what `Retry-After` says, then
+  `Ratelimit-Reset` (read as a date when it is one, else as seconds), else a
+  minute. `401` and `403` (`insufficient_token_scope`) are `auth`, `400` and
+  `404` `misconfigured`. Render documents no answer for a spent quota or for
+  no room to start a job: a `402` is read as `quota`, and an error whose code
+  names capacity or insufficient resources as `unavailable`. Both readings
+  are unverified until a live check.
+- **`maxLifetime` is the worker's own limit.** Render ends a job after 30
+  days, and a job cannot be given a shorter cap, so the summoner declares
+  30 days and leaves the policy's `maxLifetime` to `runSummoned`.
+- **Shutdown**: it declares SIGTERM with 30 s, a Render service's default
+  shutdown delay (raised up to 300 s with `maxShutdownDelaySeconds`).
+  Whether cancelling a job follows it is not documented, so let the worker
+  drain within it.
+- **`validate()`** checks the key and the service, fails on a static site
+  (which has no build to run), and warns when the service is suspended.
+- **Isolation**: it declares `"container"`: Render runs a service in "a
+  containerized environment" ([Private network](https://render.com/docs/private-network)).
+  Not per job (a job's worker runs many jobs), and egress `"open"`.
+- **Not yet checked against a live account.** It follows Render's API
+  reference, and its tests run against a stand-in of the API.
+
+### On your own hosts: `./providers/ssh`
+
+A first-party summoner for machines you already run, over SSH. It runs the
+`ssh` client on this machine and starts each unit on a host with
+`systemd-run --user`, so nothing is installed on this side and only systemd
+on the host. Bun only; Linux hosts with systemd.
+
+#### SSH with systemd-run: `sshSystemdRun`
+
+A transient systemd user service per summoned unit: `systemd-run --user
+--unit=bun-jobs-… -p RuntimeMaxSec=… -- <bun> <entry> <summon arguments>`,
+on the host a hash of the attempt picks.
+
+```ts
+import { BunJobs } from "@bunnery/jobs";
+import { sshSystemdRun } from "@bunnery/jobs/providers/ssh";
+
+const jobs = new BunJobs({
+  driver: { type: "sql", url: process.env.DATABASE_URL! },
+  summon: {
+    emails: {
+      summoner: sshSystemdRun({
+        hosts: [
+          { host: "worker-1.example.com", hostKey: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA…" },
+          { host: "10.0.0.12", port: 2222, hostKey: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA…" },
+        ],
+        user: "jobs",
+        identityFile: "/run/secrets/bun-jobs-ed25519",
+        bun: "/usr/local/bin/bun",
+        entry: "/srv/app/worker.ts",
+      }),
+    },
+  },
+});
+```
+
+| Option | Default | What it does |
+|---|---|---|
+| `hosts` | required | The hosts to start units on, at least one: `{ host, port?, hostKey }`. `port` defaults to `22`. `hostKey` is the host's public key as `ssh-keyscan` prints it after the name (`"ssh-ed25519 AAAA…"`), or several, one per key type. |
+| `user` | required | The login user, whose systemd user manager runs the units. |
+| `identityFile` | required | The private key's path on this machine, passed to `ssh -i`. The provider never reads the key. |
+| `bun` | required | Bun's absolute path on the hosts. A user manager does not read the login shell's profile, so `PATH` is not relied on. |
+| `entry` | required | The worker file's absolute path on the hosts: a file that calls `runSummoned(worker)`. |
+| `workingDirectory` | the user's home | The units' working directory on the hosts, absolute. |
+| `multiplex` | `false` | Reuse one connection per host for a minute (`ControlMaster`), so a second call skips the handshake. POSIX only. |
+| `ssh` | the `ssh` on `PATH` | The `ssh` client to run, absolute. With none on `PATH` and none given, the provider refuses to build. |
+| `bootBudget` | `60_000` | How long a unit may take from the call to its worker registering, in ms. |
+| `forcedCommand` | `false` | Set it when the key is restricted to `bun-jobs-summon.sh` ([below](#restricting-the-key-bun-jobs-summonsh)): what the script would refuse is refused here first, when the controller is built and on each summon. |
+
+- **The host key is pinned.** Every call passes `BatchMode=yes`,
+  `StrictHostKeyChecking=yes`, `UserKnownHostsFile=` a file the provider
+  writes from `hostKey` (mode 0600, in a fresh 0700 directory) and
+  `GlobalKnownHostsFile=/dev/null`, so a host is checked against your
+  configuration alone and never trusted on first use. `IdentitiesOnly=yes`
+  with `-i identityFile`, `ConnectTimeout=10` and `ServerAliveInterval=15`.
+  They are on the command line, where they override any `ssh_config`.
+- **One unit per attempt.** The unit is named `bun-jobs-` and a base32 hash
+  of the namespace, the queue (or the group, for a shared unit) and the
+  attempt's dedupe key, so it is short and holds nothing but `a-z2-7`; the
+  readable names are in its description (`systemctl --user status`). The
+  host is picked by a hash of the dedupe key, so a retried attempt goes to
+  the same host, and systemd refuses a second unit of that name ("already
+  loaded"), which the provider answers as `already-running`. Hosts are not
+  balanced by load.
+- **One unit per call** (`maxCountPerCall: 1`): when more are wanted, the
+  controller starts the others on its next passes.
+- **The lifetime is systemd's.** The policy's `maxLifetime` is sent as
+  `RuntimeMaxSec`; past it systemd sends SIGTERM, and SIGKILL 10 s later
+  (`TimeoutStopSec`). Let the worker drain within 10 s.
+- **A unit that ended cleanly is gone; one that failed stays.** systemd
+  unloads a transient unit once it ends with status 0 (or is stopped), so
+  `status()` reads a unit it started and systemd no longer knows as exited
+  with 0. A unit that failed, or that ran past its lifetime, stays loaded as
+  `failed` with its result (`exit-code` and the status, or `timeout`), which
+  `status()` reports and `systemctl --user --failed` lists, until
+  `systemctl --user reset-failed`. Retrying that same attempt meanwhile
+  answers `already-running`; a new attempt has a new name.
+- **The policy's `env` crosses as `-E NAME=value` arguments**, which `ps`
+  shows on both machines, and the host's journal records. Never put a secret
+  there: keep secrets in a file on the host that the worker reads, or in the
+  user manager's environment. Names are letters, digits and `_`, not
+  starting with a digit.
+- **Every word is quoted** for the remote shell, so a value reaches the
+  worker exactly as given.
+- **Lingering.** A user manager stops with the user's last session unless
+  lingering is on: `loginctl enable-linger <user>` on each host, once.
+  `validate()` warns while it is off.
+- **Errors.** `ssh`'s own failures (exit 255) are read from its messages:
+  `Permission denied` is `auth`; a host key that is not `hostKey` is
+  `misconfigured`; a refused or timed-out connection or a name that does not
+  resolve is `transient`. A connection `sshd` drops before its handshake
+  (`kex_exchange_identification`, `Connection reset`), which it does past
+  its `MaxStartups`, is `throttled` with a wait of 10 s: those connections
+  last a handshake, which `ConnectTimeout=10` bounds. A remote exit of 126
+  or 127 (no `systemd-run` there) is `misconfigured`, as is any other
+  failed start or status read.
+- **`validate()`** connects to each host, reads `systemd-run --version` and
+  checks lingering, starting nothing. Each host's result is a check of its
+  own.
+- **Isolation**: it declares `"none"`: a unit is a process of the login
+  user, sharing the host with everything else that user runs.
+- **Not yet checked against a live host over the network.** Its tests run
+  the provider through a stand-in `ssh` client against stand-in systemd
+  commands, and against this machine's own systemd user manager.
+
+##### Restricting the key: `bun-jobs-summon.sh`
+
+The key can start these units and nothing else. @bunnery/jobs ships
+`scripts/bun-jobs-summon.sh`, a POSIX sh script to make the key's forced
+command: `sshd` runs it for every connection made with the key, and it runs
+the asked command only when it is one of the five the summoner sends
+(start, status, stop, `systemd-run --version`, the lingering check), exiting
+2 with `bun-jobs-summon: refused: <reason>` for anything else. It splits
+the line itself, never through a shell, and runs nothing it did not check.
+
+1. Copy it to each host, owned by root and not writable by the user:
+   `install -m 755 node_modules/@bunnery/jobs/scripts/bun-jobs-summon.sh /usr/local/bin/bun-jobs-summon`.
+2. Set its four values at the top, to match the summoner's options:
+   - `BUN`: the `bun` option.
+   - `ENTRY`: the `entry` option.
+   - `WORKDIR`: the `workingDirectory` option, or empty.
+   - `ENV_NAMES`: the names a policy's `env` may set, separated by spaces;
+     empty refuses every `-E`. Never list `LD_*`, `BUN_OPTIONS`,
+     `NODE_OPTIONS` or `PATH`: they would let a stolen key run other code.
+3. Name it in the key's line in `~/.ssh/authorized_keys` on the host,
+   with `restrict` (and `from=`, to accept the key only from your hosts):
+
+   ```text
+   restrict,from="10.0.0.0/8",command="/usr/local/bin/bun-jobs-summon" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA… bun-jobs-summoner
+   ```
+
+4. Set `forcedCommand: true` on the summoner.
+
+Behind the script, what a summon sends has to fit its character sets. With
+`forcedCommand: true` the summoner checks them itself: a policy that does
+not fit is refused with a `ConfigError` when the controller is built, and a
+summon with a `misconfigured` error, each naming the word and the set,
+before anything is sent. Without it, the host refuses it (`misconfigured`,
+with the script's reason).
+
+| Part | May hold |
+|---|---|
+| a unit name | `a-z2-7` after `bun-jobs-`, up to 64 (the provider's names always do) |
+| the description | letters, digits, space and `_ . : , ( ) @ + = / -`, up to 256: so the namespace, queue and group names must too |
+| an `-E` value | letters, digits, space and `_ . : , @ + = / -`, up to 4096 |
+| a summon argument | after `--bun-jobs-summon-`, letters, digits and `_ . = -` |
+
+No word holds a quote, a backslash, a `$` or a `%`: nothing a shell,
+systemd's specifiers (`%n`) or its variable expansion would read. So a JSON
+setting cannot go through `env` behind the script: put it in a file on the
+host. Which names `ENV_NAMES` lists only the host knows, so a name it does
+not list is still refused there.
+
 ### When the summoner fails: provider errors
 
 A summoner returns a result when the platform answered normally —
@@ -6172,6 +6755,48 @@ platform call must go (the conformance kit checks it).
   carries a secret.
 - **Every service but S3.** The path is signed as it goes on the wire,
   encoded once more, as AWS asks of those services.
+
+#### Google Cloud and Azure tokens
+
+`resolveGoogleToken` and `resolveAzureToken` return an OAuth access token,
+to send as `Authorization: Bearer …`. The first-party Google and Azure
+providers use exactly these.
+
+```ts
+import { resolveAzureToken, resolveGoogleToken } from "@bunnery/jobs/provider/auth";
+
+const google = await resolveGoogleToken(); // scope cloud-platform
+const azure = await resolveAzureToken(); // Azure Resource Manager
+```
+
+- **Google's chain**, with no source given: the service-account key file
+  `GOOGLE_APPLICATION_CREDENTIALS` names, signed into a JWT bearer grant at
+  the key's `token_uri`, then the metadata server of the VM, Cloud Run
+  service or GKE pod it runs on (`GCE_METADATA_HOST` moves it). A key file
+  of another type, such as a user's `authorized_user` file, is refused.
+- **Google's other sources**: a key's fields (`client_email`,
+  `private_key`, `token_uri?`), `{ metadata: true }` for the metadata server
+  alone, or a function returning a token.
+- **Azure's chain**, in the order Azure's own libraries use:
+  `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` and `AZURE_CLIENT_SECRET`; then
+  `AZURE_FEDERATED_TOKEN_FILE` (AKS workload identity), read again for each
+  new token since it rotates; then a managed identity, through the
+  platform's `IDENTITY_ENDPOINT` (Container Apps, App Service) or IMDS, a
+  user-assigned one when `AZURE_CLIENT_ID` is set. `AZURE_AUTHORITY_HOST`
+  moves Entra ID for a sovereign cloud.
+- **Azure's other sources**: `{ tenantId, clientId, clientSecret }`,
+  `{ tenantId, clientId, federatedTokenFile }`,
+  `{ managedIdentity: true | { clientId } }`, or a function returning a
+  token.
+- **Both** cache each source's token and refresh it five minutes before it
+  expires, and concurrent calls share one fetch. A failure rejects with a
+  `ProviderError`: `auth` when nothing yields a token or the platform
+  refuses it, `throttled` on a `429`, `transient` on a `5xx` or no answer.
+  No message carries a key, a secret or a token.
+- **Not yet checked against a live account.** The requests follow Google's
+  and Microsoft's documentation, and each RS256 signature is checked
+  against `node:crypto`, an implementation independent of the WebCrypto
+  signer; none has been sent to a real token endpoint.
 
 It is public at `0.x`, like the rest of the provider API, and frozen when
 the provider core reaches `1.0`. Every member is in the

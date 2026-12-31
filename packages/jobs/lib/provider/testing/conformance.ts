@@ -31,6 +31,7 @@ import {
   timeoutChecks,
   validateChecks,
 } from "./checks";
+import { capacityChecks } from "./capacity";
 import { fakeInternals } from "./fake";
 import {
   argvChecks,
@@ -91,6 +92,9 @@ const CHECKS: readonly (readonly [string, ConformanceCheck["level"]])[] = [
   ["summon.errors.conflict", "must"],
   ["summon.errors.capacity-200", "must"],
   ["summon.errors.platform-code", "should"],
+  // Only when the fake declares `limits.maxUnits`, the platform's ceiling.
+  ["summon.capacity.version-gate", "must"],
+  ["summon.capacity.no-cost", "must"],
   ["summon.timeouts.rejects-on-abort", "must"],
   ["summon.timeouts.no-timer-left", "must"],
   ["summon.scale.target-idempotent", "must"],
@@ -133,6 +137,8 @@ const SELF_HOSTED_SKIPS: readonly string[] = [
   "summon.errors.conflict",
   "summon.errors.capacity-200",
   "summon.errors.platform-code",
+  "summon.capacity.version-gate",
+  "summon.capacity.no-cost",
   "summon.validate.auth-fails",
   "summon.validate.starts-nothing",
 ];
@@ -386,8 +392,9 @@ export interface ConformanceOptions<TInput = unknown> {
  *
  * @throws {ConfigError} when `platform` is missing, or neither `"none"` nor from `fakePlatform()`,
  *   `driver` names a backend other processes cannot share (the memory
- *   driver), or `provider` is neither a provider nor a summoner; each
- *   before any check runs.
+ *   driver), `provider` is neither a provider nor a summoner, or the
+ *   provider passes `"lookup"` and its fake has no `deploy`; each before
+ *   any check runs.
  */
 export async function runProviderConformance<TInput, TConfig>(
   provider: ComputeProvider<TInput, TConfig, boolean> | Summoner,
@@ -639,6 +646,15 @@ export async function runProviderConformance<TInput, TConfig>(
     set,
     wanted: (id) => checks.has(id) && !skipped.has(id),
   });
+  if (
+    run.capabilities.passes === "lookup" &&
+    fake !== undefined &&
+    fake.deploy === undefined
+  ) {
+    throw new ConfigError(
+      "runProviderConformance: the provider passes \"lookup\", so its fake needs deploy(argv): the kit calls it with each policy's static arguments, which the fake's pool reads answer",
+    );
+  }
   const purity = checks.get("summon.purity.identical-requests")!;
   const { dedupe } = run.capabilities;
   purity.level = dedupe.kind === "token" && dedupe.strict ? "must" : "should";
@@ -702,6 +718,11 @@ export async function runProviderConformance<TInput, TConfig>(
         await probe?.close();
       }
     });
+  }
+  if (blocked !== undefined) {
+    skipAll("summon.capacity.", blocked);
+  } else if (wanted("capacity")) {
+    await capacityChecks(run, fake?.limits?.maxUnits);
   }
   if (wanted("timeouts")) {
     await inGroup(run, async () => await timeoutChecks(run));

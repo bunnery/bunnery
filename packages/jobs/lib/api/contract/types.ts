@@ -1260,8 +1260,11 @@ export interface SummonCapabilitiesDto {
   style: "launch" | "scale" | "wake";
   /** How the platform dedupes a retried call. */
   dedupe: SummonDedupeDto;
-  /** How per-attempt values reach the process: `"argv"`, or `"none"`. */
-  passes: "argv" | "none";
+  /**
+   * How per-attempt values reach the process: `"argv"`, `"none"`, or
+   * `"lookup"` when the unit looks its attempt up at boot.
+   */
+  passes: "argv" | "none" | "lookup";
   /** The default time an attempt counts as a worker on its way, in ms. */
   bootBudgetMs: number;
   /** What the platform sends to stop a unit, and how long it waits. */
@@ -1343,7 +1346,7 @@ export interface PendingSummonDto {
 
 /** The most recent outcome on a queue's summon state. Mirrors `SummonLastOutcome`. */
 export interface SummonLastOutcomeDto {
-  /** The attempt it concerns; `""` for an outcome no attempt owns (`budget-exhausted`, `released`). */
+  /** The attempt it concerns; `""` for an outcome no attempt owns (`budget-exhausted`, `released`, and a refused release: `failed` with detail `release:<code>`). */
   id: string;
   /** What happened. Show an outcome you do not know as the raw string. */
   outcome: SummonOutcomeKind;
@@ -1501,6 +1504,8 @@ export interface SummonStatusDto {
   failures: number;
   /** When the backoff after a failure ends, epoch ms, while one runs. */
   backoffUntil?: number;
+  /** Until when the provider said it is at its own ceiling, epoch ms: no attempt is made before then unless forced. */
+  capacityUntil?: number;
   /** When the open circuit closes, epoch ms, while it is open. */
   circuitOpenUntil?: number;
   /**
@@ -1774,7 +1779,7 @@ export interface SummonGroupStatusDto {
     openedBy?: {
       /** The queue whose attempt failed. */
       queue: string;
-      /** The attempt. */
+      /** The attempt; `""` for a refused release (detail `release:<code>`). */
       id: string;
       /** Its detail, when it had one. */
       detail?: string;
@@ -1797,7 +1802,7 @@ export interface SummonGroupStatusDto {
       openedBy?: {
         /** The queue whose attempt failed. */
         queue: string;
-        /** The attempt. */
+        /** The attempt; `""` for a refused release (detail `release:<code>`). */
         id: string;
         /** Its detail, when it had one. */
         detail?: string;
@@ -1961,8 +1966,8 @@ export interface SummonResetBody {
 /** `POST /queues/{queue}/summon` body. Optional: `{}` or none is "summon now". */
 export interface SummonNowBody {
   /**
-   * Skip the cooldown. Defaults to `true`, since "summon now" means now. It
-   * never skips the circuit, the budget, the attempts already on their way
+   * Skip the cooldown and an `at-capacity` hold. Defaults to `true`, since
+   * "summon now" means now. It never skips the circuit, the budget, the attempts already on their way
    * or the compare-and-set that keeps two controllers from summoning twice.
    */
   force?: boolean;
@@ -2187,7 +2192,7 @@ export interface ProviderSchemaDto {
  * Mirrors `SummonEventPayload`.
  */
 export interface SummonEventDto {
-  /** The attempt's id; `""` for an outcome no attempt owns (`budget-exhausted`, `released`). */
+  /** The attempt's id; `""` for an outcome no attempt owns (`budget-exhausted`, `released`, and a refused release: `failed` with detail `release:<code>`). */
   id: string;
   /** What happened to it. Show an outcome you do not know as the raw string. */
   outcome: SummonOutcomeKind;

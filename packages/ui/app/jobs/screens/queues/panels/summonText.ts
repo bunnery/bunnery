@@ -73,6 +73,11 @@ const OUTCOMES = {
     tone: "warning",
     hint: "outcomeUnavailableHint",
   },
+  "at-capacity": {
+    label: "outcomeAtCapacity",
+    tone: "neutral",
+    hint: "outcomeAtCapacityHint",
+  },
   failed: {
     label: "outcomeFailed",
     tone: "danger",
@@ -113,6 +118,7 @@ const SKIPS = {
   backoff: "skipBackoff",
   "circuit-open": "skipCircuitOpen",
   budget: "skipBudget",
+  "at-capacity": "skipAtCapacity",
   contended: "skipContended",
   closed: "skipClosed",
   inert: "skipInert",

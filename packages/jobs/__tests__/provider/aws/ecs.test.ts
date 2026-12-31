@@ -120,6 +120,9 @@ describe("ecsRunTask", () => {
     ).toEqual([
       "summon.capabilities.scale-has-release",
       "summon.capabilities.wake-has-pool-size",
+      // No limits.maxUnits on the fake: the at-capacity checks.
+      "summon.capacity.version-gate",
+      "summon.capacity.no-cost",
       "summon.scale.target-idempotent",
       "summon.scale.release-to-zero",
       // ECS stops a task only when told: maxLifetimeMs is the worker's own.

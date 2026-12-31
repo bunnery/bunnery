@@ -91,6 +91,26 @@
       "types": "./dts/providers/fly.d.ts",
       "default": "./lib/providers/fly.ts"
     },
+    "./providers/azure": {
+      "@bunnery/source": "./lib/providers/azure.ts",
+      "types": "./dts/providers/azure.d.ts",
+      "default": "./lib/providers/azure.ts"
+    },
+    "./providers/render": {
+      "@bunnery/source": "./lib/providers/render.ts",
+      "types": "./dts/providers/render.d.ts",
+      "default": "./lib/providers/render.ts"
+    },
+    "./providers/google": {
+      "@bunnery/source": "./lib/providers/google.ts",
+      "types": "./dts/providers/google.d.ts",
+      "default": "./lib/providers/google.ts"
+    },
+    "./providers/ssh": {
+      "@bunnery/source": "./lib/providers/ssh.ts",
+      "types": "./dts/providers/ssh.d.ts",
+      "default": "./lib/providers/ssh.ts"
+    },
     "./providers/https": {
       "@bunnery/source": "./lib/providers/https.ts",
       "types": "./dts/providers/https.d.ts",
@@ -248,7 +268,8 @@
   "files": [
     "docs",
     "dts",
-    "lib"
+    "lib",
+    "scripts/bun-jobs-summon.sh"
   ],
   "engines": {
     "bun": ">=1.4.2"

@@ -465,6 +465,17 @@ function SummonState({ status, queue, policy }: SummonStateProps) {
             ),
           },
         known &&
+          status.capacityUntil !== undefined && {
+            key: "capacity",
+            label: t("capacityLabel"),
+            value: (
+              <span data-testid="summon-capacity">
+                <RelativeTime value={status.capacityUntil} />
+              </span>
+            ),
+            hint: t("capacityHint"),
+          },
+        known &&
           status.circuitOpenUntil !== undefined && {
             key: "circuit",
             label: t("circuitLabel"),

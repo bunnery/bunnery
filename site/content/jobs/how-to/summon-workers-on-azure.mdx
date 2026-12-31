@@ -1,0 +1,138 @@
+---
+title: Start Bun job workers on Azure on demand
+navTitle: Workers on Azure
+description: Have @bunnery/jobs start an Azure Container Apps job when a queue has work, with its Azure credentials kept in one process and a budget per hour and per day.
+related:
+  - /jobs/scaling/
+  - /jobs/reference/summon-policy/
+  - /jobs/reference/scaling/
+---
+
+A Container Apps job runs a container to completion and costs nothing between runs. @bunnery/jobs can start one whenever jobs are waiting: your app starts an execution of the job, and its worker exits once the queue is empty again. This page sets that up with `acaJob`. No Azure SDK is installed: @bunnery/jobs fetches the token and calls Azure Resource Manager itself.
+
+**You will need** an Azure subscription with a Container Apps environment, the `az` command, an image of your code in a registry the environment can pull from, a database the job can reach, and an identity for the app: a service principal's `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` and `AZURE_CLIENT_SECRET`, or the managed identity of the Azure service the app runs on.
+
+## The worker
+
+The job's container runs this file. Create `worker.ts`:
+
+```ts title="worker.ts" from="examples/docs/jobs/how-to/summon-workers-on-azure/worker.ts"
+import process from "node:process";
+import { BunJobs, runSummoned, summonedFromArgs } from "@bunnery/jobs";
+
+// Read once at start.
+const local = "postgres://127.0.0.1/app";
+const url = process.env.DATABASE_URL ?? local;
+
+// What the summon passed on the command line.
+const summon = summonedFromArgs();
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "sql", url },
+});
+
+interface Email {
+  to: string;
+}
+
+const worker = jobs.worker<Email>(
+  "emails",
+  async (job) => {
+    await Bun.sleep(200); // pretend to send it
+    console.log(`Sent to ${job.data.to}`);
+  },
+  { summon },
+);
+
+// Exits with 0 once the queue has been empty for 30 s.
+await runSummoned(worker, { summon });
+```
+
+`summonedFromArgs()` reads the arguments the summon adds after the container's own. `runSummoned` works the queue and exits with code 0 once it has been empty for 30 seconds. On SIGTERM it finishes the jobs in progress within 30 seconds.
+
+## Create the job
+
+A manual job, whose command starts `bun worker.ts`. Keep its parallelism at 1 and its retries at 0, so a crashed worker is not started again with the same attempt:
+
+```sh title="Terminal" needs="an Azure subscription"
+az containerapp job create \
+  --name jobs-worker --resource-group jobs \
+  --environment jobs-env --trigger-type Manual \
+  --replica-timeout 3600 --replica-retry-limit 0 \
+  --parallelism 1 --replica-completion-count 1 \
+  --image myregistry.azurecr.io/app/worker:latest \
+  --command bun --args worker.ts \
+  --env-vars DATABASE_URL=secretref:database-url \
+  --secrets database-url=postgres://user:password@10.0.0.5/app
+```
+
+Give the app's identity the Container Apps Jobs Operator role on this one job, never the resource group. An identity that can start a job can also reach the job's secrets by name, so treat it as one that can read the worker's database password.
+
+## Start it when emails wait
+
+Your app holds the summon policy. Create `app.ts`:
+
+```ts title="app.ts" from="examples/docs/jobs/how-to/summon-workers-on-azure/app.ts"
+import process from "node:process";
+import { BunJobs } from "@bunnery/jobs";
+import { acaJob } from "@bunnery/jobs/providers/azure";
+
+const local = "postgres://127.0.0.1/app";
+const url = process.env.DATABASE_URL ?? local;
+
+// One execution of the Container Apps job per summon. The
+// token comes from AZURE_CLIENT_SECRET, a federated token
+// file, or the managed identity this runs with.
+const containerApps = acaJob({
+  subscription: "00000000-0000-0000-0000-000000000000",
+  resourceGroup: "jobs",
+  job: "jobs-worker",
+});
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "sql", url },
+  summon: {
+    emails: {
+      summoner: containerApps,
+      maxWorkers: 2,
+      budget: { perHour: 20, perDay: 100 },
+    },
+  },
+});
+
+jobs.summonController("emails").on("summon", (event) => {
+  console.log(`Summon: ${event.outcome}`);
+});
+
+const emails = jobs.queue("emails");
+await emails.add("welcome", { to: "ada@example.com" });
+console.log("Added a job");
+```
+
+- **`acaJob`** reads the job's template and starts an execution with the summon arguments after the container's `args`.
+- **`maxWorkers: 2`** is the most executions at once. **`budget`** is the most summons per hour and per day; a summon past it is held back, and no job fails because of it.
+- **The worker's own limit** is the policy's `maxLifetime`, an hour by default. Keep it under the job's `--replica-timeout`, or Azure stops the replica first.
+- **The token** comes from `AZURE_CLIENT_SECRET`, then `AZURE_FEDERATED_TOKEN_FILE`, then a managed identity. Only this process holds it; the worker needs none.
+
+Run it:
+
+```sh title="Terminal" needs="an Azure subscription"
+export AZURE_TENANT_ID=00000000-0000-0000-0000-000000000001
+export AZURE_CLIENT_ID=00000000-0000-0000-0000-000000000002
+export AZURE_CLIENT_SECRET=replace-me
+DATABASE_URL=postgres://user:password@db.example.com/app bun app.ts
+```
+
+```txt title="You should see" needs="an Azure subscription"
+Added a job
+Summon: started
+Summon: registered
+```
+
+`started` is Azure accepting the execution. `registered` follows once its worker is working the queue.
+
+## Next
+
+[Scale background job workers in Bun](/jobs/scaling/) compares summoning workers with keeping them running.

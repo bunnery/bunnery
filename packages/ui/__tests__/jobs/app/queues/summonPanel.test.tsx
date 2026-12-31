@@ -4,7 +4,10 @@ import type {
   SummonStatusDto,
 } from "../../../../app/jobs/api/types";
 import type { MockHandler, MockReply, RecordedCall } from "../mockFetch";
-import { SUMMON_OUTCOMES } from "@bunnery/jobs/api/contract";
+import {
+  SUMMON_OUTCOMES,
+  SUMMON_SKIP_REASONS,
+} from "@bunnery/jobs/api/contract";
 import { describe, expect, it } from "bun:test";
 import { getText } from "../../../../app/kit/i18n";
 import { SUMMON_TEXT } from "../../../../app/jobs/screens/queues/panels/shared/text";
@@ -176,8 +179,9 @@ describe("the Summon panel", () => {
     const summoner = within(panel).getByTestId("summon-summoner");
     expect(summoner.textContent).toContain("jobs-prod");
     expect(summoner.textContent).toContain("Launch: starts new units");
-    // No backoff or circuit running: not shown.
+    // No backoff, ceiling or circuit running: not shown.
     expect(within(panel).queryByTestId("summon-backoff")).toBeNull();
+    expect(within(panel).queryByTestId("summon-capacity")).toBeNull();
     expect(within(panel).queryByTestId("summon-circuit")).toBeNull();
     // No handles sent: no column, nothing marks them withheld.
     expect(panel.textContent).not.toMatch(/handle/i);
@@ -254,6 +258,31 @@ describe("the Summon panel", () => {
     expect(last.textContent).toContain("no worker registered");
   });
 
+  it("shows until when the provider is at its own ceiling, not as a failure", async () => {
+    const { panel } = await openPanel(
+      granted(
+        statusFixture({
+          failures: 0,
+          capacityUntil: NOW + 60_000,
+          last: {
+            id: "s-10",
+            outcome: "at-capacity",
+            at: NOW - 1_000,
+            detail: "maxInstances 3 reached",
+          },
+          pending: [],
+        }),
+      ),
+    );
+    expect(
+      within(panel).getByTestId("summon-capacity").querySelector("time"),
+    ).not.toBeNull();
+    expect(within(panel).getByTestId("summon-failures").textContent).toBe("0");
+    const last = within(panel).getByTestId("summon-last");
+    expect(last.textContent).toContain("At capacity");
+    expect(last.textContent).toContain("maxInstances 3 reached");
+  });
+
   it("says why an inert controller summons nothing", async () => {
     const { panel } = await openPanel(
       granted(statusFixture({ inert: true, inertReason: "newer-marker" })),
@@ -294,6 +323,7 @@ describe("the Summon panel", () => {
       "summon-failures",
       "summon-budget",
       "summon-backoff",
+      "summon-capacity",
       "summon-circuit",
     ]) {
       expect(within(panel).queryByTestId(testId)).toBeNull();
@@ -662,6 +692,17 @@ describe("summon text", () => {
     for (const outcome of SUMMON_OUTCOMES) {
       expect(summonOutcome(outcome).label).not.toBe(outcome);
     }
+  });
+
+  it("names every reason a check skips that the contract lists", () => {
+    for (const reason of SUMMON_SKIP_REASONS) {
+      expect(summonCheckSummary({ action: "skipped", reason })).not.toContain(
+        `: ${reason}`,
+      );
+    }
+    expect(
+      summonCheckSummary({ action: "skipped", reason: "at-capacity" }),
+    ).toContain("the provider is at its own ceiling");
   });
 
   it("writes a summon event in one line", () => {

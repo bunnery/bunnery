@@ -94,7 +94,9 @@ export type AcmeDefect =
   | "argv-sorted" // passes every argument, sorted: the queues keep their order
   | "release-shared" // release() throws for a unit serving several queues
   | "already-running" // answers already-running to a unit serving several queues, starting nothing
-  | "two-queue-first"; // for a unit serving exactly two queues, passes only the first queue argument
+  | "two-queue-first" // for a unit serving exactly two queues, passes only the first queue argument
+  | "capacity-ungated" // answers at-capacity at the ceiling whatever summon version was negotiated
+  | "capacity-throttled"; // not a defect: never answers at-capacity, the ceiling is throttled at every version
 
 /** How to build an Acme provider. */
 export interface AcmeOptions {
@@ -147,7 +149,7 @@ async function failure(
         ? seconds * 1_000_000_000
         : seconds * 1_000;
   const kind: ProviderErrorKind =
-    response.status === 429
+    response.status === 429 || code === "AtCapacity"
       ? "throttled"
       : code === "QuotaExceeded"
         ? "quota"
@@ -243,7 +245,12 @@ export function acmeProvider(
       }
       return [{ id: "credentials", status: "pass" }];
     },
-    summon: (config) => {
+    summon: (config, setup) => {
+      // at-capacity is a summon 0.3 answer: below it, the ceiling is throttled.
+      const minor = Number(/^0\.(\d+)$/.exec(setup.api.summon ?? "")?.[1] ?? 0);
+      const atCapacityAnswer =
+        defect !== "capacity-throttled" &&
+        (minor >= 3 || defect === "capacity-ungated");
       const capabilities: SummonCapabilities = {
         style: defect === "capabilities" ? "scale" : style,
         dedupe: {
@@ -300,6 +307,20 @@ export function acmeProvider(
         });
       };
       const result = async (response: Response): Promise<SummonResult> => {
+        if (response.status === 409 && atCapacityAnswer) {
+          const body = (await response
+            .clone()
+            .json()
+            .catch(() => ({}))) as { error?: { code?: string } };
+          if (body.error?.code === "AtCapacity") {
+            return {
+              status: "at-capacity",
+              reason: "AtCapacity",
+              retryAfterMs:
+                Number(response.headers.get("retry-after") ?? 30) * 1_000,
+            };
+          }
+        }
         if (!response.ok) {
           throw await failure(response, defect);
         }
@@ -457,8 +478,27 @@ function unauthorised(): Response {
   );
 }
 
-/** The fake Acme platform. */
-export async function acmeFake(): Promise<FakePlatform> {
+/** Acme's answer at its ceiling: a 409 with its own code, and a Retry-After. */
+function atCapacity(): Response {
+  return Response.json(
+    {
+      error: {
+        code: "AtCapacity",
+        message: "the account is at its unit limit",
+      },
+    },
+    { status: 409, headers: { "retry-after": "30" } },
+  );
+}
+
+/** The fake Acme platform. With `maxUnits`, it runs at most that many units at once. */
+export async function acmeFake(
+  options: {
+    /** The most units Acme runs at once: declared as `limits.maxUnits`, and answered with a 409 `AtCapacity` beyond it. */
+    maxUnits?: number;
+  } = {},
+): Promise<FakePlatform> {
+  const { maxUnits } = options;
   return await fakePlatform(
     {
       "GET /v1/whoami": (request) =>
@@ -480,6 +520,9 @@ export async function acmeFake(): Promise<FakePlatform> {
             deduped: true,
             handles: earlier.map((unit) => unit.handle),
           });
+        }
+        if (maxUnits !== undefined && state.count + body.count > maxUnits) {
+          return atCapacity();
         }
         const handles = Array.from(
           { length: body.count },
@@ -507,6 +550,9 @@ export async function acmeFake(): Promise<FakePlatform> {
               .map((unit) => unit.handle),
           });
         }
+        if (maxUnits !== undefined && body.count > maxUnits) {
+          return atCapacity();
+        }
         const live = state.scale(body.count, {
           argv: body.args,
           ...(body.token === undefined ? {} : { token: body.token }),
@@ -533,7 +579,11 @@ export async function acmeFake(): Promise<FakePlatform> {
       },
     },
     {
-      limits: { tokenMaxLength: 64, maxDurationMs: 86_400_000 },
+      limits: {
+        tokenMaxLength: 64,
+        maxDurationMs: 86_400_000,
+        ...(maxUnits === undefined ? {} : { maxUnits }),
+      },
       faults: {
         "capacity-200": () =>
           Response.json({ handles: [], failures: [{ reason: "no capacity" }] }),

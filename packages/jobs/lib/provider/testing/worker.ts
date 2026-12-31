@@ -2,7 +2,12 @@ import type { DriverConfig } from "../../drivers/index";
 import process from "node:process";
 import { noopLogger } from "@bunnery/common";
 import { BunJobs } from "../../BunJobs";
-import { summonedFromArgs } from "../../summon/args";
+import {
+  hasLookupFlag,
+  SUMMON_ARGS,
+  summonedFromArgs,
+} from "../../summon/args";
+import { lookupSummon } from "../../summon/lookup";
 import { runSummoned } from "../../summon/worker";
 import { runScript } from "./spawn";
 
@@ -22,6 +27,11 @@ import { runScript } from "./spawn";
  *   : runSummoned(workers, { idleFor }));
  * ```
  *
+ * A unit of a lookup pool (`--bun-jobs-summon-lookup` among its arguments)
+ * runs the pool's recipe instead: `lookupSummon(jobs)` reads its attempt
+ * from the queue's state, and its workers run `until-stopped`, ending only
+ * when the platform stops it.
+ *
  * Its identity arrives only as the `--bun-jobs-summon-*=` arguments the
  * provider passed. Test control, never identity, arrives in the environment
  * ({@link FIXTURE_ENV}): the driver config, and the namespace and queue for
@@ -29,7 +39,8 @@ import { runScript } from "./spawn";
  *
  * Prints one JSON line per fact: `ready` (one per worker), `record` (each
  * worker's own heartbeat record's `summon` and its `queue`, once listed),
- * `processed` (with the job's `queue`), `exit`. In echo mode
+ * `processed` (with the job's `queue`), `exit`, and for a lookup pool's unit
+ * `lookup` (the attempt it read, or `null`). In echo mode
  * ({@link FIXTURE_ENV}`.echo`), it writes its arguments and what
  * `summonedFromArgs()` read from them to that file instead, and exits.
  *
@@ -98,13 +109,29 @@ async function main(): Promise<never> {
   const driver = JSON.parse(
     process.env[FIXTURE_ENV.driver] ?? "null",
   ) as DriverConfig;
-  const namespace = summon?.namespace ?? process.env[FIXTURE_ENV.namespace]!;
-  const queue = summon?.queue ?? process.env[FIXTURE_ENV.queue]!;
+  const argv = process.argv.slice(2);
+  const lookup = summon === undefined && hasLookupFlag(argv);
+  const named = (name: string): string[] =>
+    argv
+      .filter((arg) => arg.startsWith(`${name}=`))
+      .map((arg) => arg.slice(name.length + 1));
+  const namespace =
+    summon?.namespace ??
+    (lookup ? named(SUMMON_ARGS.namespace)[0] : undefined) ??
+    process.env[FIXTURE_ENV.namespace]!;
   const idleFor = Number(process.env[FIXTURE_ENV.idleMs] ?? 300);
 
   const jobs = new BunJobs({ namespace, driver, logger: noopLogger });
+  // A lookup pool's unit reads its attempt; `undefined` runs unsummoned.
+  const found = lookup ? await lookupSummon(jobs, argv) : summon;
+  say({ event: "lookup", pid: process.pid, id: found?.id ?? null });
+  const queue =
+    found?.queue ??
+    (lookup ? named(SUMMON_ARGS.queue)[0] : undefined) ??
+    process.env[FIXTURE_ENV.queue]!;
   // One worker per queue the arguments name: a shared unit's are several.
-  const queues = summon?.queues ?? [queue];
+  const queues = found?.queues ??
+    (lookup ? named(SUMMON_ARGS.queue) : undefined) ?? [queue];
   const workers = queues.map((name) =>
     jobs.worker(
       name,
@@ -112,7 +139,7 @@ async function main(): Promise<never> {
         say({ event: "processed", id: job.id, pid: process.pid, queue: name });
       },
       {
-        summon,
+        summon: found,
         concurrency: 4,
         pollInterval: 20,
         reportInterval: 200,
@@ -148,7 +175,15 @@ async function main(): Promise<never> {
     }
   });
 
-  const options = { idleFor, idleCheckInterval: 50, exit: false } as const;
+  // A pool's unit never exits on idle: the pool would restart it.
+  const options = lookup
+    ? ({
+        summon: found,
+        mode: "until-stopped",
+        idleCheckInterval: 50,
+        exit: false,
+      } as const)
+    : ({ idleFor, idleCheckInterval: 50, exit: false } as const);
   // One worker runs alone, exactly as the single-queue recipe does.
   const result =
     workers.length === 1

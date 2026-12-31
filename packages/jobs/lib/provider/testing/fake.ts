@@ -139,7 +139,26 @@ export interface FakePlatform {
     maxRequestBytes?: number;
     /** The longest dedupe token the platform accepts. */
     tokenMaxLength?: number;
+    /**
+     * The most units the platform runs at once: a positive whole number.
+     * A fake that declares it answers a start beyond it the way the platform
+     * does when it is full (its routes read {@link FakePlatformState.count}).
+     * The kit's at-capacity checks run only when it is declared: they fill
+     * the fake to it, or ask a scale provider for one more, and read the
+     * answer. A test value: the kit's other checks leave units live (16 at
+     * once in its concurrency group), so set it above what they start.
+     */
+    maxUnits?: number;
   };
+  /**
+   * A lookup platform's deployed command line: the static arguments its
+   * units start with, which its pool reads answer. Under `passes: "lookup"`
+   * the kit calls it with the static arguments of each controller it builds,
+   * and of its own direct requests, before it uses them, as a user deploys a
+   * pool once per policy. Required of a lookup provider's fake (the kit
+   * fails without it, naming it); unused otherwise.
+   */
+  readonly deploy?: (argv: readonly string[]) => void;
   /** Stops the server, releases held responses, and stops every unit. */
   close: () => Promise<void>;
 }
@@ -148,6 +167,8 @@ export interface FakePlatform {
 export interface FakePlatformOptions {
   /** The platform's real limits (see {@link FakePlatform.limits}). */
   limits?: FakePlatform["limits"];
+  /** A lookup platform's deploy step (see {@link FakePlatform.deploy}). */
+  deploy?: (argv: readonly string[]) => void;
   /**
    * How the platform answers each fault, when its shape matters to the
    * provider: the status, error body and headers the real platform sends.
@@ -220,6 +241,8 @@ export interface FakeInternals {
   readonly namespaces: string[];
   /** The handles of every unit handed to an `onStart` handler, in order. */
   readonly handedOff: string[];
+  /** The bookkeeping the routes receive: what the at-capacity checks fill the fake through. */
+  readonly state: FakePlatformState;
 }
 
 /** A fake's internals, by the fake. */
@@ -317,13 +340,24 @@ function randomHex(bytes: number): string {
  * });
  * ```
  *
- * @throws {ConfigError} for a malformed route key, or one path given both
- *   with and without a method.
+ * @throws {ConfigError} for a malformed route key, one path given both
+ *   with and without a method, or a `limits.maxUnits` that is not a positive
+ *   whole number.
  */
 export async function fakePlatform(
   routes: Record<string, FakeRoute>,
   options: FakePlatformOptions = {},
 ): Promise<FakePlatform> {
+  const maxUnits = options.limits?.maxUnits;
+  if (
+    maxUnits !== undefined &&
+    (!Number.isSafeInteger(maxUnits) || maxUnits < 1)
+  ) {
+    throw new ConfigError(
+      "fakePlatform: limits.maxUnits must be a positive whole number",
+      { maxUnits },
+    );
+  }
   const units: FakeUnit[] = [];
   const byHandle = new Map<string, FakeUnit>();
   const byToken = new Map<string, FakeUnit[]>();
@@ -553,6 +587,7 @@ export async function fakePlatform(
     ...(options.limits === undefined
       ? {}
       : { limits: Object.freeze({ ...options.limits }) }),
+    ...(options.deploy === undefined ? {} : { deploy: options.deploy }),
     close: async () => {
       for (const release of [...holds]) {
         release();
@@ -565,6 +600,7 @@ export async function fakePlatform(
   };
   const platform: FakePlatform = Object.freeze(members);
   INTERNALS.set(platform, {
+    state,
     namespaces: [],
     handedOff,
     requests,

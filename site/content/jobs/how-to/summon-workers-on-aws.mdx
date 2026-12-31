@@ -1,0 +1,207 @@
+---
+title: Start Bun job workers on AWS ECS and Fargate
+navTitle: Workers on AWS
+description: Have @bunnery/jobs start an ECS or Fargate task, or invoke a Lambda, when a queue has work, with AWS credentials kept in one process and a budget per hour.
+related:
+  - /jobs/scaling/
+  - /jobs/reference/summon-policy/
+  - /jobs/how-to/run-jobs-you-do-not-trust/
+---
+
+A worker that runs all day costs money while the queue is empty. @bunnery/jobs can start one only when jobs are waiting: your app summons a Fargate task, and the task exits once the queue is empty again. This page sets that up with `ecsRunTask`, and with `lambdaInvoke` for jobs that fit inside a Lambda invocation. No AWS SDK is installed: @bunnery/jobs signs the calls itself.
+
+**You will need** an AWS account with an ECS cluster, a task definition whose container runs your worker, a subnet and a security group that reach your database, and AWS credentials for the app (an IAM role, or `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`).
+
+## The worker
+
+The task's container runs this file. Create `worker.ts`:
+
+```ts title="worker.ts" from="examples/docs/jobs/how-to/summon-workers-on-aws/worker.ts"
+import process from "node:process";
+import { BunJobs, runSummoned, summonedFromArgs } from "@bunnery/jobs";
+
+// Read once at start.
+const local = "postgres://127.0.0.1/app";
+const url = process.env.DATABASE_URL ?? local;
+
+// What the summon passed on the command line.
+const summon = summonedFromArgs();
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "sql", url },
+});
+
+interface Email {
+  to: string;
+}
+
+const worker = jobs.worker<Email>(
+  "emails",
+  async (job) => {
+    await Bun.sleep(200); // pretend to send it
+    console.log(`Sent to ${job.data.to}`);
+  },
+  { summon },
+);
+
+// Exits with 0 once the queue has been empty for 30 s.
+await runSummoned(worker, { summon });
+```
+
+`summonedFromArgs()` reads the arguments the summon adds to the container's command: the queue, the attempt, and how long the task may live. `runSummoned` works the queue, and exits with code 0 once the queue has been empty for 30 seconds. On SIGTERM it lets the jobs in progress finish within the time ECS gives.
+
+In the task definition, make the container's entry point `bun worker.ts`, and set its `stopTimeout` to 60 seconds.
+
+## Start a task when emails wait
+
+Your app holds the summon policy. Create `app.ts`:
+
+```ts title="app.ts" from="examples/docs/jobs/how-to/summon-workers-on-aws/app.ts"
+import process from "node:process";
+import { BunJobs } from "@bunnery/jobs";
+import { ecsRunTask } from "@bunnery/jobs/providers/aws";
+
+const local = "postgres://127.0.0.1/app";
+const url = process.env.DATABASE_URL ?? local;
+
+// One Fargate task per summon, from your task definition.
+const fargate = ecsRunTask({
+  region: "eu-west-1",
+  cluster: "jobs",
+  taskDefinition: "jobs-worker",
+  container: "worker",
+  subnets: ["subnet-0abc1234"],
+  securityGroups: ["sg-0abc1234"],
+  stopTimeout: 60_000, // the task definition's, in ms
+});
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "sql", url },
+  summon: {
+    emails: {
+      summoner: fargate,
+      maxWorkers: 2,
+      budget: { perHour: 20, perDay: 100 },
+    },
+  },
+});
+
+jobs.summonController("emails").on("summon", (event) => {
+  console.log(`Summon: ${event.outcome}`);
+});
+
+const emails = jobs.queue("emails");
+await emails.add("welcome", { to: "ada@example.com" });
+console.log("Added a job");
+```
+
+- **`ecsRunTask`** starts one task per summon with ECS's `RunTask`, on Fargate. `capacity: "FARGATE_SPOT"` uses Fargate Spot, and a capacity provider's name uses your own instances.
+- **`stopTimeout`** is the task definition's, in milliseconds, so the worker knows how long it has after SIGTERM.
+- **`maxWorkers: 2`** is the most tasks at once. **`budget`** is the most summons per hour and per day; a summon past it is held back, and no job fails because of it.
+- **The credentials** come from AWS's usual chain: the environment, then the task's or the instance's role. Only this process holds them; the worker needs none. The app needs `ecs:RunTask`, `ecs:DescribeTasks`, `ecs:StopTask`, and `iam:PassRole` on the task's roles.
+
+Run it where the database is reachable:
+
+```sh title="Terminal" needs="an AWS account"
+DATABASE_URL=postgres://user:password@db.example.com/app bun app.ts
+```
+
+```txt title="You should see" needs="an AWS account"
+Added a job
+Summon: started
+Summon: registered
+```
+
+`started` is ECS accepting the task. `registered` follows once the task's worker is up and working the queue.
+
+## Or invoke a Lambda
+
+Jobs that always finish within a few minutes can run inside a Lambda invocation instead. The handler runs the worker and returns before Lambda's deadline, so nothing keeps running when Lambda freezes the function. Create `handler.ts`:
+
+```ts title="handler.ts" from="examples/docs/jobs/how-to/summon-workers-on-aws/handler.ts"
+import process from "node:process";
+import { BunJobs, runSummoned, summonedFromArgs } from "@bunnery/jobs";
+import { SUMMON_PAYLOAD_KEY } from "@bunnery/jobs/providers/aws";
+
+const local = "postgres://127.0.0.1/app";
+const url = process.env.DATABASE_URL ?? local;
+
+// No summon policies here: this runs inside Lambda.
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "sql", url },
+});
+
+interface Email {
+  to: string;
+}
+interface Event {
+  [SUMMON_PAYLOAD_KEY]?: { argv: string[] };
+}
+interface Context {
+  getRemainingTimeInMillis: () => number;
+}
+
+export async function handler(event: Event, ctx: Context) {
+  const argv = event[SUMMON_PAYLOAD_KEY]?.argv ?? [];
+  const summon = summonedFromArgs(argv);
+  const worker = jobs.worker<Email>(
+    "emails",
+    async (job) => {
+      await Bun.sleep(200); // pretend to send it
+      console.log(`Sent to ${job.data.to}`);
+    },
+    { summon },
+  );
+  const left = ctx.getRemainingTimeInMillis();
+  // Returns before Lambda's deadline, nothing left running.
+  return await runSummoned(worker, {
+    summon,
+    mode: "in-invocation",
+    deadline: Date.now() + left,
+  });
+}
+```
+
+The summon arguments arrive in the event, under `SUMMON_PAYLOAD_KEY`, rather than on a command line. The function's `BunJobs` has no summon policy, because a policy there would summon more workers from inside Lambda.
+
+Your app summons the function with `lambdaInvoke`. Create `lambda-app.ts`:
+
+```ts title="lambda-app.ts" from="examples/docs/jobs/how-to/summon-workers-on-aws/lambda-app.ts"
+import process from "node:process";
+import { BunJobs } from "@bunnery/jobs";
+import { lambdaInvoke } from "@bunnery/jobs/providers/aws";
+
+const local = "postgres://127.0.0.1/app";
+const url = process.env.DATABASE_URL ?? local;
+
+// One asynchronous invocation per summon.
+const lambda = lambdaInvoke({
+  region: "eu-west-1",
+  functionName: "jobs-worker",
+});
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "sql", url },
+  summon: {
+    emails: {
+      summoner: lambda,
+      maxWorkers: 2,
+      budget: { perHour: 20, perDay: 100 },
+    },
+  },
+});
+
+const emails = jobs.queue("emails");
+await emails.add("welcome", { to: "ada@example.com" });
+console.log("Added a job");
+```
+
+Set the function's asynchronous retries to 0: an asynchronous invocation has no idempotency key, so a retry would start a second worker. The app needs `lambda:InvokeFunction` on the function.
+
+## Next
+
+[Scale background job workers in Bun](/jobs/scaling/) compares summoning workers with keeping them running.

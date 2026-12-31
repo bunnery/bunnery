@@ -1,0 +1,9 @@
+app = "my-app-workers"
+primary_region = "ams"
+
+# Fly sends SIGINT and waits 5 seconds unless told otherwise.
+kill_signal = "SIGTERM"
+kill_timeout = 60
+
+[processes]
+worker = "bun worker.ts"

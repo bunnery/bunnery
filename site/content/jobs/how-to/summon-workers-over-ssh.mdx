@@ -1,0 +1,151 @@
+---
+title: Start Bun job workers on your servers over SSH
+navTitle: Workers over SSH
+description: Have @bunnery/jobs start a worker on one of your own machines over SSH when a queue has work, and let it exit when the queue is empty again.
+related:
+  - /jobs/scaling/
+  - /jobs/reference/summon-policy/
+  - /jobs/workers/
+---
+
+You may already run servers that sit idle most of the day. @bunnery/jobs can start a worker on one of them over SSH whenever jobs are waiting, and the worker exits once the queue is empty again. This page sets that up with `sshSystemdRun`: each worker runs as a systemd user service on the host, so systemd keeps its log and stops it after a time limit. Nothing is installed on your app's machine but the `ssh` client.
+
+**You will need** one or more Linux hosts with systemd, Bun and your code on them, a user on each host to run the workers, an SSH key for the app, and a database every host can reach.
+
+## The worker
+
+Each host runs this file, at `/srv/app/worker.ts`. Create `worker.ts`:
+
+```ts title="worker.ts" from="examples/docs/jobs/how-to/summon-workers-over-ssh/worker.ts"
+import process from "node:process";
+import { BunJobs, runSummoned, summonedFromArgs } from "@bunnery/jobs";
+
+// Read once at start.
+const local = "postgres://127.0.0.1/app";
+const url = process.env.DATABASE_URL ?? local;
+
+// What the summon passed on the command line.
+const summon = summonedFromArgs();
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "sql", url },
+});
+
+interface Email {
+  to: string;
+}
+
+const worker = jobs.worker<Email>(
+  "emails",
+  async (job) => {
+    await Bun.sleep(200); // pretend to send it
+    console.log(`Sent to ${job.data.to}`);
+  },
+  { summon },
+);
+
+// Exits with 0 once the queue has been empty for 30 s.
+await runSummoned(worker, { summon });
+```
+
+`summonedFromArgs()` reads the arguments the summon adds to the command. `runSummoned` works the queue and exits with code 0 once it has been empty for 30 seconds.
+
+## Prepare each host
+
+On each host, as root, create the user and let its services run without a login. Then install the script that restricts the app's key to starting workers, from @bunnery/jobs:
+
+```sh title="Terminal" needs="a Linux host with systemd"
+useradd --create-home jobs
+loginctl enable-linger jobs
+install -m 755 /srv/app/node_modules/@bunnery/jobs/scripts/bun-jobs-summon.sh /usr/local/bin/bun-jobs-summon
+```
+
+Open `/usr/local/bin/bun-jobs-summon` and set its values at the top: `BUN` to `/home/jobs/.bun/bin/bun`, `ENTRY` to `/srv/app/worker.ts`, and `ENV_NAMES` empty. Then add the app's public key to `/home/jobs/.ssh/authorized_keys`, with the script as its command:
+
+```txt title="authorized_keys"
+restrict,from="198.51.100.0/24",command="/usr/local/bin/bun-jobs-summon" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAreplace-me bun-jobs-summoner
+```
+
+The key can now start, check and stop workers, and nothing else. `from=` accepts it only from your app's addresses. Give the worker its `DATABASE_URL` through the user manager's environment, a line `DATABASE_URL=…` in `/home/jobs/.config/environment.d/app.conf`, never through the policy's `env`: what crosses SSH shows in `ps` on both machines.
+
+## Start one when emails wait
+
+On your app's machine, read each host's key once:
+
+```sh title="Terminal" needs="a Linux host with systemd"
+ssh-keyscan -t ed25519 203.0.113.10 203.0.113.11
+```
+
+Each line it prints is a host's name, then its key. Put the key part, from `ssh-ed25519` to the end, in `WORKER_1_HOST_KEY` and `WORKER_2_HOST_KEY`. Then create `app.ts`:
+
+```ts title="app.ts" from="examples/docs/jobs/how-to/summon-workers-over-ssh/app.ts"
+import process from "node:process";
+import { BunJobs } from "@bunnery/jobs";
+import { sshSystemdRun } from "@bunnery/jobs/providers/ssh";
+
+const local = "postgres://127.0.0.1/app";
+const url = process.env.DATABASE_URL ?? local;
+
+// The host keys, as ssh-keyscan prints them after the name.
+const hostKey1 = process.env.WORKER_1_HOST_KEY ?? "";
+const hostKey2 = process.env.WORKER_2_HOST_KEY ?? "";
+
+// One systemd unit per summon, on one of your hosts.
+const ssh = sshSystemdRun({
+  hosts: [
+    { host: "203.0.113.10", hostKey: hostKey1 },
+    { host: "203.0.113.11", hostKey: hostKey2 },
+  ],
+  user: "jobs",
+  identityFile: "/run/secrets/bun-jobs-ed25519",
+  bun: "/home/jobs/.bun/bin/bun",
+  entry: "/srv/app/worker.ts",
+  forcedCommand: true, // the key runs bun-jobs-summon only
+});
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: { type: "sql", url },
+  summon: {
+    emails: {
+      summoner: ssh,
+      maxWorkers: 2,
+      maxLifetime: 3_600_000, // systemd stops it after
+      budget: { perHour: 30, perDay: 300 },
+    },
+  },
+});
+
+jobs.summonController("emails").on("summon", (event) => {
+  console.log(`Summon: ${event.outcome}`);
+});
+
+const emails = jobs.queue("emails");
+await emails.add("welcome", { to: "ada@example.com" });
+console.log("Added a job");
+```
+
+- **`hostKey`** pins each host's key: a host that answers with another key is refused, and a host is never trusted on first use.
+- **`forcedCommand: true`** tells the provider the key runs `bun-jobs-summon` only, so a value that script would refuse is refused here first, when the app starts.
+- **One systemd unit per summon**, named after the attempt, on the host a hash of the attempt picks. A retry of the same attempt reaches the same host, and systemd refuses a second unit of that name.
+- **`maxLifetime`** becomes the unit's `RuntimeMaxSec`: past it, systemd sends SIGTERM, and SIGKILL 10 seconds later.
+- **`budget`** is the most summons per hour and per day; a summon past it is held back, and no job fails because of it.
+
+Run it:
+
+```sh title="Terminal" needs="a Linux host with systemd"
+DATABASE_URL=postgres://user:password@db.example.com/app bun app.ts
+```
+
+```txt title="You should see" needs="a Linux host with systemd"
+Added a job
+Summon: started
+Summon: registered
+```
+
+On the host, `systemctl --user status 'bun-jobs-*'` as `jobs` shows the worker while it runs.
+
+## Next
+
+[Scale background job workers in Bun](/jobs/scaling/) compares summoning workers with keeping them running.

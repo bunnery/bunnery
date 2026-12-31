@@ -85,8 +85,21 @@ const CLIENT_BOUND = 32 * 1024;
 /** An app that signs with SigV4 alone, from `./provider/auth`. */
 const SIGNER_APP = `import { signAwsRequest } from "${MANIFEST.name}/provider/auth";\nexport const sign = signAwsRequest;\n`;
 
-/** Text only the AWS credential chain carries (IMDS's address), which a signer alone must not bundle. */
-const CHAIN_TEXT = "169.254.169.254";
+/** An app taking only `resolveGoogleToken`. */
+const GOOGLE_TOKEN_APP = `import { resolveGoogleToken } from "${MANIFEST.name}/provider/auth";\nexport const token = resolveGoogleToken;\n`;
+
+/** Text only the Google token helper carries. */
+const GOOGLE_TOKEN_TEXT = "urn:ietf:params:oauth:grant-type:jwt-bearer";
+
+/** Text only the Azure token helper carries. */
+const AZURE_TOKEN_TEXT = "https://management.azure.com/";
+
+/**
+ * Text only the AWS credential chain carries (IMDSv2's token header), which
+ * a signer alone must not bundle. Not IMDS's address: Azure's managed
+ * identity calls it too.
+ */
+const CHAIN_TEXT = "x-aws-ec2-metadata-token-ttl-seconds";
 
 /** Text only the signer carries. */
 const SIGNER_TEXT = "AWS4-HMAC-SHA256";
@@ -117,6 +130,39 @@ const GATEWAY_TEXT = "@bunnery/jobs:gateway";
 
 /** An app taking only `wsListen`, the listener on a port of its own. */
 const WS_LISTEN_APP = `import { wsListen } from "${MANIFEST.name}/providers/ws";\nexport const listen = wsListen;\n`;
+
+/** An app taking only `cloudRunJob`. */
+const CLOUD_RUN_APP = `import { cloudRunJob } from "${MANIFEST.name}/providers/google";\nexport const cloudRun = cloudRunJob;\n`;
+
+/** The Cloud Run jobs provider's identity. */
+const CLOUD_RUN_TEXT = "@bunnery/jobs:cloud-run";
+
+/** An app taking only `cloudRunWorkerPool`. */
+const CLOUD_RUN_POOL_APP = `import { cloudRunWorkerPool } from "${MANIFEST.name}/providers/google";\nexport const pool = cloudRunWorkerPool;\n`;
+
+/** The Cloud Run worker pools provider's identity. */
+const CLOUD_RUN_POOL_TEXT = "@bunnery/jobs:cloud-run-pool";
+
+/** The Cloud Run jobs provider's identity alone, not the pool's, which it prefixes. */
+const CLOUD_RUN_JOB_ONLY = /@bunnery\/jobs:cloud-run(?!-pool)/;
+
+/** An app taking only `acaJob`. */
+const ACA_APP = `import { acaJob } from "${MANIFEST.name}/providers/azure";\nexport const aca = acaJob;\n`;
+
+/** The Container Apps jobs provider's identity. */
+const ACA_TEXT = "@bunnery/jobs:aca";
+
+/** An app taking only `renderJob`. */
+const RENDER_APP = `import { renderJob } from "${MANIFEST.name}/providers/render";\nexport const render = renderJob;\n`;
+
+/** The Render provider's identity. */
+const RENDER_TEXT = "@bunnery/jobs:render";
+
+/** An app taking only `sshSystemdRun`. */
+const SSH_APP = `import { sshSystemdRun } from "${MANIFEST.name}/providers/ssh";\nexport const ssh = sshSystemdRun;\n`;
+
+/** The SSH provider's identity. */
+const SSH_TEXT = "@bunnery/jobs:ssh";
 
 /** The local provider's identity: no part of an AWS provider. */
 const LOCAL_TEXT = "@bunnery/jobs:local";
@@ -288,6 +334,8 @@ describe("./providers/aws", () => {
     expect(code).toContain(SIGNER_TEXT);
     expect(code).not.toContain(LAMBDA_TEXT);
     expect(code).not.toContain(FLY_TEXT);
+    expect(code).not.toContain(CLOUD_RUN_TEXT);
+    expect(code).not.toContain(ACA_TEXT);
     expect(code).not.toContain(LOCAL_TEXT);
     expect(code).not.toContain(CONTROLLER_TEXT);
   });
@@ -298,6 +346,8 @@ describe("./providers/aws", () => {
     expect(code).toContain(SIGNER_TEXT);
     expect(code).not.toContain(ECS_TEXT);
     expect(code).not.toContain(FLY_TEXT);
+    expect(code).not.toContain(CLOUD_RUN_TEXT);
+    expect(code).not.toContain(ACA_TEXT);
     expect(code).not.toContain(LOCAL_TEXT);
     expect(code).not.toContain(CONTROLLER_TEXT);
   });
@@ -348,6 +398,36 @@ describe("./provider/auth", () => {
     expect(code).not.toContain(CHAIN_TEXT);
   });
 
+  it("bundles the Google token helper without SigV4, the AWS chain or the Azure helper", async () => {
+    const code = await bundle(
+      copyPackage(MANIFEST.sideEffects),
+      GOOGLE_TOKEN_APP,
+    );
+    expect(code).toContain(GOOGLE_TOKEN_TEXT);
+    expect(code).not.toContain(SIGNER_TEXT);
+    expect(code).not.toContain(CHAIN_TEXT);
+    expect(code).not.toContain(AZURE_TOKEN_TEXT);
+  });
+
+  it("negative control: a Google helper that reaches the Azure one bundles it", async () => {
+    const dir = copyPackage(MANIFEST.sideEffects);
+    const google = join(
+      dir,
+      "node_modules",
+      ...MANIFEST.name.split("/"),
+      "lib",
+      "provider",
+      "auth",
+      "google-token.ts",
+    );
+    writeFileSync(
+      google,
+      `${readFileSync(google, "utf8")}\nimport { resolveAzureToken as planted } from "./azure-token";\nconsole.log(planted);\n`,
+    );
+    const code = await bundle(dir, GOOGLE_TOKEN_APP);
+    expect(code).toContain(AZURE_TOKEN_TEXT);
+  });
+
   // Bun drops the chain's module even without the field, since it does
   // nothing at load: the control plants what the check is for, the signer
   // reaching the chain.
@@ -378,6 +458,8 @@ describe("./providers/fly", () => {
     expect(code).not.toContain(SIGNER_TEXT);
     expect(code).not.toContain(ECS_TEXT);
     expect(code).not.toContain(LAMBDA_TEXT);
+    expect(code).not.toContain(CLOUD_RUN_TEXT);
+    expect(code).not.toContain(ACA_TEXT);
     expect(code).not.toContain(LOCAL_TEXT);
     expect(code).not.toContain(CONTROLLER_TEXT);
   });
@@ -437,5 +519,195 @@ describe("./gateway", () => {
     );
     const code = await bundle(dir, WS_LISTEN_APP);
     expect(code).toContain(GATEWAY_TEXT);
+  });
+});
+
+describe("./providers/google", () => {
+  it("bundles cloudRunJob with the Google token helper, without SigV4, the Azure helper, another provider or the summon controller", async () => {
+    const code = await bundle(copyPackage(MANIFEST.sideEffects), CLOUD_RUN_APP);
+    expect(code).toContain(CLOUD_RUN_TEXT);
+    expect(code).not.toContain(CLOUD_RUN_POOL_TEXT);
+    expect(code).toContain(GOOGLE_TOKEN_TEXT);
+    expect(code).not.toContain(SIGNER_TEXT);
+    expect(code).not.toContain(CHAIN_TEXT);
+    expect(code).not.toContain(AZURE_TOKEN_TEXT);
+    expect(code).not.toContain(ECS_TEXT);
+    expect(code).not.toContain(LAMBDA_TEXT);
+    expect(code).not.toContain(FLY_TEXT);
+    expect(code).not.toContain(ACA_TEXT);
+    expect(code).not.toContain(LOCAL_TEXT);
+    expect(code).not.toContain(CONTROLLER_TEXT);
+  });
+
+  it("negative control: a Cloud Run provider that reaches the signer bundles it", async () => {
+    const dir = copyPackage(MANIFEST.sideEffects);
+    const cloudRun = join(
+      dir,
+      "node_modules",
+      ...MANIFEST.name.split("/"),
+      "lib",
+      "providers",
+      "google",
+      "cloud-run-job.ts",
+    );
+    writeFileSync(
+      cloudRun,
+      `${readFileSync(cloudRun, "utf8")}\nimport { signAwsRequest as planted } from "../../provider/auth/index";\nconsole.log(planted);\n`,
+    );
+    const code = await bundle(dir, CLOUD_RUN_APP);
+    expect(code).toContain(SIGNER_TEXT);
+  });
+});
+
+describe("./providers/google: cloudRunWorkerPool", () => {
+  it("bundles cloudRunWorkerPool with the Google token helper, without cloudRunJob, SigV4, another provider or the summon controller", async () => {
+    const code = await bundle(
+      copyPackage(MANIFEST.sideEffects),
+      CLOUD_RUN_POOL_APP,
+    );
+    expect(code).toContain(CLOUD_RUN_POOL_TEXT);
+    expect(code).toContain(GOOGLE_TOKEN_TEXT);
+    expect(code).not.toMatch(CLOUD_RUN_JOB_ONLY);
+    expect(code).not.toContain(SIGNER_TEXT);
+    expect(code).not.toContain(AZURE_TOKEN_TEXT);
+    expect(code).not.toContain(ECS_TEXT);
+    expect(code).not.toContain(FLY_TEXT);
+    expect(code).not.toContain(ACA_TEXT);
+    expect(code).not.toContain(CONTROLLER_TEXT);
+  });
+
+  it("negative control: a pool that reaches cloudRunJob bundles it", async () => {
+    const dir = copyPackage(MANIFEST.sideEffects);
+    const pool = join(
+      dir,
+      "node_modules",
+      ...MANIFEST.name.split("/"),
+      "lib",
+      "providers",
+      "google",
+      "cloud-run-pool.ts",
+    );
+    writeFileSync(
+      pool,
+      `${readFileSync(pool, "utf8")}\nimport { cloudRunJob as planted } from "./cloud-run-job";\nconsole.log(planted);\n`,
+    );
+    const code = await bundle(dir, CLOUD_RUN_POOL_APP);
+    expect(code).toMatch(CLOUD_RUN_JOB_ONLY);
+  });
+});
+
+describe("./providers/azure", () => {
+  it("bundles acaJob with the Azure token helper, without SigV4, the Google helper, another provider or the summon controller", async () => {
+    const code = await bundle(copyPackage(MANIFEST.sideEffects), ACA_APP);
+    expect(code).toContain(ACA_TEXT);
+    expect(code).toContain(AZURE_TOKEN_TEXT);
+    expect(code).not.toContain(SIGNER_TEXT);
+    expect(code).not.toContain(CHAIN_TEXT);
+    expect(code).not.toContain(GOOGLE_TOKEN_TEXT);
+    expect(code).not.toContain(ECS_TEXT);
+    expect(code).not.toContain(LAMBDA_TEXT);
+    expect(code).not.toContain(FLY_TEXT);
+    expect(code).not.toContain(CLOUD_RUN_TEXT);
+    expect(code).not.toContain(LOCAL_TEXT);
+    expect(code).not.toContain(CONTROLLER_TEXT);
+  });
+
+  it("negative control: a Container Apps provider that reaches the Google helper bundles it", async () => {
+    const dir = copyPackage(MANIFEST.sideEffects);
+    const aca = join(
+      dir,
+      "node_modules",
+      ...MANIFEST.name.split("/"),
+      "lib",
+      "providers",
+      "azure",
+      "aca-job.ts",
+    );
+    writeFileSync(
+      aca,
+      `${readFileSync(aca, "utf8")}\nimport { resolveGoogleToken as planted } from "../../provider/auth/index";\nconsole.log(planted);\n`,
+    );
+    const code = await bundle(dir, ACA_APP);
+    expect(code).toContain(GOOGLE_TOKEN_TEXT);
+  });
+});
+
+describe("./providers/render", () => {
+  it("bundles renderJob without the signer, a token helper, another provider or the summon controller", async () => {
+    const code = await bundle(copyPackage(MANIFEST.sideEffects), RENDER_APP);
+    expect(code).toContain(RENDER_TEXT);
+    expect(code).not.toContain(SIGNER_TEXT);
+    expect(code).not.toContain(CHAIN_TEXT);
+    expect(code).not.toContain(GOOGLE_TOKEN_TEXT);
+    expect(code).not.toContain(AZURE_TOKEN_TEXT);
+    expect(code).not.toContain(ECS_TEXT);
+    expect(code).not.toContain(LAMBDA_TEXT);
+    expect(code).not.toContain(FLY_TEXT);
+    expect(code).not.toContain(CLOUD_RUN_TEXT);
+    expect(code).not.toContain(ACA_TEXT);
+    expect(code).not.toContain(LOCAL_TEXT);
+    expect(code).not.toContain(CONTROLLER_TEXT);
+  });
+
+  it("negative control: a Render provider that reaches the Azure helper bundles it", async () => {
+    const dir = copyPackage(MANIFEST.sideEffects);
+    const render = join(
+      dir,
+      "node_modules",
+      ...MANIFEST.name.split("/"),
+      "lib",
+      "providers",
+      "render",
+      "job.ts",
+    );
+    writeFileSync(
+      render,
+      `${readFileSync(render, "utf8")}\nimport { resolveAzureToken as planted } from "../../provider/auth/index";\nconsole.log(planted);\n`,
+    );
+    const code = await bundle(dir, RENDER_APP);
+    expect(code).toContain(AZURE_TOKEN_TEXT);
+  });
+});
+
+describe("./providers/ssh", () => {
+  it("bundles sshSystemdRun without a token helper, another provider or the summon controller", async () => {
+    const code = await bundle(copyPackage(MANIFEST.sideEffects), SSH_APP);
+    expect(code).toContain(SSH_TEXT);
+    expect(code).not.toContain(SIGNER_TEXT);
+    expect(code).not.toContain(CHAIN_TEXT);
+    expect(code).not.toContain(GOOGLE_TOKEN_TEXT);
+    expect(code).not.toContain(AZURE_TOKEN_TEXT);
+    expect(code).not.toContain(ECS_TEXT);
+    expect(code).not.toContain(LAMBDA_TEXT);
+    expect(code).not.toContain(FLY_TEXT);
+    expect(code).not.toContain(CLOUD_RUN_TEXT);
+    expect(code).not.toContain(ACA_TEXT);
+    expect(code).not.toContain(RENDER_TEXT);
+    expect(code).not.toContain(LOCAL_TEXT);
+    expect(code).not.toContain(CONTROLLER_TEXT);
+  });
+
+  it("no other provider bundles it", async () => {
+    const code = await bundle(copyPackage(MANIFEST.sideEffects), FLY_APP);
+    expect(code).not.toContain(SSH_TEXT);
+  });
+
+  it("negative control: an SSH provider that reaches the signer bundles it", async () => {
+    const dir = copyPackage(MANIFEST.sideEffects);
+    const ssh = join(
+      dir,
+      "node_modules",
+      ...MANIFEST.name.split("/"),
+      "lib",
+      "providers",
+      "ssh",
+      "systemd-run.ts",
+    );
+    writeFileSync(
+      ssh,
+      `${readFileSync(ssh, "utf8")}\nimport { signAwsRequest as planted } from "../../provider/auth/index";\nconsole.log(planted);\n`,
+    );
+    const code = await bundle(dir, SSH_APP);
+    expect(code).toContain(SIGNER_TEXT);
   });
 });

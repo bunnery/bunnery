@@ -153,8 +153,8 @@ export async function getSummonStatus(
 }
 
 /**
- * `POST /queues/:queue/summon`: "summon now". `force` skips the cooldown, and
- * nothing else: the circuit, the budget, the attempts already on their way
+ * `POST /queues/:queue/summon`: "summon now". `force` skips the cooldown and
+ * an at-capacity hold, and nothing else: the circuit, the budget, the attempts already on their way
  * and the compare-and-set still hold.
  */
 export async function summonNow(api: ApiClient, queue: string, force: boolean) {

@@ -17,9 +17,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createDriver, supportsWorkers } from "../../drivers/index";
 import { BunQueue } from "../../queue/BunQueue";
+import { BunQueueWorker } from "../../queue/BunQueueWorker";
 import { ConfigError } from "../../shared/errors";
 import { SUMMON_ARGS } from "../../summon/args";
-import { speaksSharedUnit, SummonController } from "../../summon/controller";
+import {
+  speaksSharedUnit,
+  STATIC_SUMMON_ARGS,
+  SummonController,
+} from "../../summon/controller";
 import { PROVIDER_FETCH_PROBE } from "../context";
 import { textRedactor } from "../redact";
 import { negotiate } from "../version";
@@ -67,7 +72,7 @@ const CAS_ROUNDS = 2;
 const CAS_CHECKS = 3;
 
 /** A backend for the end-to-end checks: the given one, or a SQLite file in a temporary directory. */
-async function backend(run: KitRun): Promise<{
+export async function backend(run: KitRun): Promise<{
   config: DriverConfig;
   cleanup: () => Promise<void>;
 }> {
@@ -170,7 +175,13 @@ const ROUND_TRIP_WITHIN_MS = 10_000;
 export async function argvChecks(run: KitRun): Promise<void> {
   const id = "summon.argv.round-trip";
   if (run.capabilities.passes !== "argv") {
-    run.set(id, "skip", "passes is none: the platform passes no arguments");
+    run.set(
+      id,
+      "skip",
+      run.capabilities.passes === "lookup"
+        ? "passes is lookup: the unit runs on static arguments and looks its attempt up, which the handoffs check"
+        : "passes is none: the platform passes no arguments",
+    );
     return;
   }
   if (run.selfHosted) {
@@ -468,6 +479,21 @@ function roundTripVerdict(
     "pass",
     `all ${sent.length} arguments arrived in order, the ${expected.length} repeated ${SUMMON_ARGS.queue}= among them`,
   ];
+}
+
+/**
+ * A controller the kit built, deployed for: under `passes: "lookup"` the
+ * fake learns its static arguments, as a user deploys a pool once per
+ * policy. Answers the controller.
+ */
+export function deployed(
+  run: KitRun,
+  controller: SummonController,
+): SummonController {
+  if (run.capabilities.passes === "lookup") {
+    run.deploy(controller[STATIC_SUMMON_ARGS]());
+  }
+  return controller;
 }
 
 /** The handoff group's checks, in order. */
@@ -849,6 +875,9 @@ async function fakeHandoff(run: KitRun, plan: HandoffPlan): Promise<void> {
   const fake = fakeOf(run);
   const { fail } = plan.report;
   const shared = plan.group !== undefined;
+  const lookup = run.capabilities.passes === "lookup";
+  /** An always-on worker on the first queue, not the pool's (a lookup pool's shared handoff). */
+  let alwaysOn: BunQueueWorker<unknown, void> | undefined;
 
   const store = await backend(run);
   const namespace = `conformance-${randomHex(6)}`;
@@ -887,21 +916,48 @@ async function fakeHandoff(run: KitRun, plan: HandoffPlan): Promise<void> {
     driver = createDriver(store.config);
     await driver.connect();
     await seedQueues(run, plan, driver, namespace, queues);
+    if (lookup && shared) {
+      // A worker the pool does not run, serving one of its queues: the
+      // controller's target counts it, the pool's own count does not, so a
+      // provider sizing from the target asks for too many.
+      alwaysOn = new BunQueueWorker(plan.queues[0], async () => {}, {
+        namespace,
+        driver,
+        logger: run.logger,
+        pollInterval: 20,
+        reportInterval: 200,
+      });
+      const worker = alwaysOn;
+      void worker.run().catch(() => {});
+      const serving = queues[0];
+      const by = Date.now() + 5_000;
+      while (
+        Date.now() < by &&
+        !(await serving.listWorkers().catch(() => [])).some(
+          (one) => one.id === worker.id,
+        )
+      ) {
+        await pause(50);
+      }
+    }
 
     try {
-      controller = new SummonController({
-        driver,
-        namespace,
-        ...targetOf(plan),
-        summoner: run.summoner,
-        triggers: { onAdd: false, events: false, poll: false },
-        cooldown: 0,
-        bootBudget: REGISTER_WITHIN_MS,
-        maxLifetime: kitLifetime(run.capabilities),
-        scaleDown: { after: 0 },
-        logger: run.logger,
-        [PROVIDER_FETCH_PROBE]: run.fetch,
-      } as SummonControllerOptions);
+      controller = deployed(
+        run,
+        new SummonController({
+          driver,
+          namespace,
+          ...targetOf(plan),
+          summoner: run.summoner,
+          triggers: { onAdd: false, events: false, poll: false },
+          cooldown: 0,
+          bootBudget: REGISTER_WITHIN_MS,
+          maxLifetime: kitLifetime(run.capabilities),
+          scaleDown: { after: 0 },
+          logger: run.logger,
+          [PROVIDER_FETCH_PROBE]: run.fetch,
+        } as SummonControllerOptions),
+      );
     } catch (error) {
       fail(0, `a SummonController refused the provider: ${run.explain(error)}`);
       return;
@@ -918,8 +974,39 @@ async function fakeHandoff(run: KitRun, plan: HandoffPlan): Promise<void> {
       return;
     }
     const attempt = first.id;
+    if (lookup) {
+      // A lookup pool sizes from its own count: from none, the count the
+      // attempt asked for, whatever the target said.
+      const live = fake.internals.liveCount();
+      const asked = events.find(
+        (event) => event.id === attempt && event.count !== undefined,
+      )?.count;
+      if (asked !== undefined && live !== asked) {
+        fail(
+          0,
+          `the attempt asked for ${asked} worker(s) and the platform runs ${live}: a lookup pool raises its own count by request.count, never to request.target, which counts workers that are not the pool's`,
+        );
+        return;
+      }
+    }
     plan.report.pass(0);
     stage = 1;
+    if (lookup && !shared) {
+      // The pool restarts the instance as it boots, as after a crash: the
+      // new one comes up on the same static arguments, with no id, and must
+      // look the attempt up itself.
+      await Promise.all(starting);
+      const original = units.shift();
+      if (original !== undefined) {
+        fake.internals.state.stop(original.unit.handle);
+        await within(original.process.exited, DRAIN_WITHIN_MS);
+        fake.internals.state.start({
+          argv: original.unit.argv,
+          env: original.unit.env,
+        });
+        await Promise.all(starting);
+      }
+    }
     const summonedAt = Date.now();
 
     // Registration: the controller releases the attempt when the worker's
@@ -997,7 +1084,13 @@ async function fakeHandoff(run: KitRun, plan: HandoffPlan): Promise<void> {
     }
     plan.report.pass(
       1,
-      run.capabilities.passes === "argv" ? "by id" : "by start time",
+      run.capabilities.passes === "argv"
+        ? "by id"
+        : lookup
+          ? shared
+            ? "by the id the unit looked up"
+            : "by the id a restarted unit looked up"
+          : "by start time",
     );
     stage = 2;
 
@@ -1044,6 +1137,7 @@ async function fakeHandoff(run: KitRun, plan: HandoffPlan): Promise<void> {
     fail(stage, `the handoff failed: ${run.explain(error)}`);
   } finally {
     fake.platform.onStart(undefined);
+    await alwaysOn?.close().catch(() => {});
     if (controller !== undefined) {
       run.scanned.push(await controller.status().catch(() => undefined));
       await controller.close().catch(() => {});
@@ -1124,27 +1218,30 @@ async function selfHostedHandoff(
     await seedQueues(run, plan, driver, namespace, queues);
 
     try {
-      controller = new SummonController({
-        driver,
-        namespace,
-        ...targetOf(plan),
-        summoner: run.summoner,
-        triggers: { onAdd: false, events: false, poll: false },
-        cooldown: 0,
-        bootBudget: REGISTER_WITHIN_MS,
-        maxLifetime: kitLifetime(run.capabilities),
-        scaleDown: { after: 0 },
-        // Test control for the fixture worker, never identity: the
-        // provider passes the policy's env to its unit like any other.
-        env: {
-          [FIXTURE_ENV.driver]: JSON.stringify(store.config),
-          [FIXTURE_ENV.namespace]: namespace,
-          [FIXTURE_ENV.queue]: plan.queues[0],
-          [FIXTURE_ENV.idleMs]: String(FIXTURE_IDLE_MS),
-        },
-        logger: run.logger,
-        [PROVIDER_FETCH_PROBE]: run.fetch,
-      } as SummonControllerOptions);
+      controller = deployed(
+        run,
+        new SummonController({
+          driver,
+          namespace,
+          ...targetOf(plan),
+          summoner: run.summoner,
+          triggers: { onAdd: false, events: false, poll: false },
+          cooldown: 0,
+          bootBudget: REGISTER_WITHIN_MS,
+          maxLifetime: kitLifetime(run.capabilities),
+          scaleDown: { after: 0 },
+          // Test control for the fixture worker, never identity: the
+          // provider passes the policy's env to its unit like any other.
+          env: {
+            [FIXTURE_ENV.driver]: JSON.stringify(store.config),
+            [FIXTURE_ENV.namespace]: namespace,
+            [FIXTURE_ENV.queue]: plan.queues[0],
+            [FIXTURE_ENV.idleMs]: String(FIXTURE_IDLE_MS),
+          },
+          logger: run.logger,
+          [PROVIDER_FETCH_PROBE]: run.fetch,
+        } as SummonControllerOptions),
+      );
     } catch (error) {
       fail(0, `a SummonController refused the provider: ${run.explain(error)}`);
       return;
@@ -1307,18 +1404,21 @@ async function scaleDownCheck(run: KitRun, driver: JobsDriver): Promise<void> {
   }
   const namespace = `conformance-idle-${randomHex(6)}`;
   fakeOf(run).internals.namespaces.push(namespace);
-  const controller = new SummonController({
-    driver,
-    namespace,
-    queue: "work",
-    summoner: run.fresh(),
-    triggers: { onAdd: false, events: false, poll: false },
-    cooldown: 0,
-    maxLifetime: kitLifetime(run.capabilities),
-    scaleDown: { after: 0 },
-    logger: run.logger,
-    [PROVIDER_FETCH_PROBE]: run.fetch,
-  } as SummonControllerOptions);
+  const controller = deployed(
+    run,
+    new SummonController({
+      driver,
+      namespace,
+      queue: "work",
+      summoner: run.fresh(),
+      triggers: { onAdd: false, events: false, poll: false },
+      cooldown: 0,
+      maxLifetime: kitLifetime(run.capabilities),
+      scaleDown: { after: 0 },
+      logger: run.logger,
+      [PROVIDER_FETCH_PROBE]: run.fetch,
+    } as SummonControllerOptions),
+  );
   try {
     const by = Date.now() + SCALE_DOWN_WITHIN_MS;
     while (Date.now() < by && fakeOf(run).internals.liveCount() > 0) {
@@ -1373,26 +1473,29 @@ export async function verdictProbe(run: KitRun): Promise<{
     let controller: SummonController | undefined;
     try {
       await queue.add("conformance", {});
-      controller = new SummonController({
-        driver,
-        namespace,
-        queue: "work",
-        summoner: run.summoner,
-        triggers: { onAdd: false, events: false, poll: false },
-        cooldown: 0,
-        backoff: {
-          initial: VERDICT_POLICY.backoffMs,
-          max: VERDICT_POLICY.backoffMs,
-        },
-        circuit: {
-          failures: VERDICT_POLICY.circuitFailures,
-          resetAfter: VERDICT_POLICY.resetAfterMs,
-        },
-        bootBudget: REGISTER_WITHIN_MS,
-        maxLifetime: kitLifetime(run.capabilities),
-        logger: run.logger,
-        [PROVIDER_FETCH_PROBE]: run.fetch,
-      } as SummonControllerOptions);
+      controller = deployed(
+        run,
+        new SummonController({
+          driver,
+          namespace,
+          queue: "work",
+          summoner: run.summoner,
+          triggers: { onAdd: false, events: false, poll: false },
+          cooldown: 0,
+          backoff: {
+            initial: VERDICT_POLICY.backoffMs,
+            max: VERDICT_POLICY.backoffMs,
+          },
+          circuit: {
+            failures: VERDICT_POLICY.circuitFailures,
+            resetAfter: VERDICT_POLICY.resetAfterMs,
+          },
+          bootBudget: REGISTER_WITHIN_MS,
+          maxLifetime: kitLifetime(run.capabilities),
+          logger: run.logger,
+          [PROVIDER_FETCH_PROBE]: run.fetch,
+        } as SummonControllerOptions),
+      );
       const started = Date.now();
       const result = await controller.check();
       const status = await controller.status();
@@ -1441,6 +1544,7 @@ export async function casChecks(run: KitRun): Promise<void> {
         POST: async (request) => {
           const summon = (await request.json()) as SummonRequest;
           calls.push(summon);
+          run.deploy(summon.argv);
           const outcome = await run.call(
             async (context) => await run.facet.summon(summon, context),
           );

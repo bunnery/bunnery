@@ -994,6 +994,7 @@ export {
   type SummonedArgs,
   summonedFromArgs,
 } from "./summon/args";
+export { lookupSummon, summonStaticArgs } from "./summon/lookup";
 
 /* ------------------------------------------------------------------ *
  * Summoning: a controller that starts compute when a queue has work and no

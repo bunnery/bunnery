@@ -122,6 +122,9 @@ export async function readStoredSummonStatus(
       ...(marker.backoffUntil !== undefined && marker.backoffUntil > now
         ? { backoffUntil: marker.backoffUntil }
         : {}),
+      ...(marker.capacityUntil !== undefined && marker.capacityUntil > now
+        ? { capacityUntil: marker.capacityUntil }
+        : {}),
       ...(marker.circuitOpenUntil !== undefined && marker.circuitOpenUntil > now
         ? { circuitOpenUntil: marker.circuitOpenUntil }
         : {}),
@@ -497,6 +500,9 @@ function sharedUnitOf(
       failures: marker.failures,
       ...(marker.backoffUntil !== undefined && marker.backoffUntil > now
         ? { backoffUntil: marker.backoffUntil }
+        : {}),
+      ...(marker.capacityUntil !== undefined && marker.capacityUntil > now
+        ? { capacityUntil: marker.capacityUntil }
         : {}),
       ...(circuitOpenUntil > now ? { circuitOpenUntil } : {}),
       budget: {

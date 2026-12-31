@@ -291,14 +291,45 @@
       "snippet": "const listener = m.udpListen({ url: \"udp://0.0.0.0:7443\", executors: [\"media-executor\"], maxDatagramBytes: 1200, maxMessageBytes: 65_536, window: 32 });\nexport type _listener = Expect<IsAny<typeof listener>>;\nexport const _listenConfig: t.UdpListenConfig = listener.config;\nexport const _listening = (jobs: import(\"@bunnery/jobs\").BunJobs) => jobs.remoteWorker(\"media\", { provider: listener, secret: \"placeholder-secret-of-32-characters\" });\nexport const _plainListen = (jobs: import(\"@bunnery/jobs\").BunJobs) => jobs.remoteWorker(\"media\", { listen: \"udp://0.0.0.0:7443\", secret: \"placeholder-secret-of-32-characters\" });\n// @ts-expect-error udpListen takes no sessions\nm.udpListen({ url: \"udp://0.0.0.0:7443\", sessions: 2 });\nconst provider = m.udpExecute({ url: \"udp://media.internal:7443\", maxDatagramBytes: 1200, maxMessageBytes: 65_536, window: 32 });\nexport type _provider = Expect<IsAny<typeof provider>>;\nexport const _config: t.UdpExecuteConfig = provider.config;\nexport const _url: string = provider.config.url;\nexport const _facet: import(\"@bunnery/jobs/provider\").ExecuteFacet = provider.execute;\nexport const _typed: import(\"@bunnery/jobs/provider\").ComputeProvider<t.UdpExecuteConfig, t.UdpExecuteConfig, false, true> = m.udpExecute;\ndeclare const jobs: import(\"@bunnery/jobs\").BunJobs;\nexport const _worker = jobs.remoteWorker(\"media\", { provider, secret: \"placeholder-secret-of-32-characters\" });\nexport const _plain = jobs.remoteWorker(\"media\", { url: \"udp://127.0.0.1:7443\", secret: \"placeholder-secret-of-32-characters\" });\n// @ts-expect-error window is a number\nm.udpExecute({ url: \"udp://media.internal:7443\", window: \"32\" });"
     },
     {
+      "spelling": "@bunnery/jobs/providers/google",
+      "values": ["cloudRunJob", "cloudRunWorkerPool"],
+      "types": ["CloudRunJobOptions", "CloudRunWorkerPoolOptions"],
+      "snippet": "const pool = m.cloudRunWorkerPool({ project: \"my-project\", region: \"europe-west1\", workerPool: \"jobs-pool\", maxInstances: 10 });\nexport type _pool = Expect<IsAny<typeof pool>>;\nexport const _poolFacet: import(\"@bunnery/jobs/provider\").SummonFacet = pool.summon;\nexport const _max: number = pool.config.maxInstances;\nexport const _poolOptions: t.CloudRunWorkerPoolOptions = { project: \"my-project\", region: \"europe-west1\", workerPool: \"jobs-pool\", maxInstances: 10, credentials: { metadata: true }, bootBudget: 120_000 };\n// @ts-expect-error maxInstances is required\nexport const _noMax: t.CloudRunWorkerPoolOptions = { project: \"my-project\", region: \"europe-west1\", workerPool: \"jobs-pool\" };\nconst job = m.cloudRunJob({ project: \"my-project\", region: \"europe-west1\", job: \"jobs-worker\" });\nexport type _job = Expect<IsAny<typeof job>>;\nexport const _facet: import(\"@bunnery/jobs/provider\").SummonFacet = job.summon;\nexport const _region: string = job.config.region;\nexport const _options: t.CloudRunJobOptions = { project: \"my-project\", region: \"europe-west1\", job: \"jobs-worker\", container: \"worker\", credentials: { metadata: true }, bootBudget: 120_000 };\n// @ts-expect-error job is required\nexport const _noJob: t.CloudRunJobOptions = { project: \"my-project\", region: \"europe-west1\" };\n// @ts-expect-error credentials is a Google token source\nm.cloudRunJob({ project: \"my-project\", region: \"europe-west1\", job: \"jobs-worker\", credentials: { accessKeyId: \"AKIDEXAMPLE\" } });"
+    },
+    {
+      "spelling": "@bunnery/jobs/providers/azure",
+      "values": ["acaJob"],
+      "types": ["AcaJobOptions"],
+      "snippet": "const job = m.acaJob({ subscription: \"00000000-0000-0000-0000-000000000000\", resourceGroup: \"jobs\", job: \"jobs-worker\" });\nexport type _job = Expect<IsAny<typeof job>>;\nexport const _facet: import(\"@bunnery/jobs/provider\").SummonFacet = job.summon;\nexport const _group: string = job.config.resourceGroup;\nexport const _options: t.AcaJobOptions = { subscription: \"00000000-0000-0000-0000-000000000000\", resourceGroup: \"jobs\", job: \"jobs-worker\", container: \"worker\", credentials: { managedIdentity: true }, bootBudget: 120_000 };\n// @ts-expect-error job is required\nexport const _noJob: t.AcaJobOptions = { subscription: \"00000000-0000-0000-0000-000000000000\", resourceGroup: \"jobs\" };\n// @ts-expect-error credentials is an Azure token source\nm.acaJob({ subscription: \"00000000-0000-0000-0000-000000000000\", resourceGroup: \"jobs\", job: \"jobs-worker\", credentials: { metadata: true } });"
+    },
+    {
+      "spelling": "@bunnery/jobs/providers/render",
+      "values": ["renderJob"],
+      "types": ["RenderJobOptions"],
+      "snippet": "const job = m.renderJob({ service: \"srv-cph1rs3idesc73a2b2mg\", command: \"bun worker.ts\", apiKey: \"placeholder\" });\nexport type _job = Expect<IsAny<typeof job>>;\nexport const _facet: import(\"@bunnery/jobs/provider\").SummonFacet = job.summon;\nexport const _service: string = job.config.service;\nexport const _options: t.RenderJobOptions = { service: \"crn-cph1rs3idesc73a2b2mg\", command: \"bun run worker.ts\", plan: \"starter\", endpoint: \"https://api.render.com/v1\", bootBudget: 120_000 };\n// @ts-expect-error command is required\nexport const _noCommand: t.RenderJobOptions = { service: \"srv-cph1rs3idesc73a2b2mg\" };\n// @ts-expect-error command is one string\nm.renderJob({ service: \"srv-cph1rs3idesc73a2b2mg\", command: [\"bun\", \"worker.ts\"] });"
+    },
+    {
+      "spelling": "@bunnery/jobs/providers/ssh",
+      "values": ["sshSystemdRun"],
+      "types": ["SshSystemdRunOptions"],
+      "snippet": "const ssh = m.sshSystemdRun({ hosts: [{ host: \"worker-1.example.com\", hostKey: \"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPlaceholderHostKey\" }], user: \"jobs\", identityFile: \"/run/secrets/bun-jobs-ed25519\", bun: \"/usr/local/bin/bun\", entry: \"/srv/app/worker.ts\" });\nexport type _ssh = Expect<IsAny<typeof ssh>>;\nexport const _facet: import(\"@bunnery/jobs/provider\").SummonFacet = ssh.summon;\nexport const _user: string = ssh.config.user;\nexport const _options: t.SshSystemdRunOptions = { hosts: [{ host: \"10.0.0.5\", port: 2222, hostKey: [\"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPlaceholderHostKey\"] }], user: \"jobs\", identityFile: \"/run/secrets/bun-jobs-ed25519\", bun: \"/usr/local/bin/bun\", entry: \"/srv/app/worker.ts\", workingDirectory: \"/srv/app\", multiplex: true, ssh: \"/usr/bin/ssh\", bootBudget: 60_000, forcedCommand: true };\n// @ts-expect-error hostKey is required: the host key is pinned\nexport const _noKey: t.SshSystemdRunOptions = { hosts: [{ host: \"worker-1.example.com\" }], user: \"jobs\", identityFile: \"/k\", bun: \"/b\", entry: \"/e\" };"
+    },
+    {
       "spelling": "@bunnery/jobs/provider/auth",
-      "values": ["signAwsRequest", "resolveAwsCredentials"],
+      "values": [
+        "signAwsRequest",
+        "resolveAwsCredentials",
+        "resolveGoogleToken",
+        "resolveAzureToken"
+      ],
       "types": [
         "AwsCredentials",
         "AwsCredentialSource",
-        "SignAwsRequestOptions"
+        "SignAwsRequestOptions",
+        "GoogleTokenSource",
+        "AzureTokenSource"
       ],
-      "snippet": "const creds: t.AwsCredentials = { accessKeyId: \"AKIDEXAMPLE\", secretAccessKey: \"placeholder\" };\nexport const _signed: Promise<Request> = m.signAwsRequest(new Request(\"https://ecs.eu-west-1.amazonaws.com/\"), { credentials: creds, region: \"eu-west-1\", service: \"ecs\" });\nexport const _options: t.SignAwsRequestOptions = { credentials: creds, region: \"eu-west-1\", service: \"ecs\", now: 0 };\nexport const _resolved: Promise<t.AwsCredentials> = m.resolveAwsCredentials();\nconst role: t.AwsCredentialSource = { assumeRole: { roleArn: \"arn:aws:iam::123456789012:role/summoner\", externalId: \"x\", credentials: creds } };\nexport const _role: Promise<t.AwsCredentials> = m.resolveAwsCredentials(role);\nexport const _fn: t.AwsCredentialSource = async () => creds;\n// @ts-expect-error a source is credentials, a function or { assumeRole }\nm.resolveAwsCredentials({ roleArn: \"arn:x\" });"
+      "snippet": "const creds: t.AwsCredentials = { accessKeyId: \"AKIDEXAMPLE\", secretAccessKey: \"placeholder\" };\nexport const _signed: Promise<Request> = m.signAwsRequest(new Request(\"https://ecs.eu-west-1.amazonaws.com/\"), { credentials: creds, region: \"eu-west-1\", service: \"ecs\" });\nexport const _options: t.SignAwsRequestOptions = { credentials: creds, region: \"eu-west-1\", service: \"ecs\", now: 0 };\nexport const _resolved: Promise<t.AwsCredentials> = m.resolveAwsCredentials();\nconst role: t.AwsCredentialSource = { assumeRole: { roleArn: \"arn:aws:iam::123456789012:role/summoner\", externalId: \"x\", credentials: creds } };\nexport const _role: Promise<t.AwsCredentials> = m.resolveAwsCredentials(role);\nexport const _fn: t.AwsCredentialSource = async () => creds;\n// @ts-expect-error a source is credentials, a function or { assumeRole }\nm.resolveAwsCredentials({ roleArn: \"arn:x\" });\nexport const _google: Promise<string> = m.resolveGoogleToken();\nconst key: t.GoogleTokenSource = { client_email: \"summoner@demo.iam.gserviceaccount.com\", private_key: \"placeholder\" };\nexport const _key: Promise<string> = m.resolveGoogleToken(key);\nexport const _metadata: Promise<string> = m.resolveGoogleToken({ metadata: true });\nexport const _azure: Promise<string> = m.resolveAzureToken({ tenantId: \"t\", clientId: \"c\", clientSecret: \"placeholder\" });\nconst mi: t.AzureTokenSource = { managedIdentity: { clientId: \"user-assigned\" } };\nexport const _mi: Promise<string> = m.resolveAzureToken(mi);\nexport const _wi: t.AzureTokenSource = { tenantId: \"t\", clientId: \"c\", federatedTokenFile: \"/var/run/token\" };\n// @ts-expect-error a Google key needs client_email and private_key\nm.resolveGoogleToken({ client_email: \"x\" });\n// @ts-expect-error a managed identity is true or { clientId }\nm.resolveAzureToken({ managedIdentity: \"yes\" });"
     },
     {
       "spelling": "@bunnery/jobs/provider/testing",
@@ -585,8 +616,33 @@
       "types": ["UdpExecuteConfig", "UdpListenConfig"]
     },
     {
+      "spelling": "@bunnery/jobs/lib/providers/google",
+      "values": ["cloudRunJob", "cloudRunWorkerPool"],
+      "types": ["CloudRunJobOptions", "CloudRunWorkerPoolOptions"]
+    },
+    {
+      "spelling": "@bunnery/jobs/lib/providers/azure",
+      "values": ["acaJob"],
+      "types": ["AcaJobOptions"]
+    },
+    {
+      "spelling": "@bunnery/jobs/lib/providers/render",
+      "values": ["renderJob"],
+      "types": ["RenderJobOptions"]
+    },
+    {
+      "spelling": "@bunnery/jobs/lib/providers/ssh",
+      "values": ["sshSystemdRun"],
+      "types": ["SshSystemdRunOptions"]
+    },
+    {
       "spelling": "@bunnery/jobs/lib/provider/auth",
-      "values": ["signAwsRequest", "resolveAwsCredentials"],
+      "values": [
+        "signAwsRequest",
+        "resolveAwsCredentials",
+        "resolveGoogleToken",
+        "resolveAzureToken"
+      ],
       "types": ["AwsCredentials"]
     },
     {

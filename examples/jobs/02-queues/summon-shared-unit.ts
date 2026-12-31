@@ -1124,8 +1124,11 @@ const scaleController = controller({
   queues: [...MEDIA],
   group: SHARED,
   ...ONE_SHOT,
-  // No idle time required: only the queues' work holds the release back.
+  // No idle time required: only the queues' work, and an attempt still on
+  // its way, hold the release back.
   scaleDown: { after: 0 },
+  // The attempt here never registers: lost, and off the pending list, soon.
+  bootBudget: 300,
   summoner: defineSummoner({
     kind: "example-scale",
     style: "scale",
@@ -1148,8 +1151,13 @@ checkEqual(
   [["started", "skipped pending", "skipped pending"], 0],
 );
 await scaleJobs.queue("previews").remove(previewsJob.id);
+checkEqual(
+  "every queue idle, but its attempt is still on its way (its unit may be booting): not released",
+  [said(await scaleController.check()), releases.length],
+  ["none", 0],
+);
 await waitFor(
-  "the release once every queue is idle",
+  "the release once every queue is idle and the attempt is settled",
   async () => said(await scaleController.check()) === "released",
   WAIT,
 );

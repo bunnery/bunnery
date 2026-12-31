@@ -494,9 +494,9 @@ const SummonCapabilitiesSchema = s.named(
         "How it starts compute: `launch` starts new units, `scale` sets a count, `wake` starts one of a fixed pool.",
     }),
     dedupe: SummonDedupeSchema,
-    passes: s.enum(["argv", "none"], {
+    passes: s.enum(["argv", "none", "lookup"], {
       description:
-        "How per-attempt values reach the process: `argv`, or `none` when the command line is fixed.",
+        "How per-attempt values reach the process: `argv`, `none` when the command line is fixed, or `lookup` when it is fixed and the unit looks its attempt up at boot.",
     }),
     bootBudgetMs: s.integer({
       minimum: 0,
@@ -656,7 +656,10 @@ function GroupCircuitSchema(description: string) {
         s.object(
           {
             queue: s.string({ description: "The queue whose attempt failed." }),
-            id: s.string({ description: "The attempt." }),
+            id: s.string({
+              description:
+                "The attempt; empty for a refused release (detail `release:<code>`).",
+            }),
             detail: s.optional(
               s.string({ description: "Its short, secret-free detail." }),
             ),
@@ -1030,6 +1033,11 @@ export const SummonStatusSchema = s.named(
           "When the backoff after a failure ends, epoch ms, while one runs.",
         ),
       ),
+      capacityUntil: s.optional(
+        Instant(
+          "Until when the provider said it is at its own ceiling, epoch ms: no attempt is made before then unless forced.",
+        ),
+      ),
       circuitOpenUntil: s.optional(
         Instant("When the open circuit closes, epoch ms, while it is open."),
       ),
@@ -1084,7 +1092,7 @@ export const SummonNowBodySchema = s.object({
     s.boolean({
       default: true,
       description:
-        'Skip the cooldown. Defaults to `true`: "summon now" means now. Never skips the circuit, the budget, the attempts already on their way, or the compare-and-set that keeps two controllers from summoning twice.',
+        'Skip the cooldown and an `at-capacity` hold. Defaults to `true`: "summon now" means now. Never skips the circuit, the budget, the attempts already on their way, or the compare-and-set that keeps two controllers from summoning twice.',
     }),
   ),
 });

@@ -109,13 +109,15 @@ function skipped(
     .map((check) => check.id);
 }
 
-/** What the kit skips in either mode: no dedupe token, no scale style, no fake limits. */
+/** What the kit skips in either mode: no dedupe token, no scale style, no fake limits (nor `maxUnits`). */
 const NOT_A_TOKEN_OR_SCALE = [
   "summon.capabilities.dedupe-charset",
   "summon.capabilities.platform-limits",
   "summon.dedupe.token-is-key",
   "summon.dedupe.same-key-one-unit",
   "summon.concurrency.same-id-one-unit",
+  "summon.capacity.version-gate",
+  "summon.capacity.no-cost",
   "summon.scale.target-idempotent",
   "summon.scale.release-to-zero",
 ];

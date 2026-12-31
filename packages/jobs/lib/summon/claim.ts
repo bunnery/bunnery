@@ -108,7 +108,10 @@ export interface SummonClaimExit {
    * worker's own `close()`.
    */
   reason: SummonedExit["reason"];
-  /** The exit code: `1` only for `"error"` (its `run()` failed), else `0`. */
+  /**
+   * The exit code: `1` only for `"error"` (its `run()` failed) and
+   * `"lookup-members"` (its queues were not its group's), else `0`.
+   */
   code: 0 | 1;
   /** `true` when the close was forced (a signal, a deadline, an escalation). Absent otherwise. */
   forced?: boolean;
@@ -310,6 +313,11 @@ export interface SummonClaimTally {
   /** Holders that left with a failing exit mark (code `1`). */
   exitedWithError: number;
   /**
+   * Of `exitedWithError`, the holders whose mark says `"lookup-members"`: a
+   * unit on static arguments whose queues were not its group's.
+   */
+  lookupMembers: number;
+  /**
    * Holders that are gone with no exit mark, past their grace: started, then
    * died without closing (a crash, an OOM kill, a SIGKILL).
    */
@@ -352,6 +360,7 @@ export function tallySummonClaim(
   const tally: SummonClaimTally = {
     succeeded: 0,
     exitedWithError: 0,
+    lookupMembers: 0,
     died: 0,
     starting: 0,
     unmarked: 0,
@@ -362,6 +371,9 @@ export function tallySummonClaim(
         tally.succeeded++;
       } else {
         tally.exitedWithError++;
+        if (holder.exit.reason === "lookup-members") {
+          tally.lookupMembers++;
+        }
       }
     } else if (live.has(holder.worker)) {
       tally.succeeded++;

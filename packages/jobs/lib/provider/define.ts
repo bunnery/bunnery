@@ -149,9 +149,13 @@ export interface SummonCapabilities {
    * How per-attempt values reach the process: `"argv"`, or `"none"` when the
    * unit's command line is fixed. With `"none"`, attempts are released by
    * start time (a live worker started at most 5 s before the attempt), not
-   * by id.
+   * by id. `"lookup"` (summon `0.3`): the command line is fixed too, but
+   * the unit looks its attempt id up in the queue's state at boot
+   * (`lookupSummon`), so attempts are released by id. A controller refuses
+   * `"lookup"` below summon `0.3` and for a shared unit of one queue, and
+   * holds such a summoner to one pending attempt.
    */
-  passes: "argv" | "none";
+  passes: "argv" | "none" | "lookup";
   /** The default in-flight TTL, in ms. `SummonPolicy.bootBudget` overrides it. */
   bootBudgetMs: number;
   /** What the platform sends to stop a unit, and how long it waits before killing it. */
