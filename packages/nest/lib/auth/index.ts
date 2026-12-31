@@ -11,6 +11,7 @@
  * ```
  */
 export { AUTH } from "./auth.constants";
+export type { ParamDecoratorOptions } from "../paramDecorator";
 export {
   AllowAnonymous,
   CurrentUser,

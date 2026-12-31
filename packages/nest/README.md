@@ -5579,6 +5579,14 @@ export class MeController {
   `null` without a session. On a handler the guard does not cover they throw
   (a `500`): a request with no lookup is not the same as one without a
   session.
+- **Pipes on `@Session()` and `@CurrentUser()`.** Both take pipes, as Nest's
+  own parameter decorators do (`@CurrentUser(UserViewPipe)`), or one
+  `ParamDecoratorOptions` object, `{ pipes?, schema? }`
+  (`@CurrentUser({ pipes: [UserViewPipe] })`), whose pipes run on NestJS 11
+  and 12 alike. Its `schema`, a Standard Schema, reaches the pipes'
+  `ArgumentMetadata` on NestJS 12. NestJS 11 has nowhere to put one, so
+  there the decorator throws a `TypeError` where it is applied, as the app
+  loads, rather than drop it. `@Locale()` and `@Text()` take the same.
 - **Gateways.** The session of a WebSocket connection is the one its
   handshake carried. It is looked up from the upgrade request as the client
   connects, once per connection, and @bunnery/common copies its user to the
@@ -6093,6 +6101,14 @@ language with `await i18n.ready(locale)` before `i18n.forLocale(locale)`.
 
 `@Locale()` and `@Text()` on a request the module did not see (no
 `I18nModule` in the application) throw a `TypeError`, a `500`.
+
+Both take pipes, as Nest's own parameter decorators do
+(`@Locale(LanguageNamePipe)`), or one `ParamDecoratorOptions` object,
+`{ pipes?, schema? }` (`@Locale({ pipes: [LanguageNamePipe] })`), whose
+pipes run on NestJS 11 and 12 alike. Its `schema`, a Standard Schema,
+reaches the pipes' `ArgumentMetadata` on NestJS 12; on NestJS 11 the
+decorator throws a `TypeError` where it is applied. See
+[`18-i18n/param-pipes.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/nest/18-i18n/param-pipes.ts).
 
 ### Error answers in the reader's language
 

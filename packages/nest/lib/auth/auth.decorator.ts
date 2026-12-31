@@ -3,28 +3,16 @@
  * handler parameters, what `AuthGuard` lets through, and the instance's
  * injection.
  */
-import type { LogValue } from "@bunnery/common";
-import type { ExecutionContext, PipeTransform, Type } from "@nestjs/common";
+import type { ExecutionContext } from "@nestjs/common";
 import { createParamDecorator, Inject, SetMetadata } from "@nestjs/common";
 import {
   ALLOW_ANONYMOUS_METADATA,
   AUTH,
   REQUIRE_ROLES_METADATA,
 } from "./auth.constants";
+import type { ParamDecorator, ParamDecoratorOptions } from "../paramDecorator";
+import { paramDecorator } from "../paramDecorator";
 import { readSession } from "./auth.service";
-
-/**
- * A parameter decorator that takes no data, only pipes, which run on its
- * value. Named here so the declaration carries no Nest default (`any`) and
- * no type only one Nest major exports.
- */
-type PipedParamDecorator = (
-  ...pipes: (
-    | Type<PipeTransform<LogValue, LogValue>>
-    | PipeTransform<LogValue, LogValue>
-    | undefined
-  )[]
-) => ParameterDecorator;
 
 /**
  * The request's (or gateway client's) better-auth session as a handler
@@ -33,21 +21,31 @@ type PipedParamDecorator = (
  * handler without one. `AuthGuard` must guard the handler, as it looks the
  * session up; without it the parameter throws a `TypeError` (a `500`).
  *
+ * It takes pipes, `@Session(SessionViewPipe)`, or one
+ * `ParamDecoratorOptions` object, `@Session({ pipes: [SessionViewPipe] })`,
+ * whose pipes run on NestJS 11 and 12; its `schema` needs NestJS 12, and on
+ * 11 the decorator throws a `TypeError` where it is applied.
+ *
  * @example
  * ```ts
  * @Get("me") @UseGuards(AuthGuard)
  * me(@Session() found: AuthSession<typeof auth>) { return found.session.expiresAt; }
  * ```
  */
-export const Session: PipedParamDecorator = createParamDecorator(
-  (_data: undefined, context: ExecutionContext) => readSession(context),
+export const Session: ParamDecorator = paramDecorator(
+  createParamDecorator<ParamDecoratorOptions | undefined>(
+    (_data: ParamDecoratorOptions | undefined, context: ExecutionContext) =>
+      readSession(context),
+  ),
+  "@Session()",
 );
 
 /**
  * The signed-in user as a handler parameter (`session.user`), typed by you
  * as `AuthSession<typeof auth>["user"]`, `null` on an `@AllowAnonymous()`
  * handler without a session. Needs `AuthGuard` on the handler, as
- * {@link Session} does.
+ * {@link Session} does. It takes pipes or one `ParamDecoratorOptions`
+ * object, as {@link Session} does: `@CurrentUser({ pipes: [UserViewPipe] })`.
  *
  * @example
  * ```ts
@@ -55,9 +53,12 @@ export const Session: PipedParamDecorator = createParamDecorator(
  * me(@CurrentUser() user: AuthSession<typeof auth>["user"]) { return user.email; }
  * ```
  */
-export const CurrentUser: PipedParamDecorator = createParamDecorator(
-  (_data: undefined, context: ExecutionContext) =>
-    readSession(context)?.user ?? null,
+export const CurrentUser: ParamDecorator = paramDecorator(
+  createParamDecorator<ParamDecoratorOptions | undefined>(
+    (_data: ParamDecoratorOptions | undefined, context: ExecutionContext) =>
+      readSession(context)?.user ?? null,
+  ),
+  "@CurrentUser()",
 );
 
 /**

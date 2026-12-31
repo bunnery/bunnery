@@ -11,6 +11,7 @@
  * ```
  */
 export { I18N } from "./i18n.constants";
+export type { ParamDecoratorOptions } from "../paramDecorator";
 export { InjectI18n, Locale, Text } from "./i18n.decorator";
 export type {
   I18nModuleAsyncOptions,
