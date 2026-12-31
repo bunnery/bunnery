@@ -1,7 +1,7 @@
 {
   "name": "@bunnery/signatures",
   "type": "module",
-  "version": "4.3.0",
+  "version": "4.4.0",
   "private": false,
   "description": "Signed HTTP requests and proof of possession for Bun apps and browsers: RFC 9421 message signatures with RFC 9530 Content-Digest, DPoP proofs (RFC 9449), JWT client assertions (RFC 7523) and RFC 7638 JWK thumbprints, made on WebCrypto in a browser and verified synchronously on node:crypto on the server. No dependencies",
   "author": "okafor obinna <kingsloob1@gmail.com>",

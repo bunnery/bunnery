@@ -4,6 +4,288 @@ Every package under `packages/` is released together, at one version.
 Newest first. `bun scripts/changelog.ts <version>` writes an entry from the
 commits since the previous tag; `docs/releasing.md` is the whole flow.
 
+## 4.4.0 (2026-12-31)
+
+<!-- changelog: hand-written; scripts/changelog.ts never replaces it -->
+
+Changes since v4.3.0 ([compare](https://github.com/bunnery/bunnery/compare/v4.3.0...v4.4.0)).
+
+A minor release. No function is removed or renamed, so a 4.3.0 app upgrades by
+moving every `@bunnery/*` package to 4.4.0 at once. It brings:
+
+- three new packages: @bunnery/i18n, @bunnery/signatures and @bunnery/create;
+- client certificates, CAPTCHAs, partner verification and idempotency keys;
+- the sign-in pages in @bunnery/ui, and every UI in the reader's language;
+- @bunnery/jobs running work on remote executors, in eleven languages, and summoning workers on six more platforms;
+- shipped code with no `any`, casts or loose `unknown`.
+
+Three things deserve a look before you upgrade:
+
+- **the behaviour changes**, since a few answers differ;
+- **the narrower types**, which can stop code that compiled before;
+- **@bunnery/common's dependencies**, since four packages it used are gone.
+
+### New packages
+
+- **@bunnery/i18n**: messages in many languages, for a Bun app and a browser.
+  - The ICU message parser and formatter, language negotiation and text direction, with `createI18n()` over async sources.
+  - Machine translation of what a language lacks (DeepL or an LLM), checked against the English and cached.
+  - `./http` (the middleware, the routes and translated error answers), `./react`, `./pseudo` and `./testing`, and the `bunnery-i18n` command.
+  - @bunnery/nest's `I18nModule` puts it on Nest. @bunnery/ui's UIs run on it.
+  - Its root is browser-safe and has no dependency ([#1252](https://github.com/bunnery/bunnery/pull/1252), [#1255](https://github.com/bunnery/bunnery/pull/1255), [#1264](https://github.com/bunnery/bunnery/pull/1264), [#1269](https://github.com/bunnery/bunnery/pull/1269), [#1270](https://github.com/bunnery/bunnery/pull/1270), [#1271](https://github.com/bunnery/bunnery/pull/1271), [#1272](https://github.com/bunnery/bunnery/pull/1272), [#1273](https://github.com/bunnery/bunnery/pull/1273), [#1314](https://github.com/bunnery/bunnery/pull/1314), [#1315](https://github.com/bunnery/bunnery/pull/1315)).
+- **@bunnery/signatures**: signed HTTP requests and proof of possession, on WebCrypto in the browser and on `node:crypto` in `./server`.
+  - RFC 9421 message signatures, RFC 9449 DPoP proofs, RFC 7523 client assertions, RFC 9530 content digests and RFC 7638 JWK thumbprints, held to the RFCs' own test vectors.
+  - `./client` signs @bunnery/client's requests ([#1259](https://github.com/bunnery/bunnery/pull/1259), [#1261](https://github.com/bunnery/bunnery/pull/1261), [#1274](https://github.com/bunnery/bunnery/pull/1274), [#1275](https://github.com/bunnery/bunnery/pull/1275)).
+- **@bunnery/create**: `bun create bunnery my-app` makes a new app with the bunnery packages wired in.
+  - A tested hello-world API, defended by @bunnery/security from its first request, with a typed client generated from the app.
+  - It can be a plain or a NestJS app. Jobs, a cache, SQL, sign-in, encryption and the admin consoles come in by choice (`--with`).
+  - The `create-bunnery` package is its shim ([#1476](https://github.com/bunnery/bunnery/pull/1476)).
+
+### Behaviour that changes
+
+- **@bunnery/common answers uploaded files in the order the request sent them**, as Multer does. This covers `handleMultipartAnyFiles`, `handleMultipartMultipleFiles` and `handleMultipartFileFields`. They used to list them in the order their storage finished, so a file that stored faster came first ([#1488](https://github.com/bunnery/bunnery/pull/1488)).
+- **@bunnery/common's content negotiation follows `accepts` 2.0**, the version a new Express 5 install resolves ([#1239](https://github.com/bunnery/bunnery/pull/1239)). Extensions take `mime`'s answer in every method:
+  - `mp4` and `mpg4` are `video/mp4` in `req.is()` and `typeIs`, which answered `application/mp4`.
+  - `exe`, `dll`, `msi`, `deb`, `dmg` and `iso` are `application/octet-stream` in `req.accepts()` and `req.is()`.
+  - `req.is()` and `typeIs` answer `false` for a `Content-Type` whose media type is empty, where they threw.
+- **`req.subdomains` reads a newer public suffix list**, from `tldts` ([#1239](https://github.com/bunnery/bunnery/pull/1239)):
+  - `a.b.amazonaws.com` gives `["a", "b"]`, where it gave `["a"]`.
+  - `x.y.uk.app` gives `["x"]`, where it gave `["x", "y"]`.
+- **@bunnery/common no longer runs on `@routejs/router`** ([#1229](https://github.com/bunnery/bunnery/pull/1229)).
+  - `RouteClass` is its own class, so `instanceof` against `@routejs/router`'s `Route` is `false`. A plain `@routejs/router` router still mounts with `use()`.
+  - With `routeCacheMax: 0`, `req.params` is the match's own object, the same as `req.route.params`.
+- **`fetch(request)` serves a copy of the `Request` it is given**, made before any handler runs. The handlers' header changes no longer reach the caller's `Request` ([#1351](https://github.com/bunnery/bunnery/issues/1351), [#1376](https://github.com/bunnery/bunnery/pull/1376)).
+- **`fromWinston` puts a logged `Error` in `meta.error` as plain data**: its name, message, stack, code, cause and own properties. It used to pass the `Error` itself, which winston's json format printed as `{}` ([#1423](https://github.com/bunnery/bunnery/issues/1423), [#1466](https://github.com/bunnery/bunnery/pull/1466)).
+- **An `errors: true` response transform gets the error answer's body** (`context.body`), where it got `undefined`. So `idempotency()` keeps a `validate()` `400`. @bunnery/encryption now seals an error page whole, as one sealed message, where it sealed it as a stream; clients read both forms ([#1349](https://github.com/bunnery/bunnery/issues/1349), [#1360](https://github.com/bunnery/bunnery/pull/1360)).
+- **@bunnery/nest answers a timed-out request through Nest's exception layer**, so exception filters can shape it. It used to be an HTML `500` ([#1441](https://github.com/bunnery/bunnery/issues/1441), [#1466](https://github.com/bunnery/bunnery/pull/1466)).
+- **@bunnery/jobs' `BunQueueWorker.run()` resolves once the close that stopped it has finished**, not when the close starts ([#1420](https://github.com/bunnery/bunnery/issues/1420), [#1466](https://github.com/bunnery/bunnery/pull/1466)).
+- **@bunnery/jobs' `BunJobs.start()` rejects with the driver's error** when it cannot connect. It used to resolve, and the process then died of an unhandled rejection ([#1427](https://github.com/bunnery/bunnery/issues/1427), [#1466](https://github.com/bunnery/bunnery/pull/1466)).
+- **A child-process run on Linux dies with its program.** On Linux, when a program dies without stopping its runs, a child-process run or attempt it started from its main thread is killed by the kernel with no `closeTimeout` grace, and its `ctx.signal` may abort a few milliseconds before the kill, which follows either way. Before, the child aborted its signal and exited once the handler returned, or `closeTimeout` less 500 ms later, and a handler that never yielded ran on. See `examples/jobs/07-runner/parent-crash.ts` ([#1449](https://github.com/bunnery/bunnery/issues/1449), [#1490](https://github.com/bunnery/bunnery/pull/1490)).
+- **@bunnery/jobs' file driver breaks an empty write lock after 10 s, not 1 s.** An empty lock is one left by a process that crashed between creating the lock and writing its owner ([#1490](https://github.com/bunnery/bunnery/pull/1490)).
+- **`dialUdp` says the `udp` binding is experimental once per dialer**, not once per process ([#1488](https://github.com/bunnery/bunnery/pull/1488)).
+- **@bunnery/security's audit takes a client's own `x-request-id` only through `requestId()`'s rules**: a trusted proxy's id, or a fresh one. It is never recorded as the client sent it.
+- **@bunnery/security reseals with a codec equal to the store's own, and refuses an unlike one.** Before, `resealStore()` with a separately built codec silently resealed nothing ([#1446](https://github.com/bunnery/bunnery/issues/1446), [#1467](https://github.com/bunnery/bunnery/pull/1467)).
+
+### Reworded messages
+
+These are worded differently. Match on the error's code or class, not its text, where you can.
+
+- **@bunnery/jobs**: the binding refusal. It was `binding must be "http" or "http-stream"`; it is now `binding must be "http", "http-stream" or "sse"` ([#1472](https://github.com/bunnery/bunnery/pull/1472)).
+- **@bunnery/sql**: the URL refusals for a missing or unknown scheme end in `a SQLite path that starts with / or ./ ("./data/jobs.sqlite")`, where they said `a path to a SQLite file` ([#1486](https://github.com/bunnery/bunnery/pull/1486)).
+- **@bunnery/nest**: `BunRemoteExecutorModule` given a `path` with no HTTP adapter names the path, and says to leave `path` out and serve the executor yourself ([#1485](https://github.com/bunnery/bunnery/pull/1485)).
+- **@bunnery/contract**: the warning about a merged contract says it describes the wire, and no longer suggests guarding with it ([#1445](https://github.com/bunnery/bunnery/issues/1445), [#1467](https://github.com/bunnery/bunnery/pull/1467)).
+- **@bunnery/jobs' execute conformance kit**: its `execute.shape.members` check reports:
+  - `shape "exchange" needs send and no open or listen`. It was `… and no open`.
+  - `shape "session" needs open and no send or listen`. It was `… and no send`.
+  - A new detail: `shape "session" with direction "reverse" needs listen and no open or send` ([#1487](https://github.com/bunnery/bunnery/pull/1487)).
+- **The reference executors** (not npm packages):
+  - `seq N cannot carry "op": 0 is for hello, welcome, ack and a refusal's close`. It was `… hello, welcome and ack`.
+  - `HANDSHAKE is set exactly on hello, welcome and a refusal's close`. It was `… on hello and welcome` ([#1487](https://github.com/bunnery/bunnery/pull/1487)).
+- **@bunnery/ui** words each API error by its code, in the reader's language, and keeps the API's own text as a marked fallback ([#1362](https://github.com/bunnery/bunnery/pull/1362)). Its UIs refuse malformed configuration and answers with new messages, such as `Expected a JSON document.` and `A condition written as JSON must be an object` ([#1484](https://github.com/bunnery/bunnery/pull/1484)).
+
+### Types that are narrower
+
+All the shipped code now type-checks with no `any`, no type assertion and no loose `unknown` ([#1465](https://github.com/bunnery/bunnery/pull/1465), [#1484](https://github.com/bunnery/bunnery/pull/1484), [#1487](https://github.com/bunnery/bunnery/pull/1487)). Most of it only names types that were `any` before. These changes can stop code that compiled on 4.3.0:
+
+- **@bunnery/nest**: `@Session()`, `@CurrentUser()`, `@Locale()` and `@Text()` no longer take Nest 12's options object (`{ schema?, pipes? }`); pipes are still accepted. The old type named a type only Nest 12 exports, so a Nest 11 app could not resolve it with `skipLibCheck` off ([#1487](https://github.com/bunnery/bunnery/pull/1487)).
+- **@bunnery/common**: `ClassValidatorAdapter.plainToInstance` is generic, `<T extends object>(cls: DtoClass<T>, plain, options?) => T`, as class-transformer's own function is. class-transformer's real `plainToInstance` still fits. A hand-written fake adapter must return the class asked for, such as `(cls) => new cls()` ([#1484](https://github.com/bunnery/bunnery/pull/1484)).
+- **@bunnery/common**: `BunResponse.readableStream` is `ReadableStream<ArrayBufferView>`, where it was `ReadableStream<any>` ([#1487](https://github.com/bunnery/bunnery/pull/1487)).
+- **@bunnery/common**: `reply.redirect` is declared as a function, so it can no longer be assigned to. Its signature is unchanged ([#1195](https://github.com/bunnery/bunnery/pull/1195)).
+- **@bunnery/ui**: every UI's `authorize` is one type, `UiAuthorize` ([#1289](https://github.com/bunnery/bunnery/pull/1289)). The security UI's `authorize` was typed `unknown`, so a function that returned anything other than an allow, a deny or `{ allow: false, status }` now fails to compile. Nothing changes at run time.
+- **@bunnery/nest**: the jobs decorators and contexts are typed. A job found at run time is typed from its `schema`, where it was `BunJobs<any, any>`. `@DefineJob<T>()` and `@Process<T>()` refuse a method whose return does not fit `T` ([#1465](https://github.com/bunnery/bunnery/pull/1465)).
+- **@bunnery/jobs**: `createJobsApi` takes a typed `BunJobs<MyJobs>`, which it refused ([#1434](https://github.com/bunnery/bunnery/issues/1434), [#1465](https://github.com/bunnery/bunnery/pull/1465)). `definitions()` lists the names registered at run time as `RuntimeJobDefinition`.
+- **@bunnery/security**: `Security.reportWarning` is optional ([#1316](https://github.com/bunnery/bunnery/pull/1316)).
+
+### Dependencies
+
+@bunnery/common no longer depends on `@routejs/router`, `accepts`, `type-is` or `parse-domain`. It carries its own router, negotiation and type checks, held to those packages' answers by tests ([#1229](https://github.com/bunnery/bunnery/pull/1229), [#1239](https://github.com/bunnery/bunnery/pull/1239)). `tldts` is a new dependency, for the public suffix list.
+
+The declarations are emitted by TypeScript 7 ([#1195](https://github.com/bunnery/bunnery/pull/1195)). @bunnery/nest is tested on NestJS 11.1.20 to 11.2.12 and 12.0.0 to 12.8.0. From Nest 12.8.0 a write-then-throw is cut, as it is on Express ([#1491](https://github.com/bunnery/bunnery/pull/1491)).
+
+### Features
+
+- **@bunnery/common**
+  - client certificates, `@bunnery/common/mtls`, with every client CA's CRL checked ([#1260](https://github.com/bunnery/bunnery/pull/1260), [#1374](https://github.com/bunnery/bunnery/pull/1374))
+  - the `bunnery-tls` command for development certificates ([#1262](https://github.com/bunnery/bunnery/pull/1262))
+  - request ids: `requestId()`, `req.id` and `req.log` ([#1256](https://github.com/bunnery/bunnery/pull/1256))
+  - `defineChannel()` logs through the mounting router's logger ([#1350](https://github.com/bunnery/bunnery/issues/1350), [#1485](https://github.com/bunnery/bunnery/pull/1485))
+  - `res.set(fields)` and `res.header(fields)` in Express 5's forms, and `res.download()` in Express 5's forms ([#1421](https://github.com/bunnery/bunnery/issues/1421), [#1454](https://github.com/bunnery/bunnery/issues/1454), [#1466](https://github.com/bunnery/bunnery/pull/1466), [#1467](https://github.com/bunnery/bunnery/pull/1467))
+- **@bunnery/contract**
+  - `parseJson`, JSON into typed values ([#1484](https://github.com/bunnery/bunnery/pull/1484))
+  - each validation issue names its rule in `keyword` and `params` ([#1295](https://github.com/bunnery/bunnery/issues/1295), [#1485](https://github.com/bunnery/bunnery/pull/1485))
+- **@bunnery/client**
+  - present a client certificate on outbound calls ([#1266](https://github.com/bunnery/bunnery/pull/1266))
+  - idempotency keys and request ids, on HTTP routes and GraphQL mutations ([#1284](https://github.com/bunnery/bunnery/pull/1284), [#1334](https://github.com/bunnery/bunnery/pull/1334))
+- **@bunnery/cache**
+  - `idempotency()` in `@bunnery/cache/http`: keys still running, streams and large bodies, in OpenAPI and the typed client's manifest. A `key` option reads the key ([#1280](https://github.com/bunnery/bunnery/pull/1280), [#1281](https://github.com/bunnery/bunnery/pull/1281), [#1282](https://github.com/bunnery/bunnery/pull/1282), [#1466](https://github.com/bunnery/bunnery/pull/1466))
+  - a Postgres `schema` option for the tables, as in @bunnery/sql and @bunnery/jobs ([#1213](https://github.com/bunnery/bunnery/issues/1213), [#1246](https://github.com/bunnery/bunnery/pull/1246))
+- **@bunnery/security**
+  - CAPTCHAs: Turnstile, hCaptcha, reCAPTCHA v2, v3 and Enterprise, and Friendly Captcha. This covers:
+    - the inline gate on `./serve` and `./http`, and the `captcha` rule action;
+    - provider outages, with a breaker and fallbacks;
+    - test helpers and a provider conformance kit;
+    - the browser side, `./challenge/browser` and `./client`;
+    - CAPTCHAs on Nest routes and on better-auth's sign-in ([#1235](https://github.com/bunnery/bunnery/pull/1235), [#1237](https://github.com/bunnery/bunnery/pull/1237), [#1238](https://github.com/bunnery/bunnery/pull/1238), [#1242](https://github.com/bunnery/bunnery/pull/1242), [#1254](https://github.com/bunnery/bunnery/pull/1254), [#1257](https://github.com/bunnery/bunnery/pull/1257), [#1285](https://github.com/bunnery/bunnery/pull/1285), [#1286](https://github.com/bunnery/bunnery/pull/1286), [#1287](https://github.com/bunnery/bunnery/pull/1287), [#1288](https://github.com/bunnery/bunnery/pull/1288)).
+  - partner verification, `./partners`. It covers:
+    - each call verified, the token endpoint, client authentication and `issueClientSecret`;
+    - `partnerRegistry` in the security store, managed from the control plane;
+    - each call recorded, and each client's last use;
+    - alerts that can be acknowledged ([#1276](https://github.com/bunnery/bunnery/pull/1276), [#1277](https://github.com/bunnery/bunnery/pull/1277), [#1278](https://github.com/bunnery/bunnery/pull/1278), [#1279](https://github.com/bunnery/bunnery/pull/1279), [#1317](https://github.com/bunnery/bunnery/pull/1317), [#1318](https://github.com/bunnery/bunnery/pull/1318), [#1323](https://github.com/bunnery/bunnery/pull/1323), [#1352](https://github.com/bunnery/bunnery/issues/1352)).
+  - services and agents identified by client certificate ([#1267](https://github.com/bunnery/bunnery/pull/1267))
+  - a keying secret can be a list, for rotation, and the control plane shows what still uses an old secret ([#1190](https://github.com/bunnery/bunnery/issues/1190), [#1192](https://github.com/bunnery/bunnery/pull/1192), [#1193](https://github.com/bunnery/bunnery/pull/1193))
+  - a browser-safe proof-of-work solver, a public session check and host defaults for the idle timeout ([#1220](https://github.com/bunnery/bunnery/issues/1220), [#1221](https://github.com/bunnery/bunnery/issues/1221), [#1222](https://github.com/bunnery/bunnery/issues/1222), [#1223](https://github.com/bunnery/bunnery/pull/1223))
+  - operators by name on every screen ([#1343](https://github.com/bunnery/bunnery/pull/1343))
+  - the management API's problems carry the values their detail names in `params`, and its documents mark the operations that are encrypted ([#1294](https://github.com/bunnery/bunnery/issues/1294), [#1353](https://github.com/bunnery/bunnery/issues/1353), [#1485](https://github.com/bunnery/bunnery/pull/1485))
+- **@bunnery/auth**
+  - `describeAuth`, what a sign-in UI needs from the instance, and `authFields`, validated user fields ([#1241](https://github.com/bunnery/bunnery/pull/1241), [#1243](https://github.com/bunnery/bunnery/pull/1243))
+  - `authFields`' messages may name a translation key ([#1296](https://github.com/bunnery/bunnery/issues/1296), [#1485](https://github.com/bunnery/bunnery/pull/1485))
+  - `dpopReplayStore`, better-auth's DPoP replay store ([#1335](https://github.com/bunnery/bunnery/pull/1335))
+- **@bunnery/nest**
+  - client certificates, `@bunnery/nest/mtls` ([#1268](https://github.com/bunnery/bunnery/pull/1268))
+  - `@Idempotent()` and `BunIdempotencyInterceptor` in `@bunnery/nest/cache` ([#1283](https://github.com/bunnery/bunnery/pull/1283))
+  - partner verification on Nest ([#1319](https://github.com/bunnery/bunnery/pull/1319))
+  - `BunJobsModule.registerRemoteWorker`, `BunJobsLiveModule` and `@OnJobsLiveEvent` ([#1388](https://github.com/bunnery/bunnery/pull/1388), [#1398](https://github.com/bunnery/bunnery/pull/1398))
+  - `BunRemoteExecutorHost.executor()`, and `forRoot` without a path ([#1425](https://github.com/bunnery/bunnery/issues/1425), [#1485](https://github.com/bunnery/bunnery/pull/1485))
+  - the worker gateway, and `requireIsolation` for executors that dial in ([#1471](https://github.com/bunnery/bunnery/pull/1471))
+  - `AuthModule.forRoot({ refusals: "problem" })`: `AuthGuard` refuses with `requireSession()`'s Problem Details body ([#1437](https://github.com/bunnery/bunnery/issues/1437), [#1466](https://github.com/bunnery/bunnery/pull/1466))
+  - `AuthModule` and `SecurityModule` compile under `Test.createTestingModule()` ([#1453](https://github.com/bunnery/bunnery/issues/1453), [#1485](https://github.com/bunnery/bunnery/pull/1485))
+- **@bunnery/jobs**
+  - remote executors. These cover:
+    - `RemoteWorker` and `RemoteRunner`;
+    - a container target with a pool and a named network;
+    - batched attempts;
+    - progress and logs streamed as a job runs;
+    - health checks, and sessions that resume after a dropped connection ([#1339](https://github.com/bunnery/bunnery/pull/1339), [#1340](https://github.com/bunnery/bunnery/pull/1340), [#1341](https://github.com/bunnery/bunnery/pull/1341), [#1383](https://github.com/bunnery/bunnery/pull/1383), [#1384](https://github.com/bunnery/bunnery/pull/1384), [#1385](https://github.com/bunnery/bunnery/pull/1385), [#1386](https://github.com/bunnery/bunnery/pull/1386), [#1387](https://github.com/bunnery/bunnery/pull/1387), [#1389](https://github.com/bunnery/bunnery/pull/1389), [#1450](https://github.com/bunnery/bunnery/pull/1450)).
+  - the bindings: WebSocket, `tcp` with binary frames and sealing, `sse`, `tcp-reverse` and `ws-reverse`, HTTP/2 and HTTP/3 (`httpVersion`), and the experimental `udp` and `udp-reverse` ([#1450](https://github.com/bunnery/bunnery/pull/1450), [#1471](https://github.com/bunnery/bunnery/pull/1471), [#1472](https://github.com/bunnery/bunnery/pull/1472))
+  - reference executors in C++, C#, Go, Java, Kotlin, Node.js, PHP, Python, Ruby, Rust and Swift, each serving the `tcp` binding ([#1450](https://github.com/bunnery/bunnery/pull/1450), [#1470](https://github.com/bunnery/bunnery/pull/1470))
+  - runtime adapters: `defineRuntimeAdapter`, `./adapters/http`, `./adapters/cloudflare`, `./adapters/lambda` and `./adapters/azure`. Also `lambdaExecute`, `./remote/testing` and the `bunnery-jobs conform` command ([#1469](https://github.com/bunnery/bunnery/pull/1469))
+  - summon providers:
+    - `ecsRunTask`, `lambdaInvoke` and `flyMachines` ([#1450](https://github.com/bunnery/bunnery/pull/1450));
+    - `cloudRunJob`, `cloudRunWorkerPool`, `acaJob`, `renderJob` and `sshSystemdRun`, with Google Cloud and Azure tokens in `./provider/auth` ([#1473](https://github.com/bunnery/bunnery/pull/1473)).
+  - summoning:
+    - a provider declares its isolation, and a summon policy can require it;
+    - the at-capacity answer;
+    - `passes: "lookup"` and `lookupSummon` ([#1450](https://github.com/bunnery/bunnery/pull/1450), [#1473](https://github.com/bunnery/bunnery/pull/1473)).
+  - `connectJobsLive`, a client for the live-events socket, plain or encrypted, with `live.events()`, `position()` and `resumeFrom` ([#1299](https://github.com/bunnery/bunnery/issues/1299), [#1393](https://github.com/bunnery/bunnery/pull/1393), [#1396](https://github.com/bunnery/bunnery/pull/1396), [#1397](https://github.com/bunnery/bunnery/pull/1397))
+  - every 4xx problem carries the values its detail names in `context` ([#1293](https://github.com/bunnery/bunnery/issues/1293), [#1485](https://github.com/bunnery/bunnery/pull/1485))
+- **@bunnery/encryption**
+  - the channel opener takes an address and a socket ([#1392](https://github.com/bunnery/bunnery/pull/1392))
+- **@bunnery/ui**
+  - the sign-in pages, `authUi()`, on @bunnery/auth ([#1249](https://github.com/bunnery/bunnery/pull/1249), [#1325](https://github.com/bunnery/bunnery/pull/1325), [#1326](https://github.com/bunnery/bunnery/pull/1326), [#1327](https://github.com/bunnery/bunnery/pull/1327), [#1328](https://github.com/bunnery/bunnery/pull/1328), [#1329](https://github.com/bunnery/bunnery/pull/1329), [#1330](https://github.com/bunnery/bunnery/pull/1330), [#1331](https://github.com/bunnery/bunnery/pull/1331), [#1332](https://github.com/bunnery/bunnery/pull/1332), [#1333](https://github.com/bunnery/bunnery/pull/1333)). They cover:
+    - passwords, two-factor and authenticators;
+    - passwordless and social sign-in;
+    - the account area and "Confirm it's you";
+    - CAPTCHAs.
+
+    They come as served pages, a mount and an embed.
+  - every UI in the reader's language. This covers:
+    - locale chunks, `Accept-Language` and a language picker;
+    - an app's own `i18n`;
+    - machine translation of only what a screen shows;
+    - a host's menu naming the sections ([#1236](https://github.com/bunnery/bunnery/pull/1236), [#1240](https://github.com/bunnery/bunnery/pull/1240), [#1306](https://github.com/bunnery/bunnery/pull/1306), [#1307](https://github.com/bunnery/bunnery/pull/1307), [#1309](https://github.com/bunnery/bunnery/pull/1309), [#1310](https://github.com/bunnery/bunnery/pull/1310), [#1311](https://github.com/bunnery/bunnery/pull/1311), [#1312](https://github.com/bunnery/bunnery/pull/1312), [#1313](https://github.com/bunnery/bunnery/pull/1313), [#1314](https://github.com/bunnery/bunnery/pull/1314), [#1367](https://github.com/bunnery/bunnery/pull/1367), [#1414](https://github.com/bunnery/bunnery/pull/1414)).
+  - React embeds for the jobs and security UIs, and the idle timeout as a prebuilt mount and a host-React embed ([#1225](https://github.com/bunnery/bunnery/issues/1225), [#1226](https://github.com/bunnery/bunnery/pull/1226), [#1250](https://github.com/bunnery/bunnery/pull/1250), [#1304](https://github.com/bunnery/bunnery/pull/1304))
+  - options every UI takes, `UiServerOptions`, which cover:
+    - one `UiAuthorize`, and one `unauthorized` shape;
+    - `brand` and `sections`;
+    - `imageSources` and `stylesheet`;
+    - theme objects;
+    - `encryption` on every served UI ([#1265](https://github.com/bunnery/bunnery/pull/1265), [#1289](https://github.com/bunnery/bunnery/pull/1289), [#1290](https://github.com/bunnery/bunnery/pull/1290), [#1300](https://github.com/bunnery/bunnery/pull/1300), [#1301](https://github.com/bunnery/bunnery/pull/1301), [#1302](https://github.com/bunnery/bunnery/pull/1302), [#1303](https://github.com/bunnery/bunnery/pull/1303), [#1305](https://github.com/bunnery/bunnery/pull/1305), [#1450](https://github.com/bunnery/bunnery/pull/1450)).
+  - the security UI's Partners screens, the CAPTCHA rules tab, providers' health and the CAPTCHA analytics panel ([#1321](https://github.com/bunnery/bunnery/pull/1321), [#1324](https://github.com/bunnery/bunnery/pull/1324))
+- **@bunnery/i18n**
+  - `translateProblems` reads a problem's `context` and `params` ([#1485](https://github.com/bunnery/bunnery/pull/1485))
+
+### Fixes
+
+- **@bunnery/common**
+  - `requestParsing()` among a route's callbacks sets the deferred body's options, where a large body got a `413` ([#1422](https://github.com/bunnery/bunnery/issues/1422), [#1466](https://github.com/bunnery/bunnery/pull/1466))
+  - a named record prints once through a Nest Logger with a context ([#1432](https://github.com/bunnery/bunnery/issues/1432), [#1466](https://github.com/bunnery/bunnery/pull/1466))
+  - `devTypes()` no longer ends `bun --watch` at the first save ([#1438](https://github.com/bunnery/bunnery/issues/1438), [#1467](https://github.com/bunnery/bunnery/pull/1467))
+  - an error's answer keeps the headers set before the error, such as `res.format()`'s `Vary: Accept` ([#1448](https://github.com/bunnery/bunnery/issues/1448), [#1467](https://github.com/bunnery/bunnery/pull/1467))
+  - a body that does not parse is kept out of the adapters' error log ([#1451](https://github.com/bunnery/bunnery/issues/1451), [#1467](https://github.com/bunnery/bunnery/pull/1467))
+  - a Response keeps its type, and a cancel its reason, on Bun 1.4 ([#1467](https://github.com/bunnery/bunnery/pull/1467))
+  - a router mounted with `use(path, router)` registers its routes on Windows; they were registered under a backslash path and refused ([#1494](https://github.com/bunnery/bunnery/issues/1494), [#1493](https://github.com/bunnery/bunnery/pull/1493))
+- **@bunnery/contract**
+  - the wire view of a schema that holds a JSON value is no longer infinitely circular ([#1462](https://github.com/bunnery/bunnery/issues/1462), [#1484](https://github.com/bunnery/bunnery/pull/1484))
+- **@bunnery/cache**
+  - one caller's abort no longer cancels a `getOrSet` load another caller shares ([#1426](https://github.com/bunnery/bunnery/issues/1426), [#1466](https://github.com/bunnery/bunnery/pull/1466))
+  - an L1 hit on the `raw` codec answers a copy of its own ([#1298](https://github.com/bunnery/bunnery/issues/1298), [#1358](https://github.com/bunnery/bunnery/pull/1358))
+  - an owner's re-acquire renews its file lock ([#1258](https://github.com/bunnery/bunnery/pull/1258))
+- **@bunnery/sql**
+  - a sync on Postgres rebuilds an index a failed build left invalid ([#1443](https://github.com/bunnery/bunnery/issues/1443), [#1467](https://github.com/bunnery/bunnery/pull/1467))
+  - a Windows path to a SQLite file (`C:\x`, `C:/x`, a UNC path, `.\x`) is read as SQLite on every system, where it was read as a URL and refused; a real scheme such as `c://host` is still a URL ([#1495](https://github.com/bunnery/bunnery/issues/1495), [#1493](https://github.com/bunnery/bunnery/pull/1493))
+- **@bunnery/security**
+  - `isTrapFilled` takes what `request.formData()` resolves to ([#1430](https://github.com/bunnery/bunnery/issues/1430), [#1466](https://github.com/bunnery/bunnery/pull/1466))
+  - `GET /operators/me` says when a session is break-glass ([#1467](https://github.com/bunnery/bunnery/pull/1467))
+  - a CAPTCHA ban asks only on its rule's profile ([#1412](https://github.com/bunnery/bunnery/pull/1412))
+  - `turnstile()` and `hcaptcha()` accept the providers' test keys under the default hostname check, and `hcaptcha()` refuses `action` ([#1214](https://github.com/bunnery/bunnery/issues/1214), [#1230](https://github.com/bunnery/bunnery/issues/1230), [#1232](https://github.com/bunnery/bunnery/pull/1232))
+  - `flush()` waits for the changes made during a sync in progress ([#1197](https://github.com/bunnery/bunnery/pull/1197))
+  - rotating an unreadable agent key no longer warns to rotate it ([#1191](https://github.com/bunnery/bunnery/issues/1191), [#1194](https://github.com/bunnery/bunnery/pull/1194))
+  - after a sync that retypes a column, reads go through a fresh Postgres client, on Bun below 1.4.4 ([#1464](https://github.com/bunnery/bunnery/issues/1464), [#1486](https://github.com/bunnery/bunnery/pull/1486))
+- **@bunnery/auth**
+  - `authSignInProfiles`' marker routes are left out of the documents and the typed client ([#1431](https://github.com/bunnery/bunnery/issues/1431), [#1466](https://github.com/bunnery/bunnery/pull/1466))
+  - the e-mail change is offered only where better-auth can make it ([#1458](https://github.com/bunnery/bunnery/issues/1458), [#1467](https://github.com/bunnery/bunnery/pull/1467))
+- **@bunnery/nest**
+  - `NestFactory`'s `httpsOptions` are served, and `app.getUrl()` reports `https` for TLS ([#1428](https://github.com/bunnery/bunnery/issues/1428), [#1429](https://github.com/bunnery/bunnery/issues/1429), [#1466](https://github.com/bunnery/bunnery/pull/1466))
+  - `reply<typeof responses>(status, body)` takes the body its status declares ([#1452](https://github.com/bunnery/bunnery/issues/1452), [#1467](https://github.com/bunnery/bunnery/pull/1467))
+  - a `ContextIdStrategy`'s payload is `REQUEST` inside a job, as on HTTP ([#1461](https://github.com/bunnery/bunnery/issues/1461), [#1483](https://github.com/bunnery/bunnery/pull/1483))
+- **@bunnery/jobs**
+  - an `immediately` series runs once, when it is created ([#1436](https://github.com/bunnery/bunnery/issues/1436), [#1466](https://github.com/bunnery/bunnery/pull/1466))
+  - a streamed remote job's progress is applied once ([#1456](https://github.com/bunnery/bunnery/issues/1456), [#1467](https://github.com/bunnery/bunnery/pull/1467))
+  - a gateway's `401` in front of a remote executor is named as such ([#1457](https://github.com/bunnery/bunnery/issues/1457), [#1467](https://github.com/bunnery/bunnery/pull/1467))
+  - a re-added job or a retried attempt gets an idempotency key of its own, so the executor runs it ([#1460](https://github.com/bunnery/bunnery/issues/1460), [#1475](https://github.com/bunnery/bunnery/pull/1475))
+  - a later `start()` opens a SQLite store whose file could not be opened before ([#1463](https://github.com/bunnery/bunnery/issues/1463), [#1485](https://github.com/bunnery/bunnery/pull/1485))
+  - after a sync that retypes a column, reads go through a fresh Postgres client, on Bun below 1.4.4 ([#1464](https://github.com/bunnery/bunnery/issues/1464), [#1486](https://github.com/bunnery/bunnery/pull/1486))
+  - the file driver never lets two processes hold one write lock ([#1490](https://github.com/bunnery/bunnery/pull/1490))
+  - `serveUdp` outlives a worker that has gone ([#1483](https://github.com/bunnery/bunnery/pull/1483))
+  - a frozen remote executor loses its attempt instead of holding it ([#1390](https://github.com/bunnery/bunnery/pull/1390))
+  - a summon group is not reported spent while a replica still owes a refund ([#1196](https://github.com/bunnery/bunnery/issues/1196), [#1201](https://github.com/bunnery/bunnery/pull/1201))
+  - three races found under load ([#1198](https://github.com/bunnery/bunnery/pull/1198))
+- **@bunnery/i18n**
+  - a source function's answer is taken whether or not it is a promise ([#1433](https://github.com/bunnery/bunnery/issues/1433), [#1466](https://github.com/bunnery/bunnery/pull/1466))
+  - `rich()` infers its node type from typed renderers ([#1455](https://github.com/bunnery/bunnery/issues/1455), [#1467](https://github.com/bunnery/bunnery/pull/1467))
+  - catalogue values are read from their entries, not by index ([#1488](https://github.com/bunnery/bunnery/pull/1488))
+  - ICU quoting in the message types, pseudo-locale plurals, and a translator's `retryable: false` ([#1291](https://github.com/bunnery/bunnery/issues/1291), [#1292](https://github.com/bunnery/bunnery/issues/1292), [#1308](https://github.com/bunnery/bunnery/pull/1308), [#1344](https://github.com/bunnery/bunnery/pull/1344), [#1354](https://github.com/bunnery/bunnery/pull/1354))
+- **@bunnery/ui**
+  - an exports build after a page build keeps the page's mount chunks ([#1439](https://github.com/bunnery/bunnery/issues/1439), [#1476](https://github.com/bunnery/bunnery/pull/1476))
+  - the docs viewer's embed entries ship declarations ([#1297](https://github.com/bunnery/bunnery/issues/1297), [#1382](https://github.com/bunnery/bunnery/pull/1382))
+  - a mount's `unauthorized` without `returnParam` ([#1244](https://github.com/bunnery/bunnery/issues/1244))
+  - the sign-in pages: the embed loads without TanStack Query, and a `403` that is not a CAPTCHA refusal is handed straight back ([#1347](https://github.com/bunnery/bunnery/pull/1347), [#1348](https://github.com/bunnery/bunnery/pull/1348))
+  - every UI's text follows its language: the side menu, the live status badge and the loading spinners ([#1361](https://github.com/bunnery/bunnery/pull/1361), [#1364](https://github.com/bunnery/bunnery/pull/1364), [#1365](https://github.com/bunnery/bunnery/pull/1365), [#1366](https://github.com/bunnery/bunnery/pull/1366), [#1381](https://github.com/bunnery/bunnery/pull/1381))
+  - an error answer with no status text is titled "Request failed (502)" ([#1489](https://github.com/bunnery/bunnery/pull/1489))
+- **@bunnery/signatures**
+  - `ThumbprintJwk` is exported ([#1380](https://github.com/bunnery/bunnery/pull/1380))
+- **@bunnery/security, @bunnery/cache**
+  - the conformance kits find their cross-process worker from a folder whose name has a space ([#1492](https://github.com/bunnery/bunnery/issues/1492), [#1493](https://github.com/bunnery/bunnery/pull/1493))
+- **@bunnery/create**
+  - `bun create bunnery` passes on Windows, and each new app gets a `.gitattributes` that keeps its clones LF ([#1493](https://github.com/bunnery/bunnery/pull/1493))
+  - a new app opens its SQLite file and its jobs file from a Windows path ([#1493](https://github.com/bunnery/bunnery/pull/1493))
+
+### Performance
+
+- **@bunnery/common** reads a body and a `Content-Type`'s charset once, and loads its optional parsers on first use. It has its own router, and native MIME, negotiation, subdomains and upload sniffing. `req.accepts` takes 9.7 µs where it took 21.0, and `req.subdomains` 10.6 µs where it took 394 ([#1217](https://github.com/bunnery/bunnery/pull/1217), [#1227](https://github.com/bunnery/bunnery/pull/1227), [#1229](https://github.com/bunnery/bunnery/pull/1229), [#1239](https://github.com/bunnery/bunnery/pull/1239)).
+- **@bunnery/jobs**' memory driver copies jobs directly, not through JSON text ([#1212](https://github.com/bunnery/bunnery/pull/1212)).
+- **@bunnery/ui**: the security page's first load leaves out the step-up dialog ([#1345](https://github.com/bunnery/bunnery/pull/1345)).
+
+### Docs
+
+The site gained 585 pages, among them:
+
+- a how-to page for each use case of every package;
+- "with other packages" pages;
+- moves from other libraries;
+- running remote jobs in other languages and on other platforms;
+- Start a new app, for `bun create bunnery`.
+
+Each guide's code is a checked project under `examples/docs/`. Runnable examples under `examples/` cover the new options and refusals. The skill's references and the llms files follow the site ([#1424](https://github.com/bunnery/bunnery/pull/1424), [#1468](https://github.com/bunnery/bunnery/pull/1468), [#1477](https://github.com/bunnery/bunnery/pull/1477), [#1478](https://github.com/bunnery/bunnery/pull/1478), [#1479](https://github.com/bunnery/bunnery/pull/1479), [#1480](https://github.com/bunnery/bunnery/pull/1480), [#1481](https://github.com/bunnery/bunnery/pull/1481), [#1482](https://github.com/bunnery/bunnery/pull/1482)).
+
+### Other
+
+- Development needs Bun 1.5.0. Using the packages still needs Bun 1.4.2 ([#1202](https://github.com/bunnery/bunnery/pull/1202)).
+- The repository checks every text file out with LF on every OS ([#1493](https://github.com/bunnery/bunnery/pull/1493)).
+- A publish from Windows ships correct declarations: the declarations' verify step reads Windows paths, and @bunnery/ui's docs embed declarations name each other and their sources with `/` ([#1493](https://github.com/bunnery/bunnery/pull/1493)).
+- The scaffold matrix and the local registry run on Windows. Windows has no SIGTERM, so there the matrix checks each app's `GET /health` and reports its graceful stop as skipped, by name; Linux and macOS still prove it ([#1493](https://github.com/bunnery/bunnery/pull/1493)).
+- oven-sh/bun#51904 was filed for a browser build that refuses `import process from "node:process"`. One test works around it ([#1488](https://github.com/bunnery/bunnery/pull/1488), [#1489](https://github.com/bunnery/bunnery/pull/1489)).
+
 ## 4.3.0 (2026-12-18)
 
 <!-- changelog: hand-written; scripts/changelog.ts never replaces it -->

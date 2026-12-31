@@ -1,7 +1,7 @@
 {
   "name": "@bunnery/create",
   "type": "module",
-  "version": "4.3.0",
+  "version": "4.4.0",
   "private": false,
   "description": "bun create bunnery: a new Bun app with bunnery wired in, a tested hello-world API with request defence and a typed client, plus jobs, cache, SQL, auth, admin UIs or encryption by choice, on @bunnery/common or NestJS",
   "author": "okafor obinna <kingsloob1@gmail.com>",
