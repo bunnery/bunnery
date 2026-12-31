@@ -1,0 +1,21 @@
+# Every text file is stored and checked out with LF line endings, on every
+# operating system, whatever a clone's core.autocrlf says. bun fmt writes LF,
+# and the checks compare files byte for byte: generated files against their
+# generator (bun-client generate --check, the site's snippets), templates
+# against what @bunnery/create writes, shebang lines. A CRLF checkout (Git for
+# Windows' default) failed them all. Git still decides which files are text.
+* text=auto eol=lf
+
+# Never converted, whatever their bytes look like.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.webp binary
+*.woff binary
+*.woff2 binary
+*.wasm binary
+*.tgz binary
+*.gz binary
+*.zip binary
