@@ -2,6 +2,7 @@ import type { Subprocess } from "bun";
 import type { ExecutionMode } from "../../drivers/index";
 import type {
   ChildToParent,
+  MainThreadStart,
   ParentToChild,
   SerializableContext,
 } from "../protocol";
@@ -26,6 +27,25 @@ import { CHILD_ENV, readChildToParent } from "../protocol";
 import { closeChildCgroup, openChildCgroup } from "./spawnHardening";
 
 /**
+ * Key of {@link SpawnExecutor}'s start-mark test seam: `true` under this key
+ * on its options (a target's `spawn`) and it never marks a `start` as sent
+ * from its main thread, so its children never ask the kernel to die with
+ * it, as on a platform without that. A test on Linux can then check that
+ * the executor's own kills still end them. Registered, so a test reaches it
+ * without an import, and never exported.
+ */
+const UNMARKED_START_SEAM: unique symbol = Symbol.for(
+  "bun-jobs: SpawnExecutor unmarked start",
+);
+
+/** Whether a test set the start-mark seam on `options`. */
+function unmarkedStartSeam(options: object): boolean {
+  return (
+    UNMARKED_START_SEAM in options && options[UNMARKED_START_SEAM] === true
+  );
+}
+
+/**
  * Runs the handler in a child process.
  *
  * The default mode, and the only one where a wedged handler can be stopped
@@ -43,13 +63,22 @@ export class SpawnExecutor implements Executor {
     new URL("../bootstrap/spawn-entry.ts", import.meta.url),
   );
 
+  /**
+   * Whether a `start` goes out marked as sent from the main thread, which a
+   * child ties its life to: only from a main thread, the one that lasts as
+   * long as this process. Decided once, here.
+   */
+  readonly #marksStart: boolean;
+
   constructor(
     /** Child-process options, with defaults already applied. */
     private readonly options: Required<
       Pick<SpawnOptions, "stdout" | "stderr" | "startTimeout">
     > &
       SpawnOptions,
-  ) {}
+  ) {
+    this.#marksStart = Bun.isMainThread && !unmarkedStartSeam(options);
+  }
 
   start<TArgs>(options: ExecutorStartOptions<TArgs>): ExecutorHandle {
     const outcome = createDeferred<RunOutcome>();
@@ -78,7 +107,7 @@ export class SpawnExecutor implements Executor {
     // Defined before `Bun.spawn` because its `ipc` and `onExit` callbacks
     // call them; they only read `child` once it has been assigned.
     /** Sends a protocol message, ignoring a channel that is already gone. */
-    const send = (message: ParentToChild): boolean => {
+    const send = (message: ParentToChild | MainThreadStart): boolean => {
       try {
         child.send(message);
         return true;
@@ -177,7 +206,12 @@ export class SpawnExecutor implements Executor {
             this.#onMessage(message, options, {
               onReady: () => {
                 ready = true;
-                send({ t: "start", runId: context.runId, ctx: context });
+                const start: Extract<ParentToChild, { t: "start" }> = {
+                  t: "start",
+                  runId: context.runId,
+                  ctx: context,
+                };
+                send(this.#marksStart ? { ...start, mainThread: true } : start);
               },
               onResult: (result) => {
                 // A timeout or a kill already decided how this run ended; a

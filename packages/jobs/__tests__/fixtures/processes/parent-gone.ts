@@ -4,8 +4,9 @@ import { noopLogger } from "@bunnery/common";
 import { BunRunner } from "../../../lib/index";
 
 /**
- * A process that starts a child-process run and then dies with SIGKILL, as a
- * crashed or killed app does: no `close` reaches the child. Whether the child
+ * A process that starts a child-process run and then dies by `SIGNAL`
+ * (`SIGKILL` by default), as a crashed or killed app does: no `close` reaches
+ * the child. `SIGTERM` is an app stopped by its platform without a handler. Whether the child
  * notices and ends is what the test checks from outside.
  */
 
@@ -31,4 +32,7 @@ const by = Date.now() + 30_000;
 while (!existsSync(report) && Date.now() < by) {
   await Bun.sleep(10);
 }
-process.kill(process.pid, "SIGKILL");
+process.kill(
+  process.pid,
+  process.env.SIGNAL === "SIGTERM" ? "SIGTERM" : "SIGKILL",
+);

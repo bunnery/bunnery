@@ -3,6 +3,7 @@ import type {
   DriverConfig,
   JobsDriver,
   RunSummonedOptions,
+  SpawnOptions,
 } from "../../../lib/index";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -50,7 +51,10 @@ import { summonClaimName } from "../../../lib/summon/claim";
  * - `CHILD_QUEUE`: that queue's worker runs a `child-process` target with
  *   the processor file `job-spin-report.ts`, which writes its pid to
  *   `PID_FILE` and then spins deaf to every signal but a kill; its jobs
- *   carry what that processor reads.
+ *   carry what that processor reads. With `UNMARKED_START=1` its children
+ *   are not tied to this process (the executor's start-mark seam), so on
+ *   Linux too only the worker's own kill can end them. Read here; the
+ *   children get only their allowlist.
  * - `SLOW_CONNECT_QUEUE` (comma-separated) and `SLOW_CONNECT_MS`: those
  *   queues' workers share a memory driver of their own whose `connect()`
  *   takes that long, so they are still starting when the others are ready;
@@ -225,12 +229,21 @@ const workers = queues.map((queue) => {
     control: queue === env.HOLD_CONFIG_QUEUE,
   };
   if (queue === env.CHILD_QUEUE) {
+    const spawn: SpawnOptions = {};
+    if (env.UNMARKED_START === "1") {
+      Reflect.set(
+        spawn,
+        Symbol.for("bun-jobs: SpawnExecutor unmarked start"),
+        true,
+      );
+    }
     return new BunQueueWorker(queue, spinFile, {
       ...options,
       target: {
         kind: "child-process",
         closeTimeout: 30_000,
         killTimeout: 30_000,
+        spawn,
       },
     });
   }

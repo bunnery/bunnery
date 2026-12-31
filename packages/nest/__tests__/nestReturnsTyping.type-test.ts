@@ -25,18 +25,15 @@ adapter.get(
       : { id: req.params.id },
   ),
 );
-adapter.get(
-  "/drift",
-  validate({}, { responses: { 200: User } }),
-  // @ts-expect-error the returned body drifts from the declared 200
-  returns(() => ({ id: 1 })),
-);
-adapter.get(
-  "/undeclared",
-  validate({}, { responses: { 200: User } }),
-  // @ts-expect-error a reply whose status the validator does not declare
-  returns(() => reply(404, { code: "NOT_FOUND" })),
-);
+// Each refused call fits on the line its directive covers: TypeScript 6
+// reports a refused overload at the method, 7 at the argument.
+const only200 = validate({}, { responses: { 200: User } });
+const notFound = returns(() => reply(404, { code: "NOT_FOUND" }));
+const drifting = returns(() => ({ id: 1 }));
+// @ts-expect-error the returned body drifts from the declared 200
+adapter.get("/drift", only200, drifting);
+// @ts-expect-error a reply whose status the validator does not declare
+adapter.get("/undeclared", only200, notFound);
 
 // A table, req typed from the path.
 adapter.get(
@@ -57,8 +54,7 @@ adapter.get(
 
 // More callbacks than the typed overloads take: refused, then the cast.
 const middleware: RouterHandler = (_req, _res, next) => next();
-adapter.get(
-  "/long",
+const ten = [
   middleware,
   middleware,
   middleware,
@@ -69,9 +65,10 @@ adapter.get(
   middleware,
   middleware,
   middleware,
-  // @ts-expect-error ten callbacks before a marked handler
-  returns(() => 1),
-);
+] as const;
+const late = returns(() => 1);
+// @ts-expect-error ten callbacks before a marked handler
+adapter.get("/long", ...ten, late);
 adapter.get(
   "/long",
   middleware,

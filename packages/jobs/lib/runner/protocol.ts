@@ -248,6 +248,33 @@ export function isRunnerChild(): boolean {
 /** Exit code a child uses when it stops itself after a `close`. */
 export const CLOSE_EXIT_CODE = 143;
 
+/**
+ * A `start` as a `child-process` parent sends it from its main thread,
+ * marked so: the child may then have the kernel end it when the parent dies,
+ * since on Linux that signal follows the thread that started the child, and
+ * only the main thread lasts as long as the process. The mark rides beside
+ * the message's own fields, which readers of {@link ParentToChild} ignore.
+ */
+export type MainThreadStart = Extract<ParentToChild, { t: "start" }> & {
+  /** Present, and `true`, only from the parent's main thread. */
+  mainThread: true;
+};
+
+/**
+ * Whether a message from the parent is a whole `start` (as
+ * {@link readParentToChild} reads one) marked as sent from its main thread:
+ * `false` for anything else, an unmarked `start` included.
+ */
+export function isMainThreadStart(value: unknown): value is MainThreadStart {
+  return (
+    readParentToChild(value)?.t === "start" &&
+    typeof value === "object" &&
+    value !== null &&
+    "mainThread" in value &&
+    value.mainThread === true
+  );
+}
+
 /** The reasons a `close` gives, in the order the protocol lists them. */
 const CLOSE_REASONS = ["timeout", "stop", "kill", "lock-lost"] as const;
 
