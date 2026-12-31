@@ -26,7 +26,9 @@ names):
   child process, a `Worker` or in-process), `BunQueue`/`BunQueueWorker` (a
   job queue across processes and services) and the per-service `BunJobs`
   context, over pluggable drivers (memory, file, Redis, SQL). Being
-  assembled in phases — see its `README.md` for what has landed.
+  assembled in phases — see its `README.md` for what has landed. Bun only;
+  @bunnery/common, @bunnery/contract (`readError` and the JSON types) and
+  @bunnery/sql are its runtime dependencies.
 - **`@bunnery/ui`** — every browser UI, one subpath each:
   `/jobs` is a React management UI and API docs viewer for @bunnery/jobs'
   management API (`createJobsApi`), prebuilt into `dist/jobs/` and served by
@@ -70,8 +72,10 @@ names):
   since PR-D0c: its connection helpers are @bunnery/sql's through a `TypeError`
   seam (`lib/drivers/sql-seam.ts`), and its SQL drivers' `syncSchema()` is
   @bunnery/sql's sync over its tables as definitions (`lib/drivers/sql-schema.ts`),
-  reported in its own `SchemaChange` shape. Bun only;
-  @bunnery/common is its one runtime dependency, `mongodb` an optional peer.
+  reported in its own `SchemaChange` shape (@bunnery/cache's runtime
+  dependencies are @bunnery/common, @bunnery/contract and @bunnery/sql).
+  Bun only; @bunnery/common is its one runtime dependency, `mongodb` an
+  optional peer.
 - **`@bunnery/auth`** — better-auth on bunnery
   ([plan](docs/plans/bun-auth/README.md)): the app's own `betterAuth()`
   instance (a required peer, `>=1.7.8 <2`) mounted on @bunnery/common by
@@ -103,8 +107,9 @@ names):
     under @bunnery/security's route profiles) and `authRateLimitStorage`
     (better-auth's limiter on @bunnery/cache).
 
-  @bunnery/nest's `./auth` puts it on Nest. Bun only; @bunnery/common is its one
-  runtime dependency; @bunnery/security, @bunnery/sql, @bunnery/jobs, @bunnery/client and
+  @bunnery/nest's `./auth` puts it on Nest. Bun only; @bunnery/common and
+  @bunnery/contract (`readError` and the JSON types) are its runtime
+  dependencies; @bunnery/security, @bunnery/sql, @bunnery/jobs, @bunnery/client and
   @bunnery/cache are optional peers, each needed only by the entry that names it.
 
 - **`@bunnery/encryption`** — public-key encryption between a frontend and

@@ -1,5 +1,5 @@
 /**
- * A draft's impact estimate (ui.md §4.4, PR-CP7): the stored events of a
+ * A draft's impact estimate: the stored events of a
  * window replayed through each affected service's published effective
  * policy and the same with the scope's draft in its place, on throwaway
  * engines, and what changes counted.
@@ -13,7 +13,7 @@
  *   reported;
  * - bounded: 7 days at most, 50,000 events, 10 s, 200 services; stopped
  *   when the caller goes away; nothing stored;
- * - redacted per event as CP5 decided: a caller without `events:read` on an
+ * - redacted per event: a caller without `events:read` on an
  *   event's service sees its rules as a viewer does and no account subject
  *   counts from it; a service the caller cannot read analytics for is
  *   skipped.

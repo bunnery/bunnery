@@ -60,6 +60,16 @@ describe("detectAdapter's refusal of a URL it does not recognise", () => {
     }
   });
 
+  it("tells a relative SQLite path without ./ how to write it", () => {
+    for (const url of ["data/jobs.sqlite", "postgress://h/db"]) {
+      const error = thrown(() => detectAdapter(url));
+      expect(error.message, url).toContain(
+        'a SQLite path that starts with / or ./ ("./data/jobs.sqlite"), or :memory:',
+      );
+    }
+    expect(detectAdapter("./data/jobs.sqlite")).toBe("sqlite");
+  });
+
   it("still recognises every scheme and SQLite path it did", () => {
     expect(detectAdapter("postgres://u:p@h/db")).toBe("postgres");
     expect(detectAdapter("POSTGRESQL://h/db")).toBe("postgres");

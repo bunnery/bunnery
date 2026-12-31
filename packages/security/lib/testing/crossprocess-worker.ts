@@ -1,6 +1,6 @@
 /**
- * The child half of the security store kit's two-process pass (storage.md
- * §9): `runSecurityStoreConformance` spawns this file with a JSON job; it
+ * The child half of the security store kit's two-process pass:
+ * `runSecurityStoreConformance` spawns this file with a JSON job; it
  * builds the same store the kit tests — from the job's module path, export
  * and options — connects it, prints `{"ready":true}`, and waits at the start
  * barrier (its stdin closing), so its side and the kit's start together.

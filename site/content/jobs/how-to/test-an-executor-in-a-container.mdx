@@ -1,0 +1,209 @@
+---
+title: Test a remote executor running in a container
+navTitle: Test in a container
+description: "Test a @bunnery/jobs remote executor running in Docker: freeze, thaw and stop it through docker commands with spawnExecutor's signal hook, and read its stderr."
+related:
+  - /jobs/how-to/test-a-remote-executor/
+  - /jobs/how-to/drain-a-remote-executor/
+  - /jobs/how-to/run-jobs-in-another-language/
+  - /jobs/remote-workers/
+---
+
+The executor test kit's `spawnExecutor()` freezes, thaws and stops an executor by sending its process signals: `SIGSTOP`, `SIGCONT`, `SIGTERM`. An executor in a container is not a process your test can signal. Its process id belongs to the container, and a `SIGSTOP` sent to the `docker run` client stops the client, not the executor. The **`signal`** option hands each signal to you instead, so `docker pause` can freeze the container, and **`onStderr`** gives your test the container's error output as it arrives. This page runs a Bun executor in a container and tests all three.
+
+You will need Docker, and the `oven/bun:1` image (`docker pull oven/bun:1`).
+
+## Try it
+
+In an empty folder:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+Create `executor.ts`, a remote executor with the one handler the kit needs. It prints the line `spawnExecutor()` waits for, and drains on `SIGTERM`, saying so on stderr:
+
+```ts title="executor.ts" from="examples/docs/jobs/how-to/test-an-executor-in-a-container/executor.ts"
+import process from "node:process";
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
+import { serveHttp } from "@bunnery/jobs/remote/serve";
+
+const executor = createRemoteExecutor({
+  secret: process.env.EXECUTOR_SECRET ?? "",
+  handlers: {
+    // The kit's echo handler: answers its data unchanged.
+    echo: (job) => job.data,
+  },
+});
+
+const server = serveHttp(executor, {
+  hostname: "127.0.0.1",
+  port: Number(process.env.PORT ?? 4000),
+  path: "/jobs",
+});
+// The line spawnExecutor() waits for.
+console.log(JSON.stringify({ listening: `${server.url}` }));
+
+process.on("SIGTERM", () => {
+  console.error("draining");
+  void executor.drain({ graceMs: 5_000 }).then(async () => {
+    await server.stop();
+    process.exit(0);
+  });
+});
+```
+
+Create `watchdog.sh`. It runs inside the container, bounds the executor's life, and passes a `SIGTERM` on to the executor alone, so the container's exit status is the executor's own:
+
+```sh title="watchdog.sh" from="examples/docs/jobs/how-to/test-an-executor-in-a-container/watchdog.sh"
+lifetime=$1
+shift
+exec 3<&0
+"$@" 0<&3 3<&- &
+child=$!
+exec 3<&-
+trap 'kill -TERM "$child" 2>/dev/null' TERM
+( sleep "$lifetime"; kill -KILL "$child" 2>/dev/null ) &
+watchdog=$!
+status=0
+while kill -0 "$child" 2>/dev/null; do wait "$child"; status=$?; done
+kill "$watchdog" 2>/dev/null
+exit "$status"
+```
+
+Create `executor.test.ts`. The `docker run` command mounts this folder and runs the watchdog in front of `bun executor.ts`; `signal` turns each control into the matching `docker` command, and `onStderr` keeps the container's stderr:
+
+```ts title="executor.test.ts" from="examples/docs/jobs/how-to/test-an-executor-in-a-container/executor.test.ts"
+import { expect, test } from "bun:test";
+import process from "node:process";
+import {
+  assertConformance,
+  conformRemoteExecutor,
+  spawnExecutor,
+} from "@bunnery/jobs/remote/testing";
+
+const secret = "replace-me-with-32-random-characters";
+const name = `executor-under-test-${process.pid}`;
+
+// Bounds the container's life from inside it, and passes SIGTERM on.
+const watchdog = await Bun.file("watchdog.sh").text();
+
+// How each control signal reaches a container: docker's own commands.
+const dockerArgs = {
+  SIGSTOP: ["pause", name],
+  SIGCONT: ["unpause", name],
+  SIGTERM: ["kill", "--signal", "TERM", name],
+  SIGKILL: ["kill", name],
+};
+
+const stderr: string[] = [];
+const decoder = new TextDecoder();
+
+const executor = await spawnExecutor({
+  command: [
+    "docker",
+    "run",
+    "--rm",
+    "--init",
+    "-i",
+    "--name",
+    name,
+    "--network",
+    "host",
+    "-e",
+    "EXECUTOR_SECRET",
+    "-v",
+    `${process.cwd()}:/app`,
+    "-w",
+    "/app",
+    "oven/bun:1",
+    "sh",
+    "-c",
+    watchdog,
+    "sh",
+    "120",
+    "bun",
+    "executor.ts",
+  ],
+  env: { EXECUTOR_SECRET: secret },
+  readyTimeoutMs: 60_000,
+  // The kit cannot signal a container by pid: docker does it.
+  signal: async (signal) => {
+    const args = dockerArgs[signal];
+    await Bun.spawn(["docker", ...args], { stdout: "ignore" }).exited;
+  },
+  // Each chunk of the container's stderr, as it arrives.
+  onStderr: (chunk) => stderr.push(decoder.decode(chunk)),
+});
+
+test("the container's executor conforms", async () => {
+  const report = await conformRemoteExecutor({
+    url: executor.url,
+    secret,
+    echoName: "echo",
+  });
+  assertConformance(report);
+}, 60_000);
+
+test("a frozen container answers nothing, and thaws", async () => {
+  const health = `${new URL(executor.url).origin}/healthz`;
+  const answers = () =>
+    fetch(health, { signal: AbortSignal.timeout(1_000) }).then(
+      (response) => response.ok,
+      () => false,
+    );
+  await executor.freeze();
+  expect(await answers()).toBe(false);
+  await executor.thaw();
+  expect(await answers()).toBe(true);
+});
+
+test("a stop drains it, and exits 0", async () => {
+  await executor.stop();
+  expect(await executor.exited).toBe(0);
+  expect(stderr.join("")).toContain("draining");
+}, 30_000);
+```
+
+Run it. `bun test` prints its report on stderr, so `2>&1 | grep` keeps only the two count lines at its end; run plain `bun test` to see each test by name:
+
+```sh title="Terminal"
+bun test 2>&1 | grep -E "^ [0-9]+ (pass|fail)$"
+```
+
+It takes a few seconds once the image is pulled.
+
+```text title="You should see"
+ 3 pass
+ 0 fail
+```
+
+## What each control does
+
+| Call       | Signal    | Through `signal` here       | What the executor does                                              |
+| ---------- | --------- | --------------------------- | ------------------------------------------------------------------- |
+| `freeze()` | `SIGSTOP` | `docker pause`              | Stops where it is: its port stays open and answers nothing          |
+| `thaw()`   | `SIGCONT` | `docker unpause`            | Runs on                                                             |
+| `stop()`   | `SIGTERM` | `docker kill --signal TERM` | Drains, as on a platform's stop; await `exited` for its exit status |
+| `kill()`   | `SIGKILL` | `docker kill`               | Ends at once; `kill()` thaws it first and waits for it to exit      |
+
+- **`freeze()`, `thaw()` and `stop()` return promises** that settle once the signal is sent. With `signal` set, that is once your hook's promise settles, so `await executor.freeze()` returns after `docker pause` has finished, and the next line of the test sees a frozen container.
+- **`stop()` does not wait for the end.** Await `executor.exited`: it settles with the exit code, or `null` when a signal ended the process.
+- **With `signal` set, `executor.pid` is the `docker run` client's**, and the kit sends nothing to it itself: every control goes through your hook.
+- **`onStderr` gets each chunk as it arrives**, as bytes; decode them with a `TextDecoder`. The chunks still reach your own terminal, and the last 64 KiB stay in `executor.output`. `onLine` does the same for stdout, a line at a time.
+
+## Why a watchdog and not `timeout`
+
+Outside a container, `spawnExecutor()` bounds an executor's life with coreutils' `timeout`, and kills any executor still alive when the test process exits. A container outlives the `docker run` client that started it, so its life is bounded inside it, by `watchdog.sh`. Some images ship a `timeout` that exits `143` on a `SIGTERM` whatever the executor returned, and without `--foreground` it ends the executor's process group before it has drained, so the stop test would fail for the wrong reason. The watchdog's first argument, `120` here, is the lifetime in seconds; after it, the executor is killed and the container exits `137`.
+
+`--init` gives the container a small init process, so the `SIGTERM` from `docker kill` reaches the watchdog, and `-i` keeps its stdin open.
+
+## Not working
+
+- **`spawnExecutor()` never resolves**: the image is not pulled yet and `docker run` is still downloading it, or the executor did not print `{"listening":"<url>"}`. Pull the image first; `readyTimeoutMs` gives the executor 60 seconds here.
+- **The frozen check answers `true`**: the hook did not wait for `docker pause` to finish. Return the promise of the command's exit, as `await Bun.spawn(…).exited` does.
+- **A container is still running after a failed test**: find it with `docker ps -f name=executor-under-test` and remove it with `docker kill`. The watchdog ends it after its lifetime anyway.
+
+## Next
+
+[Test a remote job executor with the kit](/jobs/how-to/test-a-remote-executor/) covers the checks themselves, and their tiers, which work the same on an executor in a container.

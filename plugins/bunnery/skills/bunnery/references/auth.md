@@ -268,7 +268,7 @@ The silent ones come first, then the loud ones.
     `describeAuth` then sets `account.changeEmail: false`, so @bunnery/ui's
     account page leaves the change out, and warns
     `change-email-without-sender`. Give it a sender. (`lib/ui/describe.ts`)
-21. **A fake auth instance in a test must look like better-auth's.**
+22. **A fake auth instance in a test must look like better-auth's.**
     `AuthInstance.api.getSession` answers `Promise<object | null>`, and the
     security hooks call better-auth's own methods by name
     (`internalAdapter.listSessions`, `adapter.findOne`, `api.signOut`, …):

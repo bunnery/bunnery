@@ -228,13 +228,21 @@ describe("the effective config", () => {
     const config = printConfig(file ?? "");
     expect(severity(config, RULES.assertion)).toBe(0);
     expect(severity(config, RULES.any)).toBe(2);
-    const unsafe = [...known.keys()].find(
-      (path) => (known.get(path)?.["unsafe-assignment"] ?? 0) > 0,
-    );
-    expect(
-      severity(printConfig(unsafe ?? ""), RULES["unsafe-assignment"]),
-    ).toBe(1);
   });
+
+  // Once the lists hold no `unsafe-*` finding there is no listed file to
+  // read, so this skips, visibly, rather than reading a config for "".
+  const unsafe = [...known.keys()].find(
+    (path) => (known.get(path)?.["unsafe-assignment"] ?? 0) > 0,
+  );
+  test.skipIf(unsafe === undefined)(
+    "a listed file with unsafe-assignment findings has the rule back to a warning",
+    () => {
+      expect(
+        severity(printConfig(unsafe ?? ""), RULES["unsafe-assignment"]),
+      ).toBe(1);
+    },
+  );
 });
 
 describe("check 1: the bunfig blocks are generated from known.json", () => {

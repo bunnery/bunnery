@@ -127,6 +127,7 @@ import {
   versionPosition,
 } from "./shared";
 import { MAX_SERIES_POINTS, TIER_MS } from "./types";
+import { leavesStalePlans } from "./stalePlans";
 
 /** What a table prefix may be: letters, digits and `_`, starting with a letter or `_`. */
 const PREFIX = /^[a-z_]\w{0,39}$/i;
@@ -808,6 +809,8 @@ export function sqlSecurityStore(
     return { where: where.join(" AND "), values: p.values };
   };
   let client: SQL | undefined;
+  /** Clients a stale-plan sync replaced, closed with the store. */
+  const retired: SQL[] = [];
   let opening: Promise<SQL> | undefined;
   let closed = false;
 
@@ -1309,8 +1312,23 @@ export function sqlSecurityStore(
       client = undefined;
       await init.onClose?.();
       await open?.close();
+      for (const stale of retired.splice(0)) {
+        await stale.close().catch(() => undefined);
+      }
     },
-    syncSchema: async (options) => await sync(await connection(), options),
+    syncSchema: async (options) => {
+      const sql = await connection();
+      const changes = await sync(sql, options);
+      // Bun before 1.4.4 keeps the statements a retype made stale
+      // (oven-sh/bun#29484; `stalePlans.ts`): a fresh client takes over. The
+      // old one closes with the store, since an operation already under way
+      // may still hold it.
+      if (leavesStalePlans(dialect.name, changes) && client === sql) {
+        retired.push(sql);
+        client = init.open();
+      }
+      return changes;
+    },
     get: async (kind, id, options) => {
       checkKind(kind);
       checkId(id);

@@ -1,7 +1,6 @@
 /**
- * The route model (bun-validate V12, plan `docs/plans/bun-validate/` §6 row
- * 18, §4.11, §4.12 M2/M3/M6/m3/m4/m6): what a document generator or a typed
- * client reads from a router.
+ * The route model: what a document generator or a typed client reads from
+ * a router.
  *
  * - {@link listRoutes} walks a router's route table and, for every endpoint
  *   (a verb or `all()` route — never `use()` middleware or an error handler),
@@ -9,11 +8,11 @@
  *   contract of the layers that run for it, and the router's per-route
  *   response policy.
  * - {@link effectiveContract} merges the contracts the matched layers carry
- *   (`getContract`) into the one that applies, outermost first (plan Q-C11),
+ *   (`getContract`) into the one that applies, outermost first,
  *   with the route record's `commonResponses` merged under the route's
  *   outbound side.
  * - {@link bodyPlacement} reads a described request-body row into the
- *   placement a document needs (plan §4.12 m6).
+ *   placement a document needs.
  *
  * It lives at the package root, not the browser-safe `/contract` entry,
  * because it reads the router.

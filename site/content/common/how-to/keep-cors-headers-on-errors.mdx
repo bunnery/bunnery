@@ -1,0 +1,84 @@
+---
+title: Keep CORS headers on a Bun API's error responses
+navTitle: CORS on errors
+description: "A browser hides an error answer that lacks CORS headers, so the page sees only a CORS failure. @bunnery/common keeps them, and your other headers, on errors."
+related:
+  - /common/how-to/enable-cors/
+  - /common/how-to/custom-404-page/
+  - /common/how-to/describe-errors-and-tags/
+  - /common/middleware/
+---
+
+A website on another origin calls your API, and one call fails on the server. If the failure's answer lacks the `Access-Control-Allow-Origin` header, the browser hides it from the page, which sees a CORS error instead of your `500` or `503` and its message. Many servers answer an error on a fresh response, which drops every header set before it. `BunHttpAdapter` answers on the request's own response, as Express 5 does, so the CORS headers, a request id, a cookie and your security headers reach the error's answer too. This page shows both kinds of error answer keeping them.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir api-errors
+cd api-errors
+bun init -y
+bun add @bunnery/common
+```
+
+## 2. Fail a route behind CORS
+
+Create `server.ts`. It allows the shop's website, gives every request an id, and has a route that throws. It asks the route twice, as the shop's page would: once with the default error page, then with an error handler of your own:
+
+```ts title="server.ts" from="examples/docs/common/how-to/keep-cors-headers-on-errors/server.ts"
+import { BunHttpAdapter, noopLogger } from "@bunnery/common";
+
+// Quiet for this page; keep your logger in an app.
+const app = new BunHttpAdapter(0, { logger: noopLogger });
+
+app.enableCors({ origin: ["https://shop.example.com"] });
+app.use((req, res, next) => {
+  res.setHeader("X-Request-Id", crypto.randomUUID());
+  next();
+});
+
+app.get("/prices", () => {
+  throw new Error("the price database is down");
+});
+
+async function ask(label: string) {
+  const answer = await app.fetch("/prices", {
+    headers: { Origin: "https://shop.example.com" },
+  });
+  const allowed = answer.headers.get("Access-Control-Allow-Origin");
+  const id = answer.headers.has("X-Request-Id") ? "kept" : "lost";
+  const type = answer.headers.get("Content-Type");
+  console.log(`${label}: ${answer.status}, allowed ${allowed}`);
+  console.log(`  request id ${id}, ${type}`);
+}
+
+await ask("The default error page");
+
+// Your own error answer, in JSON a browser app can read.
+app.setErrorHandler((_err, _req, res, _next) => {
+  res.status(503).json({ error: "Prices are unavailable, try again" });
+});
+await ask("Your error handler");
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+The default error page: 500, allowed https://shop.example.com
+  request id kept, text/html; charset=utf-8
+Your error handler: 503, allowed https://shop.example.com
+  request id kept, application/json;charset=utf-8
+```
+
+- **`setErrorHandler()`** answers on the request's own response, with every header set before the error already on it. Its answer is what the page reads, so give a browser app JSON it can show.
+- **The default error page** is written over the same headers, less those that describe the failed answer's body (`Content-Encoding`, `Content-Language`, `Content-Range`, `Content-Length`), and with its own `Content-Type`, `Content-Security-Policy` and `X-Content-Type-Options`.
+- **`res.format()`'s `406`** keeps its `Vary: Accept`, and a cookie set before the error is still sent.
+
+## When the answer cannot be reused
+
+A response that a before-write hook refused, or whose stream failed as it opened, cannot carry the error's answer. Then the adapter answers on a fresh response that keeps the request-wide headers (CORS, `Vary`, your security headers, a request id) and drops the ones that belong to the failed answer: `Set-Cookie`, `Location`, `ETag`, `Last-Modified` and its `Content-*` headers. The CORS headers are there either way.
+
+## Next
+
+[Add tags and error answers to OpenAPI docs](/common/how-to/describe-errors-and-tags/) documents the error answers a browser app should expect.

@@ -1,5 +1,5 @@
 /**
- * `createSecurityApi` (control-plane.md §4): the control plane's
+ * `createSecurityApi`: the control plane's
  * management API, a @bunnery/common router to mount on the admin listener
  * (`secureAdmin`), never on a protected service's public one.
  */

@@ -1,0 +1,104 @@
+---
+title: Use a body field as the idempotency key in Bun
+navTitle: Key from the body
+description: "Read the idempotency key from a field the client already sends, such as a payment id, with @bunnery/cache's key option, instead of an Idempotency-Key header."
+related:
+  - /cache/idempotency/
+  - /cache/how-to/retry-a-post-with-the-same-key/
+  - /cache/how-to/share-idempotency-keys/
+  - /encryption/how-to/stop-a-double-payment/
+---
+
+[Idempotency keys](/cache/idempotency/) usually travel in an `Idempotency-Key` header, which the client makes up and sends again when it retries. Many clients already send a value that names the operation once and for all: a checkout's payment id, an order number, a message id from a queue. Reading the key from there means the client needs no change, and two retries of one payment can never carry different keys. `idempotency()`'s `key` option reads it from wherever you say.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir body-key
+cd body-key
+bun init -y
+bun add @bunnery/cache @bunnery/common zod
+```
+
+## 2. Key the payments by their id
+
+Create `server.ts`. Its payment route takes `{ paymentId, amount }`, and runs once per payment id. It then pays, retries, pays a second order and sends one without an id, with no socket, through the adapter's `fetch()`:
+
+```ts title="server.ts" from="examples/docs/cache/how-to/use-a-body-field-as-the-idempotency-key/server.ts"
+import { createCache, sqliteDriver } from "@bunnery/cache";
+import { idempotency } from "@bunnery/cache/http";
+import { BunHttpAdapter } from "@bunnery/common";
+import { z } from "zod";
+
+// What the shop's checkout already sends.
+const Payment = z.object({ paymentId: z.string(), amount: z.number() });
+// What a refusal says, for a client to act on.
+const Problem = z.object({ code: z.string() });
+
+// The kept answers. Several servers share one store.
+const cache = createCache({
+  driver: sqliteDriver({ path: "idempotency.sqlite" }),
+  namespace: "idempotency",
+});
+const once = idempotency(cache, {
+  // Whose keys these are. A real app uses the signed-in user.
+  scope: (req) => req.get("x-account") ?? undefined,
+  // The key is the payment's own id, from the body.
+  key: (req) => Payment.safeParse(req.body).data?.paymentId,
+  // A payment without one is refused, not run.
+  required: true,
+});
+
+let charges = 0;
+const app = new BunHttpAdapter();
+app.post("/payments", once, (req, res) => {
+  const { amount } = Payment.parse(req.body);
+  charges += 1;
+  res.status(201).json({ charge: charges, amount });
+});
+
+async function pay(label: string, body: object) {
+  const answer = await app.fetch("/payments", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-account": "acct-1" },
+    body: JSON.stringify(body),
+  });
+  const replayed = answer.headers.get("Idempotent-Replayed") ?? "no";
+  const said = answer.ok
+    ? await answer.text()
+    : Problem.parse(await answer.json()).code;
+  console.log(`${label}: ${answer.status} ${said}, replayed ${replayed}`);
+}
+
+await pay("First try", { paymentId: "pay_1001", amount: 4200 });
+await pay("Retry", { paymentId: "pay_1001", amount: 4200 });
+await pay("Another payment", { paymentId: "pay_1002", amount: 990 });
+await pay("No payment id", { amount: 990 });
+console.log(`Cards charged: ${charges}`);
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+First try: 201 {"charge":1,"amount":4200}, replayed no
+Retry: 201 {"charge":1,"amount":4200}, replayed true
+Another payment: 201 {"charge":2,"amount":990}, replayed no
+No payment id: 400 idempotency-key-missing, replayed no
+Cards charged: 2
+```
+
+- **`key: (req) => …`** answers the key, or `undefined` for none. The body is read before it is called, so `req.body` is there. The `Idempotency-Key` header is then not read at all.
+- **`required: true`** refuses a payment without an id with `400 idempotency-key-missing`. Without it, such a request runs as usual, with no protection.
+- **The key must be 1 to 255 printable ASCII characters** (`maxKeyLength` changes the limit), or the request gets `400 idempotency-key-invalid`. An answer that is not a string or `undefined` is a bug, thrown for your error handlers.
+- **`scope`** still keeps two accounts' keys apart: the same payment id from two accounts is two payments.
+- **`header` and `key` do not go together**; give one or the other. With `key`, the API document names no key header for the route.
+
+## When the same id comes with another body
+
+The key alone decides what counts as a retry. A retry of `pay_1001` with another amount is answered `422 idempotency-key-reused`, since its body differs from the first one's, as [Idempotency keys](/cache/idempotency/) shows. Keep that check: it catches a client that reuses an id by mistake.
+
+## Next
+
+[Share idempotency keys between Bun servers](/cache/how-to/share-idempotency-keys/) keeps the answers in Redis or Postgres, so a retry that reaches another server is still answered once.

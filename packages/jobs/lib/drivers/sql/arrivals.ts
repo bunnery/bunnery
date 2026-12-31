@@ -46,8 +46,8 @@ export type ArrivalMark = "moved" | "quiet" | "none";
 
 /** Per-queue arrival notifications over Postgres `LISTEN`/`NOTIFY`. */
 export class Arrivals {
-  /** The connection registrations are made on. */
-  readonly #sql: SQL;
+  /** The connection registrations are made on; replaced by {@link rebind}. */
+  #sql: SQL;
   /** Channels this driver is listening on, by name. */
   readonly #channels = new Map<string, Channel>();
   /** Whether the engine can push at all. */
@@ -223,6 +223,33 @@ export class Arrivals {
     });
   }
 
+  /**
+   * Moves every registration to `sql`, the driver's new connection, and
+   * drops each one on the old. A notification sent while a channel moves may
+   * be missed; the poll underneath finds its job, as it does while a
+   * listener reconnects.
+   */
+  async rebind(sql: SQL): Promise<void> {
+    this.#sql = sql;
+    for (const [name, channel] of [...this.#channels]) {
+      await channel.ready;
+      const stale = channel.subscription;
+      if (stale === undefined) {
+        continue;
+      }
+      try {
+        channel.subscription = await sql.listen(name, () => {
+          this.#fire(channel);
+        });
+      } catch {
+        channel.subscription = undefined;
+        this.#channels.delete(name);
+        this.#marks.delete(name);
+      }
+      await stale.unlisten().catch(() => undefined);
+    }
+  }
+
   /** Drops every registration, for a driver that is closing. */
   async close(): Promise<void> {
     const channels = [...this.#channels.values()];
@@ -259,9 +286,7 @@ export class Arrivals {
     channel.ready = (async () => {
       try {
         channel.subscription = await this.#sql.listen(name, () => {
-          channel.epoch++;
-          // Copied first: a waiter removes itself as it runs.
-          for (const waiter of [...channel.waiters]) waiter();
+          this.#fire(channel);
         });
       } catch {
         this.#channels.delete(name);
@@ -272,5 +297,12 @@ export class Arrivals {
     await channel.ready;
 
     return channel.subscription ? channel : null;
+  }
+
+  /** A notification on `channel`: its epoch moves on and its waiters wake. */
+  #fire(channel: Channel): void {
+    channel.epoch++;
+    // Copied first: a waiter removes itself as it runs.
+    for (const waiter of [...channel.waiters]) waiter();
   }
 }

@@ -1,0 +1,269 @@
+---
+title: Tell a break-glass session from operator roles
+navTitle: Spot a break-glass session
+description: "Read breakGlass from the control plane's GET /operators/me, so your admin page or script shows an emergency session as one, not as an operator with no roles."
+related:
+  - /security/how-to/set-up-a-break-glass-account/
+  - /ui/how-to/break-glass-sign-in/
+  - /security/control-plane/
+  - /security/how-to/check-the-audit-log/
+---
+
+A page or a script that talks to the control plane often starts by asking who it is talking to: `GET /operators/me` answers the caller's id and roles, and the page shows or hides its buttons from them. A [break-glass session](/security/how-to/set-up-a-break-glass-account/) breaks that reading. It acts as an owner of the whole control plane, yet it holds no role, so its `roles` list is empty, the same as somebody who may do nothing. The answer's `breakGlass` field is how you tell the two apart. This page builds a small reader for that answer, and checks it against an owner, a viewer, an operator with no roles and a break-glass session.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir spot-break-glass
+cd spot-break-glass
+bun init -y
+bun add @bunnery/common @bunnery/security zod
+```
+
+## 2. Make the emergency account
+
+Create `setup.ts`. It writes the account's password hash and authenticator secret to `.env`, which Bun reads at start:
+
+```ts title="setup.ts" from="examples/docs/security/how-to/tell-a-break-glass-session-apart/setup.ts"
+// Run once: the account's password hash and its
+// authenticator secret, for the server's environment.
+const password = "replace-me-with-a-long-passphrase";
+const hash = await Bun.password.hash(password);
+
+// 20 random bytes in base32: what an authenticator app
+// takes, typed in or from a QR code.
+const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+const bytes = crypto.getRandomValues(new Uint8Array(20));
+let bits = "";
+for (const byte of bytes) bits += byte.toString(2).padStart(8, "0");
+let secret = "";
+for (let i = 0; i < bits.length; i += 5) {
+  secret += letters[Number.parseInt(bits.slice(i, i + 5), 2)];
+}
+
+// Bun expands `$` in .env, even inside quotes, so each
+// `$` of the hash is escaped (oven-sh/bun#51854).
+const escaped = hash.replaceAll("$", "\\$");
+const env = [
+  `BREAK_GLASS_PASSWORD_HASH=${escaped}`,
+  `BREAK_GLASS_TOTP_SECRET=${secret}`,
+];
+await Bun.write(".env", `${env.join("\n")}\n`);
+console.log("Written to .env");
+```
+
+```sh title="Terminal"
+bun setup.ts
+```
+
+```text title="You should see"
+Written to .env
+```
+
+## 3. Start the control plane
+
+Create `server.ts`. It has one owner, `ops-lead`, and the emergency account:
+
+```ts title="server.ts" from="examples/docs/security/how-to/tell-a-break-glass-session-apart/server.ts"
+import { generateKeyPairSync } from "node:crypto";
+import { BunHttpAdapter } from "@bunnery/common";
+import { createSecurityApi } from "@bunnery/security/control";
+import { memoryStore } from "@bunnery/security/store";
+
+const newKey = () => generateKeyPairSync("ed25519").privateKey;
+
+const api = createSecurityApi({
+  store: memoryStore(),
+  // Stands in for your sign-in: the operator's id in a header.
+  // Never do this in production.
+  authenticate: (req) => {
+    const id = req.request.headers.get("x-operator");
+    return id === null ? null : { id, name: id };
+  },
+  owners: ["ops-lead"],
+  allowWithoutStepUp: true,
+  // The emergency account, from the .env that setup.ts wrote.
+  breakGlass: {
+    passwordHash: Bun.env.BREAK_GLASS_PASSWORD_HASH ?? "",
+    totpSecret: Bun.env.BREAK_GLASS_TOTP_SECRET ?? "",
+  },
+  onAlert: (alert) => console.log(`ALERT ${alert.kind}`),
+  signing: { keyId: "bundles-1", privateKey: newKey() },
+  audit: {
+    signing: { keyId: "audit-1", privateKey: newKey() },
+    allowNoExternalCheckpoints: true,
+  },
+  bans: { secret: "replace-me-with-32-random-characters" },
+});
+
+const app = new BunHttpAdapter();
+app.use(api.basePath, api.router);
+await app.listen(3000);
+console.log(`Control plane on http://localhost:3000${api.basePath}`);
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Control plane on http://localhost:3000/security/api
+```
+
+Leave it running.
+
+## 4. Read who is signed in
+
+Create `session.ts`. `whoAmI()` asks `GET /operators/me` and checks its answer with zod; `describe()` turns it into the line a dashboard's header would show:
+
+```ts title="session.ts" from="examples/docs/security/how-to/tell-a-break-glass-session-apart/session.ts"
+import { SECURITY_ROLES } from "@bunnery/security/control/contract";
+import { z } from "zod";
+
+// What GET /operators/me answers, as far as this app reads it.
+const MeSchema = z.object({
+  id: z.string(),
+  roles: z.array(
+    z.object({
+      role: z.enum(SECURITY_ROLES),
+      scope: z.string(),
+      source: z.enum(["binding", "owners"]),
+    }),
+  ),
+  breakGlass: z.boolean(),
+});
+export type Me = z.infer<typeof MeSchema>;
+
+// Asks the control plane who the caller is.
+export async function whoAmI(
+  api: string,
+  headers: Record<string, string>,
+): Promise<Me> {
+  const response = await fetch(`${api}/operators/me`, { headers });
+  if (!response.ok) {
+    throw new Error(`GET /operators/me answered ${response.status}`);
+  }
+  return MeSchema.parse(await response.json());
+}
+
+// What a dashboard's header says about the session.
+export function describe(me: Me): string {
+  // breakGlass first: its roles are empty, yet it acts as an owner.
+  if (me.breakGlass) {
+    return "break-glass session, acting as owner on global";
+  }
+  if (me.roles.length === 0) return "no roles";
+  return me.roles.map((role) => `${role.role} on ${role.scope}`).join(", ");
+}
+```
+
+- **`breakGlass`** is always in the answer: `true` for a break-glass session, `false` for every other operator.
+- **`roles`** lists the operator's role bindings and the `owners` entries, and nothing else. A break-glass session has neither, so its list is empty.
+- **Read `breakGlass` before `roles`.** A check such as "no roles, so hide every button" would lock the emergency account out of the page it signed in to use.
+
+## 5. Ask as four callers
+
+Create `totp.ts`, which works out the code an authenticator app shows, so a script can sign in:
+
+```ts title="totp.ts" from="examples/docs/security/how-to/tell-a-break-glass-session-apart/totp.ts"
+import { Buffer } from "node:buffer";
+import { createHmac } from "node:crypto";
+
+// What an authenticator app shows: RFC 6238, SHA-1, 6 digits, 30 s.
+export function totp(secret: string, at = Date.now()): string {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  const bits = [...secret]
+    .map((letter) => alphabet.indexOf(letter).toString(2).padStart(5, "0"))
+    .join("");
+  const key = Buffer.from(
+    (bits.match(/.{8}/g) ?? []).map((byte) => Number.parseInt(byte, 2)),
+  );
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(at / 30_000)));
+  const mac = createHmac("sha1", key).update(counter).digest();
+  const offset = (mac.at(-1) ?? 0) & 0xf;
+  const number = mac.readUInt32BE(offset) & 0x7fffffff;
+  return String(number % 1_000_000).padStart(6, "0");
+}
+```
+
+Create `check.ts`. The owner makes `on-call` a viewer, the emergency account signs in, and then each caller asks who it is:
+
+```ts title="check.ts" from="examples/docs/security/how-to/tell-a-break-glass-session-apart/check.ts"
+import { z } from "zod";
+import { describe, whoAmI } from "./session";
+import { totp } from "./totp";
+
+const api = "http://localhost:3000/security/api";
+const json = {
+  "content-type": "application/json",
+  "x-bun-security-csrf": "1",
+};
+const as = (id: string) => ({ ...json, "x-operator": id });
+
+// The owner makes on-call a viewer of the whole policy.
+const bound = await fetch(`${api}/role-bindings`, {
+  method: "POST",
+  headers: as("ops-lead"),
+  body: JSON.stringify({
+    operator: "on-call",
+    role: "viewer",
+    scope: "global",
+  }),
+});
+console.log(`on-call is a viewer: ${bound.status}`);
+
+// The emergency account signs in with its password and a code.
+const signIn = await fetch(`${api}/break-glass/session`, {
+  method: "POST",
+  headers: json,
+  body: JSON.stringify({
+    password: "replace-me-with-a-long-passphrase",
+    code: totp(Bun.env.BREAK_GLASS_TOTP_SECRET ?? ""),
+  }),
+});
+const Session = z.object({ token: z.string(), header: z.string() });
+const session = Session.parse(await signIn.json());
+
+const callers = [
+  { label: "ops-lead", headers: as("ops-lead") },
+  { label: "on-call", headers: as("on-call") },
+  { label: "new-hire", headers: as("new-hire") },
+  { label: "break-glass", headers: { [session.header]: session.token } },
+];
+for (const { label, headers } of callers) {
+  const me = await whoAmI(api, headers);
+  const facts = `roles ${me.roles.length}, breakGlass ${me.breakGlass}`;
+  console.log(`${label}: ${facts}: ${describe(me)}`);
+}
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun check.ts
+```
+
+```text title="You should see"
+on-call is a viewer: 201
+ops-lead: roles 1, breakGlass false: owner on global
+on-call: roles 1, breakGlass false: viewer on global
+new-hire: roles 0, breakGlass false: no roles
+break-glass: roles 0, breakGlass true: break-glass session, acting as owner on global
+```
+
+`new-hire` and the break-glass session both hold no role, and only `breakGlass` tells them apart. The server's terminal shows `ALERT breakGlass.login` for the sign-in.
+
+## With your own `authorize`
+
+A control plane given an `authorize` callback of its own leaves the decisions to it, and `roles` is empty for every operator there. `breakGlass` is still `true` for an emergency session, which your callback is not asked about: the session acts as an owner whatever it would say. So a page that reads `breakGlass` works the same under either.
+
+## What to show for one
+
+- **Say it in the page's header**, in a colour nobody mistakes for an ordinary session, with when it ends. The session lasts 15 minutes; @bunnery/ui's security dashboard shows **Break-glass session until** and the time.
+- **Show every button**: the session may do anything an owner may.
+- **Remind the person that every action is audited**, and that the sign-in has already alerted whoever is on call. [Prove the security audit log was not changed](/security/how-to/check-the-audit-log/) checks the record of what it did.
+
+## Next
+
+[Sign in to the security dashboard in an outage](/ui/how-to/break-glass-sign-in/) shows the same session in @bunnery/ui's dashboard, which already tells it apart.

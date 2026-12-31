@@ -1,5 +1,5 @@
 /**
- * Dangerous changes (control-plane.md §5.4): a publish that would make a
+ * Dangerous changes: a publish that would make a
  * service refuse more than it did is checked against its effective policy
  * before and after. Found, it needs a second operator (`approvals:
  * "two-person"`) or the author typing the scope's name.
