@@ -42,6 +42,7 @@ describe("the tarball", () => {
     expect(templates.length).toBeGreaterThan(10);
     expect(templates.filter((path) => !tarball.has(path))).toEqual([]);
     expect(tarball.has("templates/shared/gitignore")).toBe(true);
+    expect(tarball.has("templates/shared/gitattributes")).toBe(true);
     expect(tarball.has("templates/shared/bunfig")).toBe(true);
     expect([...tarball].filter((path) => path.startsWith(".compose"))).toEqual(
       [],

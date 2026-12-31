@@ -98,6 +98,9 @@ packages. Every module is available on it.
 - `scaffold()` writes files only. It does not install dependencies, run
   `git init` or generate the client map; after it, run `bun install` and
   `bun run gen:client` in the app.
+- Keep a generated app's `.gitattributes` (`* text=auto eol=lf`): without
+  it a Git for Windows clone is CRLF, and the app's `format:check` and
+  `check:client` fail on every file.
 - A generated app's `.env.example` holds no value; the app's own
   `src/env.ts` rejects a setting that is missing or invalid at start, naming
   the key. Add a new setting to both, with its comment block.

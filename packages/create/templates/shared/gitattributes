@@ -1,0 +1,5 @@
+# Check every text file out with LF line endings, on every operating system,
+# whatever a clone's core.autocrlf says (Git for Windows' default converts to
+# CRLF). `bun run format:check` and `bun run check:client` compare files byte
+# for byte, and fail on a CRLF checkout.
+* text=auto eol=lf

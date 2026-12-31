@@ -4,6 +4,7 @@
  * outside the app's directory.
  */
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -50,6 +51,55 @@ describe("scaffold() writes", () => {
     expect(readFileSync(join(directory, ".gitignore"), "utf8")).toContain(
       ".env",
     );
+  });
+
+  // Git for Windows checks text out with CRLF by default (core.autocrlf),
+  // which the app's own `format:check` and `check:client` refuse. The app's
+  // `.gitattributes` keeps a clone LF; without it a clone is CRLF.
+  it("a .gitattributes that keeps a clone of the app LF under core.autocrlf", async () => {
+    const directory = fresh();
+    await scaffold({ directory });
+    expect(readFileSync(join(directory, ".gitattributes"), "utf8")).toContain(
+      "* text=auto eol=lf",
+    );
+    expect(existsSync(join(directory, "gitattributes"))).toBe(false);
+    const cloned = (keepAttributes: boolean): string => {
+      const repo = `${directory}-${keepAttributes ? "kept" : "dropped"}`;
+      cpSync(directory, repo, { recursive: true });
+      if (!keepAttributes) rmSync(join(repo, ".gitattributes"));
+      const git = (cwd: string, ...args: string[]) => {
+        const run = Bun.spawnSync(
+          [
+            "git",
+            "-c",
+            "user.name=test",
+            "-c",
+            "user.email=test@example.com",
+            "-c",
+            "commit.gpgsign=false",
+            ...args,
+          ],
+          { cwd, stderr: "pipe" },
+        );
+        expect(run.exitCode, run.stderr.toString()).toBe(0);
+      };
+      git(repo, "init", "-q");
+      git(repo, "add", ".");
+      git(repo, "commit", "-q", "-m", "app");
+      git(
+        scratch,
+        "-c",
+        "core.autocrlf=true",
+        "clone",
+        "-q",
+        repo,
+        `${repo}-clone`,
+      );
+      return readFileSync(join(`${repo}-clone`, "src", "app.ts"), "utf8");
+    };
+    expect(cloned(true)).not.toContain("\r");
+    // Negative control: the same app without it is checked out with CRLF.
+    expect(cloned(false)).toContain("\r\n");
   });
 
   it("nothing with dryRun, and says what it would write", async () => {
