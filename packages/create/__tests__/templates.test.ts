@@ -50,6 +50,16 @@ describe("the templates", () => {
     ).toEqual([]);
   });
 
+  // The scaffolder copies the templates' bytes, and an app's own checks
+  // (`bun fmt --check`, `bun-client generate --check`) refuse CRLF: a
+  // template checked out with CRLF (core.autocrlf on Windows, without the
+  // repository's .gitattributes) would ship broken apps.
+  it("are stored with LF line endings", () => {
+    expect(
+      files.filter(({ text }) => text.includes("\r")).map(({ path }) => path),
+    ).toEqual([]);
+  });
+
   it("negative control: a planted citation and a planted credit are found", () => {
     expect(hits("see plan §6.4", PLAN_CITATION)).toHaveLength(1);
     expect(hits("Co-Authored-By: someone", ATTRIBUTION)).toHaveLength(1);

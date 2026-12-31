@@ -8,11 +8,15 @@
  * is caught. The pattern is the one the `dts/` guard uses
  * (`scripts/dtsPlanCitations.ts`), shared in `scripts/docsCheck.ts`.
  */
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "bun:test";
 import { Glob } from "bun";
 import { DECLARATION_PLAN_CITATION } from "../../../scripts/docsCheck";
 
-const LIB = new URL("../lib/", import.meta.url).pathname;
+// A file path, not a URL's pathname: on Windows that is "/D:/…/lib/", which
+// no file API opens, and anywhere it keeps a space as "%20".
+const LIB = fileURLToPath(new URL("../lib/", import.meta.url));
 
 const transpiler = new Bun.Transpiler({ loader: "ts" });
 
@@ -43,7 +47,7 @@ describe("user-facing strings (#1010, #1047)", () => {
     let files = 0;
     for await (const file of new Glob("**/*.ts").scan(LIB)) {
       files++;
-      const source = await Bun.file(LIB + file).text();
+      const source = await Bun.file(join(LIB, file)).text();
       for (const line of planReferences(source)) {
         found.push(`${file}: ${line}`);
       }
